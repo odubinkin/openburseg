@@ -1,0 +1,230 @@
+use super::{
+    camera::{screen_cursor, Camera, ScrollPolicy},
+    descriptors::cursor_descriptors,
+    projection::{DescriptorOrder, SpritePass},
+    render::Painter,
+    *,
+};
+use crate::{
+    mission::{BuildingKind, House, MissionDefinition, Setup, StructureMode, StructureSpawn},
+    world::{construction::Product, control::Selection, scripts::GameRandom},
+};
+
+/// Render actual cursor pieces on an isolated logical raster so HUD
+/// changes cannot hide a missing or transparent footprint.
+#[test]
+fn native_gameplay_chain_placement_cursor_pixels() {
+    let mut assets = crate::test_fixtures::assets();
+    let outline = |tile| {
+        let mut frame = crate::test_fixtures::sprite_frame(tile);
+        frame.source_header = 3;
+        let piece = frame.pieces[0];
+        frame.pieces = [(3, 3), (35, 3), (3, 35), (35, 35)].into_iter()
+            .map(|(x, y)| crate::battlefield::sprites::SpritePiece { x, y, ..piece })
+            .collect();
+        frame
+    };
+    assets.battlefield.sprites.slots[1].frame = Some(outline(1980));
+    assets.battlefield.sprites.slots[2].frame = Some(outline(1981));
+    assets.battlefield.sprites.placement_cursors = (0..16)
+        .map(|score| outline(if score < 15 { 1980 } else { 1982 }))
+        .collect();
+    let concrete = assets.world_rules.concrete;
+    assets.battlefield.classes[usize::from(concrete)] = 10;
+    let h = House::Atreides;
+    let mut mission = MissionDefinition::from_assets(&assets, h, 1).unwrap();
+    for x in 19..=26 {
+        for y in 19..=23 {
+            mission.setup.push(Setup::Structure(StructureSpawn {
+                owner: h,
+                kind: BuildingKind::from_id(0).unwrap(),
+                cell: Cell { x, y },
+                mode: StructureMode::Direct,
+            }));
+        }
+    }
+    let base = World::initialize(
+        mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
+    ).unwrap();
+    let yard = base
+        .buildings()
+        .iter()
+        .find(|b| b.owner == h && b.kind.id() == 8)
+        .unwrap()
+        .id;
+    for k in [1, 9, 12, 11] {
+        let mut w = base.clone();
+        w.houses[h.id()].credits = 10000;
+        let kind = BuildingKind::from_id(k).unwrap();
+        let mut rng = GameRandom::new([0, 6, 0]);
+        assert!(w
+            .request_production(&assets, yard, Product::Structure(kind), &mut rng)
+            .unwrap());
+        let control = Control {
+            selection: Some(Selection::Building(yard)),
+            ..Default::default()
+        };
+        for _ in 0..500 {
+            if control.ready_placement(&w).is_some() {
+                break;
+            }
+            w.building_economy_tick(&assets, yard, &mut rng).unwrap();
+        }
+        assert_eq!(control.ready_placement(&w), Some((yard, kind)));
+        let shape = &assets.battlefield.animations.footprints
+            [usize::from(assets.catalog.buildings[usize::from(k)].footprint_id)];
+        let mut colors = Vec::new();
+        for valid in [true, false] {
+            let site = (17..43)
+                .flat_map(|y| (17..43).map(move |x| Cell { x, y }))
+                .find(|&c| w.placement(&assets, h, kind, c).valid == valid)
+                .unwrap();
+            let camera = Camera {
+                x: i32::from(site.x) * 32 - 25,
+                y: i32::from(site.y) * 32 - 25,
+            };
+            let cursor = (37, 37);
+            assert_eq!(
+                camera.placement_cell(&assets, &w, &control, cursor),
+                Some(site)
+            );
+            let mut painter = Painter {
+                assets: &assets,
+                raster: Raster::new(WIDTH as u16, HEIGHT as u16),
+                priority: vec![false; WIDTH * HEIGHT],
+                phases: [None; 2],
+            };
+            let mut descriptors = Vec::new();
+            cursor_descriptors(
+                &assets,
+                &w,
+                &control,
+                camera,
+                cursor,
+                None,
+                false,
+                true,
+                &mut descriptors,
+            );
+            painter.paint_descriptors(
+                &descriptors,
+                &mut DescriptorOrder::default(),
+                &mut SpritePass::default(),
+            );
+            let mut pixels = Vec::new();
+            for &(dx, dy) in &shape.cells {
+                let x0 = 25 + usize::from(dx) * 32;
+                let y0 = 25 + usize::from(dy) * 32;
+                let mut nonblack = 0;
+                for y in y0..y0 + 32 {
+                    for x in x0..x0 + 32 {
+                        let a = (y * WIDTH + x) * 4;
+                        let rgb = &painter.raster.rgba[a..a + 3];
+                        if rgb != [0, 0, 0] {
+                            nonblack += 1;
+                        }
+                        pixels.extend_from_slice(rgb);
+                    }
+                }
+                assert!(
+                    nonblack > 0,
+                    "invisible footprint cell {dx}/{dy}, type {k}, valid={valid}"
+                );
+            }
+            colors.push(pixels);
+            // Host click and display must resolve exactly the same
+            // clamped cell, even at the bottom-right screen edge.
+            let mouse = screen_cursor(319, 223).unwrap();
+            let (dx, dy) = ScrollPolicy::delta(Some(mouse), (0, 0));
+            let mut scrolled = camera;
+            scrolled.pan(w.map.region, dx, dy);
+            for view in [camera, scrolled] {
+                assert_eq!(
+                    view.placement_cell(&assets, &w, &control, mouse),
+                    view.cell(
+                        i32::from(shape.placement_bounds[0]),
+                        i32::from(shape.placement_bounds[1])
+                    )
+                );
+            }
+            assert_eq!(mouse, (319, 223));
+        }
+        assert_ne!(
+            colors[0], colors[1],
+            "valid and invalid cursor must differ for kind {k}"
+        );
+        // A real ready product is confirmed via the same navigation
+        // command as the graphical host, not a synthetic click cell.
+        use super::navigation::{Button, Navigation};
+        use crate::world::{
+            control::{Input, InputResult},
+            scheduler::MissionSimulation,
+        };
+        let site = (17..43)
+            .flat_map(|y| (17..43).map(move |x| Cell { x, y }))
+            .find(|&c| w.placement(&assets, h, kind, c).valid)
+            .unwrap();
+        let mut camera = Camera {
+            x: i32::from(site.x) * 32 - 128,
+            y: i32::from(site.y) * 32 - 96,
+        };
+        camera.pan(w.map.region, 0, 0);
+        let point = (
+            i32::from(site.x) * 32 - camera.x,
+            i32::from(site.y) * 32 - camera.y,
+        );
+        let mut nav = Navigation::new(point);
+        let mode = nav.mode(&assets, &w, &control, camera);
+        let observation = nav.step(&mut camera, w.map.region, mode, 8, 0, 64);
+        assert_eq!(observation.action, Some(Button::A));
+        assert_eq!(nav.relative_grid(), Some(site));
+        let mut painter = Painter {
+            assets: &assets,
+            raster: Raster::new(WIDTH as u16, HEIGHT as u16),
+            priority: vec![false; WIDTH * HEIGHT],
+            phases: [None; 2],
+        };
+        let mut descriptors = Vec::new();
+        cursor_descriptors(
+            &assets,
+            &w,
+            &control,
+            camera,
+            nav.point(),
+            nav.relative_grid(),
+            false,
+            true,
+            &mut descriptors,
+        );
+        painter.paint_descriptors(
+            &descriptors,
+            &mut DescriptorOrder::default(),
+            &mut SpritePass::default(),
+        );
+        assert!(painter
+            .raster
+            .rgba
+            .chunks_exact(4)
+            .any(|p| p[..3] != [0, 0, 0]));
+        assert_eq!(
+            nav.command(observation.action, camera, &assets, &w, &control),
+            Some(Input::A(site))
+        );
+        let mut sim = MissionSimulation::new(w, rng, 0, u64::MAX);
+        let mut control = control;
+        let before = nav.point();
+        assert_eq!(
+            sim.apply_input(&assets, &mut control, Input::A(site), camera.viewport())
+                .unwrap(),
+            InputResult::Changed
+        );
+        assert!(control.ready_placement(sim.world()).is_none());
+        let mut frames = MissionFrames::default();
+        frames.finish_placement(&assets, sim.world(), &mut nav);
+        assert_eq!(frames.cursor_state().pending_offset(), (0, 0));
+        assert_eq!(nav.point(), (before.0 + 16, before.1 + 16));
+        assert!(frames
+            .navigation_mode(&assets, sim.world(), &control, camera, &nav)
+            .grid());
+    }
+}

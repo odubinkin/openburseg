@@ -1,0 +1,382 @@
+//! Battlefield terrain and sprite rasterization.
+
+use super::*;
+
+/// Apply the blit world piece operation to the render.
+///
+/// - `out` The out to update.
+/// - `xy` The xy used by this operation.
+/// - `bytes` The byte sequence to read, copy, or interpret.
+/// - `w` The w used by this operation.
+/// - `h` The h used by this operation.
+/// - `priority` The priority used by this operation.
+/// - `occupied` The occupied to update.
+/// - `high` Whether high applies to this operation.
+pub(super) fn blit_world_piece(
+    out: &mut Raster, xy: Point, bytes: &[u8], w: usize, h: usize,
+    priority: &[bool], occupied: &mut [bool], high: bool,
+) {
+    for y in 0..h {
+        for x in 0..w {
+            let (dx, dy) = (xy.0 + x as i32, xy.1 + y as i32);
+            if !(0..i32::from(out.width)).contains(&dx) || !(0..i32::from(out.height)).contains(&dy) {
+                continue;
+            }
+            let at = dy as usize * usize::from(out.width) + dx as usize;
+            let src = (y * w + x) * 4;
+            if occupied[at] || bytes[src + 3] == 0 {
+                continue;
+            }
+            occupied[at] = true;
+            if high || !priority[at] {
+                out.put(dx as usize, dy as usize, bytes[src..src + 3].try_into().unwrap());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn world_sprite_opaque_precedence_before_plane_priority() {
+    let mut out = Raster::new(3, 1);
+    let mut occupied = [false; 3];
+    let priority = [true, false, false];
+    let first = [200, 10, 10, 255, 200, 10, 10, 255, 0, 0, 0, 0];
+    let second = [10, 200, 10, 255, 10, 200, 10, 255, 10, 200, 10, 255];
+    blit_world_piece(&mut out, (0, 0), &first, 3, 1, &priority, &mut occupied, false);
+    blit_world_piece(&mut out, (0, 0), &second, 3, 1, &priority, &mut occupied, true);
+    assert_eq!(out.rgba, [0, 0, 0, 255, 200, 10, 10, 255, 10, 200, 10, 255]);
+}
+
+// Projection uses logical 8-subunit pixels and the original piece attributes.
+/// The painter used by the render module.
+pub(super) struct Painter<'a> {
+    /// The loaded game assets and tables used for this operation.
+    pub(super) assets: &'a GameAssets,
+    /// The destination or source pixel buffer.
+    pub(super) raster: Raster,
+    /// The priority stored for this painter.
+    pub(super) priority: Vec<bool>,
+    /// The phases stored for this painter.
+    pub(super) phases: [Option<usize>; 2],
+}
+impl Painter<'_> {
+    /// Paint the descriptors.
+    ///
+    /// - `descriptors` The descriptors used by this operation.
+    /// - `order` The order to assign or inspect.
+    /// - `pass` The pass to update.
+    pub(super) fn paint_descriptors(
+        &mut self,
+        descriptors: &[WorldDescriptor<'_>],
+        order: &mut DescriptorOrder<projection::DescriptorId>,
+        pass: &mut SpritePass,
+    ) {
+        let mut occupied = vec![false; WIDTH * HEIGHT];
+        let atlas = &self.assets.battlefield.atlas;
+        project(descriptors, order, pass, None, |d, p, xy| {
+            let phases = if d.screen_space { [None; 2] } else { self.phases };
+            if let Some(rgba) = p.rgba_animated(atlas, d.graphic.as_deref(), Some(p.tile.palette()), phases) {
+                blit_world_piece(&mut self.raster, xy, &rgba, p.columns() * 8, p.rows() * 8,
+                    &self.priority, &mut occupied, p.tile.priority());
+            }
+        });
+    }
+}
+
+
+/// The host's relative grid cursor can be between cells while completing
+/// a direction. Its continuous sprite anchor and latched hover are distinct.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `world` The mission world with the current entity and terrain state.
+/// - `camera` The battlefield camera used for coordinate projection.
+/// - `control` The player's selection and input state.
+/// - `navigation` The current cursor and navigation state.
+/// - `credits` The current credit amount.
+///
+/// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
+pub fn battlefield_with_navigation(
+    assets: &GameAssets,
+    world: &World,
+    camera: Camera,
+    control: &Control,
+    navigation: &navigation::Navigation,
+    credits: u32,
+) -> Result<Raster> {
+    battlefield_with_navigation_observed(assets, world, camera, control, navigation, credits, None)
+}
+
+/// Obtain the battlefield with navigation observed for the render.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `world` The mission world with the current entity and terrain state.
+/// - `camera` The battlefield camera used for coordinate projection.
+/// - `control` The player's selection and input state.
+/// - `navigation` The current cursor and navigation state.
+/// - `credits` The current credit amount.
+/// - `observation` The observation, if supplied.
+///
+/// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
+pub fn battlefield_with_navigation_observed(
+    assets: &GameAssets,
+    world: &World,
+    camera: Camera,
+    control: &Control,
+    navigation: &navigation::Navigation,
+    credits: u32,
+    observation: Option<(&mut SpriteTimeline, u32)>,
+) -> Result<Raster> {
+    render_battlefield(
+        assets,
+        world,
+        camera,
+        control,
+        navigation.point(),
+        credits,
+        None,
+        navigation.relative_grid(),
+        observation,
+    )
+}
+
+/// The result ceremony keeps the live battlefield and original HUD but
+/// hides the input cursors and publishes the screen-space flag.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `world` The mission world with the current entity and terrain state.
+/// - `camera` The battlefield camera used for coordinate projection.
+/// - `credits` The current credit amount.
+/// - `ceremony` The ceremony used by this operation.
+///
+/// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
+pub fn result_ceremony(
+    assets: &GameAssets,
+    world: &World,
+    camera: Camera,
+    credits: u32,
+    ceremony: &crate::campaign::Ceremony,
+) -> Result<Raster> {
+    result_ceremony_observed(assets, world, camera, credits, ceremony, None)
+}
+
+/// Obtain the result ceremony observed for the render.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `world` The mission world with the current entity and terrain state.
+/// - `camera` The battlefield camera used for coordinate projection.
+/// - `credits` The current credit amount.
+/// - `ceremony` The ceremony used by this operation.
+/// - `observation` The observation, if supplied.
+///
+/// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
+pub fn result_ceremony_observed(
+    assets: &GameAssets,
+    world: &World,
+    camera: Camera,
+    credits: u32,
+    ceremony: &crate::campaign::Ceremony,
+    observation: Option<(&mut SpriteTimeline, u32)>,
+) -> Result<Raster> {
+    render_battlefield(
+        assets,
+        world,
+        camera,
+        &Control::default(),
+        (-1, -1),
+        credits,
+        Some(ceremony),
+        None,
+        observation,
+    )
+}
+
+/// Advance source-visible descriptor publication without allocating a raster
+/// or generating HUD image bytes. One call per completed logical display tick.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `world` The mission world with the current entity and terrain state.
+/// - `camera` The battlefield camera used for coordinate projection.
+/// - `control` The player's selection and input state.
+/// - `navigation` The current cursor and navigation state.
+/// - `credits` The current credit amount.
+/// - `timeline` The timeline to update.
+/// - `tick` The logical tick at which to perform the operation.
+pub fn observe_battlefield(
+    assets: &GameAssets, world: &World, camera: Camera, control: &Control,
+    navigation: &navigation::Navigation, credits: u32, timeline: &mut SpriteTimeline, tick: u32,
+) {
+    observe_descriptors(assets, world, camera, control, navigation.point(), credits, None, navigation.relative_grid(), timeline, tick);
+}
+
+/// Observe the ceremony.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `world` The mission world with the current entity and terrain state.
+/// - `camera` The battlefield camera used for coordinate projection.
+/// - `credits` The current credit amount.
+/// - `ceremony` The ceremony used by this operation.
+/// - `timeline` The timeline to update.
+/// - `tick` The logical tick at which to perform the operation.
+pub fn observe_ceremony(
+    assets: &GameAssets, world: &World, camera: Camera, credits: u32,
+    ceremony: &crate::campaign::Ceremony, timeline: &mut SpriteTimeline, tick: u32,
+) {
+    observe_descriptors(assets, world, camera, &Control::default(), (-1,-1), credits, Some(ceremony), None, timeline, tick);
+}
+
+/// Observe the descriptors.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `world` The mission world with the current entity and terrain state.
+/// - `camera` The battlefield camera used for coordinate projection.
+/// - `control` The player's selection and input state.
+/// - `cursor` The current pointer position or cursor state.
+/// - `credits` The current credit amount.
+/// - `ceremony` The ceremony, if supplied.
+/// - `relative_grid` The relative grid, if supplied.
+/// - `timeline` The timeline to update.
+/// - `tick` The logical tick at which to perform the operation.
+pub(super) fn observe_descriptors(
+    assets: &GameAssets, world: &World, camera: Camera, control: &Control, cursor: Point,
+    credits: u32, ceremony: Option<&crate::campaign::Ceremony>, relative_grid: Option<Cell>,
+    timeline: &mut SpriteTimeline, tick: u32,
+) {
+    if timeline.has_observed(tick) { return; }
+    timeline.refresh_hud(assets, world, control);
+    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, false, timeline.hud_history(), None);
+    let mut order = timeline.retained_order();
+    prepare_mission_order(&descriptors, &mut order);
+    let mut pass = timeline.begin(tick);
+    project(&descriptors, &mut order, &mut pass, None, |_, _, _| {});
+    timeline.commit_order(tick, pass, order);
+}
+
+/// Obtain the battlefield inner for the render.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `world` The mission world with the current entity and terrain state.
+/// - `camera` The battlefield camera used for coordinate projection.
+/// - `control` The player's selection and input state.
+/// - `cursor` The current pointer position or cursor state.
+/// - `credits` The current credit amount.
+/// - `ceremony` The ceremony, if supplied.
+/// - `relative_grid` The relative grid, if supplied.
+/// - `observation` The observation, if supplied.
+///
+/// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
+pub(crate) fn render_battlefield(
+    assets: &GameAssets,
+    world: &World,
+    camera: Camera,
+    control: &Control,
+    cursor: Point,
+    credits: u32,
+    ceremony: Option<&crate::campaign::Ceremony>,
+    relative_grid: Option<Cell>,
+    mut observation: Option<(&mut SpriteTimeline, u32)>,
+) -> Result<Raster> {
+    let mut p = terrain_projection(assets, world, camera)?;
+    let history = observation.as_mut().and_then(|(timeline, tick)| {
+        if !timeline.has_observed(*tick) {
+            timeline.refresh_hud(assets, world, control);
+        }
+        timeline.hud_history()
+    });
+    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, true, history, None);
+    let (mut order, mut pass) = observation.as_ref().map_or_else(
+        || (DescriptorOrder::default(), SpritePass::default()),
+        |(timeline, tick)| (timeline.retained_order(), timeline.begin(*tick)),
+    );
+    prepare_mission_order(&descriptors, &mut order);
+    p.paint_descriptors(&descriptors, &mut order, &mut pass);
+    if let Some((timeline, tick)) = observation {
+        timeline.commit_order(tick, pass, order);
+    }
+    Ok(p.raster)
+}
+
+/// The current logical terrain frame without actors or HUD. The live
+/// compositor uses the same projection, including the sprite-priority mask.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `world` The mission world with the current entity and terrain state.
+/// - `camera` The battlefield camera used for coordinate projection.
+///
+/// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
+pub fn terrain_frame(assets: &GameAssets, world: &World, camera: Camera) -> Result<Raster> {
+    Ok(terrain_projection(assets, world, camera)?.raster)
+}
+
+/// Obtain the terrain projection for the render.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `world` The mission world with the current entity and terrain state.
+/// - `camera` The battlefield camera used for coordinate projection.
+///
+/// Returns the computed value, or an error if the operation cannot complete.
+fn terrain_projection<'a>(assets: &'a GameAssets, world: &World, camera: Camera) -> Result<Painter<'a>> {
+    terrain_snapshot_projection(assets, &TerrainSnapshot::capture(world, camera))
+}
+
+/// Obtain the terrain snapshot projection for the render.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `terrain` The terrain used by this operation.
+///
+/// Returns the computed value, or an error if the operation cannot complete.
+pub(super) fn terrain_snapshot_projection<'a>(assets: &'a GameAssets, terrain: &TerrainSnapshot) -> Result<Painter<'a>> {
+    let camera = terrain.camera;
+    if camera.x < 0 || camera.y < 0
+        || camera.x > 2048 - WIDTH as i32 || camera.y > 2048 - HEIGHT as i32
+    {
+        return Err(bad("terrain viewport outside map"));
+    }
+    let mut p = Painter {
+        assets,
+        raster: Raster::new(WIDTH as u16, HEIGHT as u16),
+        priority: vec![false; WIDTH * HEIGHT],
+        phases: terrain.phases(),
+    };
+    let b = &assets.battlefield;
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let (wx, wy) = (camera.x as usize + x, camera.y as usize + y);
+            let cell = Cell {
+                x: (wx / 32) as u8,
+                y: (wy / 32) as u8,
+            };
+            let i = (wy % 32 / 8) * 4 + wx % 32 / 8;
+            let pattern = terrain.pattern(cell)
+                .ok_or_else(|| bad("uncaptured terrain cell"))?;
+            if !pattern.tile_is_painted(i) {
+                continue;
+            }
+            let (ground, overlay) = pattern.metatiles(i);
+            let (ground, over) = b
+                .cell_patterns(ground, overlay)
+                .ok_or_else(|| bad("unknown cell pattern"))?;
+            let animated_sample = |tile: TileRef| {
+                let bytes = terrain.tile(&b.atlas, tile.id())
+                    .ok_or_else(|| bad("missing animated battlefield tile"))?;
+                sample(bytes, TileRef(tile.0 & !0x7ff), wx % 8, wy % 8)
+            };
+            let overlay = pattern.overlay_tile(assets, i, over[i]);
+            let a = match overlay.id() {
+                // The Mercenary's direct marker reads the last radar
+                // tile and the first tile of the periodic terrain bank.
+                terrain::OWNER_MARKER_RADAR_TILE => {
+                    let bytes = terrain.marker_radar().ok_or_else(|| bad("missing owner marker radar tile"))?;
+                    sample(bytes, TileRef(overlay.0 & !0x7ff), wx % 8, wy % 8)?
+                }
+                1785 if terrain.dust_image_absent() => None,
+                _ => animated_sample(overlay)?,
+            };
+            let g = animated_sample(ground[i])?;
+            p.raster.put(x, y, color_rgb(b.atlas.palette[top(a, g)]));
+            p.priority[y * WIDTH + x] =
+                a.is_some_and(|(high, _)| high) || g.is_some_and(|(high, _)| high);
+        }
+    }
+    Ok(p)
+}

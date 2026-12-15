@@ -1,0 +1,231 @@
+//! Typed game-side sound requests and source logical command ordering.
+//! The command transport is deliberately independent of the audio device.
+use super::{Delivery, SoundMaps};
+use crate::world::scripts::GameRandom;
+
+/// The possible cue values used by dispatch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cue {
+    /// The effect alternative for cue.
+    Effect(u16),
+    /// The voice alternative for cue.
+    Voice(i16),
+    /// The direct alternative for cue.
+    Direct(u8),
+    /// The direct ungated alternative for cue.
+    DirectUngated(u8),
+    /// The stop alternative for cue.
+    Stop(u8),
+    /// The mute track alternative for cue.
+    MuteTrack {
+        /// The ordered sequence to process.
+        sequence: u8,
+        /// The track stored for this mute track.
+        track: u8 },
+}
+
+/// The possible command values used by dispatch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    /// The start alternative for command.
+    Start(u8),
+    /// The stop alternative for command.
+    Stop(u8),
+    /// The mute track alternative for command.
+    MuteTrack {
+        /// The ordered sequence to process.
+        sequence: u8,
+        /// The track stored for this mute track.
+        track: u8 },
+}
+
+/// The preferences used by the dispatch module.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Preferences {
+    /// Whether music applies to this preferences.
+    pub music: bool,
+    /// Whether effects applies to this preferences.
+    pub effects: bool,
+}
+
+impl Default for Preferences {
+    /// Construct the initial value with its default settings.
+    ///
+    /// Returns the constructed preferences.
+    fn default() -> Self {
+        Self {
+            music: true,
+            effects: true,
+        }
+    }
+}
+
+/// Logical state of the gameplay audio selectors, not device or CPU state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dispatcher {
+    /// The preferences stored for this dispatcher.
+    pub preferences: Preferences,
+    /// The current voice stored for this dispatcher.
+    pub current_voice: u16,
+    /// The current music stored for this dispatcher.
+    pub current_music: u16,
+    /// The last random music stored for this dispatcher.
+    pub last_random_music: u16,
+    /// Music deadline on the clock that advances this dispatcher.
+    pub music_deadline: u16,
+    /// The published music stored for this dispatcher.
+    pub published_music: u16,
+    /// The pending associated with this dispatcher, when present.
+    pending: Option<u8>,
+    /// The commands stored for this dispatcher.
+    commands: Vec<Command>,
+}
+
+impl Default for Dispatcher {
+    /// Construct the initial value with its default settings.
+    ///
+    /// Returns the constructed dispatcher.
+    fn default() -> Self {
+        Self {
+            preferences: Preferences::default(),
+            current_voice: 0,
+            current_music: 0,
+            last_random_music: u16::MAX,
+            music_deadline: u16::MAX,
+            published_music: 0,
+            pending: None,
+            commands: Vec::new(),
+        }
+    }
+}
+
+impl Dispatcher {
+    /// Read the pending recorded in the dispatcher.
+    ///
+    /// Returns the pending if it is available.
+    pub fn pending(&self) -> Option<u8> {
+        self.pending
+    }
+
+    /// Take the commands.
+    ///
+    /// Returns the collection of commands.
+    pub fn take_commands(&mut self) -> Vec<Command> {
+        std::mem::take(&mut self.commands)
+    }
+
+    /// Source classifier: a deferred request can occupy exactly one
+    /// slot. Later deferred requests are discarded until the interrupt.
+    ///
+    /// - `maps` The maps used by this operation.
+    /// - `id` The identifier of the object to find or update.
+    pub fn classified(&mut self, maps: &SoundMaps, id: u8) {
+        match maps.delivery(id) {
+            Some(Delivery::Direct) => self.commands.push(Command::Start(id)),
+            Some(Delivery::Deferred) if self.pending.is_none() => self.pending = Some(id),
+            _ => {}
+        }
+    }
+
+    /// The stock interrupt forwards only IDs 20..=60, then clears the slot.
+    pub fn interrupt(&mut self) {
+        if let Some(id @ 20..=60) = self.pending.take() {
+            self.commands.push(Command::Start(id));
+        }
+    }
+
+    /// Dispatch only logical source-domain cues; unknown IDs have no
+    /// invented sound. Voice -2 is the silent stock palace selector.
+    ///
+    /// - `maps` The maps used by this operation.
+    /// - `cue` The cue used by this operation.
+    pub fn cue(&mut self, maps: &SoundMaps, cue: Cue) {
+        match cue {
+            Cue::Effect(id) if self.preferences.effects => {
+                if let Some(id) = maps.event(id) {
+                    self.classified(maps, id);
+                }
+            }
+            Cue::Voice(id) if self.preferences.effects => {
+                if let Some(id) = u16::try_from(id).ok().and_then(|id| maps.voice(id)) {
+                    if self.current_voice != u16::from(id) {
+                        self.commands.push(Command::Stop(self.current_voice as u8));
+                        self.current_voice = u16::from(id);
+                    }
+                    self.classified(maps, id);
+                }
+            }
+            Cue::Direct(id) if self.preferences.effects => self.commands.push(Command::Start(id)),
+            Cue::DirectUngated(id) => self.commands.push(Command::Start(id)),
+            Cue::Stop(id) => self.commands.push(Command::Stop(id)),
+            Cue::MuteTrack { sequence, track } => {
+                self.commands.push(Command::MuteTrack { sequence, track });
+            }
+            _ => {}
+        }
+    }
+
+    /// Source music control. Returns false on degenerate random state;
+    /// retry is bounded and does not commit partial selection.
+    ///
+    /// - `maps` The maps used by this operation.
+    /// - `selector` The selector used by this operation.
+    /// - `rng` The random number generator from which to draw.
+    ///
+    /// Returns whether the music test or action succeeded.
+    pub fn music(&mut self, maps: &SoundMaps, mut selector: u16, rng: &mut GameRandom) -> bool {
+        if selector == 0 {
+            self.commands.push(Command::Stop(self.current_music as u8));
+            self.current_music = 0;
+        } else if self.preferences.music {
+            if (8..=12).contains(&selector) {
+                let mut trial = *rng;
+                let mut attempts = 0;
+                while selector == self.last_random_music {
+                    if attempts == 4096 {
+                        return false;
+                    }
+                    selector = u16::from(trial.range(0, 4)) + 8;
+                    attempts += 1;
+                }
+                *rng = trial;
+                self.last_random_music = selector;
+            }
+            if let Some(choice) = maps.music_choice(selector) {
+                if let Some(id) = choice.sequence {
+                    self.commands.push(Command::Stop(self.current_music as u8));
+                    self.current_music = u16::from(id);
+                    self.music_deadline = choice.deadline.unwrap_or(u16::MAX);
+                    self.classified(maps, id);
+                    self.published_music = u16::from(id);
+                }
+            }
+        } else if (self.music_deadline as i16) >= 0 {
+            self.commands.push(Command::Stop(self.current_music as u8));
+            self.current_music = 0;
+            self.music_deadline = u16::MAX;
+        }
+        true
+    }
+
+    /// Source mission prefix checks the signed deadline before the elapsed
+    /// clock subtracts its word-sized delta. The same RNG serves gameplay.
+    ///
+    /// - `maps` The maps used by this operation.
+    /// - `rng` The random number generator from which to draw.
+    /// - `elapsed` The number of elapsed ticks since the last observation.
+    ///
+    /// Returns whether the mission prefix test or action succeeded.
+    pub fn mission_prefix(&mut self, maps: &SoundMaps, rng: &mut GameRandom, elapsed: u16) -> bool {
+        if (self.music_deadline as i16) < 0 {
+            let mut trial = *rng;
+            let selector = u16::from(trial.range(0, 4)) + 8;
+            if !self.music(maps, selector, &mut trial) {
+                return false;
+            }
+            *rng = trial;
+        }
+        self.music_deadline = self.music_deadline.wrapping_sub(elapsed);
+        true
+    }
+}

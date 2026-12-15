@@ -1,0 +1,187 @@
+# OpenBurseg
+
+OpenBurseg is an independent, unofficial engine compatible with the European
+Sega Mega Drive release of **Dune II: The Battle for Arrakis**. You supply
+the game data locally. The project has no affiliation with or endorsement
+from the game's developers, publishers or other rights holders.
+
+## License and game data
+
+The original OpenBurseg engine, extractor, tools and documentation are
+available under the [MIT License](LICENSE). Keep the copyright and permission
+notice with copies or substantial portions of this software.
+For builds, also include the [third-party notices](THIRD_PARTY_NOTICES.md)
+and the accompanying [license texts](licenses/).
+
+The license grants no rights to the original game, its code, graphics,
+music, scripts, text or trademarks. Use only a cartridge dump you may
+lawfully make and process. Keep the ROM, extracted data and bundled web
+build local. See [Rights and distribution](LEGAL.md) for source history
+and guidance on sharing a source snapshot.
+
+## Build and play
+
+You need Rust and Cargo, plus your own unmodified European Mega Drive
+cartridge image of *Dune II: The Battle for Arrakis* (a 1 MiB raw ROM).
+Place the dump in `rom/`. The extractor checks the SHA-256 of the entire
+file. The supported image is exactly 1,048,576 bytes and has this digest.
+
+```text
+31979d1d9a5d6fe5c9ae95f3cfc1dd6f9f51e9e075268bb8a9f9ca57da847547
+```
+
+To check your dump on macOS, run the following from the checkout. On
+Linux, use `sha256sum` in place of `shasum -a 256`. A different filename
+is fine. Other revisions and headered or interleaved dumps are unsupported.
+
+```sh
+shasum -a 256 "rom/Dune II - The Battle for Arrakis (Europe).md"
+```
+
+Extract the resources and start the game using your dump's filename.
+
+```sh
+cargo run --locked -p openburseg-extractor -- "rom/Dune II - The Battle for Arrakis (Europe).md"
+cargo run --locked -p openburseg --features graphical --bin openburseg
+```
+
+The extractor creates `assets/` by default. You can pass an alternative
+output directory as its second argument; it must be new or empty. The
+desktop game reads `assets/` by default and does not open the ROM. To launch
+directly into a mission, pass the asset directory, house and mission number,
+for example `-- assets atreides 1`.
+
+If a required game resource is missing, run `openburseg-extractor` with
+your local ROM and a new or empty output directory. For browser play,
+build the [local web bundle](#browser-build) from the complete pack.
+
+Use the arrow keys to scroll, WASD or the mouse to move the cursor, Enter
+or left click to confirm, and Backspace or right click to cancel.
+
+Git ignores `rom/`, `assets/` and `target/` at the repository root. Put
+custom export directories under `target/` too. Other paths can expose
+game data to Git, including ROMs with a Markdown-like `.md` extension.
+
+## Extractor library
+
+`openburseg-extractor` is also a Rust library. Add it as a dependency and use
+the same extraction operation as the CLI:
+
+```rust
+let report = openburseg_extractor::extract("rom/your-dump.md", "assets")?;
+println!("Extracted {} resources", report.assets);
+```
+
+The exporter checks the ROM revision and validates the named resource pack
+using the engine's asset loaders. The engine has no dependency on the
+extractor.
+
+## Tests and headless tools
+
+Install the LLVM coverage tools for the active Rust toolchain:
+
+```sh
+rustup component add llvm-tools-preview
+```
+
+Run the public suite used by CI, or run the full suite with a local copy of
+the extracted assets:
+
+```sh
+python3 tools/test_coverage.py public
+python3 tools/test_coverage.py full
+```
+
+- `public` runs the asset-independent Rust tests. On macOS this includes the
+  AudioQueue smoke test, which uses synthetic audio and requires an output
+  device.
+- `full` runs all Rust tests compiled for the current platform, including the
+  tests marked ignored by Cargo, then runs the browser smoke test. It requires
+  the stock ROM and extracted `assets/` pack, an available platform audio
+  output, Node.js, Playwright, Chromium, and the `wasm32-unknown-unknown` Rust
+  target. The runner checks the asset manifest and ROM path before starting
+  tests. Set `OPENBURSEG_TEST_ROM` if the ROM uses a different path from the
+  one in [Build and play](#build-and-play).
+
+To audit test classifications, run `python3 tools/test_coverage.py full --force`
+with the local game data unavailable. Cargo continues through all Rust test
+targets, so the output shows which ignored tests passed without game data.
+Failures still make the command exit nonzero.
+
+Tests run on the host platform. CoreAudio runs on macOS, ALSA on Linux, and
+WinMM on Windows. A Linux container can run the native tests independently
+with the ALSA development package and an available PCM endpoint.
+
+Set up the browser portion of the full suite from the checkout:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo fetch --locked
+npm install --prefix target/web-smoke --no-audit --no-fund playwright@1.66.0
+PLAYWRIGHT_BROWSERS_PATH="$PWD/target/web-smoke/browsers" \
+  target/web-smoke/node_modules/.bin/playwright install --only-shell chromium
+```
+
+Each mode writes text and JSON summaries plus a per-line `lines.lcov` report
+under `target/coverage/<mode>/`. The percentage covers native Rust workspace
+executables, including the Rust test harness code mapped by LLVM. The browser
+smoke test checks WebAssembly and JavaScript separately. CI uploads the public
+coverage summaries as a build artifact. Pass `--offline` to use cached Cargo
+dependencies.
+
+```sh
+cargo run --locked -p openburseg --bin openburseg-check -- verify-assets assets
+cargo run --locked -p openburseg --bin openburseg-check -- simulate assets a 1 1000
+```
+
+On Unix, `python3 tools/cargo_guard.py` can be used in place of `cargo` for
+guarded local builds.
+
+## Source layout and checks
+
+- `src/world/` contains mission state, rules, and simulation. The scheduler
+  coordinates actor passes, campaign transitions, and suspended modal input.
+- `src/presentation/` prepares and renders game state. The graphical entry
+  point is `src/bin/play.rs`. Its frame phases live in `src/bin/host/`.
+- `extractor/src/` reads a local cartridge image and writes the named asset
+  pack. The engine and graphical host consume the pack independently.
+- `tools/source-check/` contains the Rust source validator used in CI.
+
+Run the same source check locally with:
+
+```sh
+cargo run --locked -p openburseg-source-check
+```
+
+The check limits tracked and non-ignored project files to 1000 physical lines,
+including tests. Production Rust files need a module summary (`//!`) and
+Rustdoc for item declarations (`///`). Describe named inputs in a Markdown list
+and non-unit outputs in a `Returns` sentence or section. For example, use this format for a coordinate lookup.
+
+```text
+/// Locate a visible cell within the battlefield viewport.
+///
+/// - `column` The zero-based column in the viewport.
+/// - `row` The zero-based row in the viewport.
+///
+/// Returns the world cell if it is inside the active map.
+```
+
+Test-only declarations are identified from Rust configuration and standard Cargo
+test targets. Platform-specific production code is checked in the same run.
+
+## Browser build
+
+On a Unix host with Python 3, the Rust WebAssembly target, and the locked
+Cargo dependencies available locally:
+
+```sh
+rustup target add wasm32-unknown-unknown
+python3 tools/build_web.py
+python3 -m http.server --bind 127.0.0.1 --directory target/web 8000
+```
+
+Open <http://127.0.0.1:8000>. A keyboard or pointer gesture activates audio.
+The build puts the extracted game data in `target/web/assets.pack`. Anyone
+who can reach the server can download that file. Keep the server bound to
+loopback and exclude the entire build directory from public hosting.

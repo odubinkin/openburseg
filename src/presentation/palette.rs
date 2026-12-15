@@ -1,0 +1,603 @@
+//! Logical 3-bit channel transitions and display-observation waits.
+//! Whole-screen black transitions can recolor a frozen canonical raster
+//! without retaining device palette addresses or emulating video hardware.
+
+use super::Raster;
+
+/// Type alias for the palette used by palette.
+pub type Palette = [u16; 64];
+/// Mission fade delay on this subsystem's clock.
+pub const MISSION_FADE_DELAY: u16 = 3;
+
+/// Equal full words survive; otherwise move each color channel one step.
+///
+/// - `old` The old used by this operation.
+/// - `goal` The goal used by this operation.
+///
+/// Returns the color step.
+pub fn color_step(old: u16, goal: u16) -> u16 {
+    if old == goal {
+        return old;
+    }
+    [(0xe, 2), (0xe0, 0x20), (0xe00, 0x200)]
+        .into_iter()
+        .map(|(mask, step)| {
+            let (x, y) = (old & mask, goal & mask);
+            if x < y {
+                x + step
+            } else if x > y {
+                x - step
+            } else {
+                x
+            }
+        })
+        .fold(0, |a, b| a | b)
+}
+
+/// Return equality BEFORE applying this pass. The final equal pass is
+/// itself published and followed by the complete observation wait.
+///
+/// - `colors` The colors to update.
+/// - `target` The selected entity, cell, or other target.
+///
+/// Returns whether the palette pass test or action succeeded.
+pub fn palette_pass(colors: &mut Palette, target: &Palette) -> bool {
+    let equal = colors == target;
+    for (color, &goal) in colors.iter_mut().zip(target) {
+        *color = color_step(*color, goal);
+    }
+    equal
+}
+
+/// The palette fade used by the palette module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaletteFade {
+    /// The colors stored for this palette fade.
+    colors: Palette,
+    /// The selected entity, cell, or other target.
+    target: Palette,
+    /// The delay stored for this palette fade.
+    delay: u32,
+    /// The remaining stored for this palette fade.
+    remaining: u32,
+    /// The passes stored for this palette fade.
+    passes: u32,
+    /// Whether equal before applies to this palette fade.
+    equal_before: bool,
+}
+
+impl PaletteFade {
+    /// Construct the palette fade with the supplied initial state.
+    ///
+    /// - `colors` The colors used by this operation.
+    /// - `target` The selected entity, cell, or other target.
+    /// - `delay` The delay used by this operation.
+    ///
+    /// Returns the constructed palette fade.
+    pub fn new(colors: Palette, target: Palette, delay: u16) -> Self {
+        let delay = if delay == 0 { 65536 } else { u32::from(delay) };
+        let mut state = Self {
+            colors,
+            target,
+            delay,
+            remaining: 0,
+            passes: 0,
+            equal_before: false,
+        };
+        state.pass();
+        state
+    }
+    /// Apply the pass operation to the palette fade.
+    fn pass(&mut self) {
+        self.equal_before = palette_pass(&mut self.colors, &self.target);
+        self.remaining = self.delay;
+        self.passes += 1;
+    }
+    /// Obtain the colors for the palette fade.
+    ///
+    /// Returns the colors.
+    pub fn colors(&self) -> &Palette {
+        &self.colors
+    }
+    /// Read the passes recorded in the palette fade.
+    ///
+    /// Returns the passes.
+    pub fn passes(&self) -> u32 {
+        self.passes
+    }
+    /// Check the awaiting publication condition for the palette fade.
+    ///
+    /// Returns whether the awaiting publication test or action succeeded.
+    pub(crate) fn awaiting_publication(&self) -> bool {
+        self.remaining == self.delay
+    }
+    /// Obtain the blacken published pixel buffer for the palette fade.
+    ///
+    /// - `raster` The destination or source pixel buffer.
+    ///
+    /// Returns the blacken published pixel buffer.
+    pub fn blacken_published_raster(&self, raster: Raster) -> Raster {
+        let passes = self.passes - u32::from(self.awaiting_publication());
+        blacken(raster, passes)
+    }
+    /// Check the equal before condition for the palette fade.
+    ///
+    /// Returns whether the equal before test or action succeeded.
+    pub fn equal_before(&self) -> bool {
+        self.equal_before
+    }
+    /// Check the finished condition for the palette fade.
+    ///
+    /// Returns whether the finished test or action succeeded.
+    pub fn finished(&self) -> bool {
+        self.remaining == 0
+    }
+    /// Consume exactly one distinct display observation, never wall time.
+    ///
+    /// Returns whether the observe test or action succeeded.
+    pub fn observe(&mut self) -> bool {
+        if self.remaining > 0 {
+            self.remaining -= 1;
+            if self.remaining == 0 && !self.equal_before {
+                self.pass();
+            }
+        }
+        self.finished()
+    }
+}
+
+/// The scenario loader already publishes its stock battlefield palette.
+/// The following reveal still publishes an equal color pass and waits
+/// three display observations; the cold caller has one additional wait.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissionEntry {
+    /// The fade stored for this mission entry.
+    fade: PaletteFade,
+    /// Whether cold reset applies to this mission entry.
+    cold_reset: bool,
+    /// Whether ready applies to this mission entry.
+    ready: bool,
+    /// The blanked observations stored for this mission entry.
+    blanked_observations: usize,
+}
+
+impl MissionEntry {
+    /// Construct the mission entry with the supplied initial state.
+    ///
+    /// - `palette` The color palette used for selection or rendering.
+    /// - `cold` Whether cold applies to this operation.
+    ///
+    /// Returns the constructed mission entry.
+    pub fn new(palette: Palette, cold: bool) -> Self {
+        Self {
+            fade: PaletteFade::new(palette, palette, MISSION_FADE_DELAY),
+            cold_reset: cold,
+            ready: false,
+            blanked_observations: 0,
+        }
+    }
+
+    /// Obtain the after briefing for the mission entry.
+    ///
+    /// - `assets` The loaded game assets and tables used for this operation.
+    /// - `cold` Whether cold applies to this operation.
+    ///
+    /// Returns the constructed mission entry.
+    pub fn after_briefing(assets: &crate::assets::GameAssets, cold: bool) -> Self {
+        let mut entry = Self::new(assets.battlefield.atlas.palette, cold);
+        // The cleared map waits through the equal black pass, one
+        // initial map publication, the terrain and palette, and the
+        // common sprite art. The last blank observation publishes the
+        // loaded HUD before the reveal. No actor or input callback runs.
+        // Cold campaign entry retains the title's one-observation fade
+        // delay until the loader returns. Mission reloads retain three.
+        let loader_fade_delay = if cold { 1 } else { MISSION_FADE_DELAY };
+        entry.blanked_observations = usize::from(loader_fade_delay)
+            + 1
+            + assets.screens.tiles[&4].chunks.len()
+            + 1
+            + assets.battlefield.atlas.common.len()
+            + 1;
+        entry
+    }
+
+    /// Check the loading condition for the mission entry.
+    ///
+    /// Returns whether the loading test or action succeeded.
+    pub fn loading(&self) -> bool {
+        self.blanked_observations != 0
+    }
+
+    /// Obtain the colors for the mission entry.
+    ///
+    /// Returns the colors.
+    pub fn colors(&self) -> &Palette {
+        if self.loading() {
+            &[0; 64]
+        } else {
+            self.fade.colors()
+        }
+    }
+
+    /// Consume a distinct display observation. The actor/input clock
+    /// remains frozen until this returns true, and completion is idempotent.
+    ///
+    /// - `assets` The loaded game assets and tables used for this operation.
+    /// - `simulation` The simulation to update.
+    ///
+    /// Returns the observe.
+    pub fn observe(
+        &mut self,
+        assets: &crate::assets::GameAssets,
+        simulation: &mut crate::world::scheduler::MissionSimulation,
+    ) -> crate::assets::Result<bool> {
+        if self.ready {
+            return Ok(true);
+        }
+        if self.loading() {
+            if self.blanked_observations == 1 {
+                simulation.mission_entry_display(assets);
+            } else {
+                simulation.pause_interrupt();
+            }
+            self.blanked_observations -= 1;
+            return Ok(false);
+        }
+        simulation.mission_entry_display(assets);
+        if !self.fade.finished() {
+            if !self.fade.observe() || self.cold_reset {
+                return Ok(false);
+            }
+        }
+        simulation.finish_mission_entry(assets, self.cold_reset)?;
+        self.ready = true;
+        Ok(true)
+    }
+}
+
+/// The loaded mission remains black until the common art, terrain and
+/// palette observations finish. This state advances the display callback
+/// without running the suspended input tail or actor pass.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissionReturnLoading {
+    /// The remaining stored for this mission return loading.
+    remaining: usize,
+    /// The mission observations stored for this mission return loading.
+    mission_observations: usize,
+    /// The marker observation stored for this mission return loading.
+    marker_observation: usize,
+    /// Whether settings applies to this mission return loading.
+    settings: bool,
+}
+
+impl MissionReturnLoading {
+    /// Construct the mission return loading with the supplied initial state.
+    ///
+    /// - `assets` The loaded game assets and tables used for this operation.
+    /// - `refresh_frigate` Whether to refresh frigate.
+    /// - `settings` Whether settings applies to this operation.
+    ///
+    /// Returns the constructed mission return loading.
+    pub(crate) fn new(assets: &crate::assets::GameAssets, refresh_frigate: bool, settings: bool) -> Self {
+        use crate::battlefield::{BuildingMarkerFrames, TILE_BYTES};
+        let terrain = &assets.screens.tiles[&4].chunks;
+        let mut loaded_tiles = 0;
+        let marker_batch = terrain
+            .iter()
+            .position(|chunk| {
+                loaded_tiles += usize::from(chunk.declared) / TILE_BYTES;
+                loaded_tiles > usize::from(BuildingMarkerFrames::FIRST)
+            })
+            .expect("stock selector four includes the owner marker tiles");
+        let mission_observations = usize::from(refresh_frigate) + terrain.len() + 1;
+        Self {
+            remaining: assets.battlefield.atlas.common.len() + mission_observations,
+            mission_observations,
+            marker_observation: terrain.len() + 1 - marker_batch,
+            settings,
+        }
+    }
+
+    /// Check the mission assets starting condition for the mission return loading.
+    ///
+    /// Returns whether the mission assets starting test or action succeeded.
+    pub fn mission_assets_starting(&self) -> bool {
+        self.remaining == self.mission_observations
+    }
+
+    /// Check the settings condition for the mission return loading.
+    ///
+    /// Returns whether the settings test or action succeeded.
+    pub(crate) fn settings(&self) -> bool {
+        self.settings
+    }
+
+    /// Check the loading mission assets condition for the mission return loading.
+    ///
+    /// Returns whether the loading mission assets test or action succeeded.
+    pub(crate) fn loading_mission_assets(&self) -> bool {
+        self.remaining <= self.mission_observations
+    }
+
+    /// Check the observe condition for the mission return loading.
+    ///
+    /// - `simulation` The simulation to update.
+    ///
+    /// Returns whether the observe test or action succeeded.
+    pub fn observe(&mut self, simulation: &mut crate::world::scheduler::MissionSimulation) -> bool {
+        if self.remaining == 0 {
+            return true;
+        }
+        if self.remaining == self.marker_observation {
+            // Queue service restores the base image before the periodic
+            // callback, which may replace it on this same observation.
+            simulation.restore_loaded_marker();
+        }
+        simulation.modal_gameplay_display_tick();
+        self.remaining -= 1;
+        self.remaining == 0
+    }
+}
+
+/// The possible fade direction values used by palette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FadeDirection {
+    /// The black alternative for fade direction.
+    Black,
+    /// The reveal alternative for fade direction.
+    Reveal,
+}
+
+/// Hidden asset publications before the window's first projected frame.
+/// The surrounding clear, card and palette work belong to their callers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModalWindow {
+    /// The settings alternative for modal window.
+    Settings,
+    /// The password alternative for modal window.
+    Password,
+    /// The production alternative for modal window.
+    Production,
+    /// The starport alternative for modal window.
+    Starport,
+}
+
+impl ModalWindow {
+    /// Obtain the loading observations for the modal window.
+    ///
+    /// - `assets` The loaded game assets and tables used for this operation.
+    ///
+    /// Returns the loading observations.
+    pub fn loading_observations(self, assets: &crate::assets::GameAssets) -> usize {
+        let selector = match self {
+            Self::Settings => 14,
+            Self::Password => 10,
+            Self::Production => 5,
+            Self::Starport => 6,
+        };
+        let screen = &assets.screens.screens[selector];
+        // 021B90's cursor is queued ahead of the first full tile batch.
+        let cursor = usize::from(self == Self::Settings);
+        cursor + assets.screens.tiles[&screen.tile_bank].chunks.len()
+            + usize::from(screen.map.is_some())
+            + usize::from(screen.shared_font)
+            + usize::from(self == Self::Password)
+    }
+
+    /// Obtain the panel loading observations for the modal window.
+    ///
+    /// - `assets` The loaded game assets and tables used for this operation.
+    /// - `world` The mission world with the current entity and terrain state.
+    /// - `producer` The facility producing or offering the selected item.
+    ///
+    /// Returns the panel loading observations.
+    pub fn panel_loading_observations(
+        self,
+        assets: &crate::assets::GameAssets,
+        world: &crate::world::World,
+        producer: crate::world::BuildingId,
+    ) -> usize {
+        // Both panels clear the hidden window before loading it. Ordinary
+        // production drains the cursor and power art, then each grid icon.
+        // Starport shares its icon uploads with the card and font wait.
+        let ordinary_icons = if self == Self::Production {
+            1 + world.ordinary_product_grid(assets, producer).len()
+        } else {
+            0
+        };
+        1 + self.loading_observations(assets) + ordinary_icons
+    }
+}
+
+/// Keep an outgoing modal raster during fade-to-black, or hold the
+/// already-colored mission raster through selector four's equal pass.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RasterFade {
+    /// The original stored for this pixel buffer fade.
+    original: Raster,
+    /// The state stored for this pixel buffer fade.
+    state: PaletteFade,
+    /// The direction stored for this pixel buffer fade.
+    direction: FadeDirection,
+}
+
+impl RasterFade {
+    /// Construct the pixel buffer fade with the supplied initial state.
+    ///
+    /// - `original` The original used by this operation.
+    /// - `palette` The color palette used for selection or rendering.
+    /// - `direction` The direction used by this operation.
+    ///
+    /// Returns the constructed pixel buffer fade.
+    pub fn new(original: Raster, palette: Palette, direction: FadeDirection) -> Self {
+        Self::with_delay(original, palette, direction, MISSION_FADE_DELAY)
+    }
+
+    /// Construct or update the pixel buffer fade with the supplied delay.
+    ///
+    /// - `original` The original used by this operation.
+    /// - `palette` The color palette used for selection or rendering.
+    /// - `direction` The direction used by this operation.
+    /// - `delay` The delay used by this operation.
+    ///
+    /// Returns the updated pixel buffer fade.
+    pub fn with_delay(
+        original: Raster,
+        palette: Palette,
+        direction: FadeDirection,
+        delay: u16,
+    ) -> Self {
+        let (from, to) = match direction {
+            FadeDirection::Black => (palette, [0; 64]),
+            FadeDirection::Reveal => (palette, palette),
+        };
+        Self {
+            original,
+            state: PaletteFade::new(from, to, delay),
+            direction,
+        }
+    }
+    /// Read the direction recorded in the pixel buffer fade.
+    ///
+    /// Returns the direction.
+    pub fn direction(&self) -> FadeDirection {
+        self.direction
+    }
+    /// Check the observe condition for the pixel buffer fade.
+    ///
+    /// Returns whether the observe test or action succeeded.
+    pub fn observe(&mut self) -> bool {
+        self.state.observe()
+    }
+    /// Check the finished condition for the pixel buffer fade.
+    ///
+    /// Returns whether the finished test or action succeeded.
+    pub fn finished(&self) -> bool {
+        self.state.finished()
+    }
+
+    /// Update the undimmed surface when the outgoing display is still live.
+    ///
+    /// - `raster` The destination or source pixel buffer.
+    pub fn replace_frame(&mut self, raster: Raster) {
+        self.original = raster;
+    }
+
+    /// Observe the panel transition.
+    ///
+    /// - `assets` The loaded game assets and tables used for this operation.
+    /// - `simulation` The simulation to update.
+    /// - `entering` Whether entering applies to this operation.
+    ///
+    /// Returns whether the panel transition test or action succeeded.
+    pub fn observe_panel_transition(
+        &mut self,
+        assets: &crate::assets::GameAssets,
+        simulation: &mut crate::world::scheduler::MissionSimulation,
+        entering: bool,
+    ) -> bool {
+        if entering && self.state.finished() {
+            simulation.panel_entry_tick(assets);
+            return true;
+        }
+        match self.direction {
+            FadeDirection::Black if !entering => simulation.panel_transition_tick(),
+            _ => simulation.modal_gameplay_display_tick(),
+        }
+        self.observe() && !entering
+    }
+    /// Settings disables the display after fading out the previous screen.
+    /// The cleared window waits one more display tick before its assets.
+    ///
+    /// - `simulation` The simulation to update.
+    /// - `gameplay_callback` Whether gameplay callback applies to this operation.
+    ///
+    /// Returns whether the settings entry test or action succeeded.
+    pub fn observe_settings_entry(
+        &mut self,
+        simulation: &mut crate::world::scheduler::MissionSimulation,
+        gameplay_callback: bool,
+    ) -> bool {
+        if self.state.finished() {
+            simulation.pause_interrupt();
+            return true;
+        }
+        if gameplay_callback {
+            simulation.modal_gameplay_display_tick();
+        } else {
+            simulation.pause_interrupt();
+        }
+        self.observe();
+        false
+    }
+    /// Obtain the pixel buffer for the pixel buffer fade.
+    ///
+    /// Returns the pixel buffer.
+    pub fn raster(&self) -> Raster {
+        match self.direction {
+            FadeDirection::Black => self.state.blacken_published_raster(self.original.clone()),
+            FadeDirection::Reveal => self.original.clone(),
+        }
+    }
+}
+
+/// Obtain the blacken for the palette.
+///
+/// - `raster` The destination or source pixel buffer.
+/// - `passes` The passes used by this operation.
+///
+/// Returns the blacken.
+fn blacken(mut raster: Raster, passes: u32) -> Raster {
+    let steps = passes.min(7) as u16;
+    let mut table = [0; 256];
+    for (byte, result) in table.iter_mut().enumerate() {
+        let level = (byte as u16 * 7 + 127) / 255;
+        let next = level.saturating_sub(steps);
+        *result = (next * 255 / 7) as u8;
+    }
+    for pixel in raster.rgba.chunks_exact_mut(4) {
+        for channel in &mut pixel[..3] {
+            *channel = table[usize::from(*channel)];
+        }
+    }
+    raster
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::battlefield::color_rgb;
+
+    #[test]
+    fn native_palette_raster_uses_exact_source_levels_and_final_equal_wait() {
+        let palette = std::array::from_fn(|i| {
+            ((i as u16 & 7) << 1) | (((i as u16 / 8) & 7) << 5) | (((i as u16 + 3) & 7) << 9)
+        });
+        let mut raster = Raster::new(64, 1);
+        for (x, &c) in palette.iter().enumerate() {
+            raster.put(x, 0, color_rgb(c));
+        }
+        let mut fade = RasterFade::new(raster.clone(), palette, FadeDirection::Black);
+        let mut displayed = palette;
+        for observation in 0..24 {
+            let frame = fade.raster();
+            for (x, &c) in displayed.iter().enumerate() {
+                assert_eq!(&frame.rgba[x * 4..x * 4 + 3], &color_rgb(c));
+                assert_eq!(frame.rgba[x * 4 + 3], 255);
+            }
+            displayed = *fade.state.colors();
+            assert_eq!(fade.observe(), observation == 23);
+        }
+        let mut reveal = RasterFade::new(raster.clone(), palette, FadeDirection::Reveal);
+        for observation in 0..3 {
+            assert_eq!(reveal.raster(), raster);
+            assert_eq!(reveal.observe(), observation == 2);
+        }
+        assert!(reveal.observe());
+        let mut equal = PaletteFade::new([0; 64], [0; 64], 3);
+        assert!(equal.equal_before());
+        assert!(!equal.observe());
+        assert!(!equal.observe());
+        assert!(equal.observe());
+    }
+}

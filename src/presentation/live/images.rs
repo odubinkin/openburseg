@@ -1,0 +1,315 @@
+//! Retained image publication for the battlefield. An observation accepts
+//! an ordered batch of image bytes; a split write keeps its exact offset.
+use super::{
+    cursor::CursorPublication,
+    descriptors::{credit_graphic, credit_tile, radar_graphic, retained_hud_graphic},
+    hud::HudBarHistory,
+    projection::UiRole,
+};
+use crate::{
+    assets::GameAssets,
+    battlefield::{
+        sprites::{SharedSpriteBank, SharedSpriteImages, SpriteImageUpdate},
+        TileChunk, TILE_BYTES,
+    },
+    world::World,
+};
+use std::{collections::{BTreeMap, VecDeque}, sync::Arc};
+
+/// Image bytes per observation used by images.
+const IMAGE_BYTES_PER_OBSERVATION: usize = 4_488;
+/// HUD images used by images.
+pub(super) const HUD_IMAGES: [UiRole; 4] = [
+    UiRole::Primary, UiRole::PrimaryBar, UiRole::Secondary, UiRole::SecondaryBar,
+];
+
+/// The possible image bank values used by images.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum ImageBank {
+    /// The shared alternative for image bank.
+    Shared(SharedSpriteBank),
+    /// The frigate alternative for image bank.
+    Frigate,
+    /// The periodic alternative for image bank.
+    Periodic(usize),
+    /// The HUD alternative for image bank.
+    Hud(UiRole),
+}
+
+/// Periodic banks used by images.
+const PERIODIC_BANKS: [ImageBank; 4] = [
+    ImageBank::Shared(SharedSpriteBank::Dust),
+    ImageBank::Periodic(1),
+    ImageBank::Periodic(2),
+    ImageBank::Periodic(3),
+];
+
+/// The possible image write values used by images.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ImageWrite {
+    /// The replace alternative for image write.
+    Replace(ImageBank, Arc<TileChunk>),
+    /// The credit alternative for image write.
+    Credit {
+        /// The zero-based index into the relevant sequence.
+        index: usize,
+        /// The glyph stored for this credit.
+        glyph: u8 },
+}
+
+/// The image publication used by the images module.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct ImagePublication {
+    /// The banks stored for this image publication.
+    banks: BTreeMap<ImageBank, Arc<TileChunk>>,
+    /// The bar sources stored for this image publication.
+    bar_sources: [Option<Arc<TileChunk>>; 2],
+    /// The waiting stored for this image publication.
+    waiting: VecDeque<ImageWrite>,
+    /// The written stored for this image publication.
+    written: usize,
+    /// The HUD tail stored for this image publication.
+    hud_tail: VecDeque<(usize, ImageWrite)>,
+}
+
+impl ImagePublication {
+    /// Obtain the seed for the image publication.
+    ///
+    /// - `assets` The loaded game assets and tables used for this operation.
+    /// - `world` The mission world with the current entity and terrain state.
+    /// - `credits` The current credit amount.
+    /// - `history` The history, if supplied.
+    ///
+    /// Returns the constructed image publication.
+    pub(super) fn seed(
+        assets: &GameAssets, world: &World, credits: u32, history: Option<HudBarHistory>,
+    ) -> Self {
+        let mut publication = Self::default();
+        let sprites = &assets.battlefield.sprites;
+        for bank in SharedSpriteImages::BANKS {
+            if let Some(graphic) = world.map.shared_sprite_images().graphic(bank, sprites) {
+                publication.banks.insert(ImageBank::Shared(bank), Arc::new(graphic.clone()));
+            }
+        }
+        let variant = usize::from(world.map.frigate_variant().unwrap_or(3));
+        publication.banks.insert(ImageBank::Frigate, Arc::new(sprites.frigate_variants[variant].clone()));
+        for (index, bank) in PERIODIC_BANKS.into_iter().enumerate() {
+            let group = usize::from(index != 0);
+            if let Some(phase) = world.map.periodic_tile_phases()[group] {
+                let graphic = &assets.battlefield.atlas.periodic[phase * 4 + index];
+                publication.banks.insert(bank, Arc::new(graphic.clone()));
+            }
+        }
+        if let Some(history) = history {
+            for role in HUD_IMAGES {
+                if let Some(graphic) = retained_hud_graphic(assets, role, history) {
+                    publication.banks.insert(ImageBank::Hud(role), Arc::new(graphic));
+                }
+            }
+        }
+        publication.banks.insert(ImageBank::Hud(UiRole::Credits), Arc::new(credit_graphic(assets, credits)));
+        publication.banks.insert(ImageBank::Hud(UiRole::Radar), Arc::new(radar_graphic(assets, world)));
+        publication
+    }
+
+    /// Obtain the bank for the image publication.
+    ///
+    /// - `bank` The resource or memory bank to use.
+    ///
+    /// Returns the bank if it is available.
+    pub(super) fn bank(&self, bank: ImageBank) -> Option<&Arc<TileChunk>> {
+        self.banks.get(&bank)
+    }
+
+    /// Obtain the terrain banks for the image publication.
+    ///
+    /// Returns the terrain banks values in the order shown by the signature.
+    pub(super) fn terrain_banks(&self) -> [Option<Arc<TileChunk>>; 4] {
+        PERIODIC_BANKS.map(|bank| self.bank(bank).cloned())
+    }
+
+    /// Input-tail writes follow requests already emitted by the action,
+    /// but precede requests produced by the ensuing actor pass.
+    ///
+    /// - `after` The after used by this operation.
+    /// - `role` The role used by this operation.
+    /// - `graphic` The graphic used by this operation.
+    pub(super) fn stage_hud(&mut self, after: usize, role: UiRole, graphic: TileChunk) {
+        let bank = ImageBank::Hud(role);
+        let graphic = Arc::new(graphic);
+        if let Some(index) = Self::bar_index(bank) {
+            // Bar requests read the shared painting scratch at the
+            // observation, including a remainder from an older request.
+            self.bar_sources[index] = Some(Arc::clone(&graphic));
+        }
+        self.hud_tail.push_back((after, ImageWrite::Replace(bank, graphic)));
+    }
+
+    /// Stage the frame.
+    ///
+    /// - `assets` The loaded game assets and tables used for this operation.
+    /// - `updates` The updates used by this operation.
+    /// - `credit_suffix` The credit suffix used by this operation.
+    /// - `credits` The current credit amount.
+    pub(super) fn stage_frame(
+        &mut self, assets: &GameAssets, updates: Vec<SpriteImageUpdate>,
+        mut credit_suffix: impl FnMut(u32) -> Vec<(usize, u8)>, credits: u32,
+    ) {
+        let sprites = &assets.battlefield.sprites;
+        let periodic = &assets.battlefield.atlas.periodic;
+        for (index, update) in updates.into_iter().enumerate() {
+            while self.hud_tail.front().is_some_and(|(after, _)| *after <= index) {
+                self.waiting.push_back(self.hud_tail.pop_front().unwrap().1);
+            }
+            match update {
+                SpriteImageUpdate::Shared { bank, slot } => self.stage(
+                    ImageBank::Shared(bank), sprites.slots[usize::from(slot)].graphic.as_ref().unwrap(),
+                ),
+                SpriteImageUpdate::Frigate(variant) => self.stage(
+                    ImageBank::Frigate, &sprites.frigate_variants[usize::from(variant)],
+                ),
+                SpriteImageUpdate::Periodic { group, phase } => {
+                    let indices = if group == 0 { 0..1 } else { 1..4 };
+                    for i in indices {
+                        self.stage(PERIODIC_BANKS[i], &periodic[phase * 4 + i]);
+                    }
+                }
+                SpriteImageUpdate::Credits(value) => self.stage_credits(credit_suffix(value)),
+                SpriteImageUpdate::RadarImage(image) => {
+                    let bank = ImageBank::Hud(UiRole::Radar);
+                    let first = self.banks[&bank].first;
+                    let mut graphic = TileChunk { first, bytes: vec![0; 512] };
+                    for y in 0..32 {
+                        let row = assets.radar.image_row(image, y);
+                        let packed = std::array::from_fn::<_, 16, _>(|x| (row[x * 2] << 4) | row[x * 2 + 1]);
+                        Self::write_radar_row(&mut graphic.bytes, y, &packed);
+                    }
+                    self.waiting.push_back(ImageWrite::Replace(bank, Arc::new(graphic)));
+                }
+                SpriteImageUpdate::RadarRow { y, packed } => {
+                    let bank = self.banks.get_mut(&ImageBank::Hud(UiRole::Radar)).unwrap();
+                    Self::write_radar_row(&mut Arc::make_mut(bank).bytes, y, &packed);
+                }
+                SpriteImageUpdate::RadarClear(house) => {
+                    let bank = self.banks.get_mut(&ImageBank::Hud(UiRole::Radar)).unwrap();
+                    let bytes = &mut Arc::make_mut(bank).bytes;
+                    for y in 0..64 {
+                        let row = assets.radar.initial_row(house, y);
+                        let packed = std::array::from_fn::<_, 32, _>(|x| (row[x * 2] << 4) | row[x * 2 + 1]);
+                        Self::write_radar_row(bytes, y, &packed);
+                    }
+                }
+            }
+        }
+        self.waiting.extend(self.hud_tail.drain(..).map(|(_, write)| write));
+        self.stage_credits(credit_suffix(credits));
+    }
+
+    /// Apply the stage operation to the image publication.
+    ///
+    /// - `bank` The resource or memory bank to use.
+    /// - `graphic` The graphic used by this operation.
+    fn stage(&mut self, bank: ImageBank, graphic: &TileChunk) {
+        self.waiting.push_back(ImageWrite::Replace(bank, Arc::new(graphic.clone())));
+    }
+
+    /// Stage the credits.
+    ///
+    /// - `glyphs` The glyphs used by this operation.
+    fn stage_credits(&mut self, glyphs: Vec<(usize, u8)>) {
+        self.waiting.extend(glyphs.into_iter().map(|(index, glyph)| ImageWrite::Credit { index, glyph }));
+    }
+
+    // Map rows write directly; the animation writes only its first
+    // quadrant from the deferred image queue.
+    /// Write the radar row.
+    ///
+    /// - `bytes` The byte sequence to read, copy, or interpret.
+    /// - `y` The vertical coordinate.
+    /// - `packed` The packed used by this operation.
+    fn write_radar_row(bytes: &mut [u8], y: usize, packed: &[u8]) {
+        for (x, tile_row) in packed.chunks_exact(4).enumerate() {
+            let quadrant = y / 32 * 2 + x / 4;
+            let tile = quadrant * 16 + x % 4 * 4 + y % 32 / 8;
+            let offset = tile * TILE_BYTES + y % 8 * 4;
+            bytes[offset..offset + 4].copy_from_slice(tile_row);
+        }
+    }
+
+    /// Obtain the bar index for the image publication.
+    ///
+    /// - `bank` The resource or memory bank to use.
+    ///
+    /// Returns the bar index if it is available.
+    fn bar_index(bank: ImageBank) -> Option<usize> {
+        match bank {
+            ImageBank::Hud(UiRole::PrimaryBar) => Some(0),
+            ImageBank::Hud(UiRole::SecondaryBar) => Some(1),
+            _ => None,
+        }
+    }
+
+    /// Return whether this observation had pending image writes to accept.
+    ///
+    /// - `assets` The loaded game assets and tables used for this operation.
+    /// - `cursor` The current pointer position or cursor state.
+    /// - `display_blanked` Whether to display blanked.
+    ///
+    /// Returns whether the accept test or action succeeded.
+    pub(super) fn accept(
+        &mut self, assets: &GameAssets, cursor: &mut CursorPublication, display_blanked: bool,
+    ) -> bool {
+        let had_pending = !self.waiting.is_empty();
+        let mut remaining = if display_blanked { usize::MAX } else { IMAGE_BYTES_PER_OBSERVATION };
+        while remaining != 0 {
+            let Some(write) = self.waiting.front() else { break };
+            let live_bar = match write {
+                ImageWrite::Replace(bank, _) => Self::bar_index(*bank).and_then(|i| self.bar_sources[i].as_ref()),
+                ImageWrite::Credit { .. } => None,
+            };
+            let length = match write {
+                ImageWrite::Replace(_, graphic) => graphic.bytes.len(),
+                ImageWrite::Credit { .. } => TILE_BYTES,
+            };
+            let end = self.written + remaining.min(length - self.written);
+            let range = self.written..end;
+            match write {
+                ImageWrite::Replace(bank, graphic) if range.len() == length
+                    && *bank != ImageBank::Hud(UiRole::Radar) =>
+                {
+                    self.banks.insert(*bank, Arc::clone(live_bar.unwrap_or(graphic)));
+                }
+                ImageWrite::Replace(bank, graphic) => {
+                    let graphic = live_bar.unwrap_or(graphic);
+                    let destination = self.banks.entry(*bank).or_insert_with(|| {
+                        let mut initial = graphic.as_ref().clone();
+                        for (index, chunk) in initial.bytes.chunks_exact_mut(TILE_BYTES).enumerate() {
+                            let tile = assets.battlefield.atlas.tile(initial.first + index as u16, None);
+                            chunk.copy_from_slice(tile.unwrap_or(&[0; TILE_BYTES]));
+                        }
+                        Arc::new(initial)
+                    });
+                    debug_assert_eq!(destination.first, graphic.first);
+                    Arc::make_mut(destination).bytes[range.clone()]
+                        .copy_from_slice(&graphic.bytes[range.clone()]);
+                }
+                ImageWrite::Credit { index, glyph } if *index >= 6 => {
+                    cursor.write_credit_bytes(assets, index - 6, *glyph, range.clone());
+                }
+                ImageWrite::Credit { index, glyph } => {
+                    let bank = self.banks.get_mut(&ImageBank::Hud(UiRole::Credits)).unwrap();
+                    let at = index * TILE_BYTES;
+                    Arc::make_mut(bank).bytes[at + range.start..at + range.end]
+                        .copy_from_slice(&credit_tile(assets, *glyph)[range.clone()]);
+                }
+            }
+            remaining -= range.len();
+            self.written = end;
+            if end == length {
+                self.waiting.pop_front();
+                self.written = 0;
+            }
+        }
+        had_pending
+    }
+}

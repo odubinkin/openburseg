@@ -1,0 +1,524 @@
+//! Native and browser host state and the ordered phases of a rendered frame.
+
+use macroquad::prelude::*;
+use openburseg::{
+    assets::GameAssets,
+    campaign::{
+        briefing::{BriefingFlow, Outcome as BriefingOutcome},
+        finale::{Finale, Origin, Phase as FinalePhase},
+        BannerState, BannerTransition, CampaignEnding, ResultPhase, StatisticsProgress, Transition,
+    },
+    pause::{HouseChooser, Key, Outcome as PauseOutcome, PauseMenu, PauseOpening},
+    presentation::{
+        live::{
+            self,
+            navigation::{Button, Navigation},
+            Camera, HEIGHT, WIDTH,
+        },
+        palette::{FadeDirection, MissionEntry, MissionReturnLoading, ModalWindow, RasterFade},
+        Raster,
+    },
+    world::{
+        control::{product::ProductModal, Control, Input, InputResult},
+        scheduler::{MissionSimulation, Progress},
+        BuildingId,
+    },
+};
+use std::time::Duration;
+
+use super::{audio_output::HostAudio, frame_clock::FrameClock, startup_host};
+
+mod entry;
+mod gameplay;
+mod results;
+mod screens;
+
+/// State retained across rendered frames. Fields follow the original local drop order.
+struct Host {
+    /// Accumulator for palette fades and return loading.
+    fade_clock: FrameClock,
+    /// Pending restoration of mission graphics and retained input.
+    return_loading: Option<MissionReturnLoading>,
+    /// Whether the first panel observation still needs to show its palette.
+    panel_palette_pending: bool,
+    /// Pending hidden observations before publishing a panel.
+    panel_opening_waits: usize,
+    /// Active palette transition between the battlefield and structure panel.
+    panel_fade: Option<RasterFade>,
+    /// Producer whose panel is currently visible.
+    shown_panel: Option<BuildingId>,
+    /// Accumulator for mission entry observations.
+    entry_clock: FrameClock,
+    /// Pending mission entry and palette reveal.
+    mission_entry: Option<MissionEntry>,
+    /// Whether the session is entering a mission from a cold startup.
+    cold_entry: bool,
+    /// Palette accompanying the last published picture.
+    last_palette: [u16; 64],
+    /// Most recently published logical picture used by transitions.
+    last_live: Raster,
+    /// Host texture updated with the rendered logical picture.
+    texture: Texture2D,
+    /// Controller edges latched for settings or campaign selection.
+    pause_edges: u8,
+    /// Accumulator for settings and campaign selection observations.
+    pause_clock: FrameClock,
+    /// Active briefing or deployment flow.
+    briefing_flow: Option<BriefingFlow>,
+    /// Retained horizontal cursor position for the house chooser.
+    house_cursor_x: i16,
+    /// Active campaign house selection screen.
+    house_chooser: Option<HouseChooser>,
+    /// Settings hardware-observation sequence before the menu starts.
+    settings_opening: Option<PauseOpening>,
+    /// Pending settings fade, activation buttons, and remaining asset observations.
+    settings_fade: Option<(RasterFade, u8, usize)>,
+    /// Active settings or password menu.
+    pause_menu: Option<PauseMenu>,
+    /// Retained modal sprite projection for the current producer.
+    modal_projection: Option<live::ModalProjection>,
+    /// Most recent pointer position observed by the structure panel.
+    ordinary_mouse: Option<(i32, i32)>,
+    /// Product slot selected by a pending pointer action.
+    ordinary_pointer: Option<usize>,
+    /// Queued action bits for the open structure panel.
+    ordinary_edges: u8,
+    /// Product or Starport panel state for the selected structure.
+    ordinary_panel: Option<ProductModal>,
+    /// Accumulator for logical production panel observations.
+    panel_clock: FrameClock,
+    /// Whether the preceding gameplay observation was inside a structure panel.
+    panel_was_open: bool,
+    /// Queued controller edges for the finale.
+    finale_edges: u8,
+    /// Accumulator for finale observations.
+    finale_clock: FrameClock,
+    /// Active campaign finale, when a result or startup transition selected it.
+    finale: Option<Finale>,
+    /// Controller state sampled when the statistics screen accepted its exit.
+    statistics_exit_buttons: u8,
+    /// Controller edges reserved for the active result screen.
+    result_edges: u8,
+    /// Accumulator for mission result observations.
+    result_clock: FrameClock,
+    /// Active mission result flow, including its report and transition.
+    ending: Option<CampaignEnding>,
+    /// Whether the scheduler stopped advancing the current mission.
+    halted: bool,
+    /// Accumulator for ordinary battlefield observations.
+    clock: FrameClock,
+    /// Number of completed host input passes supplied to the mission scheduler.
+    tick: u64,
+    /// Selected product slot in the open structure panel.
+    selection: usize,
+    /// Mouse command latched until a logical input pass can consume it.
+    pending_mouse: Option<Input>,
+    /// Controller action bits queued for the next gameplay observation.
+    gameplay_edges: u8,
+    /// Retained and pending picture state for the battlefield.
+    sprite_frames: live::MissionFrames,
+    /// Pointer position, controller edges, and relative cursor motion.
+    navigation: Navigation,
+    /// Battlefield viewport in the game's logical pixel coordinates.
+    camera: Camera,
+    /// Current selection, input mode, and active structure panel.
+    control: Control,
+    /// Platform audio output receiving logical sound commands.
+    audio: HostAudio,
+    /// Mission state and its logical actor scheduler.
+    simulation: MissionSimulation,
+    /// Loaded game art, audio, catalog, rules, and mission data.
+    assets: GameAssets,
+}
+
+/// Projection of the logical picture and pointer into one host frame.
+#[derive(Clone, Copy)]
+struct FrameView {
+    /// The left stored for this frame view.
+    left: f32,
+    /// The top stored for this frame view.
+    top: f32,
+    /// The scale stored for this frame view.
+    scale: f32,
+    /// The mouse position within the logical screen, if present.
+    mouse: Option<(i32, i32)>,
+}
+
+/// Control decision returned by a host frame phase.
+enum FrameFlow {
+    /// Continue through the remaining phases of this host frame.
+    Proceed,
+    /// Start a new host frame after the current phase has handled presentation.
+    Next,
+    /// Leave the frame loop through the normal audio and pointer cleanup.
+    Stop,
+    /// Return immediately after a phase reports a fatal error.
+    Abort,
+}
+
+/// Prepare the initial picture, follow startup if requested, and run the host loop.
+///
+/// - `assets` Loaded game resources owned for the duration of the session.
+/// - `simulation` Initial mission simulation and campaign state.
+/// - `audio` Initialized platform audio output.
+/// - `direct` Whether to skip boot and enter the selected mission directly.
+pub(super) async fn run(
+    assets: GameAssets,
+    mut simulation: MissionSimulation,
+    mut audio: HostAudio,
+    direct: bool,
+) {
+    let control = Control::for_mission(simulation.world());
+    let camera = Camera::new(simulation.world());
+    let navigation = Navigation::new(camera.initial_cursor(simulation.world()));
+    let mut sprite_frames = live::MissionFrames::default();
+    let gameplay_edges = 0u8;
+    let pending_mouse = None;
+    let selection = 0usize;
+    let tick = 0u64;
+    let clock = FrameClock::default();
+    let halted = false;
+    let ending: Option<CampaignEnding> = None;
+    let result_clock = FrameClock::default();
+    let result_edges = 0;
+    let statistics_exit_buttons = 0;
+    let finale: Option<Finale> = None;
+    let finale_clock = FrameClock::default();
+    let finale_edges = 0u8;
+    let panel_was_open = false;
+    let panel_clock = FrameClock::default();
+    let ordinary_panel: Option<ProductModal> = None;
+    let ordinary_edges = 0u8;
+    let ordinary_pointer = None;
+    let ordinary_mouse = None;
+    let modal_projection: Option<live::ModalProjection> = None;
+    let pause_menu: Option<PauseMenu> = None;
+    let settings_fade: Option<(RasterFade, u8, usize)> = None;
+    let settings_opening: Option<PauseOpening> = None;
+    let mut house_chooser: Option<HouseChooser> = None;
+    let house_cursor_x = HouseChooser::FIRST_X;
+    let mut briefing_flow: Option<BriefingFlow> = None;
+    let pause_clock = FrameClock::default();
+    let pause_edges = 0u8;
+    sprite_frames.seed_mission_entry(
+        &assets,
+        simulation.world(),
+        camera,
+        &navigation,
+        (0, 0),
+        simulation.credit().glyphs(),
+        simulation.display_tick(),
+    );
+    let initial = match sprite_frames.raster(&assets) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("OpenBurseg: {e}");
+            return;
+        }
+    };
+    let texture = Texture2D::from_rgba8(initial.width, initial.height, &initial.rgba);
+    texture.set_filter(FilterMode::Nearest);
+    let last_live = initial;
+    let last_palette = assets.battlefield.atlas.palette;
+    let cold_entry = true;
+    let mission_entry = direct.then(|| MissionEntry::new(last_palette, true));
+    let entry_clock = FrameClock::default();
+    let shown_panel = None;
+    let panel_fade: Option<RasterFade> = None;
+    let panel_opening_waits = 0;
+    let panel_palette_pending = false;
+    let return_loading: Option<MissionReturnLoading> = None;
+    let fade_clock = FrameClock::default();
+    show_mouse(false);
+    if !direct {
+        match startup_host::run(&assets, &mut simulation, &mut audio, &texture).await {
+            Ok(destination) => match openburseg::startup::route_destination(&assets, &mut simulation, destination) {
+                Ok((chooser, flow)) => {
+                    house_chooser = chooser;
+                    briefing_flow = flow;
+                }
+                Err(e) => {
+                    eprintln!("OpenBurseg startup campaign: {e}");
+                    return;
+                }
+            },
+            Err(e) => {
+                eprintln!("OpenBurseg startup: {e}");
+                return;
+            }
+        }
+    }
+    let mut host = Host {
+        assets,
+        simulation,
+        audio,
+        control,
+        camera,
+        navigation,
+        sprite_frames,
+        gameplay_edges,
+        pending_mouse,
+        selection,
+        tick,
+        clock,
+        halted,
+        ending,
+        result_clock,
+        result_edges,
+        statistics_exit_buttons,
+        finale,
+        finale_clock,
+        finale_edges,
+        panel_was_open,
+        panel_clock,
+        ordinary_panel,
+        ordinary_edges,
+        ordinary_pointer,
+        ordinary_mouse,
+        modal_projection,
+        pause_menu,
+        settings_fade,
+        settings_opening,
+        house_chooser,
+        house_cursor_x,
+        briefing_flow,
+        pause_clock,
+        pause_edges,
+        texture,
+        last_live,
+        last_palette,
+        cold_entry,
+        mission_entry,
+        entry_clock,
+        shown_panel,
+        panel_fade,
+        panel_opening_waits,
+        panel_palette_pending,
+        return_loading,
+        fade_clock,
+    };
+    host.run().await;
+}
+
+impl Host {
+    /// Observe host frames and dispatch the ordered entry, results, screens, and gameplay phases.
+    async fn run(&mut self) {
+        loop {
+            // Audio runs through modal screens and result screens even when
+            // the mission simulation is suspended.
+            let frame_time = get_frame_time();
+            let restarting = self.simulation.restart_requested()
+                || self
+                    .finale
+                    .as_ref()
+                    .is_some_and(|scene| scene.phase == FinalePhase::ResetRequested);
+            if !restarting {
+                self.audio
+                    .advance(Duration::from_secs_f32(frame_time.max(0.0)));
+            }
+            // A native host may scale the original screen but never alter its
+            // logical pixel layout. Letterbox outside the actual picture only.
+            let scale = (screen_width() / WIDTH as f32).min(screen_height() / HEIGHT as f32);
+            let scale = if scale >= 1.0 {
+                scale.floor()
+            } else {
+                scale.max(0.01)
+            };
+            let left = (screen_width() - WIDTH as f32 * scale) * 0.5;
+            let top = (screen_height() - HEIGHT as f32 * scale) * 0.5;
+            let (mx, my) = mouse_position();
+            let px = ((mx - left) / scale).floor() as i32;
+            let py = ((my - top) / scale).floor() as i32;
+            let mouse = live::screen_cursor(px, py);
+            let view = FrameView {
+                left,
+                top,
+                scale,
+                mouse,
+            };
+            let mut flow = self.step_entry(frame_time, view, restarting).await;
+            if matches!(flow, FrameFlow::Proceed) {
+                flow = self.step_results(frame_time, view).await;
+            }
+            if matches!(flow, FrameFlow::Proceed) {
+                let held = modal_buttons(false);
+                flow = self.step_screens(frame_time, view, held).await;
+                if matches!(flow, FrameFlow::Proceed) {
+                    flow = self.step_gameplay(frame_time, view, held).await;
+                }
+            }
+            match flow {
+                FrameFlow::Proceed | FrameFlow::Next => {}
+                FrameFlow::Stop => break,
+                FrameFlow::Abort => return,
+            }
+        }
+        self.audio.reset();
+        show_mouse(true);
+    }
+}
+
+/// Upload the logical pixel buffer and draw it inside the letterboxed host view.
+///
+/// - `texture` The texture used by this operation.
+/// - `raster` The destination or source pixel buffer.
+/// - `left` The left used by this operation.
+/// - `top` The top used by this operation.
+/// - `scale` Output coordinate or value multiplier.
+fn present_live(texture: &Texture2D, raster: &Raster, left: f32, top: f32, scale: f32) {
+    texture.update_from_bytes(raster.width.into(), raster.height.into(), &raster.rgba);
+    clear_background(BLACK);
+    draw_texture_ex(
+        texture,
+        left,
+        top,
+        WHITE,
+        DrawTextureParams {
+            dest_size: Some(vec2(WIDTH as f32 * scale, HEIGHT as f32 * scale)),
+            ..Default::default()
+        },
+    );
+}
+
+// Both ordinary input and a returned panel finish the same input tail
+// before entering FIELD. A modal return must not sample another input or
+// observe another gameplay callback to get here.
+/// Finish input and HUD updates before advancing or resuming the field actor pass.
+///
+/// - `assets` The loaded game assets and tables used for this operation.
+/// - `simulation` The simulation to update.
+/// - `control` The player's selection and input state.
+/// - `frames` The frames to process.
+/// - `camera` The battlefield camera used for coordinate projection.
+/// - `navigation` The current cursor and navigation state.
+/// - `tick` The logical tick at which to perform the operation.
+/// - `resumed` Whether resumed applies to this operation.
+///
+/// Returns true if the mission ended, requested restart, or could not finish the pass.
+fn finish_input_pass(
+    assets: &GameAssets,
+    simulation: &mut MissionSimulation,
+    control: &mut Control,
+    frames: &mut live::MissionFrames,
+    camera: Camera,
+    navigation: &mut Navigation,
+    tick: &mut u64,
+    resumed: bool,
+) -> bool {
+    if !resumed {
+        control.refresh_production_gate(assets, simulation.world());
+    }
+    frames.finish_input_hud(assets, simulation.world(), control);
+    simulation.observe_selected_hud(control);
+    let mode = frames.navigation_mode(assets, simulation.world(), control, camera, navigation);
+    navigation.finish_input(camera, mode);
+    simulation.observe_battlefield_cursor_y(navigation.point().1);
+    simulation.observe_battlefield_grid_pan(navigation.battlefield_grid_pan());
+    *tick += 1;
+    let progress = if resumed {
+        simulation.resume_panel_pass(assets)
+    } else {
+        simulation.advance(assets, *tick, camera.viewport())
+    };
+    let halted = match progress {
+        Progress::Blocked { report, at } => {
+            eprintln!(
+                "OpenBurseg simulation stopped at source boundary: tick {}, {:?}: {:?}",
+                report.tick, at.actor, at.reason
+            );
+            true
+        }
+        Progress::Completed(report) => {
+            debug_assert_eq!(report.tick, *tick);
+            if let Some(result) = report
+                .outcome
+                .filter(|result| *result != openburseg::world::economy::MissionOutcome::Running)
+            {
+                eprintln!("OpenBurseg mission outcome: {result:?}");
+                true
+            } else {
+                false
+            }
+        }
+        Progress::Ended(result) => {
+            eprintln!("OpenBurseg mission outcome: {result:?}");
+            true
+        }
+        Progress::RestartRequested => return true,
+        Progress::Waiting => {
+            if resumed {
+                eprintln!("OpenBurseg: missing saved panel input pass");
+            }
+            resumed
+        }
+    };
+    if let Some(y) = simulation
+        .battlefield_cursor_y()
+        .filter(|&y| y != navigation.point().1)
+    {
+        navigation.apply_battlefield_cursor_y(y);
+    }
+    if let Some(pan) = simulation.world().battlefield_grid_pan() {
+        navigation.restore_battlefield_grid_pan(pan);
+    }
+    frames.apply_field_selection_loss(assets, simulation.world(), control);
+    halted
+}
+
+// Keyboard and mouse are mapped to the original controller actions.
+/// Map keyboard and mouse controls to the original modal controller buttons.
+///
+/// - `pressed` The newly pressed buttons or the flag selecting input edges.
+///
+/// Returns the packed controller bits.
+pub(super) fn modal_buttons(pressed: bool) -> u8 {
+    let key = |k| {
+        if pressed {
+            is_key_pressed(k)
+        } else {
+            is_key_down(k)
+        }
+    };
+    let mouse = |b| {
+        if pressed {
+            is_mouse_button_pressed(b)
+        } else {
+            is_mouse_button_down(b)
+        }
+    };
+    u8::from(key(KeyCode::Up))
+        | u8::from(key(KeyCode::Down)) << 1
+        | u8::from(key(KeyCode::Left)) << 2
+        | u8::from(key(KeyCode::Right)) << 3
+        | u8::from(mouse(MouseButton::Right)) << 4
+        | u8::from(key(KeyCode::Enter) || key(KeyCode::Space) || mouse(MouseButton::Left)) << 6
+        | u8::from(key(KeyCode::Escape) || key(KeyCode::P)) << 7
+}
+
+/// Pack the four direction keys into the controller direction bits.
+///
+/// - `keys` The keys used by this operation.
+///
+/// Returns the packed controller bits.
+fn gameplay_directions(keys: [KeyCode; 4]) -> u8 {
+    keys.into_iter()
+        .enumerate()
+        .fold(0, |mask, (i, key)| mask | (u8::from(is_key_down(key)) << i))
+}
+
+/// Pack gameplay action keys into the controller action bits.
+///
+/// - `pressed` The newly pressed buttons or the flag selecting input edges.
+///
+/// Returns the packed controller bits.
+fn gameplay_actions(pressed: bool) -> u8 {
+    let key = |k| {
+        if pressed {
+            is_key_pressed(k)
+        } else {
+            is_key_down(k)
+        }
+    };
+    (u8::from(key(KeyCode::Enter) || key(KeyCode::Space)) << 6)
+        | (u8::from(key(KeyCode::Backspace)) << 4)
+}

@@ -1,0 +1,185 @@
+// Optional local browser smoke test. Install Playwright in target/web-smoke
+// and build target/web first; no assets or browser binaries enter Git.
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const http = require("node:http");
+const path = require("node:path");
+const { createHash } = require("node:crypto");
+const root = path.resolve(__dirname, "..");
+const { chromium } = require(path.join(root, "target/web-smoke/node_modules/playwright"));
+const dist = path.join(root, "target/web");
+const types = {
+  "index.html": "text/html",
+  "mq_js_bundle.js": "application/javascript",
+  "openburseg.wasm": "application/wasm",
+  "assets.pack": "application/octet-stream",
+};
+
+(async () => {
+  const server = http.createServer(async (req, res) => {
+    try {
+      const name = req.url === "/" ? "index.html" : req.url.slice(1);
+      if (!(name in types)) {
+        res.writeHead(name === "favicon.ico" ? 204 : 404).end();
+        return;
+      }
+      res.writeHead(200, {"Content-Type": types[name], "Cache-Control": "no-store"});
+      res.end(await fs.readFile(path.join(dist, name)));
+    } catch (e) {
+      res.writeHead(500).end(String(e));
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  let browser;
+  try {
+    browser = await chromium.launch({headless: true, args: ["--enable-unsafe-swiftshader"]});
+    const page = await browser.newPage({viewport: {width: 960, height: 720}});
+    await page.addInitScript(() => {
+      const stats = window.dune2AudioProbe = {
+        rate: 0, opened: 0, closed: 0, callbacks: 0, audible: 0, quiet: 0,
+        bootCallbacks: 0, bootAudible: 0
+      };
+      const createProcessor = AudioContext.prototype.createScriptProcessor;
+      AudioContext.prototype.createScriptProcessor = function (...args) {
+        const processor = createProcessor.apply(this, args);
+        const stream = ++stats.opened;
+        stats.rate = this.sampleRate;
+        const disconnect = processor.disconnect.bind(processor);
+        processor.disconnect = () => {
+          stats.closed += 1;
+          disconnect();
+        };
+        // Observe actual device buffers after the application's listener.
+        queueMicrotask(() => processor.addEventListener("audioprocess", ({outputBuffer}) => {
+          const channels = [outputBuffer.getChannelData(0), outputBuffer.getChannelData(1)];
+          const audible = channels.some(channel => channel.some(sample => Math.abs(sample) > 0.001));
+          stats.callbacks += 1;
+          stats.audible += Number(audible);
+          stats.quiet = audible ? 0 : stats.quiet + 1;
+          if (stream === 1) {
+            stats.bootCallbacks += 1;
+            stats.bootAudible += Number(audible);
+          }
+        }));
+        return processor;
+      };
+    });
+    const errors = [];
+    page.on("pageerror", e => errors.push(String(e)));
+    page.on("console", msg => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    const pack = page.waitForResponse(r => r.url().endsWith("/assets.pack"), {timeout: 30000});
+    await page.goto("http://127.0.0.1:" + server.address().port);
+    const response = await pack;
+    assert.equal(response.status(), 200);
+    await response.finished();
+    const canvas = page.locator("#glcanvas");
+    await canvas.evaluate(element => {
+      element.addEventListener("contextmenu", event => event.preventDefault());
+    });
+    await canvas.focus();
+    const sound = () => page.evaluate(() => window.dune2AudioProbe);
+    const pressA = async () => {
+      await page.keyboard.press("Enter", {delay: 80});
+      await page.waitForTimeout(140);
+    };
+    await page.waitForFunction(() => window.dune2AudioProbe.opened >= 1, null, {timeout: 30000});
+    await page.keyboard.press("Shift", {delay: 80}); // Unlock audio without issuing a game button.
+    await page.waitForFunction(() => window.dune2AudioProbe.opened >= 2, null, {timeout: 30000});
+    const boot = await sound();
+    assert.ok(boot.bootCallbacks > 0, "the boot audio stream never supplied a device buffer");
+    assert.equal(boot.bootAudible, 0, "boot played audio before the title bank");
+    // Advance the real title menu and campaign route. Opening the third
+    // device stream marks the title-to-game bank switch.
+    for (let attempt = 0; attempt < 120 && (await sound()).opened < 3; attempt += 1) {
+      await pressA();
+    }
+    const afterTitle = await sound();
+    assert.equal(afterTitle.opened, 3, "Start Game did not reach its game bank");
+    assert.equal(afterTitle.closed, 2, "previous banks still own a device stream");
+    for (let attempt = 0; attempt < 75; attempt += 1) {
+      await pressA();
+    }
+    // A confirm after mission entry can open the production panel. Click its
+    // Exit card, then release any battlefield selection before camera input.
+    await page.waitForTimeout(700);
+    await canvas.hover({position: {x: 145, y: 195}});
+    await page.waitForTimeout(400);
+    await canvas.click({position: {x: 145, y: 195}, delay: 100});
+    await page.waitForTimeout(700);
+    await canvas.click({button: "right", delay: 100});
+
+    async function capture(name) {
+      // Render loop draws independently; allow the WASM asset decoder and
+      // first texture upload to finish before capturing the visible canvas.
+      await page.waitForTimeout(700);
+      const pixels = await canvas.screenshot({path: path.join(root, "target/web-smoke", name + ".png")});
+      return createHash("sha256").update(pixels).digest("hex");
+    }
+    const mission = await capture("mission-live");
+    await page.keyboard.down("ArrowRight");
+    await page.waitForTimeout(900);
+    await page.keyboard.up("ArrowRight");
+    const scrolled = await capture("mission-scrolled");
+    assert.notEqual(mission, scrolled, "live battlefield did not scroll");
+
+    async function waitForQuiet(label) {
+      try {
+        await page.waitForFunction(
+          () => window.dune2AudioProbe.quiet >= 12, null, {timeout: 8000}
+        );
+      } catch (error) {
+        await capture("settings-audio");
+        throw new Error(`Audio did not settle after ${label}: ${JSON.stringify(await sound())}`, {cause: error});
+      }
+    }
+    async function hear(key, label) {
+      const {audible} = await sound();
+      await page.keyboard.press(key, {delay: 80});
+      await page.waitForFunction(
+        previous => window.dune2AudioProbe.audible > previous, audible, {timeout: 5000}
+      ).catch(error => { throw new Error(`No audio for ${label}`, {cause: error}); });
+      await waitForQuiet(label);
+    }
+    await hear("p", "Settings opening");
+    await hear("ArrowUp", "Another House option (FM)");
+    await hear("Enter", "opening the confirmation (FM)");
+    await hear("ArrowRight", "confirmation cursor arrival (FM)");
+    await hear("Enter", "declining the confirmation (FM)");
+    for (const label of ["Restart", "Password", "Sound preview"]) {
+      await hear("ArrowUp", label);
+    }
+    await hear("ArrowLeft", "wrapping sound preview");
+    await hear("ArrowLeft", "selecting Reporting");
+    await hear("Enter", "Reporting preview (PCM)");
+
+    await hear("ArrowDown", "returning to Password");
+    await page.keyboard.press("Enter", {delay: 80});
+    const password = await capture("password-open");
+    await hear("p", "Settings reopening after password cancel");
+    const settings = await capture("settings-reopened");
+    assert.notEqual(settings, password, "Start did not return from Password to Settings");
+    await page.keyboard.down("p");
+    await page.waitForTimeout(2000);
+    const resumed = await capture("mission-resumed");
+    await page.keyboard.up("p");
+    assert.notEqual(resumed, settings, "holding Start did not return from Settings");
+    await page.keyboard.down("ArrowLeft");
+    await page.waitForTimeout(900);
+    await page.keyboard.up("ArrowLeft");
+    assert.notEqual(await capture("mission-resumed-scrolled"), resumed, "resumed battlefield did not scroll");
+
+    const stats = await sound();
+    assert.equal(stats.rate, 48000);
+    assert.ok(stats.callbacks > stats.audible && stats.audible > 0, "expected audible and silent buffers");
+    assert.deepEqual(errors, [], "browser runtime errors");
+    console.log("PASS: WASM assets, live battlefield and camera input");
+    console.log(`PASS: ${boot.bootCallbacks} silent boot audio callbacks before the title bank`);
+    console.log("PASS: Password cancellation reopens Settings with audible feedback");
+    console.log(`PASS: Web Audio Settings FM and PCM through ${stats.callbacks} stereo callbacks (${stats.audible} audible)`);
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+})().catch(e => { console.error(e); process.exitCode = 1; });

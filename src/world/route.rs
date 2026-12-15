@@ -1,0 +1,446 @@
+//! Stock route search: direct line, bilateral obstacle following, signed
+//! detour scores and source smoothing. The planner depends on a logical
+//! traversal query, not on object storage, graphics or a device callback.
+use super::geometry::{Direction, Geometry};
+use crate::mission::Cell;
+use std::{
+    collections::{BTreeSet, VecDeque},
+    fmt,
+};
+
+/// A search probe is a position in the logical row-major cell sequence.
+/// The original planner advances linearly even at row edges. Keeping
+/// out-of-map probes distinct lets the traversal query reject them safely.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Probe(i32);
+
+impl From<Cell> for Probe {
+    /// Convert the supplied value into this type.
+    ///
+    /// - `cell` The map cell to inspect or update.
+    ///
+    /// Returns the constructed probe.
+    fn from(cell: Cell) -> Self {
+        Self(cell.index() as i32)
+    }
+}
+
+impl Probe {
+    /// Obtain the index for the probe.
+    ///
+    /// Returns the index.
+    pub fn index(self) -> i32 {
+        self.0
+    }
+
+    /// Obtain the cell for the probe.
+    ///
+    /// Returns the cell if it is available.
+    pub fn cell(self) -> Option<Cell> {
+        (0..4096).contains(&self.0).then(|| self.projected_cell())
+    }
+
+    /// Obtain the projected cell for the probe.
+    ///
+    /// Returns the projected cell.
+    fn projected_cell(self) -> Cell {
+        let i = self.0.rem_euclid(4096);
+        Cell {
+            x: (i % 64) as u8,
+            y: (i / 64) as u8,
+        }
+    }
+}
+
+/// The possible route error values used by route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RouteError {
+    /// Failure caused by invalid request.
+    InvalidRequest,
+    /// Failure caused by non convergent.
+    NonConvergent,
+    /// Failure caused by traversal unavailable.
+    TraversalUnavailable,
+}
+
+impl fmt::Display for RouteError {
+    /// Write the display representation to the supplied formatter.
+    ///
+    /// - `f` The formatter receiving the display text.
+    ///
+    /// Returns the formatter result, including any write error.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidRequest => "invalid route request",
+            Self::NonConvergent => "route search did not converge",
+            Self::TraversalUnavailable => "route traversal state unavailable",
+        })
+    }
+}
+impl std::error::Error for RouteError {}
+
+/// The route used by the route module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Route {
+    /// The steps stored for this route.
+    pub steps: Vec<Direction>,
+    /// Signed source route score, including the full chosen detour's cost
+    /// when its direction list is truncated by the caller's capacity.
+    pub cost: i16,
+    /// Whether the original caller would receive the end marker. An empty
+    /// terminated route can mean either arrival or an unreachable goal.
+    pub terminated: bool,
+}
+
+/// The per-unit route cache contains at most sixteen directions. The
+/// end marker is represented by an empty typed queue, not a byte sentinel.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RouteCache {
+    /// The directions stored for this route cache.
+    directions: VecDeque<Direction>,
+}
+
+impl RouteCache {
+    /// Capacity used by route cache.
+    pub const CAPACITY: usize = 16;
+    /// Apply the install operation to the route cache.
+    ///
+    /// - `route` The route used by this operation.
+    pub fn install(&mut self, route: &Route) {
+        self.directions = route.steps.iter().take(Self::CAPACITY).copied().collect();
+    }
+    /// Obtain the next for the route cache.
+    ///
+    /// Returns the next if it is available.
+    pub fn next(&self) -> Option<Direction> {
+        self.directions.front().copied()
+    }
+    /// Obtain the consume for the route cache.
+    ///
+    /// Returns the consume if it is available.
+    pub fn consume(&mut self) -> Option<Direction> {
+        self.directions.pop_front()
+    }
+    /// Clear the route cache.
+    pub fn clear(&mut self) {
+        self.directions.clear();
+    }
+    /// Obtain the directions for the route cache.
+    ///
+    /// Returns an iterator over directions.
+    pub fn directions(&self) -> impl Iterator<Item = Direction> + '_ {
+        self.directions.iter().copied()
+    }
+    /// A moving unit target can shorten a previously cached route.
+    ///
+    /// - `distance` The distance used by this operation.
+    pub fn truncate_for_target_distance(&mut self, distance: u16) {
+        self.directions.truncate(usize::from(distance));
+    }
+}
+
+/// Stock max steps used by route.
+pub const STOCK_MAX_STEPS: usize = 39;
+/// Stock cost limit used to bound this operation.
+pub const STOCK_COST_LIMIT: i16 = 255;
+/// Detour max steps used by route.
+const DETOUR_MAX_STEPS: usize = 128;
+/// Type alias for the result used by route.
+type Result<T> = std::result::Result<T, RouteError>;
+
+impl Geometry {
+    /// Obtain the neighbor for the geometry.
+    ///
+    /// - `from` The from used by this operation.
+    /// - `direction` The direction used by this operation.
+    ///
+    /// Returns the neighbor.
+    pub fn neighbor(&self, from: Probe, direction: Direction) -> Probe {
+        Probe(from.0 + i32::from(self.route_offsets[direction.index()]))
+    }
+
+    /// Route the direction.
+    ///
+    /// - `from` The from used by this operation.
+    /// - `to` The to used by this operation.
+    ///
+    /// Returns the direction.
+    fn route_direction(&self, from: Probe, to: Probe) -> Direction {
+        self.cell_direction(from.projected_cell(), to.projected_cell())
+    }
+
+    /// Apply the original turn table, remove reverse steps and compact
+    /// the result. The supplied query sees the exact probe order.
+    ///
+    /// - `start` The first position of the range.
+    /// - `steps` The steps used by this operation.
+    /// - `limit` The maximum value or count to allow.
+    /// - `cost` The amount to debit or test for affordability.
+    ///
+    /// Returns the resulting `Route`, or an error if the operation cannot complete.
+    pub fn smooth_route(
+        &self,
+        start: Probe,
+        steps: &[Direction],
+        limit: i16,
+        cost: &mut impl FnMut(Probe, Direction) -> Result<i16>,
+    ) -> Result<Route> {
+        if steps.len() > DETOUR_MAX_STEPS {
+            return Err(RouteError::InvalidRequest);
+        }
+        let mut path: Vec<_> = steps.iter().copied().map(Some).collect();
+        let mut current = start;
+        let mut i = 1;
+        // Every iteration either advances i or removes one direction.
+        while i < path.len() {
+            let Some(next) = path[i] else {
+                i += 1;
+                continue;
+            };
+            let Some(j) = (0..i).rev().find(|&j| path[j].is_some()) else {
+                i += 1;
+                continue;
+            };
+            let previous = path[j].unwrap();
+            let difference = next.turn(-(previous as i8));
+            let turn = self.route_turns[difference.index()];
+            if turn == 3 {
+                path[j] = None;
+                path[i] = None;
+                i += 1;
+                continue;
+            }
+            if turn == 0 {
+                current = self.neighbor(current, previous);
+                i += 1;
+                continue;
+            }
+            let dir = previous.turn(if previous.diagonal() {
+                if turn < 0 {
+                    -1
+                } else {
+                    1
+                }
+            } else {
+                turn
+            });
+            if previous.diagonal() && turn.unsigned_abs() == 1 {
+                if cost(self.neighbor(current, dir), dir)? <= limit {
+                    path[i] = Some(dir);
+                    path[j] = Some(dir);
+                }
+                current = self.neighbor(current, path[j].unwrap());
+                i += 1;
+                continue;
+            }
+            path[i] = Some(dir);
+            path[j] = None;
+            if let Some(k) = (0..j).rev().find(|&k| path[k].is_some()) {
+                current = self.neighbor(current, path[k].unwrap().turn(4));
+            } else {
+                current = start;
+            }
+            // Re-enter with the newly merged direction at i.
+        }
+        let steps: Vec<_> = path.into_iter().flatten().collect();
+        let mut score = 0i16;
+        let mut current = start;
+        for &dir in &steps {
+            current = self.neighbor(current, dir);
+            score = score.wrapping_add(cost(current, dir)?);
+        }
+        Ok(Route {
+            steps,
+            cost: score,
+            terminated: true,
+        })
+    }
+
+    /// Follow one side of an obstruction. The source's diagonal shortcut
+    /// reaches the requested bypass cell before invoking the cost callback.
+    ///
+    /// - `start` The first position of the range.
+    /// - `goal` The goal used by this operation.
+    /// - `initial` The initial used by this operation.
+    /// - `clockwise` Whether clockwise applies to this operation.
+    /// - `limit` The maximum value or count to allow.
+    /// - `cost` The amount to debit or test for affordability.
+    ///
+    /// Returns the obstacle if available, or an error if the operation fails.
+    pub fn follow_obstacle(
+        &self,
+        start: Probe,
+        goal: Probe,
+        initial: Direction,
+        clockwise: bool,
+        limit: i16,
+        cost: &mut impl FnMut(Probe, Direction) -> Result<i16>,
+    ) -> Result<Option<Route>> {
+        let rotation = if clockwise { 1 } else { -1 };
+        let mut current = start;
+        let mut direction = initial;
+        let mut path = Vec::new();
+        for _ in 0..DETOUR_MAX_STEPS {
+            let mut chosen = direction;
+            let next = loop {
+                chosen = chosen.turn(rotation);
+                if chosen.diagonal() {
+                    let other = chosen.turn(rotation);
+                    if self.neighbor(current, other) == goal {
+                        chosen = other;
+                        break goal;
+                    }
+                }
+                if chosen == direction {
+                    return Ok(None);
+                }
+                let next = self.neighbor(current, chosen);
+                if cost(next, chosen)? <= limit {
+                    break next;
+                }
+            };
+            path.push(chosen);
+            if next == goal {
+                return self.smooth_route(start, &path, limit, cost).map(Some);
+            }
+            if next == start {
+                return Ok(None);
+            }
+            direction = chosen.turn(-3 * rotation);
+            current = next;
+        }
+        Ok(None)
+    }
+
+    /// Search both sides of an obstacle for a bypass. Capacity counts
+    /// directions and excludes the optional end marker.
+    ///
+    /// - `start` The first position of the range.
+    /// - `goal` The goal used by this operation.
+    /// - `max_steps` The max steps used by this operation.
+    /// - `limit` The maximum value or count to allow.
+    /// - `cost` The amount to debit or test for affordability.
+    ///
+    /// Returns the resulting `Route`, or an error if the operation cannot complete.
+    pub fn plan_route(
+        &self,
+        start: Cell,
+        goal: Cell,
+        max_steps: usize,
+        limit: i16,
+        cost: &mut impl FnMut(Probe, Direction) -> Result<i16>,
+    ) -> Result<Route> {
+        if start.x >= 64
+            || start.y >= 64
+            || goal.x >= 64
+            || goal.y >= 64
+            || max_steps > i16::MAX as usize
+        {
+            return Err(RouteError::InvalidRequest);
+        }
+        let goal = Probe::from(goal);
+        let mut current = Probe::from(start);
+        let mut steps = Vec::new();
+        let mut score = 0i16;
+        let mut fuel = 32768usize;
+        'outer: while steps.len() < max_steps && current != goal {
+            if fuel == 0 {
+                return Err(RouteError::NonConvergent);
+            }
+            fuel -= 1;
+            let initial = self.route_direction(current, goal);
+            let mut candidate = self.neighbor(current, initial);
+            let value = cost(candidate, initial)?;
+            if value <= limit {
+                steps.push(initial);
+                score = score.wrapping_add(value);
+                current = candidate;
+                continue;
+            }
+            let mut visited = BTreeSet::new();
+            loop {
+                if candidate == goal {
+                    break 'outer;
+                }
+                if !visited.insert((candidate, false)) || visited.len() > 8192 {
+                    return Err(RouteError::NonConvergent);
+                }
+                let direction = self.route_direction(candidate, goal);
+                candidate = self.neighbor(candidate, direction);
+                if cost(candidate, direction)? > limit {
+                    if !direction.diagonal() {
+                        continue;
+                    }
+                    let a = direction.turn(3);
+                    let b = direction.turn(5);
+                    if cost(self.neighbor(candidate, a), a)? > limit
+                        || cost(self.neighbor(candidate, b), b)? > limit
+                    {
+                        continue;
+                    }
+                    candidate = self.neighbor(candidate, a);
+                }
+                let a = self.follow_obstacle(current, candidate, initial, false, limit, cost)?;
+                let b = self.follow_obstacle(current, candidate, initial, true, limit, cost)?;
+                let chosen = match (a, b) {
+                    (Some(a), Some(b)) => Some(if a.cost < b.cost { a } else { b }),
+                    (a @ Some(_), None) => a,
+                    (None, b @ Some(_)) => b,
+                    _ => None,
+                };
+                if let Some(route) = chosen {
+                    let count = (max_steps - steps.len()).min(route.steps.len());
+                    if count == 0 {
+                        break 'outer;
+                    }
+                    steps.extend_from_slice(&route.steps[..count]);
+                    score = score.wrapping_add(route.cost);
+                    current = candidate;
+                    break;
+                }
+                loop {
+                    if candidate == goal {
+                        break 'outer;
+                    }
+                    if !visited.insert((candidate, true)) || visited.len() > 8192 {
+                        return Err(RouteError::NonConvergent);
+                    }
+                    let direction = self.route_direction(candidate, goal);
+                    candidate = self.neighbor(candidate, direction);
+                    if cost(candidate, direction)? > limit {
+                        break;
+                    }
+                }
+            }
+        }
+        let terminated = steps.len() < max_steps;
+        Ok(Route {
+            steps,
+            cost: score,
+            terminated,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cache_bounds_and_consumes_logical_directions() {
+        let route = Route {
+            steps: vec![Direction::East; STOCK_MAX_STEPS],
+            cost: 0,
+            terminated: false,
+        };
+        let mut cache = RouteCache::default();
+        cache.install(&route);
+        assert_eq!(cache.directions().count(), RouteCache::CAPACITY);
+        cache.truncate_for_target_distance(5);
+        assert_eq!(cache.next(), Some(Direction::East));
+        assert_eq!(cache.consume(), Some(Direction::East));
+        assert_eq!(cache.directions().count(), 4);
+        cache.clear();
+        assert_eq!(cache.consume(), None);
+    }
+}

@@ -1,0 +1,4 @@
+# Keep the disposable compiler cache separate from browser and asset outputs.
+[build]
+target-dir = "target/cargo"
+incremental = false

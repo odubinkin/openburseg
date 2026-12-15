@@ -1,0 +1,128 @@
+//! Mission entry and full host restart.
+
+use super::*;
+
+impl Host {
+    /// Observe mission entry or restart and present the appropriate frame.
+    ///
+    /// - `frame_time` The wall-clock duration of this host frame in seconds.
+    /// - `view` The logical game view and its projection into the host window.
+    /// - `restarting` Whether restarting applies to this operation.
+    ///
+    /// Returns the instruction for the next phase or for leaving the frame loop.
+    pub(super) async fn step_entry(
+        &mut self,
+        frame_time: f32,
+        view: FrameView,
+        restarting: bool,
+    ) -> FrameFlow {
+        let FrameView {
+            left, top, scale, ..
+        } = view;
+        if let Some(entry) = self.mission_entry.as_mut() {
+            self.clock.clear();
+            self.entry_clock.add_frame(frame_time);
+            let mut ready = false;
+            while self.entry_clock.take_tick() {
+                match entry.observe(&self.assets, &mut self.simulation) {
+                    Ok(true) => {
+                        ready = true;
+                        break;
+                    }
+                    Ok(false) => {}
+                    Err(e) => {
+                        eprintln!("OpenBurseg mission entry: {e}");
+                        return FrameFlow::Abort;
+                    }
+                }
+            }
+            for command in self.simulation.take_sound_commands() {
+                self.audio.accept(command);
+            }
+            if entry.loading() {
+                clear_background(BLACK);
+            } else {
+                present_live(&self.texture, &self.last_live, left, top, scale);
+            }
+            if ready {
+                self.cold_entry = false;
+                self.mission_entry = None;
+                self.entry_clock.clear();
+                self.gameplay_edges = 0;
+                self.pending_mouse = None;
+                self.navigation.reset_buttons(gameplay_actions(false));
+            }
+            next_frame().await;
+            return FrameFlow::Next;
+        }
+        if restarting {
+            self.cold_entry = true;
+            self.house_cursor_x = HouseChooser::FIRST_X;
+            match startup_host::restart(
+                &self.assets,
+                &mut self.simulation,
+                &mut self.audio,
+                &self.texture,
+            )
+            .await
+            {
+                Ok(destination) => {
+                    match openburseg::startup::route_destination(&self.assets, &mut self.simulation, destination) {
+                        Ok((chooser, flow)) => {
+                            self.house_chooser = chooser;
+                            self.briefing_flow = flow;
+                        }
+                        Err(e) => {
+                            eprintln!("OpenBurseg startup campaign: {e}");
+                            return FrameFlow::Abort;
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("OpenBurseg startup: {e}");
+                    return FrameFlow::Abort;
+                }
+            }
+            self.finale = None;
+            self.ending = None;
+            self.pause_menu = None;
+            self.settings_fade = None;
+            self.settings_opening = None;
+            self.control = Control::for_mission(self.simulation.world());
+            self.camera = Camera::new(self.simulation.world());
+            self.navigation = Navigation::new(self.camera.initial_cursor(self.simulation.world()));
+            self.sprite_frames = live::MissionFrames::default();
+            self.gameplay_edges = 0;
+            self.pending_mouse = None;
+            self.selection = 0;
+            self.tick = 0;
+            self.halted = false;
+            self.panel_was_open = false;
+            self.shown_panel = None;
+            self.panel_fade = None;
+            self.panel_palette_pending = false;
+            self.panel_opening_waits = 0;
+            self.return_loading = None;
+            self.ordinary_panel = None;
+            self.ordinary_edges = 0;
+            self.ordinary_pointer = None;
+            self.ordinary_mouse = None;
+            self.modal_projection = None;
+            for reset_clock in [
+                &mut self.clock,
+                &mut self.finale_clock,
+                &mut self.result_clock,
+                &mut self.pause_clock,
+                &mut self.panel_clock,
+                &mut self.fade_clock,
+            ] {
+                reset_clock.clear();
+            }
+            self.result_edges = 0;
+            self.pause_edges = 0;
+            self.finale_edges = 0;
+            return FrameFlow::Next;
+        }
+        FrameFlow::Proceed
+    }
+}
