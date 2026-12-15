@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612151114-8XX697",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-15T11:16:27.149Z",
+  "verdict": "pass",
+  "summary": "The local OpenBurseg 0.1 snapshot satisfies the approved commit and verification scope.",
+  "evaluated_sha": "5823eeb5f098121f2784f05604cdeec62f963c71",
+  "blueprint_digest": "6a75e41df692c23c2849b3de0dd378ec1344280ac44093bee791bc3f65b2e35d",
+  "findings": [
+    "The commit contains 282 reviewed project files. Policy checks, source checks, public tests, Rustdoc, and Git whitespace checks passed. Ignored local data is absent from the commit."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612151114-8XX697/README.md",
+    "commit 5823eeb5f098",
+    "ap doctor",
+    "node .agentplane/policy/check-routing.mjs",
+    "target/coverage/public/summary.json"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
