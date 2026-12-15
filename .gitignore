@@ -1,0 +1,50 @@
+# Local environment and compilation output.
+.env
+/target/
+__pycache__/
+.DS_Store
+
+# Locally supplied cartridge images and extracted proprietary game data.
+/rom/
+/assets/
+.openburseg-extract-*/
+# Common cartridge formats and generated outputs outside the default paths.
+*The Battle for Arrakis*.md
+*.gen
+*.smd
+*.rom
+*.bin
+*.4bpp
+*.emc
+*.EMC
+assets.pack
+asset-manifest.tsv
+asset-format.txt
+mq_js_bundle.js
+openburseg.wasm
+*.ppm
+*.wav
+
+# agentplane: ignore runtime/transient workspace artifacts
+.agentplane/worktrees
+.agentplane/local-backups
+.agentplane/cache
+.agentplane/cache.sqlite
+.agentplane/cache.sqlite-wal
+.agentplane/cache.sqlite-shm
+.agentplane/recipes-cache
+.agentplane/generated/obsidian
+.agentplane/.upgrade
+.agentplane/.release
+.agentplane/upgrade
+.agentplane/tasks.json
+.agentplane/index.md
+.agentplane/tasks.md
+.agentplane/by-status
+.agentplane/by-tag
+.agentplane/by-owner
+.agentplane/tasks/*/handoff
+AGENTS.md.bak-*
+CLAUDE.md.bak-*
+.agentplane/agents/*.bak-*
+.agentplane/policy/**/*.bak-*
