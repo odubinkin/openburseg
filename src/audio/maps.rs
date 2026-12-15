@@ -234,3 +234,146 @@ impl Tuning {
         })
     }
 }
+
+#[cfg(test)]
+pub(crate) fn authored_sound_maps() -> [(&'static str, Vec<u8>); 6] {
+    use std::fmt::Write;
+
+    let previews = |count| {
+        let mut text = String::from("DUNE2-AUDIO-PREVIEWS 1\n");
+        for id in 0..count {
+            writeln!(text, "{id}\tTest Preview {id:02}").unwrap();
+        }
+        text.into_bytes()
+    };
+    let music = (0..39u16)
+        .flat_map(|id| {
+            let entry = if id % 5 == 0 {
+                [u16::MAX; 2]
+            } else {
+                [id, 73 + 7 * id]
+            };
+            entry.into_iter().flat_map(u16::to_be_bytes)
+        })
+        .collect();
+    [
+        ("audio/music.bin", music),
+        (
+            "audio/voices.bin",
+            (0..94u16)
+                .map(|i| {
+                    if i % 7 == 0 {
+                        255
+                    } else {
+                        ((i * 3) % 53) as u8
+                    }
+                })
+                .collect(),
+        ),
+        (
+            "audio/delivery.bin",
+            (0..90)
+                .map(|i| if i % 5 == 0 { 255 } else { i % 2 })
+                .collect(),
+        ),
+        (
+            "audio/events.i8",
+            (0..65)
+                .map(|i| if i % 9 == 0 { 135 } else { i + 17 })
+                .collect(),
+        ),
+        ("audio/music-preview.tsv", previews(18)),
+        ("audio/effect-preview.tsv", previews(40)),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::MemoryAssets;
+
+    #[test]
+    fn sound_maps_check_reference_domains_delivery_modes_and_preview_schema() {
+        let assets = crate::test_fixtures::assets();
+        let load = |replacement: Option<(&str, &[u8])>| {
+            let mut files = MemoryAssets::default();
+            for (name, mut bytes) in authored_sound_maps() {
+                if let Some((_, data)) = replacement.filter(|(path, _)| *path == name) {
+                    bytes = data.to_vec();
+                }
+                files.insert(name.into(), bytes).unwrap();
+            }
+            SoundMaps::load(&files, &assets.audio.game)
+        };
+        let maps = load(None).unwrap();
+        assert_eq!(maps.voice(0), None);
+        assert_eq!(maps.voice(1), Some(3));
+        assert_eq!(maps.event(0), None);
+        assert_eq!(maps.event(1), Some(18));
+        assert_eq!(maps.delivery(0), Some(Delivery::Direct));
+        assert_eq!(maps.delivery(2), Some(Delivery::Deferred));
+        assert_eq!(maps.music_choice(1).unwrap().deadline, Some(80));
+        assert_eq!(maps.music_previews[11].label, "Test Preview 11");
+
+        let music = |first: [u16; 2]| {
+            let mut bytes = authored_sound_maps()[0].1.clone();
+            for (chunk, word) in bytes.chunks_exact_mut(2).zip(first) {
+                chunk.copy_from_slice(&word.to_be_bytes());
+            }
+            bytes
+        };
+        for (name, bytes, expected) in [
+            ("audio/voices.bin", &b""[..], "sound map length"),
+            (
+                "audio/music.bin",
+                music([u16::MAX, 73]).as_slice(),
+                "music deadline without sequence",
+            ),
+            ("audio/music.bin", music([317, 73]).as_slice(), "music ID"),
+            (
+                "audio/music.bin",
+                music([117, 73]).as_slice(),
+                "map references absent game sequence",
+            ),
+            (
+                "audio/delivery.bin",
+                &[0x52; 90][..],
+                "sound delivery value",
+            ),
+            ("audio/events.i8", &[0x65; 65][..], "event sound ID"),
+            (
+                "audio/music-preview.tsv",
+                &b"unrecognized\n"[..],
+                "preview header",
+            ),
+            (
+                "audio/music-preview.tsv",
+                &b"DUNE2-AUDIO-PREVIEWS 1\n"[..],
+                "preview count",
+            ),
+            (
+                "audio/music-preview.tsv",
+                &b"DUNE2-AUDIO-PREVIEWS 1\n0\tShort\n"[..],
+                "preview label",
+            ),
+        ] {
+            let error = load(Some((name, bytes))).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!("invalid audio asset: {expected}")
+            );
+        }
+        assert_eq!(
+            Tuning::load(&{
+                let mut files = MemoryAssets::default();
+                files
+                    .insert("audio/tuning.bin".into(), vec![0x91; 161])
+                    .unwrap();
+                files
+            })
+            .unwrap_err()
+            .to_string(),
+            "invalid audio asset: tuning length"
+        );
+    }
+}

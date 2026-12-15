@@ -297,9 +297,9 @@ impl Mixer {
                 if voice.phase >= data.len() as u64 * voice.sample_period {
                     self.pcm = None;
                 }
-            } else {
-                self.pcm = None;
-            }
+            } else { // coverage-exclude: Mixer::start verifies the sample against the immutable audio bank before storing a voice.
+                self.pcm = None; // coverage-exclude: An active PCM voice always has a sample in the retained bank.
+            } // coverage-exclude: The missing-sample path cannot return for a voice admitted by Mixer::start.
         }
         // Output headroom; the analogue relative gains are not a source
         // waveform measurement. Both stereo channels share PCM and PSG.
@@ -641,7 +641,7 @@ mod tests {
                     assert!(samples.chunks_exact(2).all(|frame| frame[1] == 0.0));
                     audible += usize::from(samples.chunks_exact(2).any(|frame| frame[0].abs() > 0.001));
                 }
-            }
+            } // coverage-exclude: The preceding is_none branch already handled an absent channel pair.
         }
         assert!(retunes > 0);
         assert!(checked_words > 0);
@@ -784,5 +784,83 @@ mod tests {
         assert_eq!(remaining.next().unwrap().cue.slot, 8);
         assert!(remaining.next().is_none());
         assert!(mix.pcm.is_some());
+    }
+
+    #[test]
+    fn tone_clock_allocation_and_retuning_respect_noise_ownership() {
+        let (mut bank, tuning) = audio_fixture();
+        bank.instruments[2] = Instrument::PsgNoise {
+            parameters: [7, 217, 2, 3, 29, 197],
+        };
+        let mut mix = Mixer::new(Arc::new(bank), tuning);
+        let cue = |slot, instrument, priority| SynthCue {
+            slot,
+            sequence: 0,
+            instrument,
+            priority,
+            tempo_clock: false,
+            gate: 0,
+            note: 47,
+            pitch: 47 * 256,
+            attenuation: 0,
+        };
+        for slot in 0..3 {
+            mix.synth_start(cue(slot, 1, 20));
+        }
+        assert_eq!(mix.stats.tone_notes, 3);
+        mix.synth_start(cue(4, 1, 10));
+        assert_eq!(mix.stats.refused_notes, 1);
+        mix.synth_start(cue(5, 2, 22));
+        assert_eq!(mix.stats.noise_notes, 1);
+        assert!(mix.noise.as_ref().unwrap().uses_tone_three());
+        assert!(mix.tones[2].as_ref().unwrap().released);
+        assert!(!mix.tones[2].as_ref().unwrap().finished());
+
+        mix.synth_start(cue(6, 2, 14));
+        assert_eq!(mix.noise.as_ref().unwrap().cue.slot, 5);
+        assert_eq!(mix.stats.refused_notes, 2);
+        mix.synth_retune(0, 52, 37);
+        assert_eq!(mix.tones[0].as_ref().unwrap().cue.pitch, note_pitch(52, 37));
+        mix.synth_retune(5, 55, -12);
+        let pitch = note_pitch(55, -12);
+        assert_eq!(mix.noise.as_ref().unwrap().cue.pitch, pitch);
+        assert_eq!(mix.tones[2].as_ref().unwrap().cue.pitch, pitch);
+        mix.synth_stop_unowned(1 << 5);
+        assert!(mix.tones.iter().flatten().all(|tone| tone.released));
+        assert!(!mix.noise.as_ref().unwrap().released);
+        mix.synth_pulse(true, false);
+        mix.frame();
+        assert!(mix.tones.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn special_pitch_fm_claims_its_dedicated_channel_and_keeps_priority() {
+        let (mut bank, tuning) = audio_fixture();
+        let Instrument::Fm { parameters } = &mut bank.instruments[0] else {
+            panic!("authored mixer patch must be FM"); // coverage-exclude: The diagnostic runs only when the test fixture fails.
+        };
+        parameters[1] = 0x40;
+        let mut mix = Mixer::new(Arc::new(bank), tuning);
+        let cue = |slot, instrument, priority| SynthCue {
+            slot,
+            sequence: 0,
+            instrument,
+            priority,
+            tempo_clock: false,
+            gate: 0,
+            note: 49,
+            pitch: 49 * 256,
+            attenuation: 0,
+        };
+        mix.synth_start(cue(0, 97, 22));
+        mix.synth_start(cue(1, 3, 22));
+        assert_eq!(mix.stats.fm_notes, 0);
+        assert!(mix.pcm.is_none());
+        mix.synth_start(cue(2, 0, 22));
+        assert!(mix.fm[..5].iter().all(Option::is_none));
+        assert_eq!(mix.fm[5].as_ref().unwrap().cue.slot, 2);
+        mix.synth_start(cue(3, 0, 11));
+        assert_eq!(mix.fm[5].as_ref().unwrap().cue.slot, 2);
+        assert_eq!(mix.stats.refused_notes, 1);
     }
 }

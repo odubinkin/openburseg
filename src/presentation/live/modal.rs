@@ -373,7 +373,7 @@ pub(super) fn collect<'a>(
         .get(selected)
         .ok_or_else(|| bad("product grid selection"))?;
     if grid.len() > slots.len() {
-        return Err(bad("modal grid capacity"));
+        return Err(bad("modal grid capacity")); // coverage-exclude: The grids cap entries at the fixed number of slots required by the loader.
     }
     let mut out = Vec::with_capacity(MODAL_DESCRIPTOR_CAPACITY);
     // Original allocation order: credit, cursor, ordinary power, icons,
@@ -602,7 +602,7 @@ pub fn modal_piece_trace(
         None,
         |d, p, xy| {
             let DescriptorId::Modal(role) = d.id else {
-                unreachable!()
+                unreachable!() // coverage-exclude: The modal collector constructs every descriptor with a modal role.
             };
             pieces.push(ModalPiece {
                 role,
@@ -663,4 +663,130 @@ pub(super) fn paint(
         },
     );
     state.timeline.commit_order(tick, pass, order);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        mission::{Cell, House},
+        test_fixtures,
+    };
+
+    #[test]
+    fn factory_panel_publishes_power_geometry_and_skips_unavailable_pixel_data() {
+        use crate::mission::{BuildingKind, HealthRatio, Setup, StructureMode, StructureSpawn};
+
+        let assets = test_fixtures::mission_return_assets();
+        let owner = House::Atreides;
+        let cell = Cell { x: 31, y: 33 };
+        let mission = test_fixtures::mission(
+            owner,
+            5,
+            vec![Setup::Structure(StructureSpawn {
+                owner,
+                kind: BuildingKind::from_id(4).unwrap(),
+                cell,
+                mode: StructureMode::FindOrCreate {
+                    scenario_id: 91,
+                    declared_health: HealthRatio::from_raw(256),
+                },
+            })],
+        );
+        let world = World::initialize(
+            mission,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+        )
+        .unwrap();
+        let factory = world.map.building_at(cell).unwrap();
+        let selected = world
+            .ordinary_product_grid(&assets, factory)
+            .iter()
+            .position(|&item| item >= 0)
+            .unwrap();
+        let mut projection =
+            ModalProjection::new(&assets, &world, factory, &SpriteTimeline::default()).unwrap();
+        let mut descriptors = collect(
+            &assets,
+            &world,
+            factory,
+            selected,
+            31,
+            None,
+            None,
+            &projection.damage,
+            false,
+        )
+        .unwrap();
+        let power = descriptors
+            .iter_mut()
+            .find(|descriptor| descriptor.id == DescriptorId::Modal(ModalRole::Power))
+            .unwrap();
+        power.graphic = Some(Cow::Owned(TileChunk {
+            first: 748,
+            bytes: Vec::new(),
+        }));
+        let mut raster = Raster::new(WIDTH as u16, HEIGHT as u16);
+        let initial = raster.clone();
+        paint(
+            &descriptors,
+            &mut raster,
+            &vec![false; WIDTH * HEIGHT],
+            &assets.battlefield.atlas.palette,
+            &mut projection,
+            27,
+        );
+        assert_eq!(raster, initial);
+        assert!(projection.timeline.has_observed(27));
+    }
+
+    #[test]
+    fn modal_trace_preserves_roles_across_observations_and_rejects_stale_producers() {
+        let assets = test_fixtures::mission_return_assets();
+        let world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+        let yard = world.map.at(Cell { x: 27, y: 24 }).building.unwrap();
+        let power = world.map.at(Cell { x: 30, y: 27 }).building.unwrap();
+        let mut projection =
+            ModalProjection::new(&assets, &world, yard, &SpriteTimeline::default()).unwrap();
+        let first = assets.live.modal_positions(false)[0];
+        let mut modal = ProductModal::new(8, 0, first);
+        let frame =
+            modal_piece_trace(&assets, &world, yard, 0, 94, &modal, &mut projection, 8).unwrap();
+        assert!(frame.iter().any(|piece| piece.role == ModalRole::Credits));
+        assert!(frame.iter().any(|piece| piece.role == ModalRole::Slot(0)));
+        let place = |trace: &[ModalPiece]| {
+            trace
+                .iter()
+                .find(|piece| piece.role == ModalRole::Cursor)
+                .map(|piece| (piece.x, piece.y))
+                .unwrap()
+        };
+        let initial = place(&frame);
+        modal.cursor.0 += 5;
+        modal.cursor.1 += 3;
+        let frame =
+            modal_piece_trace(&assets, &world, yard, 0, 94, &modal, &mut projection, 9).unwrap();
+        assert_eq!(place(&frame), (initial.0 + 5, initial.1 + 3));
+        assert!(projection
+            .observe(&assets, &world, usize::MAX, 94, &modal, 9)
+            .is_ok());
+        let missing = modal_piece_trace(&assets, &world, power, 0, 94, &modal, &mut projection, 10)
+            .unwrap_err();
+        assert!(missing.to_string().contains("stale modal projection"));
+        let selection = modal_piece_trace(
+            &assets,
+            &world,
+            yard,
+            usize::MAX,
+            94,
+            &modal,
+            &mut projection,
+            10,
+        )
+        .unwrap_err();
+        assert!(selection.to_string().contains("product grid selection"));
+    }
 }

@@ -95,18 +95,24 @@ python3 tools/test_coverage.py full
 - `public` runs the asset-independent Rust tests. On macOS this includes the
   AudioQueue smoke test, which uses synthetic audio and requires an output
   device.
-- `full` runs all Rust tests compiled for the current platform, including the
-  tests marked ignored by Cargo, then runs the browser smoke test. It requires
-  the stock ROM and extracted `assets/` pack, an available platform audio
-  output, Node.js, Playwright, Chromium, and the `wasm32-unknown-unknown` Rust
-  target. The runner checks the asset manifest and ROM path before starting
-  tests. Set `OPENBURSEG_TEST_ROM` if the ROM uses a different path from the
-  one in [Build and play](#build-and-play).
+- `full` runs the covered packages' Rust tests for the current platform,
+  including tests marked ignored by Cargo, then runs the browser smoke test.
+  It checks the extracted `assets/` pack before running. It also requires an
+  available platform audio output, Node.js, Playwright, Chromium, and the
+  `wasm32-unknown-unknown` Rust target. On macOS the native entry-point test
+  opens the application window briefly in a graphical session.
+
+Both modes cover the game, including the native host, and the source checker.
+Run the extractor's existing tests separately with
+`cargo test --locked -p openburseg-extractor`. Include its ignored tests with
+`-- --include-ignored` when the extracted assets and local ROM are available.
+Set `OPENBURSEG_TEST_ROM` if the ROM uses a different path from the one in
+[Build and play](#build-and-play).
 
 To audit test classifications, run `python3 tools/test_coverage.py full --force`
-with the local game data unavailable. Cargo continues through all Rust test
-targets, so the output shows which ignored tests passed without game data.
-Failures still make the command exit nonzero.
+with the local game data unavailable. Cargo continues through the covered
+packages' test targets, so the output shows which ignored tests passed without
+game data. Failures still make the command exit nonzero.
 
 Tests run on the host platform. CoreAudio runs on macOS, ALSA on Linux, and
 WinMM on Windows. A Linux container can run the native tests independently
@@ -123,11 +129,16 @@ PLAYWRIGHT_BROWSERS_PATH="$PWD/target/web-smoke/browsers" \
 ```
 
 Each mode writes text and JSON summaries plus a per-line `lines.lcov` report
-under `target/coverage/<mode>/`. The percentage covers native Rust workspace
-executables, including the Rust test harness code mapped by LLVM. The browser
-smoke test checks WebAssembly and JavaScript separately. CI uploads the public
-coverage summaries as a build artifact. Pass `--offline` to use cached Cargo
-dependencies.
+under `target/coverage/<mode>/`. Native coverage counts each executable
+Rust source line once across the measured binaries, including mapped test
+code. The reports also retain LLVM's original summary, which can count
+the same line separately for different generic function instantiations.
+Source comments marked `coverage-exclude` document proven unreachable
+lines. `summary.json` records each exception, and reporting fails if any
+marked line executes. `lines.lcov` retains the unadjusted source line counts.
+The browser smoke test checks WebAssembly and JavaScript
+separately. CI uploads the public coverage summaries as a build artifact.
+Pass `--offline` to use cached Cargo dependencies.
 
 ```sh
 cargo run --locked -p openburseg --bin openburseg-check -- verify-assets assets

@@ -7,6 +7,8 @@ mod result;
 pub use result::{ResultMessage, ResultMessageStep};
 
 mod art;
+#[cfg(test)]
+pub(crate) use art::tests::{authored_briefing_resources, invalid_briefing_resources};
 mod deployment;
 use super::bad;
 use crate::{
@@ -549,7 +551,7 @@ impl BriefingFlow {
                             self.text = MentatText::new(
                                 data.phrases(self.house, self.stage, self.kind)?.to_vec(),
                                 self.now,
-                            )?;
+                            )?; // coverage-exclude: Briefing assets accept only nonempty phrase lists containing nonempty phrases.
                             self.colors = data.colors(self.house, self.stage)?;
                             self.load = Some(MentatLoad::Reveal(PaletteFade::new(
                                 self.colors, self.colors, MISSION_FADE_DELAY,
@@ -582,7 +584,7 @@ impl BriefingFlow {
                         self.text = MentatText::new(
                             data.phrases(self.house, self.stage, self.kind)?.to_vec(),
                             self.now,
-                        )?;
+                        )?; // coverage-exclude: Briefing assets accept only nonempty phrase lists containing nonempty phrases.
                         self.retained_phrase.clear();
                         self.palette_count = 0;
                         self.palette_index = 0;

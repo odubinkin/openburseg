@@ -316,3 +316,85 @@ impl ProductModal {
         observation
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_cursor_uses_one_idle_step_for_a_blank_slot_and_two_at_a_boundary() {
+        let positions = [(20, 32), (39, 32), (62, 32)];
+        let cards = [-1, -4];
+        let mut random = GameRandom::new([67, 149, 193]);
+        let mut modal = ProductModal::new(24, 0, positions[0]);
+        modal.pointer_select(1, &positions, &cards);
+        assert!(modal.damage_visible);
+        modal.pointer_select(2, &positions, &cards);
+        assert_eq!(modal.selection, 1);
+        assert_eq!(modal.cursor, positions[1]);
+
+        let mut expected = modal.clone();
+        let mut expected_rng = random;
+        expected.idle(&mut expected_rng);
+        let blank = modal.step(8, &cards, &positions, &mut random);
+        assert_eq!(
+            blank,
+            Observation {
+                action: Action::None,
+                settled: true,
+                moved: false
+            }
+        );
+        assert_eq!(modal.selection, 1);
+        assert!(modal.damage_visible);
+        assert_eq!(modal.timers, expected.timers);
+        assert_eq!(random, expected_rng);
+
+        let mut expected = modal.clone();
+        expected.idle(&mut expected_rng);
+        expected.idle(&mut expected_rng);
+        let boundary = modal.step(1, &cards, &positions, &mut random);
+        assert_eq!(boundary, blank);
+        assert_eq!(modal.timers, expected.timers);
+        assert_eq!(random, expected_rng);
+        let ignored = modal.step(0x20, &cards, &positions, &mut random);
+        assert_eq!(ignored, blank);
+        assert_eq!(modal.selection, 1);
+        assert_eq!(
+            modal.step(0x40, &cards, &positions, &mut random).action,
+            Action::Confirm(-4)
+        );
+    }
+
+    #[test]
+    fn market_cursor_ignores_input_during_motion_and_preserves_start_priority() {
+        let positions = [(29, 36), (49, 36), (70, 36)];
+        let cards = [28, 29, 10];
+        let mut random = GameRandom::new([81, 175, 63]);
+        let mut market = MarketAnimation::default();
+        let mut modal = ProductModal::new(31, 0, positions[0]);
+        let moving = modal.step_market(8, &cards, &positions, &mut random, &mut market);
+        assert!(!moving.settled);
+        assert_eq!(modal.selection, 1);
+        assert!(modal.damage_visible);
+        assert_eq!(market.clock, modal.clock);
+        modal.pointer_select(2, &positions, &cards);
+        assert_eq!(modal.selection, 1);
+        for _ in 0..12 {
+            let wait = modal.step_market(0x40, &cards, &positions, &mut random, &mut market);
+            assert_eq!(wait.action, Action::None);
+            if wait.settled {
+                assert!(wait.moved);
+                break;
+            }
+        }
+        assert!(!modal.moving());
+        assert_eq!(modal.cursor, positions[1]);
+        let start = modal.step_market(0xc0, &cards, &positions, &mut random, &mut market);
+        assert_eq!(start.action, Action::None);
+        modal.step_market(0, &cards, &positions, &mut random, &mut market);
+        let confirm = modal.step_market(0x40, &cards, &positions, &mut random, &mut market);
+        assert_eq!(confirm.action, Action::Confirm(29));
+        assert_eq!(market.clock, modal.clock);
+    }
+}

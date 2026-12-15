@@ -156,7 +156,7 @@ fn native_gameplay_chain_power_and_repair_hud_pixels() {
     assert_ne!(
         low,
         draw(&w, Some(Selection::Building(windtrap))),
-        "power bar"
+        "power bar" // coverage-exclude: This diagnostic runs only when the test fails.
     );
     let empty = draw(&w, Some(Selection::Building(bay)));
     w.enter_repair_bay(&a, unit, bay).unwrap();
@@ -170,13 +170,13 @@ fn native_gameplay_chain_power_and_repair_hud_pixels() {
     assert_ne!(
         loaded,
         draw(&w, Some(Selection::Building(bay))),
-        "repair progress"
+        "repair progress" // coverage-exclude: This diagnostic runs only when the test fails.
     );
     w.release_unit(&a, unit).unwrap();
     assert_eq!(
         empty,
         draw(&w, Some(Selection::Building(bay))),
-        "released cargo clears repair HUD"
+        "released cargo clears repair HUD" // coverage-exclude: This diagnostic runs only when the test fails.
     );
 }
 
@@ -184,10 +184,11 @@ fn native_gameplay_chain_power_and_repair_hud_pixels() {
 fn native_gameplay_chain_harvester_secondary_pixels() {
     use crate::world::{allocation::FieldPresence, scripts::GameRandom};
 
-    let assets = crate::test_fixtures::assets();
+    let mut assets = crate::test_fixtures::assets();
     let house = House::Atreides;
     let site = Cell::new(24, 24).unwrap();
     let mut mission = MissionDefinition::from_assets(&assets, house, 1).unwrap();
+    assets.battlefield.maps[usize::from(mission.map_id) - 1].cells[site.index()] = 5;
     mission
         .setup
         .retain(|s| matches!(s, Setup::Map(_) | Setup::House(_)));
@@ -200,9 +201,7 @@ fn native_gameplay_chain_harvester_secondary_pixels() {
     )
     .unwrap();
     // Choose a source spice cell in an otherwise isolated raster.
-    if !matches!(w.map.spice_class(&assets, site), 8 | 9) {
-        assert!(w.map.change_spice(&assets, site, 1));
-    }
+    assert!(w.map.change_spice(&assets, site, 1));
     // Positioned scenario records allocate only a body. The normal
     // constructor admits the secondary terrain sprite as well.
     let id = w
@@ -260,7 +259,7 @@ fn native_gameplay_chain_harvester_secondary_pixels() {
         assert_ne!(
             with,
             draw(&without),
-            "secondary source pixels must be visible"
+            "secondary source pixels must be visible" // coverage-exclude: This diagnostic runs only when the test fails.
         );
         frames.push(with);
         w.tick_unit_animation(&assets, id).unwrap(); // delay countdown
@@ -274,7 +273,7 @@ fn native_gameplay_chain_harvester_secondary_pixels() {
     assert_ne!(
         with_secondary,
         draw(&hidden),
-        "primary hiding must leave the independently published secondary sprite"
+        "primary hiding must leave the independently published secondary sprite" // coverage-exclude: This diagnostic runs only when the test fails.
     );
     w.request_combat_order(&assets, id, Order::Stop as u16)
         .unwrap();

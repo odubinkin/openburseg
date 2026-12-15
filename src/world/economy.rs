@@ -351,6 +351,60 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_stable_low_balance_repeats_the_warning_until_credit_text_detaches() {
+        let mut warning = CreditWarning::default();
+        warning.observe(80, 80, 1);
+        warning.observe(45, 40, 100);
+        assert!(!warning.visible());
+        warning.observe(40, 40, 1);
+        assert!(!warning.visible());
+        warning.observe(40, 40, 90);
+        assert!(warning.visible());
+        warning.observe(40, 40, 1);
+        assert!(!warning.visible());
+        warning.observe(40, 40, 900);
+        warning.observe(40, 40, 1);
+        warning.observe(40, 40, 60);
+        assert!(warning.visible());
+
+        warning.credit_text_changed(100_000_000);
+        warning.observe(0, 0, 300);
+        assert!(warning.visible());
+        warning.observe(200, 200, 3);
+        assert!(warning.visible());
+    }
+
+    #[test]
+    fn house_initialization_scales_damaged_generation_with_a_half_power_floor() {
+        use crate::{mission::Cell, test_fixtures, world::World};
+
+        let mut assets = test_fixtures::assets();
+        let owner = House::Atreides;
+        let world = World::from_assets(&assets, owner, 5).unwrap();
+        let cell = Cell { x: 30, y: 27 };
+        let power = world.map.at(cell).building.unwrap();
+        let mut building = world.building(power).unwrap().clone();
+        let kind = &mut assets.catalog.buildings[building.kind.id()];
+        kind.power_consumption = -96;
+        kind.stats.max_health = 256;
+        for (health, expected) in [(256, 96), (192, 72), (64, 48)] {
+            building.health = health;
+            let states = initialize_houses(
+                owner,
+                &[None; 6],
+                world.units(),
+                std::slice::from_ref(&building),
+                &assets.catalog,
+                &assets.world_rules,
+                [3; 6],
+            );
+            assert_eq!(states[owner.id()].power_produced, expected);
+            assert_eq!(states[owner.id()].power_used, 0);
+            assert_eq!(states[owner.id()].harvester_retry, 2);
+        }
+    }
+
+    #[test]
     fn elimination_respects_first_mission_and_player_survival() {
         let conditions = MissionConditions {
             victory_flags: 1,

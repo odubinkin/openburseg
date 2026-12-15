@@ -53,6 +53,8 @@ fn ceremony_releases_only_eligible_offscreen_aircraft() {
             .collect::<Vec<_>>(),
         [false, true, false, true, true, true, true],
     );
+    assert!(!sim.begin_result_ceremony(&assets, viewport).unwrap());
+    assert!(!sim.world().radar_enabled);
 }
 
 /// Actual graphical host mission and random stream, without a synthetic
@@ -85,14 +87,11 @@ fn native_gameplay_chain_atreides_first_mission_return() {
     let mut control = Control::default();
     let mut tick = 0;
     for k in [9, 12] {
-        if sim
+        assert!(!sim
             .world()
             .buildings()
             .iter()
-            .any(|b| b.owner == h && b.kind.id() == usize::from(k))
-        {
-            continue;
-        }
+            .any(|b| b.owner == h && b.kind.id() == usize::from(k)));
         let expected = if control.selection == Some(Selection::Building(yard)) {
             InputResult::Panel
         } else {
@@ -124,7 +123,7 @@ fn native_gameplay_chain_atreides_first_mission_return() {
             let p = sim.advance(&assets, tick, viewport);
             assert!(
                 matches!(p, Progress::Completed(_)),
-                "build {k} tick {tick}: {p:?}"
+                "build {k} tick {tick}: {p:?}" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
             );
             sim.take_sound_commands();
         }
@@ -156,83 +155,78 @@ fn native_gameplay_chain_atreides_first_mission_return() {
         assert!(matches!(p, Progress::Completed(_)), "tick {tick}: {p:?}");
         sim.take_sound_commands();
         let w = sim.world();
-        if let Some(u) = w
+        let u = w
             .units()
             .iter()
             .find(|u| u.owner == h && u.kind.id() == 16 && u.alive())
-        {
-            if u.spice.load == 100 && full.is_none() && u.position().is_some() {
-                full = Some((u.id, w.spice_income[0], tick));
-                eprintln!("full stock harvester at tick {tick}");
-            }
-            if let Some((id, before, filled_at)) = full {
-                if u.id == id {
-                    carried |= matches!(u.location, UnitLocation::InCarrier(_));
-                    if !entered {
-                        if let Some(cell) = u.cell() {
-                            ground_steps +=
-                                usize::from(last_full_cell.is_some_and(|old| old != cell));
-                            last_full_cell = Some(cell);
-                        }
-                    }
-                    if !entered && u.location == UnitLocation::InBuilding(refinery) {
-                        assert_eq!(u.spice.load, 100);
-                        assert_eq!(w.building(refinery).unwrap().access.occupant, Some(id));
-                        entered = true;
-                        eprintln!("full stock harvester returned on tick {tick}");
-                    }
-                    if entered && !unloaded && u.position().is_some() {
-                        assert_eq!(w.spice_income[0] - before, 700);
-                        assert_eq!(u.spice.load, 0);
-                        unloaded = true;
-                        eprintln!("stock harvester released after unloading on tick {tick}");
-                    }
-                    if unloaded && u.spice.load > 0 {
-                        // A reachable refinery may be reached on the ground.
-                        // The separate blocked-route/blocked-exit regressions
-                        // require airlift, rather than pinning this stock
-                        // simulation to the old movement timing.
-                        assert!(
-                            carried || ground_steps > 0,
-                            "expected a real return journey"
-                        );
-                        assert!(commanded);
-                        eprintln!("stock harvester resumed collection on tick {tick}; filled at {filled_at}; carried={carried}, ground steps={ground_steps}");
-                        return;
-                    }
+            .expect("the refinery keeps its delivered harvester throughout the test");
+        if u.spice.load == 100 && full.is_none() && u.position().is_some() {
+            full = Some((u.id, w.spice_income[0], tick));
+            eprintln!("full stock harvester at tick {tick}");
+        }
+        if let Some((id, before, filled_at)) = full.filter(|&(id, _, _)| u.id == id) {
+            carried |= matches!(u.location, UnitLocation::InCarrier(_));
+            if !entered {
+                if let Some(cell) = u.cell() {
+                    ground_steps +=
+                        usize::from(last_full_cell.is_some_and(|old| old != cell));
+                    last_full_cell = Some(cell);
                 }
             }
-            // Exercise a real user order once after first deployment.
-            if !commanded && u.position().is_some() && u.spice.load < 100 {
-                let c = u.cell().unwrap();
-                if let Some(patch) = w.map.find_spice(&assets, c, 32) {
-                    if crate::world::control::selectable(&assets, w, c)
-                        && w.map.at(c).unit == Some(u.id)
-                    {
-                        control.selection = None;
-                        assert_eq!(
-                            sim.apply_input(&assets, &mut control, Input::A(c), viewport),
-                            Ok(InputResult::Changed)
-                        );
-                        assert_eq!(
-                            sim.apply_input(&assets, &mut control, Input::A(patch), viewport),
-                            Ok(InputResult::Changed)
-                        );
-                        commanded = true;
-                        eprintln!("harvest order {c:?} -> {patch:?} at {tick}");
-                    }
-                }
+            if !entered && u.location == UnitLocation::InBuilding(refinery) {
+                assert_eq!(u.spice.load, 100);
+                assert_eq!(w.building(refinery).unwrap().access.occupant, Some(id));
+                entered = true;
+                eprintln!("full stock harvester returned on tick {tick}");
+            }
+            if entered && !unloaded && u.position().is_some() {
+                assert_eq!(w.spice_income[0] - before, 700);
+                assert_eq!(u.spice.load, 0);
+                unloaded = true;
+                eprintln!("stock harvester released after unloading on tick {tick}");
+            }
+            if unloaded && u.spice.load > 0 {
+                // A reachable refinery may be reached on the ground.
+                // The separate blocked-route/blocked-exit regressions
+                // require airlift, rather than pinning this stock
+                // simulation to the old movement timing.
+                assert!(
+                    carried || ground_steps > 0,
+                    "expected a real return journey" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
+                );
+                assert!(commanded);
+                eprintln!("stock harvester resumed collection on tick {tick}; filled at {filled_at}; carried={carried}, ground steps={ground_steps}");
+                return;
             }
         }
+        // Exercise a real user order once after first deployment.
+        let harvest_order = u.cell()
+            .filter(|&c| !commanded && u.spice.load < 100
+                && crate::world::control::selectable(&assets, w, c)
+                && w.map.at(c).unit == Some(u.id))
+            .and_then(|c| w.map.find_spice(&assets, c, 32).map(|patch| (c, patch)));
+        if let Some((c, patch)) = harvest_order {
+            control.selection = None;
+            assert_eq!(
+                sim.apply_input(&assets, &mut control, Input::A(c), viewport),
+                Ok(InputResult::Changed)
+            );
+            assert_eq!(
+                sim.apply_input(&assets, &mut control, Input::A(patch), viewport),
+                Ok(InputResult::Changed)
+            );
+            commanded = true;
+            eprintln!("harvest order {c:?} -> {patch:?} at {tick}");
+        }
     }
-    panic!("stock cycle incomplete: full={full:?}, carried={carried}, entered={entered}, unloaded={unloaded}");
+    panic!("stock cycle incomplete: full={full:?}, carried={carried}, entered={entered}, unloaded={unloaded}"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }
 
 fn verify_campaign_continuation(
     assets: &GameAssets,
     sim: &mut MissionSimulation,
     expected_stage: u8,
-) {
+) -> usize {
     use crate::campaign::{
         BannerTransition, CampaignEnding, ResultPhase, StatisticsProgress, Transition,
     };
@@ -270,7 +264,7 @@ fn verify_campaign_continuation(
     let mut bank_changes = 0;
     for i in 0..180 {
         let ResultPhase::Ceremony(ceremony) = &ending.phase else {
-            panic!("ceremony ended early")
+            panic!("ceremony ended early") // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         };
         assert_eq!(ceremony.remaining, 180 - i);
         if i == 0 || i == 90 {
@@ -332,7 +326,7 @@ fn verify_campaign_continuation(
     assert!(matches!(ending.phase, ResultPhase::Banner(_)));
     assert!(
         bank_changes >= 16,
-        "tile banks must continue during the stopped ceremony"
+        "tile banks must continue during the stopped ceremony" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
     );
     assert!(matches!(
         ending.banner_transition(),
@@ -389,7 +383,7 @@ fn verify_campaign_continuation(
             .unwrap();
     }
     let ResultPhase::Message(message) = &ending.phase else {
-        panic!("missing result message")
+        panic!("missing result message") // coverage-exclude: This diagnostic runs only when the gameplay test fails.
     };
     assert!(!message.awaiting_ack);
     assert_eq!(message.view.backdrop_stage(), expected_stage);
@@ -415,10 +409,9 @@ fn verify_campaign_continuation(
     ending
         .step_inner(assets, sim, true, |_, _, _, _| false)
         .unwrap();
-    for _ in 0..24 {
-        if matches!(ending.phase, ResultPhase::Statistics(_)) {
-            break;
-        }
+    let mut observations = 0;
+    while !matches!(ending.phase, ResultPhase::Statistics(_)) && observations < 24 {
+        observations += 1;
         ending
             .step_inner(assets, sim, true, |_, _, _, _| false)
             .unwrap();
@@ -463,10 +456,12 @@ fn verify_campaign_continuation(
                 assert_eq!(next.world().mission.house, h);
                 assert_eq!(next.world().mission.stage, expected_stage);
                 let mut expected_random = random;
+                let mut reserve_vehicle_count = 0;
                 for unit in next.world().units() {
                     if unit.location == crate::world::UnitLocation::Reserve
                         && assets.catalog.fields[unit.kind.id()].movement_class == 1
                     {
+                        reserve_vehicle_count += 1;
                         let draw = expected_random.next_byte();
                         assert_eq!(
                             unit.birth_trait,
@@ -490,7 +485,7 @@ fn verify_campaign_continuation(
                     Progress::Completed(_)
                 ));
                 eprintln!("campaign acknowledged and stage {expected_stage} loaded after {i} statistics ticks");
-                return;
+                return reserve_vehicle_count;
             }
             _ => false,
         };
@@ -499,13 +494,20 @@ fn verify_campaign_continuation(
             .unwrap();
         assert!(sim.world_mut().is_none());
     }
-    panic!("campaign transition did not finish");
+    panic!("campaign transition did not finish"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }
 
 #[test]
 fn native_campaign_defeat_repeats_original_scenario() {
-    use crate::presentation::live::Camera;
-    let assets = crate::test_fixtures::assets();
+    use crate::{
+        mission::{FieldKind, Heading},
+        presentation::live::Camera,
+        world::{
+            allocation::FieldPresence, construction::status::Marker, geometry::Position,
+            map::MissionSprite,
+        },
+    };
+    let assets = crate::test_fixtures::campaign_retry_assets();
     for h in [House::Harkonnen, House::Atreides, House::Ordos] {
         let mut world = World::from_assets(&assets, h, 1).unwrap();
         let ids: Vec<_> = world
@@ -538,7 +540,46 @@ fn native_campaign_defeat_repeats_original_scenario() {
             report.score,
             (sim.world().combat_statistics.score as i16 / 10).max(0) as u16
         );
-        verify_campaign_continuation(&assets, &mut sim, 1);
+
+        // The stopped battlefield still contains the opponent's machine,
+        // a production marker and the last impact when the ceremony starts.
+        let world = &mut sim.world;
+        let (yard, owner) = world
+            .buildings()
+            .iter()
+            .find(|b| b.owner != h && b.health != 0)
+            .map(|b| (b.id, b.owner))
+            .unwrap();
+        let cell = world.mission.initial_cells[0];
+        let harvester = world
+            .create_positioned_ground(
+                &assets,
+                owner,
+                FieldKind::from_id(16).unwrap(),
+                cell,
+                Heading::from_byte(32),
+                FieldPresence::Allocated,
+                &mut sim.random,
+            )
+            .unwrap()
+            .unwrap();
+        world.show_building_indicator(&assets, yard, Marker::PowerShortage);
+        world.emit_impact(&assets, 2, Position::center(cell), 0);
+        assert!(world
+            .map
+            .sprite_order()
+            .contains(&MissionSprite::Secondary(harvester)));
+        assert!(world
+            .map
+            .sprite_order()
+            .contains(&MissionSprite::Marker(yard)));
+        assert!(world
+            .map
+            .sprite_order()
+            .iter()
+            .any(|id| matches!(id, MissionSprite::Effect(_))));
+
+        assert_eq!(verify_campaign_continuation(&assets, &mut sim, 1), 2);
     }
 }
 
@@ -654,7 +695,7 @@ fn native_campaign_harvest_victory_and_reload() {
             return;
         }
     }
-    panic!("harvest did not reach the stock victory gate");
+    panic!("harvest did not reach the stock victory gate"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }
 
 #[test]
@@ -729,16 +770,15 @@ fn native_campaign_final_victory_does_not_load_tenth_mission() {
     ending
         .step_inner(&assets, &mut sim, true, |_, _, _, _| false)
         .unwrap();
-    for _ in 0..24 {
-        if ending.banner_transition().is_none() {
-            break;
-        }
+    let mut observations = 0;
+    while ending.banner_transition().is_some() && observations < 24 {
+        observations += 1;
         ending
             .step_inner(&assets, &mut sim, true, |_, _, _, _| false)
             .unwrap();
     }
     let ResultPhase::Message(m) = &ending.phase else {
-        panic!("missing final victory message")
+        panic!("missing final victory message") // coverage-exclude: This diagnostic runs only when the gameplay test fails.
     };
     assert_eq!(m.view.backdrop_stage(), 10);
     assert!(assets.campaign.briefing.record(h, 10).is_err());
@@ -782,7 +822,7 @@ fn native_campaign_final_victory_does_not_load_tenth_mission() {
                         return;
                     }
                 }
-                panic!("finale did not request reset");
+                panic!("finale did not request reset"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
             }
             ResultPhase::Statistics(s) => {
                 assert!(!s.password_visible);
@@ -795,8 +835,8 @@ fn native_campaign_final_victory_does_not_load_tenth_mission() {
                     )
                     .unwrap();
             }
-            _ => panic!("unexpected result phase"),
+            _ => panic!("unexpected result phase"), // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         }
     }
-    panic!("final victory did not return");
+    panic!("final victory did not return"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }

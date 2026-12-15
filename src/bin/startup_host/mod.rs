@@ -1,6 +1,6 @@
 //! Startup screens own display ticks, not a mission scheduler. The
 //! selected destination is handed to the existing campaign entry path.
-use super::{frame_clock::FrameClock, host::modal_buttons, HostAudio, HEIGHT, WIDTH};
+use super::{frame_clock::FrameClock, graphics::*, host::modal_buttons, HostAudio, HEIGHT, WIDTH};
 use openburseg::{
     assets::{AssetError, GameAssets, Result},
     audio::{dispatch::Command, Bank},
@@ -15,7 +15,6 @@ use openburseg::{
     tutorial::{Player, SoundEvent, Wait},
     world::scheduler::MissionSimulation,
 };
-use macroquad::prelude::*;
 use std::time::Duration;
 
 /// The possible options result values used by mod.
@@ -155,9 +154,10 @@ async fn title(
     );
     clock.clear();
     edges = 0;
-    for sound in title.take_sounds() {
+    for sound in title.take_sounds() { // coverage-exclude-start: Title::new creates an empty sound list. The title has not stepped before this drain.
         audio.accept(sound);
     }
+    // coverage-exclude-end
     loop {
         let held = frame(&mut clock, audio, &mut edges);
         loop {
@@ -297,10 +297,10 @@ async fn options(
                 break;
             }
         }
-        for sound in simulation.take_sound_commands() {
+        for sound in simulation.take_sound_commands() { // coverage-exclude-start: The fade already drained audio commands and pending sounds. The opening only advances display interrupts before its finish call.
             audio.accept(sound);
         }
-        let raster = presentation::pause::pause(assets, opening.menu(), simulation)?;
+        let raster = presentation::pause::pause(assets, opening.menu(), simulation)?; // coverage-exclude-end
         if ready {
             let menu = opening.finish(assets, simulation)
                 .ok_or_else(|| AssetError::invalid("startup Settings reveal"))?;
@@ -331,7 +331,7 @@ async fn options(
                 Outcome::Reload { house, stage } => {
                     return Ok(OptionsResult::Campaign(Destination::Mission(house, stage)))
                 }
-                _ => return Err(AssetError::invalid("invalid startup settings outcome")),
+                _ => return Err(AssetError::invalid("invalid startup settings outcome")), // coverage-exclude: Startup hides the in-mission confirmation options and disables the finale password outcome.
             }
         }
         display(
@@ -421,4 +421,254 @@ pub(super) async fn restart(
     *simulation = startup::new_session(assets, House::Atreides, 1)?;
     switch(assets, audio, Bank::Game).await?;
     run(assets, simulation, audio, texture).await
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use crate::{graphics, tests::stock_graphics_with_silent_audio};
+    use std::{pin::pin, task::Poll};
+
+    mod auto_demo;
+    mod campaign_password;
+    mod tutorial_return;
+
+    fn title_menu_pictures(assets: &GameAssets, simulation: &MissionSimulation, cold: bool) -> [Raster; 4] {
+        let mut menu = Title::new(&assets.screens, cold, simulation.sound_preferences(), 0);
+        for _ in 0..4000 {
+            if menu.phase == startup::Phase::Menu {
+                return std::array::from_fn(|_| {
+                    let picture = presentation::startup::title(&assets.screens, &menu).unwrap();
+                    assert_eq!(menu.step(&assets.screens, 0), None);
+                    picture
+                });
+            }
+            assert_eq!(menu.step(&assets.screens, 0), None);
+        }
+        panic!("title menu never appeared"); // coverage-exclude: This diagnostic runs only when the test fails.
+    }
+
+    #[test]
+    #[ignore = "requires locally extracted title and settings graphics and a native audio device"]
+    fn title_settings_restores_the_title_with_the_held_start_button() {
+        let (assets, mut audio) = stock_graphics_with_silent_audio();
+        let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
+        assert!(simulation.begin_pause(&assets));
+        let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let outgoing = Raster {
+            width: WIDTH as u16,
+            height: HEIGHT as u16,
+            rgba: [0, 0, 0, 255].repeat(WIDTH * HEIGHT),
+        };
+        let mut held = 0;
+        let result = {
+            let mut task = pin!(options(
+                &assets,
+                &texture,
+                &mut audio,
+                &mut simulation,
+                &mut held,
+                outgoing,
+                [0; 64],
+            ));
+            let frame = graphics::Frame {
+                elapsed: 0.080,
+                ..Default::default()
+            };
+            for _ in 0..80 {
+                assert!(graphics::step(task.as_mut(), frame).0.is_pending());
+            }
+            let settings = graphics::Frame {
+                keys: &[KeyCode::Enter],
+                ..frame
+            };
+            assert!(graphics::step(task.as_mut(), settings).0.is_pending());
+            let exit = graphics::Frame {
+                keys: &[KeyCode::P],
+                ..frame
+            };
+            (0..40)
+                .find_map(|_| match graphics::step(task.as_mut(), exit).0 {
+                    Poll::Ready(result) => Some(result.unwrap()),
+                    Poll::Pending => None,
+                })
+                .unwrap()
+        };
+        assert!(matches!(result, OptionsResult::ReturnToTitle(_)));
+        assert_eq!(held, 128);
+        assert!(!simulation.sound_preferences().music);
+        assert_eq!(simulation.tick(), 0);
+    }
+
+    #[test]
+    #[ignore = "requires locally extracted tutorial graphics and a native audio device"]
+    fn tutorial_can_be_interrupted_without_advancing_the_mission_clock() {
+        let (assets, mut audio) = stock_graphics_with_silent_audio();
+        let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
+        let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let (wait, held, opening) = {
+            let mut task = pin!(tutorial(
+                &assets,
+                &texture,
+                &mut audio,
+                &mut simulation,
+                [0; 64]
+            ));
+            let frame = graphics::Frame {
+                elapsed: 0.080,
+                ..Default::default()
+            };
+            let mut saw_frame = false;
+            for _ in 0..25 {
+                let (result, draw) = graphics::step(task.as_mut(), frame);
+                assert!(result.is_pending());
+                saw_frame |= draw.is_some();
+            }
+            assert!(saw_frame);
+            let abort = graphics::Frame {
+                keys: &[KeyCode::P],
+                ..frame
+            };
+            (0..100)
+                .find_map(|tick| {
+                    let input = if tick % 2 == 0 { frame } else { abort };
+                    match graphics::step(task.as_mut(), input).0 {
+                        Poll::Ready(result) => Some(result.unwrap()),
+                        Poll::Pending => None,
+                    }
+                })
+                .unwrap()
+        };
+        assert_eq!(wait, Wait::Aborted);
+        assert_eq!(held, 128);
+        assert_eq!(usize::from(opening.raster().width), WIDTH);
+        assert_eq!(simulation.tick(), 0);
+    }
+
+    #[test]
+    #[ignore = "requires locally extracted title graphics and a native audio device"]
+    fn warm_title_accepts_the_tutorial_selection_in_a_small_window() {
+        let (assets, mut audio) = stock_graphics_with_silent_audio();
+        let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
+        let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let opening = TitleOpening::new(
+            Raster {
+                width: WIDTH as u16,
+                height: HEIGHT as u16,
+                rgba: [0, 0, 0, 255].repeat(WIDTH * HEIGHT),
+            },
+            [0; 64],
+            false,
+        );
+        let expected = title_menu_pictures(&assets, &simulation, false);
+        assert!(expected[0].rgba.chunks_exact(4).any(|pixel| pixel[..3] != [0; 3]));
+        let frame = graphics::Frame {
+            window: (160.0, 112.0),
+            ..Default::default()
+        };
+        let choice = {
+            let mut task = pin!(title(
+                &assets,
+                &texture,
+                &mut audio,
+                &mut simulation,
+                opening,
+                false,
+                0,
+            ));
+            let mut saw_menu = false;
+            for _ in 0..1600 {
+                let (outcome, draw) = graphics::step(task.as_mut(), frame);
+                assert!(outcome.is_pending());
+                let picture = draw.unwrap();
+                assert_eq!(picture.size, (160.0, 112.0));
+                assert_eq!(picture.position, (0.0, 0.0));
+                if expected.iter().any(|menu| picture.pixels == menu.rgba) {
+                    saw_menu = true;
+                    break;
+                }
+            }
+            assert!(saw_menu);
+            for _ in 0..5 {
+                let up = graphics::Frame { keys: &[KeyCode::Up], ..frame };
+                assert!(graphics::step(task.as_mut(), up).0.is_pending());
+            }
+            assert!(graphics::step(task.as_mut(), frame).0.is_pending());
+            (0..180)
+                .find_map(|tick| {
+                    let input = if tick % 4 == 0 {
+                        graphics::Frame { keys: &[KeyCode::Enter], ..frame }
+                    } else {
+                        frame
+                    };
+                    match graphics::step(task.as_mut(), input).0 {
+                        Poll::Ready(result) => Some(result.unwrap().0),
+                        Poll::Pending => None,
+                    }
+                })
+                .unwrap()
+        };
+        assert_eq!(choice, Choice::Tutorial);
+        assert_eq!(simulation.tick(), 0);
+    }
+
+    #[test]
+    #[ignore = "requires locally extracted title and settings graphics and a native audio device"]
+    fn native_startup_returns_to_the_title_after_changing_a_sound_setting() {
+        let (assets, mut audio) = stock_graphics_with_silent_audio();
+        let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
+        assert!(simulation.sound_preferences().music);
+        let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let cold_menu = title_menu_pictures(&assets, &simulation, true);
+        let warm_menu = title_menu_pictures(&assets, &simulation, false);
+        let idle = graphics::Frame::default();
+        let fast = graphics::Frame { elapsed: 0.080, ..idle };
+        let destination = {
+            let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture));
+            assert!((0..800).any(|_| {
+                let (state, draw) = graphics::step(task.as_mut(), fast);
+                assert!(state.is_pending());
+                draw.is_some_and(|draw| cold_menu.iter().any(|menu| draw.pixels == menu.rgba))
+            }));
+            for keys in [&[KeyCode::Down][..], &[][..], &[KeyCode::Enter][..]] {
+                for _ in 0..5 {
+                    let input = graphics::Frame { keys, ..idle };
+                    assert!(graphics::step(task.as_mut(), input).0.is_pending());
+                }
+            }
+            for _ in 0..100 {
+                assert!(graphics::step(task.as_mut(), fast).0.is_pending());
+            }
+            for keys in [&[KeyCode::Enter][..], &[][..], &[KeyCode::P][..]] {
+                let input = graphics::Frame { keys, ..fast };
+                assert!(graphics::step(task.as_mut(), input).0.is_pending());
+            }
+            let mut returned = false;
+            for _ in 0..1400 {
+                let (state, draw) = graphics::step(task.as_mut(), idle);
+                assert!(state.is_pending());
+                if draw.is_some_and(|draw| warm_menu.iter().any(|menu| draw.pixels == menu.rgba)) {
+                    returned = true;
+                    break;
+                }
+            }
+            assert!(returned, "settings did not return to the warm title");
+            (0..120)
+                .find_map(|index| {
+                    let input = if index % 4 == 0 {
+                        graphics::Frame { keys: &[KeyCode::Enter], ..fast }
+                    } else {
+                        fast
+                    };
+                    match graphics::step(task.as_mut(), input).0 {
+                        Poll::Ready(result) => Some(result.unwrap()),
+                        Poll::Pending => None,
+                    }
+                })
+                .unwrap()
+        };
+        assert!(matches!(destination, Destination::ChooseHouse { .. }));
+        assert!(!simulation.sound_preferences().music);
+        assert_eq!(simulation.tick(), 0);
+    }
 }

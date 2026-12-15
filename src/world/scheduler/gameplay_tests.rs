@@ -1,4 +1,4 @@
-//! End-to-end gameplay fixtures using the unmodified exported EMC programs.
+//! End-to-end gameplay and scheduler tests with generated and local assets.
 use super::*;
 use crate::mission::{MissionDefinition, Setup};
 
@@ -7,3 +7,4 @@ mod refinery;
 mod campaign;
 mod combat;
 mod automation;
+mod resumption;

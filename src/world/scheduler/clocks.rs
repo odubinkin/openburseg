@@ -425,6 +425,20 @@ mod tests {
     }
 
     #[test]
+    fn credit_counter_applies_word_deltas_without_displaying_negative_balances() {
+        let mut counter = CreditCounter::new(0);
+        counter.fraction = 3;
+        let change = counter.advance(1, 0x1_0000).unwrap();
+        assert_eq!((counter.fraction, change.displayed, change.rounded), (0, 0, 0));
+        let change = counter.advance(2, 0xffe0).unwrap();
+        assert_eq!((counter.fraction, change.displayed, change.rounded), (0, 0, 0));
+
+        let mut counter = CreditCounter::new(i32::MAX as u32);
+        let change = counter.advance(1, 0x8000_003f).unwrap();
+        assert_eq!((counter.integer, change.displayed, change.rounded), (0, 0, 0));
+    }
+
+    #[test]
     fn outcome_poll_rearms_only_while_running_and_waits_past_deadline() {
         let mut clock = OutcomeClock::default();
         clock.defer(u32::MAX - 10);

@@ -325,6 +325,175 @@ mod tests {
         coverage.paint_edge_impact(false, camera, redraw);
         assert_eq!(coverage.edge_impacts[&cell].tiles, 0x00ff);
     }
+
+    #[test]
+    fn viewport_scroll_displaces_direct_paint_one_tile_at_a_time() {
+        let assets = crate::test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let mut camera = Camera {
+            x: 12 * 32,
+            y: 20 * 32 - 216,
+        };
+        let mut coverage = TerrainCoverage::new(camera, assets.world_rules.fog[15]);
+        coverage.paint_initial_yard_viewport((12, 14));
+        let upper = Cell { x: 12, y: 15 };
+        let bottom = Cell { x: 12, y: 20 };
+        assert_eq!(coverage.painted[upper.index()], u16::MAX);
+        assert_eq!(coverage.painted[bottom.index()], 0x00ff);
+        let ground = world.map.at(bottom);
+        let earlier = ground.ground + 1;
+        let redraw = EdgeImpactRedraw {
+            cell: bottom,
+            previous: (earlier, ground.overlay),
+            replacement: (56, 3),
+        };
+        coverage.paint_edge_impact(false, camera, redraw);
+        coverage.retain_restored_ground(bottom, earlier, ground.ground, ground.overlay);
+        coverage.observe_map_changes(&world, camera);
+        let capture = TerrainSnapshot::capture_with_coverage(&world, camera, Some(&coverage));
+        let pattern = capture.pattern(bottom).unwrap();
+        assert_eq!(pattern.metatiles(0), (56, 3));
+        assert_eq!(pattern.metatiles(8).0, earlier);
+        assert_eq!(capture.cell(Cell { x: 44, y: 20 }), None);
+
+        camera.x -= 8;
+        coverage.observe_camera(camera);
+        assert_eq!(coverage.camera, camera);
+        coverage.paint(i32::from(bottom.x) * 4, i32::from(bottom.y) * 4);
+        let snapshot = TerrainSnapshot::capture_with_coverage(&world, camera, Some(&coverage));
+        let pattern = snapshot.pattern(bottom).unwrap();
+        assert!(pattern.tile_is_painted(0));
+        assert_eq!(pattern.metatiles(0).0, ground.ground);
+        assert_eq!(pattern.metatiles(1), (56, 3));
+
+        let mut variant = redraw;
+        variant.previous.0 = ground.ground + 3;
+        coverage.paint_edge_impact(false, camera, variant);
+        coverage.observe_map_changes(&world, camera);
+        assert!(!coverage.edge_impacts.contains_key(&bottom));
+
+        camera.x += 32;
+        camera.y -= 32;
+        coverage.observe_camera(camera);
+        camera.y += 48;
+        coverage.observe_camera(camera);
+        assert_eq!(coverage.camera, camera);
+
+        let origin = Camera { x: 0, y: 0 };
+        let mut edge = TerrainCoverage::new(Camera { x: 8, y: 0 }, assets.world_rules.fog[15]);
+        edge.observe_camera(origin);
+        assert_ne!(edge.painted[Cell { x: 0, y: 0 }.index()], 0);
+        assert_eq!(edge.painted[Cell { x: 63, y: 63 }.index()], 0);
+    }
+
+    #[test]
+    fn building_owner_marker_is_clipped_at_the_bottom_and_published_with_its_tiles() {
+        use crate::world::scripts::GameRandom;
+
+        let mut assets = crate::test_fixtures::assets();
+        let owner = House::Atreides;
+        let mut world = World::from_assets(&assets, owner, 5).unwrap();
+        let yard = Cell { x: 27, y: 24 };
+        let marker = Cell {
+            x: yard.x,
+            y: yard.y + 1,
+        };
+        let building = world.map.at(yard).building.unwrap();
+        let camera = Camera {
+            x: 20 * 32,
+            y: i32::from(marker.y) * 32 - 216,
+        };
+        let mut coverage = TerrainCoverage::new(camera, assets.world_rules.fog[15]);
+        coverage.observe_map_changes(&world, camera);
+        assert!(coverage.markers.is_empty());
+        world
+            .tick_building_visual(
+                &assets,
+                building,
+                95,
+                camera.viewport(),
+                &mut GameRandom::new([38, 71, 231]),
+            )
+            .unwrap();
+        coverage.observe_map_changes(&world, camera);
+        assert_eq!(coverage.markers[&marker].tiles, MARKER_TOP);
+        let mut snapshot = TerrainSnapshot::capture_with_coverage(&world, camera, Some(&coverage));
+        let pattern = snapshot.pattern(marker).unwrap();
+        assert_eq!(
+            pattern.overlay_tile(&assets, 8, TileRef(3)),
+            assets.world_rules.building_marker_tiles[owner.id()][0]
+        );
+        assert_eq!(pattern.overlay_tile(&assets, 12, TileRef(3)), TileRef(3));
+
+        assets.world_rules.building_marker_tiles[owner.id()][0] = TileRef(OWNER_MARKER_RADAR_TILE);
+        snapshot.capture_marker_radar(&assets, &world);
+        assert!(
+            snapshot.marker_radar().is_none(),
+            "the generated radar bank uses separate tile IDs" // coverage-exclude: This diagnostic runs only when the test fails.
+        );
+        assert_eq!(snapshot.marker_image(), world.map.building_marker_image());
+        let centered = Camera { x: camera.x, y: i32::from(marker.y) * 32 - 96 };
+        let mut snapshot = TerrainSnapshot::capture(&world, centered);
+        let x = usize::from(marker.x) - snapshot.origin.0;
+        let y = usize::from(marker.y) - snapshot.origin.1;
+        snapshot.cells[y * snapshot.size.0 + x].marker = Some((owner, MARKER_TOP));
+        let render = super::super::render::terrain_snapshot_projection;
+        let error = render(&assets, &snapshot).err().unwrap();
+        assert!(error.to_string().contains("missing owner marker radar tile"));
+        snapshot.marker_radar = Some([0x23; 32]);
+        assert!(render(&assets, &snapshot).is_ok());
+        assets.world_rules.building_marker_tiles[owner.id()][0] = TileRef(1785);
+        snapshot.set_periodic_banks([None, None, None, None]);
+        assert!(render(&assets, &snapshot).is_ok());
+
+        let far_camera = Camera { x: 0, y: 0 };
+        let mut far = TerrainCoverage::new(far_camera, assets.world_rules.fog[15]);
+        far.observe_map_changes(&world, far_camera);
+        assert!(far.markers.is_empty());
+        coverage.paint(i32::from(marker.x) * 4, i32::from(marker.y) * 4 + 2);
+        assert_eq!(coverage.markers[&marker].tiles, 1 << 9);
+
+        let previous_revision = coverage.marker_revision;
+        let windtrap = world.map.building_at(Cell { x: 30, y: 27 }).unwrap();
+        world
+            .tick_building_visual(
+                &assets,
+                windtrap,
+                95,
+                camera.viewport(),
+                &mut GameRandom::new([79, 194, 188]),
+            )
+            .unwrap();
+        coverage.observe_map_changes(&world, camera);
+        assert!(coverage.marker_revision > previous_revision);
+        assert_eq!(coverage.markers[&marker].tiles, 1 << 9);
+    }
+
+    #[test]
+    fn snapshot_uses_retained_radar_and_dust_images() {
+        let assets = crate::test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let atlas = &assets.battlefield.atlas;
+        let mut snapshot = TerrainSnapshot::capture(&world, Camera::new(&world));
+
+        snapshot.set_marker_radar(&atlas.terrain);
+        assert_eq!(snapshot.marker_radar(), None);
+        snapshot.marker_radar = atlas.terrain.tile(OWNER_MARKER_RADAR_TILE - 1).copied();
+        snapshot.set_marker_radar(&atlas.terrain);
+        assert_eq!(
+            snapshot.marker_radar(),
+            atlas.terrain.tile(OWNER_MARKER_RADAR_TILE)
+        );
+
+        snapshot.phases[0] = None;
+        assert!(snapshot.dust_image_absent());
+        snapshot.phases[0] = Some(2);
+        assert!(!snapshot.dust_image_absent());
+        snapshot.set_periodic_banks([None, None, None, None]);
+        assert!(snapshot.dust_image_absent());
+        snapshot.set_periodic_banks([Some(Arc::new(atlas.terrain.clone())), None, None, None]);
+        assert!(!snapshot.dust_image_absent());
+    }
 }
 
 /// The terrain pattern used by the terrain module.

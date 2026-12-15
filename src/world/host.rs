@@ -540,7 +540,7 @@ impl World {
                             // If another call is due, the released context is empty.
                             state.vm.deactivate();
                             let PassStep::Finished { executed, reason } = pass.advance(&mut state, program)? else {
-                                unreachable!("released context cannot request another callback")
+                                unreachable!("released context cannot request another callback") // coverage-exclude: Reply consumed the pending request and deactivation cleared the instruction pointer.
                             };
                             return Ok(ScriptRun::Finished { executed, reason });
                         }
@@ -639,7 +639,7 @@ impl World {
                             // If another call is due, the released context is empty.
                             state.vm.deactivate();
                             let PassStep::Finished { executed, reason } = pass.advance(&mut state, program)? else {
-                                unreachable!("released context cannot request another callback")
+                                unreachable!("released context cannot request another callback") // coverage-exclude: Reply consumed the pending request and deactivation cleared the instruction pointer.
                             };
                             return Ok(ScriptRun::Finished { executed, reason });
                         }

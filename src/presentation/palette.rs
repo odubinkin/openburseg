@@ -566,7 +566,118 @@ fn blacken(mut raster: Raster, passes: u32) -> Raster {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::battlefield::color_rgb;
+    use crate::{
+        assets::GameAssets,
+        battlefield::color_rgb,
+        mission::House,
+        test_fixtures,
+        world::{scheduler::MissionSimulation, scripts::GameRandom, World},
+    };
+
+    fn simulation(assets: &GameAssets) -> MissionSimulation {
+        let world = World::from_assets(assets, House::Atreides, 1).unwrap();
+        MissionSimulation::new(world, GameRandom::new([0, 6, 0]), 17, u64::MAX)
+    }
+
+    #[test]
+    fn fade_increases_and_decreases_channels_and_supports_wrapping_delay() {
+        assert_eq!(color_step(0x02e4, 0x0e6a), 0x04c6);
+        assert_eq!(color_step(0x0aaa, 0x0aaa), 0x0aaa);
+        let mut fade = PaletteFade::new([0; 64], [2; 64], 0);
+        assert_eq!(fade.colors(), &[2; 64]);
+        assert_eq!(fade.passes(), 1);
+        assert!(!fade.equal_before());
+        for _ in 0..u16::MAX {
+            assert!(!fade.observe());
+        }
+        assert!(!fade.observe());
+        assert_eq!(fade.passes(), 2);
+        assert!(fade.equal_before());
+        for _ in 0..u16::MAX {
+            assert!(!fade.observe());
+        }
+        assert!(fade.observe());
+        assert!(fade.finished());
+    }
+
+    #[test]
+    fn mission_entry_blanks_loading_and_resets_the_clock_only_on_cold_entry() {
+        let assets = test_fixtures::assets();
+        for cold in [false, true] {
+            let mut sim = simulation(&assets);
+            let mut entry = MissionEntry::after_briefing(&assets, cold);
+            let blanked = if cold { 5 } else { 7 } + assets.battlefield.atlas.common.len();
+            for _ in 0..blanked {
+                assert!(entry.loading());
+                assert_eq!(entry.colors(), &[0; 64]);
+                assert!(!entry.observe(&assets, &mut sim).unwrap());
+            }
+            assert!(!entry.loading());
+            assert_eq!(entry.colors(), &assets.battlefield.atlas.palette);
+            let reveal = if cold { 4 } else { 3 };
+            for observation in 1..=reveal {
+                assert_eq!(
+                    entry.observe(&assets, &mut sim).unwrap(),
+                    observation == reveal
+                );
+            }
+            assert_eq!(sim.game_tick(), if cold { 0 } else { 17 });
+            assert!(entry.observe(&assets, &mut sim).unwrap());
+        }
+    }
+
+    #[test]
+    fn settings_and_product_fades_observe_their_distinct_final_waits() {
+        let assets = test_fixtures::assets();
+        let mut sim = simulation(&assets);
+        let mut raster = Raster::new(1, 1);
+        let mut reveal = RasterFade::with_delay(raster.clone(), [0; 64], FadeDirection::Reveal, 1);
+        assert_eq!(reveal.direction(), FadeDirection::Reveal);
+        raster.put(0, 0, [255, 36, 0]);
+        reveal.replace_frame(raster.clone());
+        assert_eq!(reveal.raster(), raster);
+        assert!(!reveal.observe_panel_transition(&assets, &mut sim, true));
+        assert!(reveal.finished());
+        assert!(reveal.observe_panel_transition(&assets, &mut sim, true));
+
+        let mut exit = RasterFade::with_delay(raster.clone(), [0; 64], FadeDirection::Black, 1);
+        assert_eq!(exit.direction(), FadeDirection::Black);
+        assert!(exit.observe_panel_transition(&assets, &mut sim, false));
+
+        for gameplay_callback in [false, true] {
+            let mut settings =
+                RasterFade::with_delay(raster.clone(), [0; 64], FadeDirection::Black, 1);
+            assert!(!settings.observe_settings_entry(&mut sim, gameplay_callback));
+            assert!(settings.finished());
+            assert!(settings.observe_settings_entry(&mut sim, gameplay_callback));
+        }
+        assert_eq!(sim.game_tick(), 17);
+    }
+
+    #[test]
+    fn returning_to_the_battlefield_loads_common_art_before_mission_assets() {
+        let assets = test_fixtures::mission_return_assets();
+        for refresh_frigate in [false, true] {
+            let mut sim = simulation(&assets);
+            let mut loading = MissionReturnLoading::new(&assets, refresh_frigate, !refresh_frigate);
+            let mission_observations = 8 + usize::from(refresh_frigate);
+            assert_eq!(loading.settings(), !refresh_frigate);
+            assert!(!loading.loading_mission_assets());
+            assert!(!loading.mission_assets_starting());
+            assert!(!loading.observe(&mut sim));
+            assert!(loading.loading_mission_assets());
+            assert!(loading.mission_assets_starting());
+            for observation in 1..=mission_observations {
+                assert_eq!(
+                    loading.observe(&mut sim),
+                    observation == mission_observations
+                );
+                assert!(!loading.mission_assets_starting());
+            }
+            assert!(loading.observe(&mut sim));
+            assert_eq!(sim.game_tick(), 17);
+        }
+    }
 
     #[test]
     fn native_palette_raster_uses_exact_source_levels_and_final_equal_wait() {

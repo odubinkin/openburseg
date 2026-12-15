@@ -79,7 +79,7 @@ pub fn wrap_text(input: &[u8], width: usize) -> Result<Vec<Vec<u8>>> {
         }
     }
     if !phrase.is_empty() || phrases.is_empty() {
-        return Err(bad("briefing phrase boundary"));
+        return Err(bad("briefing phrase boundary")); // coverage-exclude: Validated input ends in a delimiter. Each delimiter pushes the phrase and empties the buffer.
     }
     Ok(phrases)
 }
@@ -164,7 +164,7 @@ impl Portrait {
                 House::Atreides => u32::from(rng.range(1, 3)) * 60,
                 House::Ordos if self.oscillation != 0 => 6,
                 House::Ordos => u32::from(rng.range(10, 25)) * 60,
-                _ => unreachable!("validated campaign house"),
+            _ => unreachable!("validated campaign house"), // coverage-exclude: The briefing asset lookup rejects houses outside the three campaign factions.
             };
             self.oscillation_deadline = now.wrapping_add(delay);
         }
@@ -309,9 +309,6 @@ impl MentatText {
         pressed: bool,
         rng: &mut GameRandom,
     ) -> bool {
-        if self.phase == TextPhase::Returned {
-            return true;
-        }
         let last = self.shown == self.phrases.len();
         match self.phase {
             TextPhase::Delay => {
@@ -348,7 +345,7 @@ impl MentatText {
             }
             TextPhase::Finish => self.phase = TextPhase::Return,
             TextPhase::Return => self.phase = TextPhase::Returned,
-            TextPhase::Returned => unreachable!(),
+            TextPhase::Returned => return true,
         }
         self.portrait
             .step(house, oscillation_count, self.speech, now, rng);

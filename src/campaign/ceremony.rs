@@ -167,7 +167,7 @@ mod tests {
                 .collect(),
         };
         let path = "campaign/result/flag/palette-flags.bin";
-        let pack = |palette_bytes: &[u8]| {
+        let pack = |palette_bytes: &[u8], frame: &SpriteFrame| {
             let mut pack = MemoryAssets::default();
             for index in 0..4 {
                 pack.insert(format!("campaign/result/flag/{index}.frame"), frame.encode())
@@ -185,9 +185,20 @@ mod tests {
             .iter()
             .flat_map(|&palette| (u16::from(palette) << 13).to_be_bytes())
             .collect();
-        let error = FlagAssets::load(&pack(&bytes[..6])).unwrap_err().to_string();
+        let error = FlagAssets::load(&pack(&bytes[..6], &frame)).unwrap_err().to_string();
         assert!(error.contains(path), "{error}");
 
-        assert_eq!(FlagAssets::load(&pack(&bytes)).unwrap().palettes, palettes);
+        let flags = FlagAssets::load(&pack(&bytes, &frame)).unwrap();
+        assert_eq!(flags.palettes, palettes);
+        assert!(FlagMotion::new(&flags, House::Atreides, 4).unwrap_err().to_string().contains("flag selection"));
+
+        let mut invalid_palette = bytes.clone();
+        invalid_palette[7] = 0x41;
+        assert!(FlagAssets::load(&pack(&invalid_palette, &frame)).unwrap_err()
+            .to_string().contains("flag palette flags"));
+        let mut invalid_frame = frame;
+        invalid_frame.pieces[3].tile = TileRef(1851);
+        assert!(FlagAssets::load(&pack(&bytes, &invalid_frame)).unwrap_err()
+            .to_string().contains("flag tile range"));
     }
 }

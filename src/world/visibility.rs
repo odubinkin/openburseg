@@ -1,5 +1,8 @@
 //! Logical ownership observations, independent of the raster/shroud and of
 //! the permanent allocation owner. Stable actor IDs carry historical state.
+#[cfg(test)]
+mod tests;
+
 use super::{
     geometry::Position,
     live::LiveError,
@@ -428,7 +431,9 @@ impl World {
         if observation.effects && observation.hostile && responds_to_order {
             if let Some(id) = actor {
                 self.request_combat_order(assets, id, 11)?;
+            // coverage-exclude-start: responds_to_order is true only when actor names an allocated unit in the sabotage order.
             }
+            // coverage-exclude-end
         }
         self.visibility.fields.insert(marker, observation.next);
         Ok(changed)
@@ -619,7 +624,9 @@ impl World {
                 flags.union(Observers::observation(self.mission.house, false));
             }
             self.visibility.buildings.insert(id, flags);
+        // coverage-exclude-start: Placement and capture register a building only after committing its placed allocation. Their intervening reveal callbacks do not demolish it.
         }
+        // coverage-exclude-end
     }
 
     /// Autonomous reconstruction publishes the completed BUILD record

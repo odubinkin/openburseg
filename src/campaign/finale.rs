@@ -406,3 +406,33 @@ impl Finale {
         Ok(None)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_credits_report_draw_and_repeat_errors() {
+        let mut assets = crate::test_fixtures::assets().screens.finale;
+        let mut wide = vec![b'W'; CREDIT_COLUMNS + 1];
+        wide.push(b'\n');
+        assets.repeat_offset = 0;
+        for (stream, message) in [
+            (wide, "credits line too wide"),
+            (vec![1], "invalid credits glyph"),
+            (vec![0], "credits repeat has no line"),
+        ] {
+            assets.credits = stream;
+            assert!(Credits::begin(&assets).unwrap_err().to_string().contains(message));
+        }
+    }
+
+    #[test]
+    fn completed_finale_is_stable_across_additional_steps() {
+        let assets = crate::test_fixtures::assets();
+        let mut finale = Finale::begin(House::Atreides, Origin::Victory, 0).unwrap();
+        finale.phase = Phase::ResetRequested;
+        assert_eq!(finale.step(&assets.screens, 0).unwrap(), None);
+        assert!(matches!(finale.phase, Phase::ResetRequested));
+    }
+}

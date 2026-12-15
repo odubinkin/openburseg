@@ -1,5 +1,221 @@
 use super::*;
 
+#[test]
+fn a_new_harvest_order_reopens_spice_search_and_waiting_spends_one_draw() {
+    use crate::{
+        mission::{Cell, FieldKind, Heading},
+        world::{
+            allocation::FieldPresence,
+            control::{Control, Input, InputResult, Selection},
+        },
+    };
+
+    let assets = crate::test_fixtures::harvest_wait_assets();
+    let house = House::Atreides;
+    let mut world = World::from_assets(&assets, house, 1).unwrap();
+    let cell = Cell { x: 24, y: 24 };
+    let patch = Cell { x: 23, y: 24 };
+    let mut random = GameRandom::new([199, 35, 71]);
+    let harvester = world
+        .create_positioned_ground(
+            &assets,
+            house,
+            FieldKind::from_id(16).unwrap(),
+            cell,
+            Heading::from_byte(32),
+            FieldPresence::Allocated,
+            &mut random,
+        )
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(world.find_unit_spice(&assets, harvester), Ok(None));
+    assert!(world.unit(harvester).unwrap().spice.search_failed);
+    assert!(world.map.change_spice(&assets, patch, 1));
+    assert_eq!(world.map.find_spice(&assets, cell, 32), Some(patch));
+    assert_eq!(world.find_unit_spice(&assets, harvester), Ok(None));
+
+    let mut control = Control {
+        selection: Some(Selection::Unit(harvester)),
+        ..Control::default()
+    };
+    let viewport = crate::presentation::live::Camera::new(&world).viewport();
+    assert_eq!(
+        control.apply_with_panel_entry(
+            &assets,
+            &mut world,
+            &mut random,
+            Input::A(patch),
+            viewport,
+            true,
+        ),
+        Ok(InputResult::Changed)
+    );
+    assert_eq!(world.find_unit_spice(&assets, harvester), Ok(Some(patch)));
+    assert!(!world.unit(harvester).unwrap().spice.search_failed);
+
+    assert!(world.map.change_spice(&assets, cell, 1));
+    world.unit_mut(harvester).unwrap().spice.waiting = true;
+    let terrain = world.map.at(cell).ground;
+    let mut random = GameRandom::new([35, 119, 81]);
+    let mut expected = random;
+    for keep_waiting in [true, false] {
+        assert_eq!(expected.next_byte() & 3 != 0, keep_waiting);
+        assert_eq!(
+            world.harvest(&assets, harvester, &mut random),
+            Ok(keep_waiting)
+        );
+        assert_eq!(random, expected);
+        let harvester = world.unit(harvester).unwrap();
+        assert_eq!(harvester.spice.waiting, keep_waiting);
+        assert_eq!(harvester.spice.load, 0);
+        assert!(!harvester.spice.has_load);
+        assert_eq!(world.map.at(cell).ground, terrain);
+    }
+}
+
+#[test]
+fn refinery_releases_its_airborne_payload_at_the_origin_and_preserves_speed() {
+    use crate::{
+        mission::{Cell, FieldKind, Heading},
+        world::{
+            geometry::Position,
+            live::{LiveError, PendingEffect},
+            motion::Speed,
+            refinery::{CargoStatus, RefineryExit},
+            UnitLocation,
+        },
+    };
+
+    let mut assets = crate::test_fixtures::assets();
+    assets.catalog.buildings[12].stats.flags &= !16;
+    let house = House::Atreides;
+    let mut world = World::from_assets(&assets, house, 5).unwrap();
+    let origin = Cell { x: 37, y: 30 };
+    let refinery = world.map.at(origin).building.unwrap();
+    let yard = world.map.at(Cell { x: 27, y: 24 }).building.unwrap();
+    let mut random = GameRandom::new([199, 35, 71]);
+    let seed = random;
+    let pending = LiveError::Pending(PendingEffect::BuildingEntry);
+    assert_eq!(world.refine_spice(&assets, yard, &mut random), Err(pending));
+    assert_eq!(
+        world.refinery_exit_cell(&assets, yard, true, &mut random),
+        Err(pending)
+    );
+    assert_eq!(
+        world.facility_exit_cell(&assets, refinery, false, &mut random),
+        Ok(None)
+    );
+    assert_eq!(random, seed);
+
+    let aircraft = world
+        .create_transport_actor(
+            &assets,
+            house,
+            FieldKind::from_id(0).unwrap(),
+            UnitLocation::Reserve,
+            Heading::from_byte(38),
+            &mut random,
+        )
+        .unwrap()
+        .unwrap();
+    world
+        .receive_refinery_payload(&assets, aircraft, refinery)
+        .unwrap();
+    assert_eq!(
+        world.building(refinery).unwrap().cargo_status,
+        CargoStatus::Reserved
+    );
+    assert_eq!(
+        world.unit(aircraft).unwrap().location,
+        UnitLocation::InBuilding(refinery)
+    );
+    let mut detached = world.clone();
+    detached.unit_mut(aircraft).unwrap().location = UnitLocation::Reserve;
+    let mut rejected_rng = random;
+    assert_eq!(
+        detached.refine_spice(&assets, refinery, &mut rejected_rng),
+        Err(pending)
+    );
+    assert_eq!(
+        detached.building(refinery).unwrap().access.occupant,
+        Some(aircraft)
+    );
+    assert_eq!(rejected_rng, random);
+
+    let mut blocked = crate::test_fixtures::assets();
+    for terrain in &mut blocked.world_rules.terrain {
+        terrain.speed[4] = 0;
+    }
+    let exit_shape = usize::from(assets.catalog.buildings[12].footprint_id);
+    for exit_offset in [i16::MAX, -1] {
+        let mut rejected = world.clone();
+        blocked.geometry.exit_offsets[exit_shape].fill(exit_offset);
+        let exit = rejected.map.at_mut(Cell {
+            x: origin.x - 1,
+            y: origin.y,
+        });
+        exit.ground = 127;
+        exit.overlay = 0;
+        assert_eq!(
+            rejected.deliver_refinery(&blocked, refinery, &mut rejected_rng),
+            Ok(None)
+        );
+        assert_eq!(
+            rejected.unit(aircraft).unwrap().location,
+            UnitLocation::InBuilding(refinery)
+        );
+        assert_eq!(
+            rejected.building(refinery).unwrap().access.occupant,
+            Some(aircraft)
+        );
+    }
+
+    let reservation = world
+        .create_transport_actor(
+            &assets,
+            house,
+            FieldKind::from_id(0).unwrap(),
+            UnitLocation::Reserve,
+            Heading::from_byte(49),
+            &mut random,
+        )
+        .unwrap()
+        .unwrap();
+    world.link_facility(&assets, reservation, refinery).unwrap();
+    assert_eq!(world.facility_link(refinery), Some(reservation));
+    let speed = Speed::tune(43, 129);
+    world.unit_mut(aircraft).unwrap().motion.speed = speed;
+
+    let shape = assets.catalog.buildings[12].footprint_id;
+    assets.catalog.buildings[12].footprint_id = u16::MAX;
+    let seed = random;
+    assert_eq!(
+        world.refinery_exit_cell(&assets, refinery, true, &mut random),
+        Err(pending)
+    );
+    assert_eq!(random, seed);
+    assets.catalog.buildings[12].footprint_id = shape;
+    assert_eq!(
+        world.deliver_refinery(&assets, refinery, &mut random),
+        Ok(Some(RefineryExit {
+            unit: aircraft,
+            cell: origin,
+            sound: None,
+        }))
+    );
+    assert_eq!(
+        world.unit(aircraft).unwrap().position(),
+        Some(Position::center(origin))
+    );
+    assert_eq!(world.unit(aircraft).unwrap().motion.speed, speed);
+    let facility = world.building(refinery).unwrap();
+    assert_eq!(facility.access.occupant, None);
+    assert_eq!(facility.cargo_status, CargoStatus::Empty);
+    assert_eq!(world.linked_target(reservation), None);
+    assert_eq!(random, seed);
+}
+
 /// Run the UNIT and BUILD scripts from the local asset pack on a controlled
 /// map to test movement and production independently of combat.
 #[test]
@@ -169,25 +385,22 @@ fn refinery_delivery_and_harvest(blocked: bool) {
             let w = sim.world_mut().unwrap();
             let shape = usize::from(assets.catalog.buildings[12].footprint_id);
             let offsets = &assets.geometry.exit_offsets;
-            for offset in offsets[shape]
+            let exits = offsets[shape]
                 .iter()
                 .copied()
                 .chain(offsets.get(shape + 1).into_iter().map(|row| row[0]))
-            {
-                if offset == 0 {
-                    continue;
-                }
-                if let Some(c) = crate::world::map::packed_neighbor(origin, offset) {
-                    if w.map.at(c).building.is_none() {
-                        w.map.at_mut(c).ground = assets.world_rules.wall_base + 1;
-                        assert_eq!(w.map.spice_class(&assets, c), 11);
-                    }
-                }
+                .filter(|&off| off != 0)
+                .filter_map(|off| crate::world::map::packed_neighbor(origin, off))
+                .filter(|&c| w.map.at(c).building.is_none())
+                .collect::<Vec<_>>();
+            for c in exits {
+                w.map.at_mut(c).ground = assets.world_rules.wall_base + 1;
+                assert_eq!(w.map.spice_class(&assets, c), 11);
             }
         }
     }
     assert!(gathered && entered && paid && released && resumed,
-        "gathered={gathered}, entered={entered}, paid={paid}, released={released}, resumed={resumed}; {:?}",sim.world().unit(harvester));
+        "gathered={gathered}, entered={entered}, paid={paid}, released={released}, resumed={resumed}; {:?}",sim.world().unit(harvester)); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }
 
 /// Real EMC contention: three full harvesters, two carriers, and one
@@ -309,7 +522,7 @@ fn native_gameplay_chain_contending_harvesters() {
             let p = sim.advance(&assets, tick, viewport);
             assert!(
                 matches!(p, Progress::Completed(_)),
-                "{count} refineries, tick {tick}: {p:?}"
+                "{count} refineries, tick {tick}: {p:?}" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
             );
             let w = sim.world();
             for &id in &harvesters {
@@ -388,6 +601,7 @@ fn native_gameplay_chain_contending_harvesters() {
         assert_eq!(
             released.len(),
             harvesters.len(),
+            // coverage-exclude-start: These diagnostics run only when the gameplay test fails.
             "{count} refineries: entered={entered:?}, released={released:?}; {:?}",
             sim.world()
                 .units()
@@ -403,6 +617,7 @@ fn native_gameplay_chain_contending_harvesters() {
                     u.movement_target
                 ))
                 .collect::<Vec<_>>()
+            // coverage-exclude-end
         );
     }
 }

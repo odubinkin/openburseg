@@ -260,7 +260,7 @@ impl Operator {
             }
             Stage::Sustain => self.attenuation += self.sustain_step,
             Stage::Release => self.attenuation += self.release_step,
-            Stage::Silent => {}
+            Stage::Silent => {} // coverage-exclude: Operator::sample returns before calling envelope for a silent operator.
         }
         if self.attenuation >= 1023.0 && matches!(self.stage, Stage::Sustain | Stage::Release) {
             self.stage = Stage::Silent;
@@ -510,4 +510,36 @@ fn special_channel_retune_changes_only_its_normal_operator_frequency() {
     let retuned = FmPitch { block: 5, f_number: 833 };
     let expected = [fixed[0], fixed[1], fixed[2], retuned];
     assert_eq!(voice.operators.map(|op| op.phase_step), expected.map(|pitch| pitch.hz() / SAMPLE_RATE as f32));
+}
+
+#[cfg(test)]
+#[test]
+fn fm_algorithms_one_and_six_route_the_same_patch_to_distinct_mono_signals() {
+    let (bank, tuning) = super::audio_fixture();
+    let crate::audio::Instrument::Fm { parameters } = &bank.instruments[0] else {
+        panic!("the authored instrument is FM"); // coverage-exclude: This diagnostic runs only when the test fixture fails.
+    };
+    let mut patch = FmPatch::decode(parameters);
+    patch.right = false;
+    let cue = SynthCue {
+        slot: 2,
+        sequence: 7,
+        instrument: 0,
+        priority: 41,
+        tempo_clock: true,
+        gate: 0,
+        note: 56,
+        pitch: 56 * 256,
+        attenuation: 0,
+    };
+    let tables = super::WaveTables::new();
+    let [serial_sum, parallel_carriers] = [1, 6].map(|algorithm| {
+        patch.algorithm = algorithm;
+        let mut voice = FmVoice::new(cue, patch, &tuning);
+        let frames: Vec<_> = (0..256).map(|_| voice.sample(None, &tables)).collect();
+        assert!(frames.iter().all(|[left, right]| left.is_finite() && *right == 0.0));
+        assert!(frames.iter().any(|[left, _]| left.abs() >= 0.01));
+        frames
+    });
+    assert_ne!(serial_sum, parallel_carriers);
 }

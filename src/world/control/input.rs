@@ -213,7 +213,9 @@ impl Control {
                             ));
                             started
                         }
+                        // coverage-exclude-start: The grid admits only the handled repair, cancel, upgrade and product choices after the separate close and disabled-card checks.
                         _ => return Ok(InputResult::Rejected),
+                        // coverage-exclude-end
                     };
                     self.panel = None;
                     Ok(if changed {
@@ -402,7 +404,9 @@ impl Control {
                             self.choose_unit(assets, world, c, true);
                             return Ok(InputResult::Changed);
                         }
+                    // coverage-exclude-start: Reconciliation clears absent units before dispatch, and the preceding targeting and placement paths either return or leave the unit unchanged.
                     }
+                    // coverage-exclude-end
                 }
                 if let Some(b) = hit_building.filter(|_| !suppress_building) {
                     return self.choose_building(assets, world, c, b);
@@ -565,5 +569,271 @@ impl Control {
             _ => world.assign_combat_target(assets, id, Some(Target::Cell(c)))?,
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{audio::dispatch::Cue, mission::Heading, world::allocation::FieldPresence};
+
+    const HOUSE: House = House::Atreides;
+    const SITE: Cell = Cell { x: 25, y: 32 };
+
+    #[test]
+    fn clicking_the_mcv_arms_deployment_and_cancel_only_stops_its_display_pulse() {
+        let mut assets = crate::test_fixtures::assets();
+        let mut world = World::from_assets(&assets, HOUSE, 1).unwrap();
+        let mut random = GameRandom::new([79, 185, 41]);
+        let mcv = world
+            .create_positioned_ground(
+                &assets,
+                HOUSE,
+                FieldKind::from_id(17).unwrap(),
+                SITE,
+                Heading::from_byte(51),
+                FieldPresence::Deployed,
+                &mut random,
+            )
+            .unwrap()
+            .unwrap();
+        let viewport = Viewport { origin: SITE };
+        let mut control = Control::default();
+        control.selection = Some(Selection::Unit(mcv));
+        for terrain in &mut assets.world_rules.terrain {
+            terrain.building_allowed = false;
+        }
+        assert_eq!(
+            control.apply_inner(
+                &assets,
+                &mut world,
+                &mut random,
+                Input::A(SITE),
+                viewport,
+                true
+            ),
+            Ok(InputResult::Changed)
+        );
+        assert!(!world.unit(mcv).unwrap().combat.effect.armed());
+        assert!(world.sound_cues.contains(&Cue::Effect(47)));
+
+        for terrain in &mut assets.world_rules.terrain {
+            terrain.building_allowed = true;
+        }
+        control.selection = Some(Selection::Unit(mcv));
+        assert_eq!(
+            control.apply_inner(
+                &assets,
+                &mut world,
+                &mut random,
+                Input::A(SITE),
+                viewport,
+                true
+            ),
+            Ok(InputResult::Changed)
+        );
+        let effect = world.unit(mcv).unwrap().combat.effect;
+        assert!(effect.armed());
+        assert_eq!(effect.remaining(), 255);
+        assert!(world.map.at(SITE).building.is_none());
+
+        control.selection = Some(Selection::Unit(mcv));
+        assert_eq!(
+            control.apply_inner(&assets, &mut world, &mut random, Input::B, viewport, true),
+            Ok(InputResult::Changed)
+        );
+        let effect = world.unit(mcv).unwrap().combat.effect;
+        assert!(effect.armed());
+        assert_eq!(effect.remaining(), 0);
+        assert_eq!(effect.display_countdown(), 0);
+
+        assert_eq!(
+            control.apply_inner(
+                &assets,
+                &mut world,
+                &mut random,
+                Input::A(SITE),
+                viewport,
+                true
+            ),
+            Ok(InputResult::Changed)
+        );
+        assert!(!world.unit(mcv).unwrap().combat.effect.armed());
+
+        control.selection = Some(Selection::Unit(mcv));
+        assert_eq!(
+            control.apply_inner(
+                &assets,
+                &mut world,
+                &mut random,
+                Input::A(SITE),
+                viewport,
+                true
+            ),
+            Ok(InputResult::Changed)
+        );
+        assert!(world.unit(mcv).unwrap().combat.effect.armed());
+        let destination = Cell { x: 26, y: 32 };
+        control.selection = Some(Selection::Unit(mcv));
+        assert_eq!(
+            control.apply_inner(
+                &assets,
+                &mut world,
+                &mut random,
+                Input::A(destination),
+                viewport,
+                true
+            ),
+            Ok(InputResult::Changed)
+        );
+        let departing = world.unit(mcv).unwrap();
+        assert!(!departing.combat.effect.armed());
+        assert_eq!(departing.combat.effect.remaining(), 0);
+        assert_eq!(departing.movement_target, Some(Target::Cell(destination)));
+        assert_eq!(world.map.at(SITE).unit, Some(mcv));
+    }
+
+    #[test]
+    fn a_spice_command_preserves_its_cell_and_an_attack_on_a_bloom_sets_the_fire_latch() {
+        let assets = crate::test_fixtures::assets();
+        let mut world = World::from_assets(&assets, HOUSE, 1).unwrap();
+        let mut random = GameRandom::new([79, 185, 41]);
+        let harvester = world
+            .create_positioned_ground(
+                &assets,
+                HOUSE,
+                FieldKind::from_id(16).unwrap(),
+                SITE,
+                Heading::from_byte(51),
+                FieldPresence::Deployed,
+                &mut random,
+            )
+            .unwrap()
+            .unwrap();
+        let attacker = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+        let viewport = Viewport {
+            origin: Cell { x: 22, y: 24 },
+        };
+        let target = Cell { x: 27, y: 31 };
+        world.map.at_mut(target).ground = 81;
+        let rich = (0..512)
+            .find(|&ground| assets.battlefield.terrain_class(ground, 0) == Some(9))
+            .unwrap();
+        let neighbor =
+            crate::world::map::packed_neighbor(target, assets.geometry.spice_selection_offsets[0])
+                .unwrap();
+        world.map.at_mut(neighbor).ground = rich;
+        world.map.at_mut(neighbor).overlay = 0;
+        assert_eq!(world.map.selected_spice_neighbor(&assets, target), neighbor);
+        world.unit_mut(harvester).unwrap().spice.search_failed = true;
+        let mut control = Control {
+            selection: Some(Selection::Unit(harvester)),
+            ..Control::default()
+        };
+        assert_eq!(
+            control.apply_inner(
+                &assets,
+                &mut world,
+                &mut random,
+                Input::A(target),
+                viewport,
+                true
+            ),
+            Ok(InputResult::Changed)
+        );
+        let actor = world.unit(harvester).unwrap();
+        assert_eq!(actor.movement_target, Some(Target::Cell(target)));
+        assert!(!actor.spice.search_failed);
+        assert!(actor.spice.waiting);
+
+        let clear = Cell { x: 25, y: 36 };
+        world.map.at_mut(clear).ground = 5;
+        control.selection = Some(Selection::Unit(harvester));
+        assert_eq!(
+            control.apply_inner(
+                &assets,
+                &mut world,
+                &mut random,
+                Input::A(clear),
+                viewport,
+                true
+            ),
+            Ok(InputResult::Changed)
+        );
+        assert_eq!(
+            world.unit(harvester).unwrap().movement_target,
+            Some(Target::Cell(clear))
+        );
+
+        control.selection = Some(Selection::Unit(attacker));
+        world.map.at_mut(target).ground = 143;
+        assert_eq!(
+            control.apply_inner(
+                &assets,
+                &mut world,
+                &mut random,
+                Input::A(target),
+                viewport,
+                true
+            ),
+            Ok(InputResult::Changed)
+        );
+        let attacker = world.unit(attacker).unwrap();
+        assert_eq!(attacker.attack_target, Some(Target::Cell(target)));
+        assert!(attacker.combat.guard_after_fire);
+        assert!(world.sound_cues.contains(&Cue::Effect(36)));
+    }
+
+    #[test]
+    fn quick_production_uses_published_availability_and_the_retained_yard_choice() {
+        let assets = crate::test_fixtures::assets();
+        let mut world = World::from_assets(&assets, HOUSE, 5).unwrap();
+        let mut random = GameRandom::new([79, 185, 41]);
+        let site = Cell { x: 27, y: 24 };
+        let yard = world.map.at(site).building.unwrap();
+        let viewport = Viewport { origin: site };
+        world.buildings[yard.0].construction.choice = 9;
+        let mut control = Control {
+            selection: Some(Selection::Building(yard)),
+            ..Control::default()
+        };
+        control.set_production_gate(true);
+        assert_eq!(
+            control.apply_inner(&assets, &mut world, &mut random, Input::B, viewport, true),
+            Ok(InputResult::Rejected)
+        );
+        assert_eq!(world.building(yard).unwrap().construction.production, None);
+        assert_eq!(world.sound_cues.last(), Some(&Cue::Effect(47)));
+
+        control.set_production_gate(false);
+        world.buildings[yard.0].construction.choice = u16::MAX;
+        let before = random;
+        assert_eq!(
+            control.apply_inner(&assets, &mut world, &mut random, Input::B, viewport, true),
+            Ok(InputResult::Rejected)
+        );
+        assert!(world
+            .building(yard)
+            .unwrap()
+            .construction
+            .production
+            .is_none());
+        assert_eq!(random, before);
+        world.buildings[yard.0].construction.choice = 9;
+        assert_eq!(
+            control.apply_inner(&assets, &mut world, &mut random, Input::B, viewport, true),
+            Ok(InputResult::Changed)
+        );
+        assert_eq!(
+            world
+                .building(yard)
+                .unwrap()
+                .construction
+                .production
+                .unwrap()
+                .product,
+            Product::Structure(BuildingKind::from_id(9).unwrap())
+        );
+        assert_eq!(world.sound_cues.last(), Some(&Cue::Effect(13)));
     }
 }

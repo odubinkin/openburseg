@@ -12,7 +12,166 @@ fn finish_exit_fade(
             return outcome;
         }
     }
-    panic!("menu fade did not complete");
+    panic!("menu fade did not complete"); // coverage-exclude: This diagnostic runs only when the test fails.
+}
+
+#[test]
+fn settings_toggle_effects_and_radar_and_wrap_the_two_preview_lists_independently() {
+    use crate::{
+        audio::{dispatch::Preferences, Preview},
+        world::{scripts::GameRandom, World},
+    };
+
+    let mut assets = crate::test_fixtures::assets();
+    assets.audio.maps.music_previews.push(Preview {
+        sequence: 13,
+        label: "SECOND TEST MIX".into(),
+    });
+    assets.audio.maps.effect_previews.push(Preview {
+        sequence: 17,
+        label: "SECOND TEST FX".into(),
+    });
+    let world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+    let mut sim = MissionSimulation::new(world, GameRandom::new([47, 92, 183]), 0, u64::MAX);
+    sim.enable_sound(Preferences::default());
+    let effects = sim.sound_preferences().effects;
+    let radar = sim.world().radar_enabled;
+    let mut menu = PauseMenu::open(&assets, &mut sim, 0).unwrap();
+    let press = |menu: &mut PauseMenu, sim: &mut MissionSimulation, mask| {
+        assert_eq!(menu.step(&assets, sim, 0).unwrap(), Outcome::Active);
+        assert_eq!(menu.step(&assets, sim, mask).unwrap(), Outcome::Active);
+        for _ in 0..32 {
+            if !menu.moving() {
+                break;
+            }
+            assert_eq!(menu.step(&assets, sim, 0).unwrap(), Outcome::Active);
+        }
+        assert!(!menu.moving());
+    };
+    press(&mut menu, &mut sim, 2);
+    press(&mut menu, &mut sim, 8);
+    assert_eq!(menu.option, 1);
+    assert_eq!(sim.sound_preferences().effects, !effects);
+    press(&mut menu, &mut sim, 64);
+    assert_eq!(sim.sound_preferences().effects, effects);
+
+    press(&mut menu, &mut sim, 2);
+    press(&mut menu, &mut sim, 4);
+    assert_eq!(menu.option, 2);
+    assert_eq!(sim.world().radar_enabled, !radar);
+
+    press(&mut menu, &mut sim, 2);
+    press(&mut menu, &mut sim, 4);
+    assert_eq!((menu.music_index, menu.effect_index), (1, 0));
+    press(&mut menu, &mut sim, 64);
+    assert_eq!(menu.preview, Some(13));
+    press(&mut menu, &mut sim, 8);
+    assert_eq!(menu.music_index, 0);
+
+    press(&mut menu, &mut sim, 2);
+    press(&mut menu, &mut sim, 8);
+    assert_eq!((menu.music_index, menu.effect_index), (0, 1));
+    press(&mut menu, &mut sim, 64);
+    assert_eq!(menu.preview, None);
+    assert_eq!(menu.feedback, Some(17));
+    assert_eq!(sim.tick(), 0);
+}
+
+#[test]
+fn settings_opening_waits_for_the_initial_clear_and_palette() {
+    use crate::world::{scripts::GameRandom, World};
+    let assets = crate::test_fixtures::assets();
+    let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let mut sim = MissionSimulation::new(world, GameRandom::new([0, 6, 0]), 0, u64::MAX);
+
+    for startup in [true, false] {
+        assert!(PauseOpening::new(&assets, 64, startup)
+            .finish(&assets, &mut sim)
+            .is_none());
+        let delay = if startup { 1 } else { MISSION_FADE_DELAY };
+        let mut opening = PauseOpening::new(&assets, 64, startup);
+        assert_eq!(opening.menu().colors, [0; 64]);
+        assert!(!opening.observe(&mut sim));
+        assert_eq!(opening.menu().colors, [0; 64]);
+        for observation in 1..=8 * delay {
+            assert_eq!(opening.observe(&mut sim), observation == 8 * delay);
+        }
+        assert!(opening.observe(&mut sim));
+        let menu = opening.finish(&assets, &mut sim).unwrap();
+        assert_eq!(menu.colors, settings_colors(&assets));
+        assert_eq!(menu.last_polled_buttons(), 64);
+        assert_eq!(menu.startup, startup);
+    }
+    assert_eq!(sim.tick(), 0);
+}
+
+#[test]
+fn confirmations_wait_to_open_release_and_restore_the_palette() {
+    use crate::world::{scripts::GameRandom, World};
+    let assets = crate::test_fixtures::assets();
+    let world = World::from_assets(&assets, House::Ordos, 3).unwrap();
+    let mut sim = MissionSimulation::new(world, GameRandom::new([0, 6, 0]), 0, u64::MAX);
+    let mut menu = PauseMenu::open(&assets, &mut sim, 0).unwrap();
+    let step = |menu: &mut PauseMenu, sim: &mut MissionSimulation, held| {
+        assert_eq!(menu.step(&assets, sim, held).unwrap(), Outcome::Active);
+    };
+    step(&mut menu, &mut sim, 1);
+    assert_eq!((menu.option, menu.cursor_y), (7, 164));
+    step(&mut menu, &mut sim, 64);
+    assert_eq!(menu.screen, Screen::Options);
+    step(&mut menu, &mut sim, 0);
+    assert_eq!(
+        menu.screen,
+        Screen::Confirmation(Confirmation::AnotherHouse)
+    );
+    let prompt_colors = menu.colors;
+    step(&mut menu, &mut sim, 8);
+    assert!(menu.moving());
+    for _ in 1..17 {
+        step(&mut menu, &mut sim, 0);
+    }
+    assert_eq!(menu.confirmation_x, 180);
+    step(&mut menu, &mut sim, 4);
+    for _ in 1..17 {
+        step(&mut menu, &mut sim, 0);
+    }
+    assert_eq!(menu.confirmation_x, 112);
+    step(&mut menu, &mut sim, 8);
+    for _ in 1..17 {
+        step(&mut menu, &mut sim, 0);
+    }
+    step(&mut menu, &mut sim, 64);
+    step(&mut menu, &mut sim, 0);
+    assert_eq!(menu.screen, Screen::Options);
+    assert_eq!(&menu.colors[24..32], &prompt_colors[24..32]);
+    step(&mut menu, &mut sim, 0);
+    assert_eq!(&menu.colors[24..32], &settings_colors(&assets)[24..32]);
+
+    step(&mut menu, &mut sim, 1);
+    for _ in 0..32 {
+        if !menu.moving() {
+            break;
+        }
+        step(&mut menu, &mut sim, 0);
+    }
+    assert_eq!(menu.option, 6);
+    step(&mut menu, &mut sim, 64);
+    step(&mut menu, &mut sim, 0);
+    assert_eq!(menu.screen, Screen::Confirmation(Confirmation::Restart));
+    step(&mut menu, &mut sim, 0);
+    step(&mut menu, &mut sim, 64);
+    assert!(menu.moving());
+    step(&mut menu, &mut sim, 0);
+    step(&mut menu, &mut sim, 0);
+    assert!(menu.closing());
+    assert_eq!(
+        finish_exit_fade(&assets, &mut menu, &mut sim),
+        Outcome::Reload {
+            house: House::Ordos,
+            stage: 3
+        }
+    );
+    assert_eq!(sim.tick(), 0);
 }
 
 #[test]
@@ -61,13 +220,8 @@ fn pause_preserves_mission_and_reloads() {
     let mut menu = PauseMenu::open(&assets, &mut simulation, 0).unwrap();
     let initial = render::pause(&assets, &menu, &simulation).unwrap();
     let press = |menu: &mut PauseMenu, sim: &mut MissionSimulation, buttons| {
-        let result = menu.step(&assets, sim, buttons).unwrap();
-        if result == Outcome::Active {
-            for _ in 0..18 {
-                assert_eq!(menu.step(&assets, sim, 0).unwrap(), Outcome::Active);
-            }
-        }
-        result
+        assert_eq!(menu.step(&assets, sim, buttons).unwrap(), Outcome::Active);
+        assert!((0..18).all(|_| menu.step(&assets, sim, 0).unwrap() == Outcome::Active));
     };
     for _ in 0..3 {
         press(&mut menu, &mut simulation, 2);
@@ -134,6 +288,21 @@ fn pause_preserves_mission_and_reloads() {
         Some(House::Ordos)
     );
     assert_eq!(render::house_choice(&assets, &chooser).unwrap().width, 320);
+    chooser.step(&assets, &mut simulation, 4);
+    assert_eq!(chooser.x, 116);
+    assert_eq!(chooser.step(&assets, &mut simulation, 64), None);
+    for _ in 0..20 {
+        chooser.step(&assets, &mut simulation, 0);
+    }
+    assert_eq!(chooser.x, 32);
+    for stop in [120, 208] {
+        chooser.step(&assets, &mut simulation, 8);
+        for _ in 0..21 {
+            chooser.step(&assets, &mut simulation, 0);
+        }
+        assert_eq!(chooser.x, stop);
+    }
+    assert_eq!(chooser.step(&assets, &mut simulation, 64), Some(House::Harkonnen));
 }
 #[test]
 fn native_startup_settings_wrap_and_password_without_owner() {

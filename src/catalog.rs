@@ -280,3 +280,76 @@ impl TypeCatalog {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::assets::MemoryAssets;
+    use std::fmt::Write;
+
+    pub(crate) fn authored_catalog() -> [(&'static str, String); 2] {
+        let mut fields = String::from("DUNE2-FIELD-TYPES 1\n");
+        for id in 0..FIELD_COUNT {
+            writeln!(
+                fields,
+                "{id}\t19\t{}\t91\t37\t2\t5\t4\t57\t65\t1\t11\t19\t4\t23\t65535\t{}\t3\tSample rover {id}",
+                151 + id,
+                (id + 3) % FIELD_COUNT,
+            )
+            .unwrap();
+        }
+        let mut buildings = String::from("DUNE2-BUILDING-TYPES 1\n");
+        for id in 0..BUILDING_COUNT {
+            writeln!(
+                buildings,
+                "{id}\t5\t{}\t102\t23\t1\t9\t2\t58\t-93\t3\t2\t65535\t5\t65535\t7\t65535\t11\t65535\t13\t65535\tSample depot {id}",
+                221 + id,
+            )
+            .unwrap();
+        }
+        [("gameplay/field.tsv", fields), ("gameplay/building.tsv", buildings)]
+    }
+
+    #[test]
+    fn catalog_loads_authored_metadata_and_preserves_empty_product_slots() {
+        let mut pack = MemoryAssets::default();
+        for (name, data) in authored_catalog() {
+            pack.insert(name.into(), data.into_bytes()).unwrap();
+        }
+        let catalog = TypeCatalog::load_from(&pack).unwrap();
+        assert_eq!(catalog.fields[2].projectile, Some(5));
+        assert_eq!(catalog.fields[2].impact_effect, None);
+        assert_eq!(catalog.buildings[7].power_consumption, -93);
+        assert_eq!(catalog.buildings[7].products[..3], [Some(2), None, Some(5)]);
+        assert_eq!(catalog.stats(Family::Field, 8).unwrap().max_health, 159);
+        assert_eq!(catalog.stats(Family::Building, 8).unwrap().name, "Sample depot 8");
+        assert!(catalog.stats(Family::Field, u16::MAX).is_none());
+    }
+
+    #[test]
+    fn catalog_rejects_bad_field_positions_masks_weapons_and_names() {
+        let [(_, fields), (_, buildings)] = authored_catalog();
+        for invalid in ["", "DUNE2-FIELD-TYPES 1\n", "DUNE2-FIELD-TYPES 2\nwrong\n"] {
+            assert!(TypeCatalog::decode(invalid, &buildings).is_err());
+        }
+        for (column, value) in [
+            (0, "9"),
+            (6, "524288"),
+            (10, "6"),
+            (11, "32"),
+            (16, "84"),
+            (18, ""),
+            (18, "invalid\tattachment"),
+        ] {
+            let mut rows = fields.lines();
+            let header = rows.next().unwrap();
+            let mut cells: Vec<_> = rows.next().unwrap().split('\t').collect();
+            cells[column] = value;
+            let invalid = format!("{header}\n{}\n{}\n", cells.join("\t"), rows.collect::<Vec<_>>().join("\n"));
+            assert_eq!(
+                TypeCatalog::decode(&invalid, &buildings).unwrap_err().to_string(),
+                "invalid gameplay type catalog row"
+            );
+        }
+    }
+}

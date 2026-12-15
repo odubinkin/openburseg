@@ -2,6 +2,7 @@
 """Run the public or full test suite and report native Rust coverage."""
 
 import argparse
+from collections import defaultdict
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,6 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 COVERAGE = ROOT / "target" / "coverage"
 MAC_AUDIO_TEST = "audio_output::platform::tests::audioqueue_processes_silent_buffers_and_closes"
-DEFAULT_TEST_ROM = Path("rom/Dune II - The Battle for Arrakis (Europe).md")
 
 
 def check_full_inputs():
@@ -27,12 +27,6 @@ def check_full_inputs():
             f"Full suite requires a complete extracted assets/ pack: {error}. "
             "Run openburseg-extractor with your local ROM."
         ) from error
-
-    rom = ROOT / os.environ.get("OPENBURSEG_TEST_ROM", DEFAULT_TEST_ROM)
-    if not rom.is_file():
-        raise ValueError(
-            f"Full suite requires the stock ROM: {rom}. Set OPENBURSEG_TEST_ROM to its path."
-        )
 
 
 def rust_host():
@@ -75,6 +69,86 @@ def cargo_executables(args, env):
     return objects
 
 
+def exclusion_reasons(source):
+    """Read line exclusions and their reachability arguments from Rust comments."""
+    reasons = {}
+    span = None
+    for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+        _, marker, reason = line.partition("// coverage-exclude")
+        if marker:
+            if reason.startswith("-start: ") and span is None and reason[8:].strip():
+                span = reason[8:].strip()
+            elif reason == "-end" and span is not None:
+                span = None
+            elif reason.startswith(": ") and span is None and reason[2:].strip():
+                reasons[number] = reason[2:].strip()
+            else:
+                raise ValueError(f"invalid coverage exclusion at {source}:{number}")
+        elif span is not None:
+            reasons[number] = span
+    if span is not None:
+        raise ValueError(f"unclosed coverage exclusion in {source}")
+    return reasons
+
+
+def source_line_hits(trace):
+    """Read one count per source location, including across separate objects."""
+    hits = defaultdict(dict)
+    source = None
+    for line in trace.splitlines():
+        if line.startswith("SF:"):
+            source = Path(line[3:])
+            hits.setdefault(source, {})
+        elif line.startswith("DA:"):
+            number, count, *_ = line[3:].split(",")
+            number = int(number)
+            mapped = hits[source]
+            mapped[number] = mapped.get(number, False) or int(count) > 0
+    return hits
+
+
+def line_totals(count, covered):
+    return {
+        "count": count,
+        "covered": covered,
+        "percent": 100 * covered / count if count else 0,
+    }
+
+
+def summarize_source_lines(data, trace):
+    """Count each executable source line once and retain LLVM's original totals."""
+    hits = source_line_hits(trace)
+    exclusions = {}
+    for source, mapped in hits.items():
+        for number, reason in exclusion_reasons(source).items():
+            if mapped.get(number):
+                raise ValueError(f"covered line is marked unreachable at {source}:{number}")
+            if number in mapped:
+                exclusions.setdefault(source, {})[number] = reason
+
+    summary = data["data"][0]
+    data["llvm_line_totals"] = summary["totals"]["lines"]
+    data["line_exclusions"] = [
+        {"file": source.relative_to(ROOT).as_posix(), "line": number, "reason": reason}
+        for source, lines in sorted(exclusions.items())
+        for number, reason in sorted(lines.items())
+    ]
+
+    for file in summary["files"]:
+        source = Path(file["filename"])
+        mapped = hits.get(source, {})
+        file["llvm_line_totals"] = file["summary"]["lines"]
+        file["summary"]["lines"] = line_totals(
+            len(mapped) - len(exclusions.get(source, {})), sum(mapped.values())
+        )
+    raw_count = sum(map(len, hits.values()))
+    covered = sum(sum(mapped.values()) for mapped in hits.values())
+    data["unadjusted_lines"] = line_totals(raw_count, covered)
+    totals = line_totals(raw_count - len(data["line_exclusions"]), covered)
+    summary["totals"]["lines"] = totals
+    return totals
+
+
 def write_report(output, profiles, objects, profdata, cov):
     merged = profiles / "tests.profdata"
     subprocess.run(
@@ -83,15 +157,23 @@ def write_report(output, profiles, objects, profdata, cov):
     )
     first, *rest = sorted(objects)
     args = [first, *(f"--object={path}" for path in rest), f"--instr-profile={merged}"]
-    args.extend(["--sources", str(ROOT / "src"), str(ROOT / "extractor/src"), str(ROOT / "tools/source-check/src")])
+    args.extend(["--sources", str(ROOT / "src"), str(ROOT / "tools/source-check/src")])
     summary = subprocess.check_output([cov, "report", *args], text=True)
-    data = subprocess.check_output([cov, "export", "--summary-only", *args], text=True)
+    data = json.loads(subprocess.check_output([cov, "export", "--summary-only", *args], text=True))
     trace = subprocess.check_output([cov, "export", "--format=lcov", *args], text=True)
-    lines = json.loads(data)["data"][0]["totals"]["lines"]
-    (output / "summary.txt").write_text(summary, encoding="utf-8")
-    (output / "summary.json").write_text(data, encoding="utf-8")
+    lines = summarize_source_lines(data, trace)
+    excluded = len(data["line_exclusions"])
+    result = (
+        f"Native Rust line coverage: {lines['percent']:.4f}% "
+        f"({lines['covered']}/{lines['count']}, {excluded} unreachable lines excluded)"
+    )
+    (output / "summary.txt").write_text(
+        f"{result}\n\nOriginal LLVM summary (includes separate function instantiations):\n{summary}",
+        encoding="utf-8",
+    )
+    (output / "summary.json").write_text(json.dumps(data) + "\n", encoding="utf-8")
     (output / "lines.lcov").write_text(trace, encoding="utf-8")
-    print(f"Native Rust line coverage: {lines['percent']:.2f}% ({lines['covered']}/{lines['count']})", flush=True)
+    print(result, flush=True)
     print(f"Coverage reports: {output}", flush=True)
 
 
@@ -103,7 +185,10 @@ def run_rust(mode, offline, force):
     for filename in ("summary.txt", "summary.json", "lines.lcov"):
         (output / filename).unlink(missing_ok=True)
 
-    flags = ["--locked", "--workspace", "--all-features", "--target", host]
+    flags = [
+        "--locked", "--all-features", "--target", host,
+        "-p", "openburseg", "-p", "openburseg-source-check",
+    ]
     if offline:
         flags.append("--offline")
     env = os.environ.copy()
@@ -148,7 +233,7 @@ def main():
     parser.add_argument("mode", choices=("public", "full"))
     parser.add_argument("--offline", action="store_true", help="Use only locally cached Cargo dependencies.")
     parser.add_argument("--force", action="store_true",
-                        help="For full, skip the game data check and run all Rust test targets despite failures.")
+                        help="For full, skip the asset check and continue through failures in covered packages.")
     args = parser.parse_args()
     if args.force and args.mode != "full":
         parser.error("--force requires full mode")

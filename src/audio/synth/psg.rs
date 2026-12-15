@@ -248,3 +248,46 @@ impl PsgVoice {
         }
     }
 }
+
+#[cfg(test)]
+#[test]
+fn fixed_noise_modes_keep_their_dividers_and_decay_down_to_sustain() {
+    let tuning = super::synthetic_tuning();
+    let tables = super::WaveTables::new();
+    let cue = SynthCue {
+        slot: 2,
+        sequence: 7,
+        instrument: 3,
+        priority: 41,
+        tempo_clock: false,
+        gate: 0,
+        note: 54,
+        pitch: 54 * 256,
+        attenuation: 0,
+    };
+    let mut modes = Vec::new();
+    for (mode, divider) in [(1, 1024.0), (2, 2048.0)] {
+        let patch = PsgPatch {
+            noise_mode: Some(mode),
+            attack_step: 240,
+            sustain_level: 32,
+            attack_target: 80,
+            decay_step: 17,
+            release_step: 63,
+        };
+        let mut voice = PsgVoice::start(cue, patch, &tuning, None);
+        let expected_step = (PAL_MASTER_HZ as f64 / 15.0) / divider / f64::from(SAMPLE_RATE);
+        assert_eq!(voice.step, expected_step);
+        voice.set_pitch(67 * 256, &tuning);
+        assert_eq!(voice.step, expected_step);
+        for attenuation in [80, 63, 46, 32, 32] {
+            voice.tick();
+            assert_eq!(voice.attenuation, attenuation);
+        }
+        let samples: Vec<_> = (0..1024).map(|_| voice.sample(&tables)).collect();
+        assert!(samples.iter().any(|&sample| sample > 0.0));
+        assert!(samples.iter().any(|&sample| sample < 0.0));
+        modes.push(samples);
+    }
+    assert_ne!(modes[0], modes[1]);
+}

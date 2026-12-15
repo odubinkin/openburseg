@@ -81,7 +81,7 @@ fn advance_to_input(player: &mut Player) -> Result<()> {
             return Ok(());
         }
     }
-    panic!("Tutorial did not reach its first input wait");
+    panic!("Tutorial did not reach its first input wait"); // coverage-exclude: This diagnostic runs only when the test fails.
 }
 #[test]
 fn input_wait_and_abort_are_distinct_and_atomic() {
@@ -152,6 +152,9 @@ fn differential_stream_preserves_64_word_stride() {
     ] {
         assert!(Stream::decode(bad).is_err());
     }
+    assert_eq!(Stream::decode(&[0, 0]).unwrap_err().to_string(), "invalid frame size");
+    let run = [0, 9, 0x80, 255, 0x80, 255, 0x80, 255, 0x80, 255, 127, 255, 255];
+    assert_eq!(Stream::decode(&run).unwrap_err().to_string(), "frame run outside plane");
 }
 
 #[test]
@@ -163,5 +166,65 @@ fn frame_seeds_preserve_untouched_map_cells() {
     assert_eq!(&maps[1][..2], &[0x55aa, 7]);
     for malformed in [&[0, 1, 0][..], &[0xff, 0xff][..], &[0, 0, 0, 0, 1][..]] {
         assert!(FrameSeed::decode(malformed).is_err());
+    }
+}
+
+#[test]
+fn authored_tutorial_pack_loads_streams_captions_and_scene_operands() {
+    let mut source = crate::assets::MemoryAssets::default();
+    for (path, bytes) in crate::test_fixtures::tutorial_resources() {
+        source.insert(path, bytes).unwrap();
+    }
+    let tutorial = TutorialAssets::load(&source).unwrap();
+    assert_eq!(
+        tutorial
+            .scenes()
+            .iter()
+            .map(|scene| scene.id)
+            .collect::<Vec<_>>(),
+        SCENE_IDS
+    );
+    assert_eq!(
+        tutorial.scenes()[0].commands,
+        [
+            Command::Load(0),
+            Command::Frame(0),
+            Command::Caption(0),
+            Command::Wait(37),
+            Command::End
+        ]
+    );
+    assert_eq!(tutorial.palettes(), &[crate::test_fixtures::palette()]);
+    let caption = &tutorial.captions()[0];
+    assert_eq!(caption.text, "Practice geometry\nReview the marker");
+    assert_eq!(
+        caption.glyphs.iter().filter(|glyph| glyph.row == 1).count(),
+        17
+    );
+    let set = &tutorial.sets()[&0];
+    assert_eq!(set.tiles.as_ref().unwrap().len(), 12 * 32);
+    let changes = &set.streams[0].as_ref().unwrap().frames[0].changes;
+    assert_eq!(changes.len(), 41);
+    assert_eq!(changes[40], (64, 7));
+    assert!(set.streams[1].is_none());
+}
+
+#[test]
+fn authored_tutorial_pack_reports_the_first_bad_resource_and_operand() {
+    use crate::assets::MemoryAssets;
+
+    let files = crate::test_fixtures::tutorial_resources();
+    for (bad_path, replacement, message) in crate::test_fixtures::bad_tutorial_resources(&files) {
+        let mut source = MemoryAssets::default();
+        for (path, original) in &files {
+            let bytes = if path == bad_path {
+                &replacement
+            } else {
+                original
+            };
+            source.insert(path.clone(), bytes.clone()).unwrap();
+        }
+        let error = TutorialAssets::load(&source).unwrap_err().to_string();
+        assert!(error.contains(message), "{bad_path}: {error}");
     }
 }

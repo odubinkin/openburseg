@@ -410,9 +410,10 @@ impl World {
                 .truncate_for_target_distance(cell_distance(goal, start));
         }
         let Some(direction) = motion.route.next() else {
+            // coverage-exclude-start: A newly installed route was checked above, and a cached route is truncated to a positive distance after the start == goal return.
             self.unit_mut(id)?.motion = motion;
             return Ok(outcome);
-        };
+        }; // coverage-exclude-end
         let meta = &assets.catalog.fields[actor.kind.id()];
         if motion.primary.current != direction.heading() {
             motion

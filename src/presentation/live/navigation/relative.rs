@@ -359,3 +359,158 @@ pub(super) fn camera_bounds(region: Region, axis: usize) -> (i32, i32) {
             },
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edge_scroll_preserves_subpixels_and_keeps_a_large_grid_cursor_inside_the_map() {
+        let region = Region::Centered;
+        let interior = Camera { x: 700, y: 700 };
+        let mut cursor = RelativeCursor::new((90, 100));
+        let observation = cursor.step(interior, region, 0);
+        assert_eq!(observation.scroll, (-1, 0));
+        assert_eq!(cursor.point(), (91, 100));
+        assert_eq!(cursor.fractions(), (14, 0));
+
+        let (left, right) = camera_bounds(region, 0);
+        for (edge, point) in [(left, (70, 100)), (right - 1, (257, 100))] {
+            cursor.set_absolute(point);
+            let observation = cursor.step(
+                Camera {
+                    x: edge,
+                    ..interior
+                },
+                region,
+                0,
+            );
+            assert_eq!(observation.scroll, (0, 0));
+            assert_eq!(cursor.point(), point);
+        }
+
+        let camera = Camera {
+            x: right - 1,
+            ..interior
+        };
+        cursor.set_absolute((300, 80));
+        cursor.set_mode(
+            camera,
+            CursorMode::Grid {
+                limit: (256, 160),
+                extent: (32, 32),
+            },
+        );
+        cursor.set_pixel(0, 300);
+        cursor.set_pixel(1, 80);
+        let observation = cursor.step(camera, region, 0);
+        assert_eq!(observation.scroll, (0, 0));
+        assert_eq!(cursor.point(), (256, 80));
+    }
+
+    #[test]
+    fn out_of_map_and_conflicting_direction_inputs_do_not_publish_a_hover_action() {
+        let region = Region::Full;
+        let camera = Camera { x: 640, y: 640 };
+        let mut cursor = RelativeCursor::new((160, 96));
+        let valid = cursor.step(camera, region, 0).hover;
+        assert!(valid.is_some());
+        let conflicted = cursor.step(camera, region, 3 | 64);
+        assert_eq!(conflicted.hover, valid);
+        assert_eq!(conflicted.action, None);
+        cursor.set_absolute((-800, 96));
+        assert_eq!(cursor.step(camera, region, 0).hover, None);
+    }
+
+    #[test]
+    fn modified_pan_clamps_both_camera_edges_and_keeps_the_pointer_within_its_mode() {
+        let region = Region::Centered;
+        let (left, _) = camera_bounds(region, 0);
+        let (_, bottom) = camera_bounds(region, 1);
+        let camera = Camera {
+            x: left + 1,
+            y: bottom - 2,
+        };
+        let mut cursor = RelativeCursor::new((25, 199));
+        let observation = cursor.step(camera, region, 32 | 6);
+        assert_eq!(observation.scroll, (-1, 1));
+        assert_eq!(cursor.point(), (24, 200));
+        assert_eq!(cursor.pan_remaining(), 59);
+        assert_eq!(observation.action, None);
+
+        cursor.set_absolute((3, 221));
+        cursor.set_mode(
+            camera,
+            CursorMode::Grid {
+                limit: (256, 160),
+                extent: (32, 16),
+            },
+        );
+        cursor.set_pixel(0, 3);
+        cursor.set_pixel(1, 221);
+        let observation = cursor.step(camera, region, 32 | 6);
+        assert_eq!(observation.scroll, (-1, 1));
+        assert_eq!(cursor.point(), (0, HEIGHT as i32 - 1 - 32));
+        assert!(observation.hover.is_some());
+    }
+
+    #[test]
+    fn a_grid_cursor_finishes_misaligned_axes_even_during_an_orthogonal_request() {
+        let region = Region::Full;
+        let camera = Camera { x: 640, y: 640 };
+        let mut cursor = RelativeCursor::new((160, 96));
+        cursor.set_mode(
+            camera,
+            CursorMode::Grid {
+                limit: (256, 192),
+                extent: (16, 16),
+            },
+        );
+        cursor.set_pixel(0, 161);
+        cursor.previous_direction = 8;
+        let first = cursor.step(camera, region, 1);
+        assert_eq!(first.scroll, (0, 0));
+        assert_eq!(cursor.previous_direction(), 9);
+        assert_eq!(cursor.point(), (162, 94));
+        assert!(cursor.fractions().1 > 0);
+        assert!(cursor.speed() > SUBPIXELS);
+
+        cursor.set_pixel(1, 99);
+        cursor.previous_direction = 2;
+        let second = cursor.step(camera, region, 8);
+        assert_eq!(second.scroll, (0, 0));
+        assert_eq!(cursor.previous_direction(), 10);
+        assert_eq!(cursor.point().1, 100);
+
+        cursor.previous_direction = 0;
+        let before = cursor.point().1;
+        cursor.step(camera, region, 8);
+        assert_eq!(cursor.previous_direction(), 9);
+        assert_eq!(cursor.point().1, before - 1);
+
+        cursor.set_pixel(0, 161);
+        cursor.previous_direction = 0;
+        cursor.step(camera, region, 1);
+        assert_eq!(cursor.previous_direction(), 5);
+        assert_eq!(cursor.point().0, 160);
+    }
+
+    #[test]
+    fn scripted_displacement_defers_actions_and_keeps_edge_scrolling_active() {
+        let region = Region::Full;
+        let camera = Camera { x: 640, y: 640 };
+        let mut cursor = RelativeCursor::new((113, 151));
+        cursor.queue_displacement((23, -20));
+        let first = cursor.step(camera, region, 64);
+        assert_eq!(first.scripted_step, Some((16, -16)));
+        assert_eq!(first.scroll, (-1, 1));
+        assert_eq!(first.action, None);
+        let second = cursor.step(camera, region, 64);
+        assert_eq!(second.scripted_step, Some((7, -4)));
+        assert_eq!(second.action, None);
+        let end = cursor.step(camera, region, 64);
+        assert_eq!(end.scripted_step, None);
+        assert_eq!(end.action, None);
+        assert_eq!(cursor.step(camera, region, 64).action, Some(Button::A));
+    }
+}

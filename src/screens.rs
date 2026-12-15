@@ -612,17 +612,185 @@ impl ScreenAssets {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::assets::MemoryAssets;
 
+    pub(crate) fn authored_title_choreography() -> Vec<(String, Vec<u8>)> {
+        use std::fmt::Write;
+
+        let mut parts = Vec::new();
+        let mut script = String::from("D2TITLE1\n");
+        for index in 0..15 {
+            let frame = crate::test_fixtures::sprite_frame(817 + 9 * index);
+            parts.push((format!("{index:02}.frame"), frame.encode()));
+            writeln!(script, "position {} {}", 67 + index * 5, 41 + index * 3).unwrap();
+            writeln!(script, "position {} {}", (5 - index as i16) as u16, 53 + index * 3).unwrap();
+            if index < 14 {
+                script.push_str("next-frame\n");
+            }
+        }
+        script.push_str("end\n");
+        parts.push(("script.txt".into(), script.into_bytes()));
+        parts
+    }
+
+    pub(crate) fn authored_credits() -> Vec<u8> {
+        use std::fmt::Write;
+        let mut credits = String::new();
+        for index in 0..33 {
+            writeln!(credits, "Trial credit {index:02} {index:24}").unwrap();
+        }
+        let mut bytes = credits.into_bytes();
+        bytes[..2].copy_from_slice(&[255, 2]);
+        bytes.push(0);
+        bytes
+    }
+
+    pub(crate) fn malformed_screen_resources() -> Vec<(&'static str, Vec<u8>, &'static str)> {
+        let selectors = |invalid_row: [u8; 5]| {
+            let mut bytes = vec![0xbe; SCREEN_COUNT * 5];
+            bytes[..5].copy_from_slice(&invalid_row);
+            bytes
+        };
+        vec![
+            (
+                "ui/screens/maps/00.bin",
+                vec![0x37; 73],
+                "expected 3584 bytes",
+            ),
+            (
+                "ui/screens/palettes/00.bin",
+                vec![0xa9; 128],
+                "invalid palette color",
+            ),
+            (
+                "ui/screens/index.bin",
+                selectors([0, 222, 0, 0, 0]),
+                "invalid map selector",
+            ),
+            (
+                "ui/screens/index.bin",
+                selectors([0, 0, 0, 219, 0]),
+                "invalid palette selector",
+            ),
+            (
+                "ui/screens/index.bin",
+                selectors([0, 0, 0, 0, 4]),
+                "invalid screen selector 0",
+            ),
+            (
+                "ui/panels/starport/font.4bpp",
+                vec![0x63; 4096],
+                "inconsistent shared font copies",
+            ),
+            (
+                "ui/screens/title/labels.bin",
+                b"PRACTICE\0\0REPLAY\0OPTIONS\0".to_vec(),
+                "invalid labels",
+            ),
+            (
+                "ui/screens/logo/tiles.chunks",
+                vec![0x51; 3],
+                "logo/tiles.chunks: invalid chunk count",
+            ),
+            (
+                "ui/screens/title/menu-cursor.frame",
+                vec![0x71; 14],
+                "invalid sprite frame length",
+            ),
+            (
+                "ui/screens/title/choreography.chunks",
+                vec![0x69; 3],
+                "choreography.chunks: invalid chunk count",
+            ),
+            (
+                "ui/screens/menu/settings-cursor.frame",
+                vec![0x53; 27],
+                "settings-cursor.frame: expected 242 bytes",
+            ),
+        ]
+    }
+
+    #[test]
+    #[ignore = "requires locally extracted screen banks and their canonical upload metadata"]
+    fn screen_loading_validates_selectors_fonts_and_labels_against_the_loaded_banks() {
+        use crate::test_fixtures::ReplacedResource;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let assets = ScreenAssets::load(&root).unwrap();
+        for id in [9, 11] {
+            let bank = &assets.maps[&id];
+            assert_eq!(bank.words.len(), 2048);
+            assert_eq!(bank.uploaded(), &bank.words[..1792]);
+        }
+        let base = FileAssets(&root);
+        for (path, bytes, expected) in malformed_screen_resources() {
+            let corrupt = ReplacedResource {
+                base: &base,
+                path,
+                bytes: &bytes,
+            };
+            let error = ScreenAssets::load_from(&corrupt).unwrap_err();
+            assert!(error.to_string().ends_with(expected), "{path}: {error}");
+        }
+    }
+
+    #[test]
+    fn title_choreography_loader_checks_tile_ranges_script_order_and_extent() {
+        let load = |replace: Option<(&str, &[u8])>| {
+            let mut pack = MemoryAssets::default();
+            for (name, mut data) in authored_title_choreography() {
+                if let Some((_, bytes)) = replace.filter(|(entry, _)| *entry == name) {
+                    data = bytes.to_vec();
+                }
+                pack.insert(format!("ui/screens/title/choreography/0/{name}"), data)?;
+            }
+            load_title_scene(&pack, 0)
+        };
+        let title = load(None).unwrap();
+        assert_eq!(title.frames.len(), 15);
+        assert_eq!(title.positions.len(), 30);
+        assert_eq!(title.positions[29], TitlePosition { frame: 14, x: -9, y: 95 });
+        for (name, replacement, message) in [
+            ("script.txt", &b"bad header\n"[..], "title choreography header"),
+            ("script.txt", &b"D2TITLE1\nposition bad 102\n"[..], "title coordinate"),
+            ("script.txt", &b"D2TITLE1\nunknown\n"[..], "title choreography command"),
+            ("script.txt", &b"D2TITLE1\nend\nposition 57 83\n"[..], "title choreography trailing command"),
+            ("script.txt", &b"D2TITLE1\nend\n"[..], "title choreography extent"),
+            ("00.frame", crate::test_fixtures::sprite_frame(733).encode().as_slice(), "title choreography sprite tile range"),
+        ] {
+            let error = load(Some((name, replacement))).unwrap_err();
+            assert!(error.to_string().ends_with(message), "{error}");
+        }
+    }
+
+    #[test]
+    fn credits_reject_missing_terminators_and_invalid_directives() {
+        let load = |data: Vec<u8>| {
+            let mut pack = MemoryAssets::default();
+            pack.insert("ui/screens/finale/credits.bin".into(), data)?;
+            load_credits(&pack)
+        };
+        let mut example = authored_credits();
+        assert_eq!(load(example.clone()).unwrap(), example);
+        *example.last_mut().unwrap() = b'\n';
+        assert!(load(example.clone()).unwrap_err().to_string().ends_with("credits missing end marker"));
+        example[1] = 17;
+        assert!(load(example).unwrap_err().to_string().ends_with("invalid credits directive"));
+        let mut lines = authored_credits();
+        lines[40] = b'R';
+        assert!(load(lines).unwrap_err().to_string().ends_with("credit line wider than 40 characters"));
+    }
+
     fn load_bank(data: &[u8], lengths: &[u16]) -> Result<TileBank> {
         let mut pack = MemoryAssets::default();
-        pack.insert("tiles".into(), data.to_vec())?;
+        pack.insert("tiles".into(), data.to_vec()).unwrap();
         pack.insert(
             "lengths".into(),
             lengths.iter().flat_map(|v| v.to_be_bytes()).collect(),
-        )?;
+        )
+        .unwrap();
         TileBank::load(&pack, "tiles", "lengths")
     }
 

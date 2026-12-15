@@ -48,7 +48,10 @@ fn native_emc_admission_word_survives_long_field_issuance() {
 
 #[test]
 fn native_rival_predicate_includes_reserved_and_cancelled_structure_admissions() {
-    use crate::world::{construction::Product, scripts::GameRandom};
+    use crate::{
+        mission::Cell,
+        world::{construction::Product, scripts::GameRandom},
+    };
     let assets = crate::test_fixtures::assets();
     let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
     let yard = world
@@ -79,6 +82,22 @@ fn native_rival_predicate_includes_reserved_and_cancelled_structure_admissions()
         world.map_admissions[rank],
         Some(MapAdmission::Reserved { .. })
     ));
+    let marker = Cell { x: 31, y: 38 };
+    world.map.at_mut(marker).building = Some(yard);
+    world.map.clear_registration_target(marker);
+    world
+        .map
+        .restore_registration_target(marker, rank, UnitId(0), None);
+    assert!(world.admission_occupied(rank));
+    assert_eq!(
+        world.structure_admission_access(rank),
+        Some(world.buildings[child.0].access)
+    );
+    assert_eq!(
+        world.building_marker_origin(marker),
+        Some(world.buildings[child.0].origin)
+    );
+    assert_eq!(world.building_marker_health(marker), None);
     assert!(isolate(&world).has_rival_structure_record(House::Atreides));
     world.cancel_production(&assets, yard).unwrap();
     assert!(matches!(
@@ -86,6 +105,11 @@ fn native_rival_predicate_includes_reserved_and_cancelled_structure_admissions()
         Some(MapAdmission::Retired { .. })
     ));
     assert!(isolate(&world).has_rival_structure_record(House::Atreides));
+    assert!(!world.admission_occupied(rank));
+    assert_eq!(
+        world.building_marker_origin(marker),
+        Some(world.buildings[child.0].origin)
+    );
     world.initialize_unplaced_admission(
         rank,
         House::Ordos,
@@ -95,6 +119,11 @@ fn native_rival_predicate_includes_reserved_and_cancelled_structure_admissions()
     let replaced = isolate(&world);
     assert!(!replaced.has_rival_structure_record(House::Atreides));
     assert!(replaced.has_rival_structure_record(House::Ordos));
+    let mut unissued = replaced;
+    unissued.map_admissions[rank] = Some(MapAdmission::HitBeforeIssue { health: 67 });
+    assert!(!unissued.has_rival_structure_record(House::Ordos));
+    assert_eq!(unissued.remembered_structure_record(child), None);
+    assert_eq!(unissued.building_marker_health(marker), Some(67));
 }
 
 #[test]
@@ -213,4 +242,243 @@ fn historical_gate_is_not_actual_capacity() {
         }
         assert!(!a.release(k, UnitId(1)));
     }
+}
+
+#[test]
+fn build_marker_exposes_reset_and_vacant_constructor_metadata_without_a_live_building() {
+    use crate::mission::Cell;
+    use crate::world::traversal::BuildingAccess;
+
+    let assets = crate::test_fixtures::assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let rank = world.first_free_admission().unwrap();
+    let cell = Cell { x: 31, y: 38 };
+    assert_eq!(world.building_marker_target(Cell { x: 0, y: 64 }), None);
+    assert_eq!(world.building_marker_health(Cell { x: 0, y: 64 }), None);
+    assert_eq!(world.building_marker_target(cell), None);
+    assert_eq!(world.building_marker_origin(cell), None);
+
+    world.map.at_mut(cell).building = Some(BuildingId(0));
+    world.map.clear_registration_target(cell);
+    world
+        .map
+        .restore_registration_target(cell, rank, UnitId(0), None);
+    let origin = Cell { x: 0, y: 0 };
+    assert_eq!(
+        world.building_marker_target(cell),
+        world.retained_structure_target(0)
+    );
+    assert_eq!(world.building_marker_origin(cell), Some(origin));
+    assert_eq!(world.building_marker_owner(cell), Some(House::Harkonnen));
+    assert_eq!(world.building_marker_health(cell), Some(0));
+    assert_eq!(world.structure_admission_access(rank), None);
+
+    world.map_admissions[rank] = Some(MapAdmission::HitBeforeIssue { health: 7 });
+    assert_eq!(world.structure_admission_access(rank), None);
+    assert_eq!(world.building_marker_health(cell), Some(7));
+    world.map_admissions[rank] = Some(MapAdmission::HitBeforeIssue { health: 0 });
+    assert_eq!(
+        world.structure_admission_access(rank),
+        Some(BuildingAccess::default())
+    );
+
+    let kind = BuildingKind::from_id(2).unwrap();
+    world.initialize_unplaced_admission(rank, House::Ordos, kind, 137);
+    let dormant = BuildingId::dormant_admission(rank);
+    assert_eq!(world.building_marker_target(cell), Some(dormant));
+    assert_eq!(world.building_marker_owner(cell), Some(House::Ordos));
+    assert_eq!(
+        world.building_operand_geometry(dormant),
+        Some((kind, origin))
+    );
+    assert_eq!(world.building_marker_health(cell), Some(137));
+    assert!(world.building(dormant).is_none());
+}
+
+#[test]
+fn cancelled_product_words_resolve_to_new_residents_only_after_readmission() {
+    use crate::{
+        mission::{Cell, Heading},
+        world::{construction::Product, scripts::GameRandom, UnitLocation},
+    };
+
+    let assets = crate::test_fixtures::assets();
+    let owner = House::Atreides;
+    let mut world = World::from_assets(&assets, owner, 5).unwrap();
+    let yard = world.map.at(Cell { x: 27, y: 24 }).building.unwrap();
+    let power = BuildingKind::from_id(9).unwrap();
+    let refinery = BuildingKind::from_id(12).unwrap();
+    let mut random = GameRandom::new([78, 105, 64]);
+    assert_eq!(
+        world.request_production(&assets, yard, Product::Structure(power), &mut random),
+        Ok(true)
+    );
+    let first = world.structure_child(yard).unwrap();
+    let rank = world.building_operand_rank(first).unwrap();
+    assert_eq!(
+        world.remembered_structure_record(first),
+        Some((owner, power, Some(first)))
+    );
+
+    world.cancel_production(&assets, yard).unwrap();
+    assert_eq!(
+        world.remembered_structure_record(first),
+        Some((owner, power, None))
+    );
+    assert_eq!(world.retained_structure_target(rank), Some(first));
+    assert!(world.remembered_facility(first).is_none());
+    let courier = world
+        .create_transport_actor(
+            &assets,
+            owner,
+            FieldKind::from_id(9).unwrap(),
+            UnitLocation::Reserve,
+            Heading::from_byte(69),
+            &mut random,
+        )
+        .unwrap()
+        .unwrap();
+    let old = Some(Target::Building(first));
+    let actor = world.unit_mut(courier).unwrap();
+    actor.movement_target = old;
+    actor.attack_target = old;
+    actor.transport.link = old;
+    actor.home = old;
+    let marker = Cell { x: 31, y: 39 };
+    world.map.at_mut(marker).building = Some(yard);
+    world.map.clear_registration_target(marker);
+    world.map.restore_registration_target(marker, rank, courier, None);
+    world.unit_mut(courier).unwrap().movement_target = None;
+    world.request_unit_destination(&assets, courier, Some(Target::Cell(marker))).unwrap();
+    assert_eq!(world.unit(courier).unwrap().movement_target, old);
+
+    assert_eq!(
+        world.request_production(&assets, yard, Product::Structure(refinery), &mut random),
+        Ok(true)
+    );
+    let second = world.structure_child(yard).unwrap();
+    assert_ne!(first, second);
+    assert_eq!(world.building_operand_rank(second), Some(rank));
+    assert_eq!(world.remembered_facility(first).unwrap().id, second);
+    assert_eq!(world.building_operand_geometry(first).unwrap().0, refinery);
+    let updated = Some(Target::Building(second));
+    let actor = world.unit(courier).unwrap();
+    assert_eq!(actor.movement_target, updated);
+    assert_eq!(actor.attack_target, updated);
+    assert_eq!(actor.transport.link, updated);
+    assert_eq!(actor.home, old);
+    assert_eq!(
+        world.remembered_structure_record(first),
+        Some((owner, refinery, Some(second)))
+    );
+}
+
+#[test]
+fn building_cursor_skips_retained_terrain_and_distinguishes_reserved_children() {
+    use crate::{
+        mission::Cell,
+        world::{construction::Product, scripts::GameRandom},
+    };
+
+    let assets = crate::test_fixtures::assets();
+    let owner = House::Atreides;
+    let mut world = World::from_assets(&assets, owner, 5).unwrap();
+    let yard = world.map.at(Cell { x: 27, y: 24 }).building.unwrap();
+    let terrain = BuildingKind::from_id(14).unwrap();
+    world.begin_terrain_placement(owner, terrain, 87);
+    let mut retained = ActiveRosterCursor::default();
+    assert_eq!(
+        retained.next_build_visit(&world, BuildingPresence::Placed, Some(owner), Some(terrain)),
+        Some(BuildVisit::RetainedTerrain {
+            owner,
+            kind: terrain
+        })
+    );
+    let mut genuine = ActiveRosterCursor::default();
+    assert_eq!(
+        genuine.next_matching_building(
+            &world,
+            BuildingPresence::Allocated,
+            Some(owner),
+            Some(terrain)
+        ),
+        None
+    );
+
+    let kind = BuildingKind::from_id(9).unwrap();
+    let mut random = GameRandom::new([53, 128, 209]);
+    assert_eq!(
+        world.request_production(&assets, yard, Product::Structure(kind), &mut random),
+        Ok(true)
+    );
+    let child = world.structure_child(yard).unwrap();
+    let placed = world.map.at(Cell { x: 30, y: 27 }).building.unwrap();
+    for (presence, expected) in [
+        (BuildingPresence::Placed, None),
+        (BuildingPresence::Allocated, Some(child)),
+    ] {
+        let mut cursor = ActiveRosterCursor::default();
+        assert_eq!(
+            cursor.next_matching_building(&world, presence, Some(owner), Some(kind)),
+            Some(placed)
+        );
+        assert_eq!(
+            cursor.next_matching_building(&world, presence, Some(owner), Some(kind)),
+            expected
+        );
+        assert_eq!(
+            cursor.next_matching_building(&world, presence, Some(owner), Some(kind)),
+            None
+        );
+    }
+}
+
+#[test]
+fn staggered_build_scripts_count_retired_nonrefineries_without_interrupting_refineries() {
+    use crate::mission::Cell;
+
+    let assets = crate::test_fixtures::assets();
+    let owner = House::Atreides;
+    let mut world = World::from_assets(&assets, owner, 5).unwrap();
+    let power = world.map.at(Cell { x: 30, y: 27 }).building.unwrap();
+    let refinery = world.map.at(Cell { x: 37, y: 30 }).building.unwrap();
+    let turret = world.map.at(Cell { x: 34, y: 27 }).building.unwrap();
+    let rank = world.building_operand_rank(power).unwrap();
+    world.scripts.buildings.get_mut(&refinery).unwrap().delay = 7;
+    world.stagger_build_scripts(owner);
+    let baseline = world.scripts.buildings[&turret].delay;
+    assert_eq!(world.scripts.buildings[&refinery].delay, 7);
+
+    world.demolish_building(&assets, power).unwrap();
+    world.initialize_unplaced_admission(rank, owner, BuildingKind::from_id(9).unwrap(), 33);
+    world.stagger_build_scripts(owner);
+    assert_eq!(world.scripts.buildings[&turret].delay, baseline);
+    assert_eq!(world.scripts.buildings[&refinery].delay, 7);
+
+    world.initialize_unplaced_admission(rank, owner, BuildingKind::from_id(12).unwrap(), 69);
+    world.stagger_build_scripts(owner);
+    assert_eq!(world.scripts.buildings[&turret].delay, baseline - 16);
+    assert_eq!(world.scripts.buildings[&refinery].delay, 7);
+
+    let yard = world.map.at(Cell { x: 27, y: 24 }).building.unwrap();
+    let product = crate::world::construction::Product::Structure(BuildingKind::from_id(9).unwrap());
+    let mut random = crate::world::scripts::GameRandom::new([17, 124, 191]);
+    assert_eq!(world.request_production(&assets, yard, product, &mut random), Ok(true));
+    assert_eq!(world.building_operand_rank(world.structure_child(yard).unwrap()), Some(rank));
+    world.stagger_build_scripts(owner);
+    assert_eq!(world.scripts.buildings[&turret].delay, baseline);
+}
+
+#[test]
+fn vacant_building_operands_fall_back_to_the_first_unissued_admission() {
+    let assets = crate::test_fixtures::assets();
+    let owner = House::Atreides;
+    let mission = crate::test_fixtures::mission(owner, 5, vec![crate::mission::Setup::Map(1)]);
+    let world = World::initialize(
+        mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
+    ).unwrap();
+    let first = BuildingId::dormant_admission(0);
+    assert_eq!(world.retained_structure_target(0), Some(first));
+    assert_eq!(world.retained_structure_target(7), Some(first));
+    assert!(world.building(first).is_none());
 }

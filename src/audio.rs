@@ -5,6 +5,8 @@ use std::path::Path;
 
 pub mod dispatch;
 mod maps;
+#[cfg(test)]
+pub(crate) use maps::authored_sound_maps;
 pub mod playback;
 pub mod score;
 pub mod sequence;
@@ -495,8 +497,146 @@ impl AudioAssets {
     }
 }
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::assets::MemoryAssets;
+    use std::fmt::Write;
+
+    pub(crate) const CONTROL_ERRORS: &[(&[u8], &str)] = &[
+        (&[0x64, 0, 0x60], "score loop start"),
+        (&[0xc7, 41], "missing score terminator"),
+    ];
+    pub(crate) const REFERENCE_ERRORS: &[(&[u8], &str)] = &[
+        (&[0x61, 0, 0x60], "score unused instrument"),
+        (&[0x62, 7, 0x60], "score envelope ID"),
+        (&[0x61, 1, 49, 0x60], "score PCM sample ID"),
+    ];
+    pub(crate) const INVALID_ENVELOPE: &[u8] = &[44, 32, 1];
+
+    #[test]
+    fn score_loading_rejects_empty_loops_missing_end_and_invalid_resource_references() {
+        for &(bytes, error) in CONTROL_ERRORS {
+            assert!(Track::decode(bytes.to_vec())
+                .unwrap_err()
+                .to_string()
+                .contains(error));
+        }
+        let instruments = [Instrument::Unused, Instrument::Pcm { rate_selector: 4 }];
+        for &(bytes, error) in REFERENCE_ERRORS {
+            let track = Track::decode(bytes.to_vec()).unwrap();
+            assert!(track
+                .validate(&instruments, 2, &[])
+                .unwrap_err()
+                .to_string()
+                .contains(error));
+        }
+        assert!(PitchEnvelope::decode(INVALID_ENVELOPE)
+            .unwrap_err()
+            .to_string()
+            .contains("pitch envelope size or terminator"));
+    }
+
+    #[test]
+    fn audio_bank_selection_and_filesystem_lookup_use_the_requested_directory() {
+        let assets = crate::test_fixtures::assets();
+        assert!(std::ptr::eq(
+            assets.audio.bank(Bank::Title),
+            &assets.audio.title
+        ));
+        assert!(std::ptr::eq(
+            assets.audio.bank(Bank::Game),
+            &assets.audio.game
+        ));
+        let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"));
+        for (bank, path) in [
+            (Bank::Title, "audio/title/index.txt"),
+            (Bank::Game, "audio/game/index.txt"),
+        ] {
+            let error = AudioBank::load(root, bank).unwrap_err().to_string();
+            assert!(error.contains(path), "{error}");
+        }
+    }
+
+    pub(crate) fn authored_title_bank() -> Vec<(String, Vec<u8>)> {
+        let mut entries = Vec::new();
+        let mut index = String::from("DUNE2-AUDIO-BANK 1\nsamples 6\n");
+        for sample in 0..6u8 {
+            if sample == 4 {
+                writeln!(index, "{sample} 0 0").unwrap();
+                continue;
+            }
+            let data: Vec<_> = (0..37 + sample)
+                .map(|n| n.wrapping_mul(7) ^ (sample * 19))
+                .collect();
+            writeln!(index, "{sample} 69 {}", data.len()).unwrap();
+            entries.push((format!("samples/{sample:02}.u8"), data));
+        }
+        index.push_str("sequences 13\n");
+        for seq in 0..13u8 {
+            let count = match seq { 0 => 3, 10..=12 => 2, _ => 0 };
+            writeln!(index, "{seq} {count}").unwrap();
+            for track in 0..count {
+                let data = [0xc1, 0x61, seq + track, 0x6a, 37 + track, 0x8e, 0xd8, 53 + seq, 0x60];
+                entries.push((format!("tracks/{seq:02}-{track:02}.seq"), data.to_vec()));
+            }
+        }
+        index.push_str("instruments 46\nenvelopes 6\n");
+        for i in 0..46u8 {
+            let mut patch = vec![0];
+            patch.extend((0..38u8).map(|word| i.wrapping_mul(17).wrapping_add(word * 3)));
+            entries.push((format!("instruments/{i:03}.bin"), patch));
+        }
+        for i in 0..6u8 {
+            entries.push((format!("envelopes/{i:02}.bin"), vec![71 + i, 49, 0]));
+        }
+        entries.push(("index.txt".into(), index.into_bytes()));
+        entries
+    }
+
+    fn load_title(transform: impl FnOnce(String) -> String) -> Result<AudioBank> {
+        let mut assets = MemoryAssets::default();
+        let mut resource = authored_title_bank();
+        let (name, index) = resource.pop().unwrap();
+        resource.push((name, transform(String::from_utf8(index).unwrap()).into_bytes()));
+        for (item, bytes) in resource {
+            assets.insert(format!("audio/title/{item}"), bytes)?;
+        }
+        AudioBank::load_from(&assets, Bank::Title)
+    }
+
+    #[test]
+    fn authored_title_bank_loads_its_tracks_and_pcm_with_an_explicit_absent_sample() {
+        let bank = load_title(|index| index).unwrap();
+        assert_eq!(bank.sequence(0).unwrap().tracks.len(), 3);
+        assert_eq!(bank.sequence(11).unwrap().tracks.len(), 2);
+        assert!(bank.sequence(4).is_none());
+        assert!(bank.sample(4).is_none());
+        assert!(bank.sample_for_note(52).is_none());
+        let wave = bank.sample_for_note(48).unwrap();
+        assert_eq!(wave.flags(), 69);
+        assert_eq!(wave.data().len(), 37);
+        assert!(wave.nominal_sample_rate(3).is_err());
+    }
+
+    #[test]
+    fn title_bank_rejects_malformed_indices_before_opening_unlisted_resources() {
+        for (from, to, expected) in [
+            ("DUNE2-AUDIO-BANK 1", "wrong bank version", "bank index version"),
+            ("samples 6", "samples 5", "bank index count"),
+            ("0 69 37", "0 37", "bank index row width"),
+            ("0 69 37", "2 69 37", "sample ID order"),
+            ("0 69 37", "0 69 36", "sample length"),
+            ("4 0 0", "4 69 0", "absent sample"),
+            ("4 0 0", "4 69 13", "unexpected title sample"),
+            ("sequences 13\n0 3", "sequences 13\n0 20", "sequence ID or track count"),
+            ("sequences 13\n0 3", "sequences 13\n0 2", "total bank track count"),
+            ("envelopes 6\n", "envelopes 6\ntrailing\n", "extra bank index rows"),
+        ] {
+            let error = load_title(|index| index.replacen(from, to, 1)).unwrap_err();
+            assert!(error.to_string().ends_with(expected), "{error}");
+        }
+    }
+
     #[test]
     fn pcm_wav_preserves_samples_and_explicit_rate() {
         let p = PcmSample::decode(0x45, vec![0, 128, 255]).unwrap();

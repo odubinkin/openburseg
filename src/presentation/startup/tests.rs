@@ -44,20 +44,16 @@ fn clipped_startup_sprite_flips_and_respects_background_priority() {
 
 #[test]
 fn logo_sweep_and_title_cursor_are_visible_in_native_raster() {
-    let assets = crate::test_fixtures::assets();
-    let screens = &assets.screens;
+    let mut assets = crate::test_fixtures::assets();
+    let screens = &mut assets.screens;
     let mut boot = BootLogo::new(screens);
     let opening = logo(screens, &boot).unwrap();
-    let mut changed = false;
-    for _ in 0..22 {
+    let changed = (0..22).any(|_| {
         for _ in 0..3 {
             boot.step(screens);
         }
-        if logo(screens, &boot).unwrap() != opening {
-            changed = true;
-            break;
-        }
-    }
+        logo(screens, &boot).unwrap() != opening
+    });
     assert!(changed, "the test logo never showed its palette sweep");
 
     let mut state = Title::new(screens, true, Preferences::default(), 0);
@@ -72,6 +68,14 @@ fn logo_sweep_and_title_cursor_are_visible_in_native_raster() {
     assert_eq!(state.phase, Phase::Choreography);
     assert!(state.scene_sprite.is_some());
     assert_ne!(title(screens, &state).unwrap(), blank);
+    let (scene, position) = state.scene_sprite.unwrap();
+    let frame = &mut screens.title.scenes[scene].frames[position.frame];
+    let valid = std::mem::replace(&mut frame.pieces[0].tile, TileRef(713));
+    assert!(title(screens, &state)
+        .unwrap_err()
+        .to_string()
+        .contains("cinematic sprite tile range"));
+    screens.title.scenes[scene].frames[position.frame].pieces[0].tile = valid;
     assert!(state.step(screens, 64).is_none());
     for _ in 0..400 {
         if state.phase == Phase::Menu {
@@ -83,8 +87,40 @@ fn logo_sweep_and_title_cursor_are_visible_in_native_raster() {
     state.step(screens, 0);
     assert!(state.cursor_visible);
     let selected = title(screens, &state).unwrap();
+    let valid = std::mem::replace(&mut screens.title.cursor.pieces[0].tile, TileRef(713));
+    assert!(title(screens, &state)
+        .unwrap_err()
+        .to_string()
+        .contains("cinematic sprite tile range"));
+    screens.title.cursor.pieces[0].tile = valid;
     state.cursor_visible = false;
     assert_ne!(title(screens, &state).unwrap(), selected);
+}
+
+#[test]
+fn tutorial_composites_shared_plane_tiles_and_clipped_overlapping_sprites() {
+    let assets = crate::test_fixtures::tutorial_compositor_assets();
+    let mut player = Player::new(&assets, true, [0; 64]).unwrap();
+    for _ in 0..24 {
+        player.step(Some(0)).unwrap();
+        if !player.overlays().is_empty() {
+            break;
+        }
+    }
+    player.publish_pending_palette();
+    let pieces = tutorial_pieces(&assets, &player).unwrap();
+    assert_eq!(
+        pieces
+            .iter()
+            .filter(|p| p.bank == TutorialBank::Cursor)
+            .count(),
+        3
+    );
+    let image = tutorial(&assets, &player).unwrap();
+    assert_eq!(pixel_at(&image, 0, 0), &[255, 255, 0, 255]);
+    assert_eq!(pixel_at(&image, 9, 0), &[0, 255, 0, 255]);
+    assert_eq!(pixel_at(&image, 10, 0), &[0, 0, 255, 255]);
+    assert_eq!(pixel_at(&image, 13, 0), &[0, 0, 0, 255]);
 }
 
 #[test]
@@ -95,10 +131,9 @@ fn tutorial_renders_cursor_and_caption_overlays() {
     let mut cursor = false;
     let mut caption = false;
 
-    for _ in 0..40_000 {
-        if player.step(Some(0)).unwrap() == Wait::Complete {
-            break;
-        }
+    let mut remaining = 40_000;
+    while remaining != 0 && !(cursor && caption) && player.step(Some(0)).unwrap() != Wait::Complete {
+        remaining -= 1;
         let need_frame = player.overlays().iter().any(|overlay| match overlay {
             Overlay::Cursor(_) => !cursor,
             Overlay::Caption(_) => !caption,
@@ -115,12 +150,9 @@ fn tutorial_renders_cursor_and_caption_overlays() {
             .any(|piece| matches!(piece.bank, TutorialBank::Caption(_)));
         let image = tutorial(assets, &player).unwrap();
         assert_eq!((image.width, image.height), (320, 224));
-        if cursor && caption {
-            break;
-        }
     }
     assert!(
         cursor && caption,
-        "both kinds of tutorial overlays should become visible"
+        "both kinds of tutorial overlays should become visible" // coverage-exclude: The message is evaluated only if the overlay test fails.
     );
 }

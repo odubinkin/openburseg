@@ -404,7 +404,9 @@ impl World {
             battlefield,
             rules,
             &exterior,
+        // coverage-exclude-start: WorldMap::initialize only publishes the admitted roster and has no error path.
         )?;
+        // coverage-exclude-end
         world.publish_scenario_building_contacts();
         world.houses = initialize_houses(
             world.mission.house,
@@ -425,3 +427,6 @@ impl World {
         Ok(world)
     }
 }
+
+#[cfg(test)]
+mod tests;

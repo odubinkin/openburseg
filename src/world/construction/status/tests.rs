@@ -10,6 +10,104 @@ use crate::{
         scripts::GameRandom,
     },
 };
+
+#[test]
+fn palace_readiness_marker_stays_hidden_during_aim_and_at_the_ground_limit() {
+    use crate::world::control::{Input, InputResult};
+
+    let assets = crate::test_fixtures::assets();
+    let owner = House::Atreides;
+    let site = Cell { x: 29, y: 30 };
+    let mission = crate::test_fixtures::mission(
+        owner,
+        5,
+        vec![Setup::Structure(StructureSpawn {
+            owner,
+            kind: BuildingKind::from_id(2).unwrap(),
+            cell: site,
+            mode: StructureMode::FindOrCreate {
+                scenario_id: 163,
+                declared_health: HealthRatio::from_raw(256),
+            },
+        })],
+    );
+    let mut world = World::initialize(
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
+    let palace = world.map.at(site).building.unwrap();
+    let viewport = Camera::new(&world).viewport();
+    let mut control = Control::default();
+    let mut random = GameRandom::new([87, 239, 37]);
+    world
+        .palace_tick(&assets, palace, viewport, &mut random)
+        .unwrap();
+    assert!(world.palace_ready(palace));
+    world.tick_building_indicator(&assets, palace);
+    assert_eq!(world.building_marker(palace), Some(Marker::Ready(6)));
+    for _ in 0..2 {
+        assert_eq!(
+            control.apply_with_panel_entry(
+                &assets,
+                &mut world,
+                &mut random,
+                Input::A(site),
+                viewport,
+                true,
+            ),
+            Ok(InputResult::Changed)
+        );
+    }
+    assert_eq!(world.palace.targeting, Some(palace));
+    world.tick_building_indicator(&assets, palace);
+    assert!(world.building_marker(palace).is_none());
+    assert_eq!(
+        control.apply_with_panel_entry(&assets, &mut world, &mut random, Input::B, viewport, true,),
+        Ok(InputResult::Changed)
+    );
+    assert!(world.palace.targeting.is_none());
+
+    world.field_allocations.availability.ground_blocked = true;
+    world.tick_building_indicator(&assets, palace);
+    let status = world.building_status(&assets, palace, true).unwrap();
+    assert_eq!(status.restriction, Some(Restriction::Ground));
+    assert!(status.marker.is_none());
+    world.field_allocations.availability.ground_blocked = false;
+    world.tick_building_indicator(&assets, palace);
+    assert_eq!(world.building_marker(palace), Some(Marker::Ready(6)));
+}
+
+#[test]
+fn enemy_yard_status_reports_production_without_a_selected_house_indicator() {
+    let assets = crate::test_fixtures::assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+    let yard = world.map.building_at(Cell { x: 45, y: 43 }).unwrap();
+    let mut random = GameRandom::new([87, 239, 37]);
+    assert_eq!(
+        world.request_production(
+            &assets,
+            yard,
+            crate::world::construction::Product::Structure(BuildingKind::from_id(9).unwrap()),
+            &mut random,
+        ),
+        Ok(true)
+    );
+    world.tick_building_indicator(&assets, yard);
+    assert_eq!(
+        world.building_status(&assets, yard, true),
+        Some(BuildingStatus {
+            message: Message::Producing,
+            restriction: None,
+            hud_restricted: false,
+            marker: None,
+        })
+    );
+}
+
 #[test]
 fn capacity_limits_select_the_first_applicable_restriction() {
     let all_full = Capacity {
@@ -164,7 +262,7 @@ fn native_building_status_markers_and_hud() {
     assert!(denied.hud_restricted);
     assert!(
         allowed.rgba != draw(&w, factory).rgba,
-        "restriction icon must change pixels"
+        "restriction icon must change pixels" // coverage-exclude: This diagnostic runs only when the test fails.
     );
     assert!(
         !w.building_status(&a, hightech, true)
@@ -209,7 +307,7 @@ fn native_building_status_markers_and_hud() {
     assert_eq!(w.building_marker(yard), None);
     assert!(
         producing.rgba != draw(&w, yard).rgba,
-        "completed order must change pixels"
+        "completed order must change pixels" // coverage-exclude: This diagnostic runs only when the test fails.
     );
     w.set_building_repair(&a, yard, true).unwrap();
     assert_eq!(w.building_marker(yard), Some(Marker::Repair(3)));
@@ -230,4 +328,133 @@ fn native_building_status_markers_and_hud() {
         w.building_status(&a, yard, true).unwrap().message,
         Message::ChooseProduct
     );
+}
+
+#[test]
+fn restored_panel_marker_preserves_latches_until_the_adjacent_descriptor_is_released() {
+    let assets = crate::test_fixtures::assets();
+    let owner = House::Atreides;
+    let first = Cell { x: 25, y: 31 };
+    let second = Cell { x: 28, y: 31 };
+    let fillers = [Cell { x: 32, y: 31 }, Cell { x: 36, y: 31 }];
+    let mission = crate::test_fixtures::mission(
+        owner,
+        5,
+        [
+            Setup::Map(1),
+            Setup::Structure(StructureSpawn {
+                owner,
+                kind: BuildingKind::from_id(8).unwrap(),
+                cell: first,
+                mode: StructureMode::FindOrCreate {
+                    scenario_id: 8,
+                    declared_health: HealthRatio::from_raw(256),
+                },
+            }),
+            Setup::Structure(StructureSpawn {
+                owner,
+                kind: BuildingKind::from_id(9).unwrap(),
+                cell: second,
+                mode: StructureMode::FindOrCreate {
+                    scenario_id: 9,
+                    declared_health: HealthRatio::from_raw(256),
+                },
+            }),
+        ]
+        .into_iter()
+        .chain(fillers.into_iter().enumerate().map(|(index, cell)| {
+            Setup::Structure(StructureSpawn {
+                owner,
+                kind: BuildingKind::from_id(9).unwrap(),
+                cell,
+                mode: StructureMode::FindOrCreate {
+                    scenario_id: 10 + index as u16,
+                    declared_health: HealthRatio::from_raw(256),
+                },
+            })
+        }))
+        .collect(),
+    );
+    let mut world = World::initialize(
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
+    let yard = world.map.at(first).building.unwrap();
+    let adjacent = world.map.at(second).building.unwrap();
+    world.refresh_panel_indicator(&assets, yard);
+    assert!(world.restored_building_indicator_sprite(yard).is_none());
+    world.show_building_indicator(&assets, yard, Marker::Ready(255));
+    assert_eq!(world.building_marker(yard), None);
+    world.show_building_indicator(&assets, yard, Marker::Ready(3));
+    world.show_building_indicator(&assets, yard, Marker::Repair(3));
+    let resident = world.published_building_indicator(yard).unwrap();
+    let state = world.building(yard).unwrap().construction.indicator;
+    assert!(state.latched(IndicatorMode::Ready));
+    assert!(state.latched(IndicatorMode::Repair));
+    assert_eq!(state.image(), Some(Marker::Repair(3)));
+    assert_eq!(state.period(), 6);
+
+    for cell in fillers {
+        let id = world.map.at(cell).building.unwrap();
+        world.show_building_indicator(&assets, id, Marker::PowerShortage);
+    }
+    world.show_building_indicator(&assets, adjacent, Marker::PowerShortage);
+    assert!(world.map.marker_blocks_adjacent_panel_refresh(adjacent));
+    world.refresh_panel_indicator(&assets, yard);
+    assert!(world.restored_building_indicator_sprite(yard).is_none());
+    world.clear_building_indicator_mode(adjacent, IndicatorMode::Power);
+    world.refresh_panel_indicator(&assets, yard);
+    assert!(world.restored_building_indicator_sprite(yard).is_some());
+    assert_eq!(world.published_building_indicator(yard), Some(resident));
+    assert!(world
+        .building(yard)
+        .unwrap()
+        .construction
+        .indicator
+        .latched(IndicatorMode::Ready));
+}
+
+#[test]
+fn selected_palace_retains_its_recharge_hud_till_the_dying_record_is_removed() {
+    let assets = crate::test_fixtures::assets();
+    let owner = House::Atreides;
+    let site = Cell { x: 29, y: 32 };
+    let kind = BuildingKind::from_id(2).unwrap();
+    let mut mission = MissionDefinition::from_assets(&assets, owner, 9).unwrap();
+    mission.setup.push(Setup::Structure(StructureSpawn {
+        owner,
+        kind,
+        cell: site,
+        mode: StructureMode::FindOrCreate {
+            scenario_id: 2,
+            declared_health: HealthRatio::from_raw(256),
+        },
+    }));
+    let mut world = World::initialize(
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
+    let palace = world.map.at(site).building.unwrap();
+    world.buildings[palace.0].construction.palace.delay = 7;
+    let health = world.building(palace).unwrap().health;
+    assert_eq!(world.damage_building(&assets, palace, health), Ok(true));
+    assert!(world.building_status(&assets, palace, false).is_none());
+    let status = world.building_status(&assets, palace, true).unwrap();
+    assert!(status.hud_restricted);
+    assert_eq!(
+        status.message,
+        Message::Palace(crate::world::palace::Weapon::Fremen)
+    );
+    world.show_building_indicator(&assets, palace, Marker::Ready(6));
+    assert_eq!(world.building_marker(palace), None);
+    world.demolish_building(&assets, palace).unwrap();
+    assert!(world.building_status(&assets, palace, true).is_none());
 }

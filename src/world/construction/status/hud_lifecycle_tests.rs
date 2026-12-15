@@ -67,11 +67,11 @@ fn native_hud_dynamic_selection_and_quick_commands() {
     let [yard, factory, hightech, windtrap, refinery, repair, palace, starport, silo, enemy] =
         ids[..]
     else {
-        panic!("fixture buildings")
+        panic!("fixture buildings") // coverage-exclude: This diagnostic runs only when the test fails.
     };
     let actors: Vec<_> = world.units().iter().map(|u| u.id).collect();
     let [harvester, tank, fremen] = actors[..] else {
-        panic!("fixture units")
+        panic!("fixture units") // coverage-exclude: This diagnostic runs only when the test fails.
     };
     let selected = |w: &World, s| {
         assets.live.selected_hud(
@@ -396,4 +396,54 @@ fn native_hud_dynamic_selection_and_quick_commands() {
             .selected_hud(&assets, &world, &Control::default()),
         SelectedHud::default()
     );
+}
+
+#[test]
+fn restricted_upgrade_keeps_the_prior_indicator_until_an_input_gate_overrides_it() {
+    use crate::presentation::live::hud::HudBarHistory;
+
+    let assets = crate::test_fixtures::assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let yard = world.map.at(Cell { x: 27, y: 24 }).building.unwrap();
+    let construction = &mut world.buildings[yard.0].construction;
+    construction.upgrade = Some(Upgrade {
+        remaining: 57,
+        paid: 0,
+        prior_choice: construction.choice,
+    });
+    construction.restriction = Some(Restriction::Structures);
+    let mut control = Control {
+        selection: Some(Selection::Building(yard)),
+        ..Control::default()
+    };
+    let mut hud = HudBarHistory::default();
+    assert!(
+        assets
+            .live
+            .selected_hud(&assets, &world, &control)
+            .restricted
+    );
+    hud.refresh_world(&assets, &world, &control, false);
+    assert!(!hud.restricted());
+    assert_eq!(hud.visible()[1], Bar::new(43, 100, BarKind::Production));
+
+    control.production_gate = Some(true);
+    hud.refresh_world(&assets, &world, &control, false);
+    assert!(hud.restricted());
+    control.production_gate = None;
+    hud.refresh_world(&assets, &world, &control, false);
+    assert!(hud.restricted());
+    world.buildings[yard.0].construction.restriction = None;
+    hud.refresh_world(&assets, &world, &control, false);
+    assert!(!hud.restricted());
+
+    control.selection = Some(Selection::Building(crate::world::BuildingId(
+        world.buildings.len(),
+    )));
+    assert_eq!(
+        assets.live.selected_hud(&assets, &world, &control),
+        SelectedHud::default()
+    );
+    hud.refresh_world(&assets, &world, &control, true);
+    assert_eq!(hud.visible(), [None; 2]);
 }

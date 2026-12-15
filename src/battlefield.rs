@@ -687,3 +687,6 @@ impl BuildingMarkerFrames {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) mod format_tests;

@@ -16,7 +16,9 @@ fn desktop_fixture() -> (AudioBank, Tuning) {
         .unwrap()
         .tracks
         .into_iter()
-        .map(|track| Sequence { tracks: vec![track] })
+        .map(|track| Sequence {
+            tracks: vec![track],
+        })
         .collect();
     (bank, tuning)
 }
@@ -41,8 +43,70 @@ impl Device for CapturedOutput {
     }
 
     fn stop(&mut self) -> Result<(), AssetError> {
-        self.flushed.send(()).unwrap();
+        self.flushed
+            .send(())
+            .map_err(|error| AssetError::invalid(error.to_string()))
+    }
+}
+
+#[test]
+fn desktop_stream_reports_device_open_errors_and_panics_before_startup() {
+    let (bank, tuning) = desktop_fixture();
+    let failed = HostAudio::start(AudioEngine::new(&bank, &tuning), || {
+        Err::<CapturedOutput, _>(AssetError::invalid("generated device rejected startup"))
+    });
+    assert_eq!(
+        failed.err().unwrap().to_string(),
+        "generated device rejected startup"
+    );
+    let panicked = HostAudio::start(
+        AudioEngine::new(&bank, &tuning),
+        || -> Result<CapturedOutput, AssetError> { panic!("generated setup failure") },
+    );
+    assert_eq!(
+        panicked.err().unwrap().to_string(),
+        "audio thread exited during device setup"
+    );
+}
+
+struct RejectWrites(Sender<()>);
+
+impl Device for RejectWrites {
+    fn write(&mut self, _: &Block, _: &AtomicBool) -> Result<(), AssetError> {
+        Err(AssetError::invalid("generated device rejected a block"))
+    }
+
+    fn stop(&mut self) -> Result<(), AssetError> {
+        self.0.send(()).unwrap();
         Ok(())
+    }
+}
+
+#[test]
+fn desktop_stream_flushes_after_write_failure_and_reports_it_on_stop() {
+    let (bank, tuning) = desktop_fixture();
+    for explicit_stop in [true, false] {
+        let (flushed, stopped) = mpsc::channel();
+        let mut host = HostAudio::start(AudioEngine::new(&bank, &tuning), || {
+            Ok(RejectWrites(flushed))
+        })
+        .unwrap();
+        assert_eq!(stopped.recv_timeout(Duration::from_secs(2)), Ok(()));
+        if explicit_stop {
+            assert!((0..200).any(|_| {
+                thread::sleep(Duration::from_millis(10));
+                host.worker.as_ref().unwrap().is_finished()
+            }));
+            host.advance(Duration::ZERO);
+            assert!(host.reported_failure);
+            assert_eq!(
+                host.stop_before_bank_switch().unwrap_err().to_string(),
+                "generated device rejected a block"
+            );
+            assert!(host.worker.is_none());
+        }
+        drop(host);
+        assert_eq!(stopped.try_recv(), Err(mpsc::TryRecvError::Disconnected));
     }
 }
 
@@ -102,7 +166,7 @@ fn desktop_stream_plays_fm_psg_and_pcm_then_flushes_the_retired_bank() {
                 advance.send(()).unwrap();
                 read().iter().any(|&sample| sample != 0)
             }),
-            "sequence {sequence} after reset"
+            "sequence {sequence} after reset" // coverage-exclude: This diagnostic runs only when the test fails.
         );
         host.advance(Duration::ZERO);
         host.stop_before_bank_switch().unwrap();

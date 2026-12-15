@@ -517,3 +517,6 @@ impl MissionSimulation {
     /// Returns true when the mission simulation has runtime clock.
     pub(crate) fn has_runtime_clock(&self) -> bool { self.runtime_clock.is_some() }
 }
+
+#[cfg(test)]
+mod tests;

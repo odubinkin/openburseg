@@ -182,7 +182,7 @@ impl Host {
                         raster.height.into(),
                         &raster.rgba,
                     );
-                }
+                } // coverage-exclude: Both returned transitions go through their handoff branches and leave before rendering.
                 clear_background(BLACK);
                 draw_texture_ex(
                     &self.texture,

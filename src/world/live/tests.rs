@@ -6,6 +6,10 @@ use crate::{
     world::geometry::Displacement,
 };
 
+mod harvesting;
+mod movement;
+mod route_edges;
+
 fn fixture(a: &GameAssets, actors: &[(House, u16, Cell, Order)]) -> World {
     let mut m = MissionDefinition::from_assets(a, House::Atreides, 5).unwrap();
     m.setup
@@ -209,7 +213,7 @@ fn native_combat_fremen_reaction_health_threshold() {
             assert_eq!(
                 w.unit(id).unwrap().order,
                 if reacts { Order::Deploy } else { Order::Guard },
-                "kind {kind}, health {health}"
+                "kind {kind}, health {health}" // coverage-exclude: This diagnostic runs only when the test fails.
             );
             assert_eq!(rng.state(), [147, 91, 130]);
         }
@@ -549,6 +553,154 @@ fn native_route_fallback_order_and_new_carrier() {
     }
 }
 #[test]
+fn blocked_repair_route_transfers_the_reservation_to_an_idle_carryall() {
+    use crate::mission::{BuildingKind, StructureMode, StructureSpawn};
+
+    let assets = crate::test_fixtures::assets();
+    let house = House::Atreides;
+    let site = Cell { x: 21, y: 22 };
+    let destination = Cell { x: 30, y: 28 };
+    let mission = crate::test_fixtures::mission(
+        house,
+        5,
+        vec![
+            Setup::Structure(StructureSpawn {
+                owner: house,
+                kind: BuildingKind::from_id(13).unwrap(),
+                cell: destination,
+                mode: StructureMode::FindOrCreate {
+                    scenario_id: 49,
+                    declared_health: HealthRatio::from_raw(256),
+                },
+            }),
+            Setup::Unit(UnitSpawn {
+                owner: house,
+                kind: FieldKind::from_id(9).unwrap(),
+                health: HealthRatio::from_raw(128),
+                cell: site,
+                heading: Heading::from_byte(64),
+                order: Order::Move,
+            }),
+        ],
+    );
+    let mut world = World::initialize(
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
+    let tank = world.map.at(site).unit.unwrap();
+    let bay = world.map.at(destination).building.unwrap();
+    let mut random = GameRandom::new([77, 128, 31]);
+    let carrier = world
+        .create_transport_actor(
+            &assets,
+            house,
+            FieldKind::from_id(0).unwrap(),
+            UnitLocation::Deployed(Position::center(Cell { x: 28, y: 25 })),
+            Heading::from_byte(12),
+            &mut random,
+        )
+        .unwrap()
+        .unwrap();
+    let target = Target::Building(bay);
+    let actor = world.unit_mut(tank).unwrap();
+    actor.transport.link = Some(target);
+    actor.attack_target = Some(target);
+    actor.movement_target = Some(target);
+    world.buildings[bay.0].access.reserved_for = Some(tank);
+    blocked(&assets, &mut world, site);
+
+    let seed = random;
+    let route = world
+        .route_unit(&assets, tank, Some(target), &mut random)
+        .unwrap();
+    assert_eq!(route.progress, RouteProgress::NoPath);
+    assert_eq!(world.unit(tank).unwrap().attack_target, Some(target));
+    assert_eq!(world.linked_target(tank), Some(Target::Unit(carrier)));
+    assert_eq!(world.linked_target(carrier), Some(Target::Unit(tank)));
+    assert_eq!(world.building(bay).unwrap().access.reserved_for, None);
+    assert_eq!(world.units().len(), 2);
+    assert_eq!(random, seed);
+}
+
+#[test]
+fn a_no_path_attack_outside_the_active_rectangle_retires_the_actor() {
+    let mut assets = crate::test_fixtures::assets();
+    let cell = Cell { x: 2, y: 22 };
+    let outside = Cell { x: 0, y: 22 };
+    let goal = Target::Cell(Cell { x: 18, y: 22 });
+    let mut world = fixture(&assets, &[(House::Atreides, 9, cell, Order::Move)]);
+    let tank = world.map.at(cell).unit.unwrap();
+    let previous = world.unit(tank).unwrap().clone();
+    world.map.unregister_live(&previous, &assets);
+    let position = Position::center(outside);
+    let actor = world.unit_mut(tank).unwrap();
+    actor.location = UnitLocation::Deployed(position);
+    world.register_field_at(&assets, tank, position).unwrap();
+    for terrain in &mut assets.world_rules.terrain {
+        terrain.speed[1] = 0;
+    }
+    let mut random = GameRandom::new([161, 52, 27]);
+    let seed = random;
+    assert!(!world.map.active(outside));
+    let idle = world
+        .route_unit(&assets, tank, Some(goal), &mut random)
+        .unwrap();
+    assert_eq!(idle.progress, RouteProgress::NoPath);
+    assert_eq!(world.unit(tank).unwrap().position(), Some(position));
+
+    world.unit_mut(tank).unwrap().attack_target = Some(goal);
+    let result = world
+        .route_unit(&assets, tank, Some(goal), &mut random)
+        .unwrap();
+    assert_eq!(result.progress, RouteProgress::NoPath);
+    assert!(world.unit(tank).is_none());
+    assert_eq!(
+        world.issued_unit(tank).unwrap().location,
+        UnitLocation::Released(position)
+    );
+    assert!(world.map.at(outside).unit.is_none());
+    assert_eq!(random, seed);
+}
+
+#[test]
+fn a_failed_fremen_reaction_keeps_the_original_field_order_and_rng() {
+    use crate::{emc::Module, world::host::HostError};
+
+    let mut assets = crate::test_fixtures::assets();
+    let site = Cell { x: 28, y: 32 };
+    let mut world = fixture(&assets, &[(House::Fremen, 3, site, Order::Guard)]);
+    let soldier = world.map.at(site).unit.unwrap();
+    let initial = world.unit(soldier).unwrap().clone();
+    let mut random = GameRandom::new([78, 185, 46]);
+    let seed = random;
+    let due = FieldDue {
+        motion: false,
+        turning: false,
+        aim: false,
+        scripts: false,
+        animation: false,
+        control: false,
+    };
+    let view = crate::world::scripts::Viewport { origin: site };
+    let script = assets.programs.remove(&Module::Unit).unwrap();
+    assert!(matches!(
+        world.field_unit_pass_elapsed(&assets, soldier, due, view, &mut random, 1),
+        Err(HostError::Live(LiveError::InvalidPosition))
+    ));
+    assert_eq!(world.unit(soldier), Some(&initial));
+    assert_eq!(random, seed);
+    assets.programs.insert(Module::Unit, script);
+    world
+        .field_unit_pass_elapsed(&assets, soldier, due, view, &mut random, 1)
+        .unwrap();
+    assert_eq!(world.unit(soldier).unwrap().order, Order::Deploy);
+}
+
+#[test]
 fn native_arrival_crush_sabotage_and_birth_trait() {
     let a = crate::test_fixtures::assets();
     let c = Cell { x: 20, y: 20 };
@@ -610,4 +762,226 @@ fn native_arrival_crush_sabotage_and_birth_trait() {
         .impact_cues
         .iter()
         .any(|cue| cue.effect == 4 && cue.position == Position::center(dest)));
+}
+
+#[test]
+fn arriving_on_a_ground_patch_restores_it_and_bursts_the_bloom() {
+    use crate::audio::dispatch::Cue;
+
+    let assets = crate::test_fixtures::assets();
+    let owner = House::Atreides;
+    let site = Cell { x: 20, y: 20 };
+    let destination = Cell { x: 21, y: 20 };
+    let mut world = fixture(&assets, &[(owner, 7, site, Order::Move)]);
+    let id = world.map.at(site).unit.unwrap();
+    assert_ne!(
+        u16::from(world.map.original_ground(destination)),
+        assets.world_rules.ground_patch
+    );
+    world.map.at_mut(destination).ground = assets.world_rules.ground_patch;
+    motion(&mut world, id, destination);
+    let mut random = GameRandom::new([39, 87, 193]);
+    let seed = random;
+    let movement = world.move_unit(&assets, id, 32, &mut random).unwrap();
+    assert!(movement.arrived);
+    assert!(movement.restored_ground);
+    assert_eq!(movement.to, Position::center(destination));
+    assert!(world.unit(id).is_none());
+    assert_eq!(world.map.at(destination).unit, None);
+    assert_ne!(
+        world.map.at(destination).ground,
+        assets.world_rules.ground_patch
+    );
+    assert!(world.sound_cues.contains(&Cue::Voice(36)));
+    assert_ne!(random, seed);
+}
+
+#[test]
+fn arriving_at_a_zero_health_building_marker_retires_the_mover_without_placing_it() {
+    let assets = crate::test_fixtures::assets();
+    let owner = House::Atreides;
+    let site = Cell { x: 20, y: 20 };
+    let destination = Cell { x: 21, y: 20 };
+    let mut world = fixture(&assets, &[(owner, 7, site, Order::Move)]);
+    let id = world.map.at(site).unit.unwrap();
+    let rank = world.first_free_admission().unwrap();
+    world.initialize_unplaced_admission(
+        rank,
+        owner,
+        crate::mission::BuildingKind::from_id(13).unwrap(),
+        0,
+    );
+    world.map.at_mut(destination).building = Some(crate::world::BuildingId(0));
+    world
+        .map
+        .restore_registration_target(destination, rank, id, None);
+    assert_eq!(world.map.building_at(destination), None);
+    assert_eq!(world.building_marker_health(destination), Some(0));
+
+    motion(&mut world, id, destination);
+    let mut random = GameRandom::new([55, 123, 179]);
+    let arrived = world.move_unit(&assets, id, 32, &mut random).unwrap();
+    assert!(arrived.arrived);
+    assert!(!arrived.restored_ground);
+    assert_eq!(arrived.to, Position::center(site));
+    assert_eq!(world.map.at(destination).unit, None);
+    assert_eq!(world.building_marker_health(destination), Some(0));
+    assert!(world.unit(id).is_none());
+    assert_eq!(world.issued_unit(id).unwrap().motion.history, [None; 2]);
+}
+
+#[test]
+fn simple_ground_destination_rejects_occupied_cells_and_keeps_the_current_route_on_repeat() {
+    use crate::world::route::Route;
+
+    let assets = crate::test_fixtures::assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let actor = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+    let blocked = Cell { x: 24, y: 26 };
+    let clear = Cell { x: 25, y: 26 };
+    let far = Cell { x: 26, y: 26 };
+    assert_eq!(
+        world.set_ground_destination(actor, Cell { x: 64, y: 26 }),
+        Err(LiveError::InvalidPosition)
+    );
+    let error = world.set_ground_destination(actor, blocked).unwrap_err();
+    assert_eq!(error, LiveError::Pending(PendingEffect::TargetLink));
+    assert!(error.to_string().contains("TargetLink"));
+    assert_eq!(
+        LiveError::from(crate::world::route::RouteError::TraversalUnavailable),
+        LiveError::Route(crate::world::route::RouteError::TraversalUnavailable)
+    );
+
+    world.set_ground_destination(actor, clear).unwrap();
+    let path = Route {
+        steps: vec![crate::world::geometry::Direction::East],
+        cost: 8,
+        terminated: true,
+    };
+    world.unit_mut(actor).unwrap().motion.route.install(&path);
+    world.set_ground_destination(actor, clear).unwrap();
+    assert_eq!(
+        world.unit(actor).unwrap().motion.route.next(),
+        path.steps.first().copied()
+    );
+    world.set_ground_destination(actor, far).unwrap();
+    assert_eq!(world.unit(actor).unwrap().motion.route.next(), None);
+    assert_eq!(
+        world.unit(actor).unwrap().movement_target,
+        Some(Target::Cell(far))
+    );
+}
+
+#[test]
+fn harvesting_route_clears_its_argument_for_a_guarding_field_marker() {
+    let assets = crate::test_fixtures::assets();
+    let site = Cell { x: 22, y: 26 };
+    let mut world = fixture(&assets, &[(House::Atreides, 16, site, Order::AreaGuard)]);
+    let actor = world.map.at(site).unit.unwrap();
+    let mut random = GameRandom::new([64, 132, 37]);
+    let saved = random;
+    let target = Target::Cell(site);
+    world.unit_mut(actor).unwrap().movement_target = Some(target);
+    let route = world
+        .route_unit(&assets, actor, Some(target), &mut random)
+        .unwrap();
+    assert_eq!(route.progress, RouteProgress::Arrived);
+    assert!(route.clear_argument);
+    assert_eq!(world.unit(actor).unwrap().movement_target, None);
+    assert_eq!(random, saved);
+
+    let reserved = world
+        .create_transport_actor(
+            &assets,
+            House::Atreides,
+            FieldKind::from_id(9).unwrap(),
+            UnitLocation::Reserve,
+            Heading::from_byte(13),
+            &mut random,
+        )
+        .unwrap()
+        .unwrap();
+    let detached = Target::Unit(reserved);
+    world.unit_mut(actor).unwrap().movement_target = Some(detached);
+    let route = world
+        .route_unit(&assets, actor, Some(detached), &mut random)
+        .unwrap();
+    assert_eq!(route.progress, RouteProgress::Arrived);
+    assert!(!route.clear_argument);
+    assert_eq!(world.unit(actor).unwrap().movement_target, None);
+}
+
+#[test]
+fn field_reload_guidance_follows_the_reused_aircraft_admission_after_release() {
+    use crate::world::combat::Shot;
+
+    let mut assets = crate::test_fixtures::assets();
+    assets.catalog.fields[19].movement_class = 4;
+    let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let where_target = Position::center(Cell { x: 32, y: 31 });
+    let where_reused = Position::center(Cell { x: 36, y: 32 });
+    let from = Position::center(Cell { x: 32, y: 33 });
+    let mut random = GameRandom::new([34, 170, 119]);
+    let aircraft_kind = FieldKind::from_id(0).unwrap();
+    let aircraft = world
+        .create_transport_actor(
+            &assets,
+            House::Harkonnen,
+            aircraft_kind,
+            UnitLocation::Deployed(where_target),
+            Heading::from_byte(25),
+            &mut random,
+        )
+        .unwrap()
+        .unwrap();
+    let projectile = world
+        .spawn_projectile(
+            &assets,
+            Shot {
+                origin: from,
+                kind: FieldKind::from_id(19).unwrap(),
+                owner: House::Atreides,
+                strength: 15,
+                target: Target::Unit(aircraft),
+                source: None,
+                heavy_bullet: false,
+            },
+            &mut random,
+        )
+        .unwrap()
+        .unwrap();
+    let saved_operand = world.unit(projectile).unwrap().attack_target;
+    world.release_unit(&assets, aircraft).unwrap();
+    // Ordinary release clears deployed incoming targets. Reinstall the saved
+    // operand to exercise the guidance callback's retained-admission lookup.
+    let steering = world.unit_mut(projectile).unwrap();
+    steering.attack_target = saved_operand;
+    steering.motion.destination = Some(where_reused);
+    let reload = world.unit(projectile).unwrap().combat.reload;
+    world.tick_field_reload(&assets, projectile);
+    assert_eq!(
+        world.unit(projectile).unwrap().motion.primary.desired,
+        assets.geometry.bearing(from, where_target)
+    );
+    assert_eq!(world.unit(projectile).unwrap().combat.reload, reload - 1);
+
+    let replacement = world
+        .create_transport_actor(
+            &assets,
+            House::Harkonnen,
+            aircraft_kind,
+            UnitLocation::Deployed(where_reused),
+            Heading::from_byte(51),
+            &mut random,
+        )
+        .unwrap()
+        .unwrap();
+    assert_ne!(aircraft, replacement);
+    world.unit_mut(projectile).unwrap().motion.destination = Some(where_target);
+    world.tick_field_reload(&assets, projectile);
+    assert_eq!(
+        world.unit(projectile).unwrap().motion.primary.desired,
+        assets.geometry.bearing(from, where_reused)
+    );
+    assert_eq!(world.unit(projectile).unwrap().combat.reload, reload - 2);
 }

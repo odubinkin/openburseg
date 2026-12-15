@@ -488,7 +488,9 @@ impl WorldMap {
                 .frames
                 .get(a.frame_index + 1)
             else {
+                // coverage-exclude-start: Decoded sprite clips end with a terminator. Only positive-duration frames can stay active for another visit.
                 return false;
+                // coverage-exclude-end
             };
             if frame.duration <= 0 || (frame.id as i16) < 0 {
                 return false;
@@ -625,9 +627,8 @@ mod tests {
         mission.setup.retain(|s| matches!(s, Setup::Map(_) | Setup::House(_)));
         let mut w = World::initialize(mission, &assets.catalog, &assets.battlefield,
             &assets.world_rules, &assets.programs).unwrap();
-        if !matches!(w.map.spice_class(&assets, site), 8 | 9) {
-            assert!(w.map.change_spice(&assets, site, 1));
-        }
+        assert!(!matches!(w.map.spice_class(&assets, site), 8 | 9));
+        assert!(w.map.change_spice(&assets, site, 1));
         let mut rng = GameRandom::new([0, 6, 0]);
         let id = w.create_positioned_ground(&assets, House::Atreides, FieldKind::from_id(16).unwrap(),
             site, Heading::from_byte(64), FieldPresence::Deployed, &mut rng).unwrap().unwrap();

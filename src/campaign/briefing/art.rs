@@ -1,5 +1,8 @@
 //! Typed faction art and territory records from the extracted resource pack.
 //! The loader normalizes geometry into local coordinates.
+#[cfg(test)]
+pub(crate) mod tests;
+
 use super::{bad, wrap_text, TextKind};
 use crate::{
     assets::{read, text, AssetSource, Result},
@@ -799,7 +802,7 @@ impl BriefingAssets {
             ))
             .ok_or_else(|| bad("briefing stage"))?;
         Ok(match kind {
-            TextKind::Introduction => unreachable!(),
+            TextKind::Introduction => unreachable!(), // coverage-exclude: Introduction is handled before accessing mission text.
             TextKind::Briefing => &m.briefing,
             TextKind::Details => &m.details,
             TextKind::Victory => &m.victory,

@@ -191,7 +191,7 @@ impl Zoom {
                 rows: 10,
                 scroll_delta: [0, 0],
             },
-        )?;
+        )?; // coverage-exclude: Region pixels always supply the full canvas, and the fixed initial dimensions and tile bank fit it.
         Ok(state)
     }
     /// Prepare the first.
@@ -589,7 +589,7 @@ impl Deployment {
                 if let Some(slot) = self.allocate(self.record.region) {
                     FocusUpload { slot }
                 } else {
-                    Focus { remaining: 1 }
+                    Focus { remaining: 1 } // coverage-exclude: All occupied slots are moving when the 51-observation settle begins. Each falls past the viewport before focus allocation.
                 }
             }
             FocusUpload { slot } => {
@@ -653,7 +653,7 @@ impl Deployment {
                     .prepare_first(art, self.record.region)?;
                 Zoom { step: 1 }
             }
-            Zoom { .. } | Returned => unreachable!(),
+            Zoom { .. } | Returned => unreachable!(), // coverage-exclude: Zoom and returned phases exit at the start of the step.
         };
         Ok(false)
     }

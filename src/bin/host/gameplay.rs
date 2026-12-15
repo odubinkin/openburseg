@@ -73,9 +73,10 @@ impl Host {
                     break;
                 }
             }
-            for command in self.simulation.take_sound_commands() {
+            for command in self.simulation.take_sound_commands() { // coverage-exclude-start: The closing fade interrupts and drains audio before loading starts. Loading only advances display interrupts and never queues a cue.
                 self.audio.accept(command);
             }
+            // coverage-exclude-end
             if !switch_ready {
                 clear_background(BLACK);
                 next_frame().await;
@@ -105,8 +106,10 @@ impl Host {
                         continue;
                     }
                     if let Err(e) = self.simulation.prepare_panel_entry(&self.assets) {
+                        // coverage-exclude-start: The validated Starport cannot change during the suspended actor pass, and stock slots are indexed by the FIELD kind count.
                         eprintln!("OpenBurseg panel initialization: {e}");
                         return FrameFlow::Abort;
+                        // coverage-exclude-end
                     }
                 }
                 let outgoing_gameplay = entering && !fade.finished();
@@ -200,7 +203,7 @@ impl Host {
                             true,
                         );
                     }
-                    Ok(false) => {}
+                    Ok(false) => {} // coverage-exclude: The first reveal completes before any earlier restore can consume or mark its saved input pass.
                     Err(e) => {
                         eprintln!("OpenBurseg panel restoration: {e}");
                         self.halted = true;
@@ -309,7 +312,7 @@ impl Host {
                             Input::B,
                             self.camera.viewport(),
                         ) {
-                            eprintln!("OpenBurseg input: {e}");
+                            eprintln!("OpenBurseg input: {e}"); // coverage-exclude: A suspended panel rejects direct input, and B closes either reconciled panel without a fallible action.
                         }
                     } else {
                         let buttons = |pressed: bool| {
@@ -384,7 +387,9 @@ impl Host {
                                                 self.halted = true;
                                                 break;
                                             }
+                                        // coverage-exclude-start: The panel loop starts only after projection initialization succeeds, and the loop never removes that projection.
                                         }
+                                        // coverage-exclude-end
                                     } else {
                                         // The final menu wait publishes the
                                         // credit glyphs and, after a market
@@ -425,7 +430,9 @@ impl Host {
                             }
                         }
                     }
+                // coverage-exclude-start: A reconciled panel retains a live supported producer. The ordinary and Starport lists each start with three fixed controls.
                 }
+                // coverage-exclude-end
                 // The original modal production screen suspends mission work.
                 self.clock.clear();
             } else {
@@ -668,7 +675,9 @@ impl Host {
                                     &self.navigation,
                                 );
                             }
+                        // coverage-exclude-start: Each iteration starts with halted false, and any failure before input dispatch exits the loop or frame.
                         }
+                        // coverage-exclude-end
                         self.halted |= finish_input_pass(
                             &self.assets,
                             &mut self.simulation,
@@ -766,7 +775,7 @@ impl Host {
                 .world()
                 .building(id)
                 .is_some_and(|b| b.kind.id() == 11);
-            if self.ordinary_panel.is_none() {
+            if self.ordinary_panel.is_none() { // coverage-exclude-start: Opening installs the modal before entering the fade. Ordinary observation also initializes it before this presentation path.
                 let positions = self.assets.live.modal_positions(starport);
                 self.ordinary_panel = Some(ProductModal::new(
                     self.simulation.session_display_tick(),
@@ -774,7 +783,7 @@ impl Host {
                     positions[0],
                 ));
                 self.selection = 0;
-            }
+            } // coverage-exclude-end
             if switch_ready {
                 if let Some(modal) = self.ordinary_panel.as_mut() {
                     modal.clock = self.simulation.session_display_tick();
@@ -821,7 +830,7 @@ impl Host {
                 if self
                     .shown_panel
                     .and_then(|id| self.simulation.world().building(id))
-                    .is_some_and(|building| building.kind.id() == 11)
+                    .is_some_and(|building| building.kind.id() == 11) // coverage-exclude-start: A shown Starport with a cleared control panel starts the closing fade before presentation. Return loading clears the projection before presenting the mission.
                 {
                     self.sprite_frames.refresh_cursor(
                         &self.assets,
@@ -830,7 +839,7 @@ impl Host {
                         &self.control,
                         &self.navigation,
                     );
-                }
+                } // coverage-exclude-end
                 self.sprite_frames.resume_after_panel();
             }
             self.ordinary_panel = None;

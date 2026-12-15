@@ -70,6 +70,19 @@ mod platform {
         packet_count: u32,
     }
 
+    impl QueueBuffer {
+        /// Check that the device returned storage for a complete output block.
+        /// Returns an error if the data pointer is null or its capacity is too small.
+        fn check_capacity(&self) -> Result<(), AssetError> {
+            if self.capacity < BUFFER_BYTES || self.data.is_null() {
+                return Err(AssetError::invalid(
+                    "AudioQueue returned an undersized buffer",
+                ));
+            }
+            Ok(())
+        }
+    }
+
     /// Type alias for the callback used by platform.
     type Callback = extern "C" fn(*mut c_void, Queue, *mut QueueBuffer);
 
@@ -187,6 +200,19 @@ mod platform {
             #[cfg(test)]
             self.callbacks.fetch_add(1, Ordering::Relaxed);
         }
+
+        /// Fill a device buffer and resubmit it, latching errors at the callback boundary.
+        /// - `output` The audio samples to fill.
+        /// - `enqueue` Resubmits the filled buffer to the audio queue.
+        fn fill_and_enqueue(&mut self, output: &mut [f32], enqueue: impl FnOnce() -> Status) {
+            if catch_unwind(AssertUnwindSafe(|| self.fill(output))).is_err() {
+                self.failed.store(true, Ordering::Relaxed);
+                output.fill(0.0);
+            }
+            if enqueue() != 0 {
+                self.failed.store(true, Ordering::Relaxed);
+            }
+        }
     }
 
     /// AudioQueue invokes callbacks serially on its output thread because
@@ -204,14 +230,10 @@ mod platform {
             let buffer_ref = &mut *buffer;
             let output =
                 std::slice::from_raw_parts_mut(buffer_ref.data.cast::<f32>(), BUFFER_FRAMES * 2);
-            if catch_unwind(AssertUnwindSafe(|| state.fill(output))).is_err() {
-                state.failed.store(true, Ordering::Relaxed);
-                output.fill(0.0);
-            }
-            buffer_ref.byte_size = BUFFER_BYTES;
-            if AudioQueueEnqueueBuffer(queue, buffer, 0, ptr::null()) != 0 {
-                state.failed.store(true, Ordering::Relaxed);
-            }
+            state.fill_and_enqueue(output, || {
+                buffer_ref.byte_size = BUFFER_BYTES;
+                AudioQueueEnqueueBuffer(queue, buffer, 0, ptr::null())
+            });
         }
     }
 
@@ -309,26 +331,22 @@ mod platform {
                         &mut output.queue,
                     ),
                     "create",
-                )?;
+                )?; // coverage-exclude: Creation uses a fixed supported format. Failure depends on system AudioQueue availability.
                 for _ in 0..BUFFER_COUNT {
                     let mut buffer = ptr::null_mut();
                     check(
                         AudioQueueAllocateBuffer(output.queue, BUFFER_BYTES, &mut buffer),
                         "allocate",
-                    )?;
+                    )?; // coverage-exclude: The live queue and fixed buffer size are valid. Failure requires resource exhaustion inside AudioQueue.
                     let b = &mut *buffer;
-                    if b.capacity < BUFFER_BYTES || b.data.is_null() {
-                        return Err(AssetError::invalid(
-                            "AudioQueue returned an undersized buffer",
-                        ));
-                    }
+                    b.check_capacity()?;
                     std::slice::from_raw_parts_mut(b.data.cast::<f32>(), BUFFER_FRAMES * 2)
                         .fill(0.0);
                     b.byte_size = BUFFER_BYTES;
                     check(
                         AudioQueueEnqueueBuffer(output.queue, buffer, 0, ptr::null()),
                         "prime",
-                    )?;
+                    )?; // coverage-exclude: Priming uses a fresh queue and its own validated buffer. Only AudioQueue can reject this operation.
                 }
                 check(AudioQueueStart(output.queue, ptr::null()), "start")?;
             }
@@ -377,9 +395,10 @@ mod platform {
             unsafe {
                 if !self.queue.is_null() {
                     let _ = AudioQueueStop(self.queue, 1);
-                    if AudioQueueDispose(self.queue, 1) != 0 {
+                    if AudioQueueDispose(self.queue, 1) != 0 { // coverage-exclude-start: The queue is owned and disposed once. Failure requires an AudioQueue error outside the host input contract.
                         eprintln!("OpenBurseg audio: AudioQueue disposal failed");
                         return;
+                        // coverage-exclude-end
                     }
                 }
                 drop(Box::from_raw(self.state));
@@ -390,9 +409,8 @@ mod platform {
     #[cfg(test)]
     mod tests {
         use super::*;
-        #[test]
-        #[ignore = "requires a macOS audio output device"]
-        fn audioqueue_processes_silent_buffers_and_closes() {
+
+        fn silent_bank() -> (AudioBank, Tuning) {
             let bank = AudioBank {
                 samples: vec![],
                 sequences: vec![],
@@ -404,6 +422,107 @@ mod platform {
                 psg_periods: [0; 64],
                 fm_carrier_masks: [0; 8],
             };
+            (bank, tuning)
+        }
+
+        #[test]
+        fn audioqueue_rejects_null_and_short_output_buffers() {
+            let mut samples = [0.0f32; BUFFER_FRAMES * 2];
+            let mut buffer = QueueBuffer {
+                capacity: BUFFER_BYTES,
+                data: ptr::null_mut(),
+                byte_size: 0,
+                user_data: ptr::null_mut(),
+                packet_capacity: 0,
+                packets: ptr::null_mut(),
+                packet_count: 0,
+            };
+            assert!(buffer.check_capacity().is_err());
+            buffer.data = samples.as_mut_ptr().cast();
+            buffer.capacity -= 1;
+            assert!(buffer.check_capacity().is_err());
+            buffer.capacity = BUFFER_BYTES;
+            buffer.check_capacity().unwrap();
+        }
+
+        #[test]
+        fn audioqueue_latches_fill_and_enqueue_errors_without_unwinding() {
+            let (bank, tuning) = silent_bank();
+            let (_, receiver) = mpsc::channel();
+            let mut state = State {
+                engine: AudioEngine::new(&bank, &tuning),
+                receiver,
+                failed: Arc::new(AtomicBool::new(false)),
+                callbacks: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            };
+            let mut samples = [0.5; 2];
+            state.fill_and_enqueue(&mut samples, || -932);
+            assert!(state.failed.load(Ordering::Relaxed));
+            assert_eq!(state.callbacks.load(Ordering::Relaxed), 1);
+
+            state.failed.store(false, Ordering::Relaxed);
+            let mut invalid_samples = [0.5; 3];
+            let mut enqueued = false;
+            state.fill_and_enqueue(&mut invalid_samples, || {
+                enqueued = true;
+                0
+            });
+            assert!(enqueued);
+            assert!(state.failed.load(Ordering::Relaxed));
+            assert_eq!(invalid_samples, [0.0; 3]);
+            assert_eq!(state.callbacks.load(Ordering::Relaxed), 1);
+        }
+
+        #[test]
+        fn disconnected_audio_commands_latch_a_failure_without_an_output_device() {
+            for reset in [false, true] {
+                let (bank, tuning) = silent_bank();
+                let (sender, receiver) = mpsc::channel();
+                drop(receiver);
+                let (_, receiver) = mpsc::channel();
+                let failed = Arc::new(AtomicBool::new(false));
+                let callbacks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                let state = Box::new(State {
+                    engine: AudioEngine::new(&bank, &tuning),
+                    receiver,
+                    failed: Arc::clone(&failed),
+                    callbacks: Arc::clone(&callbacks),
+                });
+                let mut samples = [0.25; BUFFER_FRAMES * 2];
+                let mut host = HostAudio {
+                    queue: ptr::null_mut(),
+                    state: Box::into_raw(state),
+                    sender,
+                    failed,
+                    reported_failure: false,
+                    callbacks,
+                };
+                if reset {
+                    host.reset();
+                } else {
+                    host.accept(Command::Start(0));
+                }
+                assert!(host.failed.load(Ordering::Relaxed));
+                // SAFETY: the null queue means only this test accesses the boxed state.
+                unsafe { (&mut *host.state).fill(&mut samples) };
+                assert!(samples.iter().all(|&sample| sample == 0.0));
+                assert_eq!(host.callbacks.load(Ordering::Relaxed), 0);
+                assert!(!host.reported_failure);
+                host.advance(Duration::ZERO);
+                assert!(host.reported_failure);
+                host.advance(Duration::ZERO);
+                assert!(host.reported_failure);
+            }
+            assert!(check(-734, "test operation")
+                .unwrap_err()
+                .to_string()
+                .contains("test operation: OSStatus -734"));
+        }
+
+        #[test]
+        #[ignore = "requires a macOS audio output device"]
+        fn audioqueue_processes_silent_buffers_and_closes() {
+            let (bank, tuning) = silent_bank();
             let mut host = HostAudio::open(&bank, &tuning).unwrap();
             host.reset();
             for _ in 0..50 {
@@ -415,7 +534,7 @@ mod platform {
             assert!(!host.failed.load(Ordering::Relaxed));
             assert!(
                 host.callbacks.load(Ordering::Relaxed) >= 3,
-                "device never requested audio buffers"
+                "device never requested audio buffers" // coverage-exclude: This diagnostic runs only when the device test fails.
             );
             host.stop_before_bank_switch().unwrap();
             drop(host);

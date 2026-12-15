@@ -60,7 +60,7 @@ impl World {
         let value = match request.slot {
             0 => match self.query_unit_with_words(assets, id, arg()?, words)? {
                 Some(v) => v,
-                None => return Ok(None),
+                None => return Ok(None), // coverage-exclude: The UNIT query returns a value for every selector, using zero for unknown selectors.
             },
             1 => {
                 let command = arg()? as u16;
@@ -133,7 +133,7 @@ impl World {
                 id,
                 words.decode(self, arg()? as u16),
                 request.slot == 17,
-            )?),
+            )?), // coverage-exclude: The ownership predicate only errors for a missing actor, which the callback already rejected.
             12 => {
                 let outcome = self.route_unit(assets, id, words.decode(self, arg()? as u16), random)?;
                 return Ok(Some(HostReply {
@@ -258,7 +258,7 @@ impl World {
                 assets,
                 id,
                 words.decode(self, arg()? as u16),
-            )?),
+            )?), // coverage-exclude: The cargo destination check only errors for a missing actor, which the callback already rejected.
             48 => words.encode(
                 self.random_script_destination(assets, id, arg()? as u16, random)?,
                 self,
@@ -430,7 +430,7 @@ impl World {
                     id,
                     words.decode(self, vm.registers[2] as u16),
                     vm.argument(0)?,
-                )?,
+                )?, // coverage-exclude: The defensive search only errors for a missing building, which the callback already rejected.
                 self,
             ),
             9 => i16::from(

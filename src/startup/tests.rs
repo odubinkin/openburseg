@@ -86,7 +86,7 @@ fn reach_phase(title: &mut Title, assets: &ScreenAssets, phase: Phase, held: u8)
         }
         assert_eq!(title.step(assets, held), None);
     }
-    panic!("expected {phase:?}, reached {:?}", title.phase);
+    panic!("expected {phase:?}, reached {:?}", title.phase); // coverage-exclude: This diagnostic runs only when the test fails.
 }
 
 fn finish_choice(title: &mut Title, assets: &ScreenAssets) -> Choice {
@@ -153,8 +153,23 @@ fn warm_menu_requires_an_accept_edge_and_returns_each_selected_option() {
         assert_eq!(title.phase, Phase::CursorCleanup);
         assert!(!title.cursor_visible);
         assert_eq!(finish_choice(&mut title, &assets), choice);
+        assert!(!title.waits_for_display());
         assert_eq!(title.step(&assets, ACCEPT), Some(choice));
     }
+}
+
+#[test]
+fn skipping_the_end_of_the_title_scroll_opens_the_menu_without_the_choreography() {
+    let assets = screens();
+    let mut title = Title::new(&assets, true, Preferences::default(), 0);
+    assert_eq!(title.scroll_position(), None);
+    reach_phase(&mut title, &assets, Phase::ScrollEnd, 0);
+    assert!(title.scroll_position().is_some_and(|position| position > -704.0));
+    assert_eq!(title.step(&assets, 64), None);
+    assert_eq!(title.phase, Phase::MenuLoading);
+    assert!(title.skipped);
+    assert!(!title.choreography_loaded);
+    assert!(!title.take_sounds().contains(&Command::Start(10)));
 }
 
 #[test]
@@ -195,6 +210,77 @@ fn skipping_cold_choreography_stops_its_music_and_enters_the_menu() {
     assert_eq!(title.take_sounds(), [Command::Stop(10)]);
     reach_phase(&mut title, &assets, Phase::Menu, 0);
     assert_eq!(title.option, 0);
+}
+
+#[test]
+fn cold_title_visits_every_choreography_position_before_opening_its_menu() {
+    let mut assets = screens();
+    for (i, scene) in assets.title.scenes.iter_mut().enumerate() {
+        scene.positions.push(TitlePosition {
+            frame: 0,
+            x: 33 + 29 * i as i16,
+            y: 61 + 13 * i as i16,
+        });
+    }
+    let mut title = Title::new(&assets, true, Preferences::default(), 0);
+    reach_phase(&mut title, &assets, Phase::Choreography, 0);
+    let mut visited = Vec::new();
+    for _ in 0..80 {
+        if title.phase == Phase::ChoreographyHold {
+            break;
+        }
+        let position = title.scene_sprite.unwrap();
+        if visited.last() != Some(&position) {
+            visited.push(position);
+        }
+        assert_eq!(title.step(&assets, 0), None);
+    }
+    let expected: Vec<_> = assets.title.scenes.iter().enumerate()
+        .flat_map(|(scene, data)| data.positions.iter().map(move |&position| (scene, position)))
+        .collect();
+    assert_eq!(visited, expected);
+    assert_eq!(title.phase, Phase::ChoreographyHold);
+    assert_eq!(title.palette[16..], [0; 48]);
+    assert_eq!(title.scene_sprite, visited.last().copied());
+    reach_phase(&mut title, &assets, Phase::Menu, 0);
+    assert!(title.scene_sprite.is_none());
+    assert!(!title.skipped);
+    assert_eq!(title.step(&assets, 64), None);
+    assert_eq!(finish_choice(&mut title, &assets), Choice::Start);
+    assert!(title.take_sounds().contains(&Command::Start(41)));
+}
+
+#[test]
+fn tutorial_return_publishes_an_outstanding_palette_before_fading_to_the_title() {
+    use crate::tutorial::{Command as FilmCommand, Wait};
+
+    let mut assets = crate::test_fixtures::assets();
+    assets.tutorial.palettes[0] = [0x02e; 64];
+    assets.tutorial.scenes[0].commands = vec![
+        FilmCommand::Palette(0),
+        FilmCommand::Cursor(96, 72, 0),
+        FilmCommand::Wait(3),
+        FilmCommand::End,
+    ];
+    let mut film = Player::new(&assets.tutorial, true, [0; 64]).unwrap();
+    for _ in 0..64 {
+        if film.wait() == Wait::Input(3) {
+            break;
+        }
+        film.step(None).unwrap();
+    }
+    assert_eq!(film.wait(), Wait::Input(3));
+    assert_ne!(film.palette(), film.display_palette());
+    assert_eq!(film.step(Some(128)).unwrap(), Wait::Aborted);
+    let before = crate::presentation::startup::tutorial(&assets.tutorial, &film).unwrap();
+    let mut opening = TitleOpening::after_tutorial(&assets.tutorial, film).unwrap();
+    let mut sim = new_session(&assets, House::Atreides, 1).unwrap();
+    assert_eq!(opening.raster(), before);
+    let tick = sim.session_display_tick();
+    assert!(!opening.observe(&mut sim));
+    assert_eq!(sim.session_display_tick(), tick + 1);
+    assert_ne!(opening.raster(), before);
+    assert_eq!(sim.tick(), 0);
 }
 
 #[test]

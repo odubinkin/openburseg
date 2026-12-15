@@ -315,3 +315,32 @@ impl GameAssets {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filesystem_assets_reject_directories_and_report_missing_resources() {
+        let root = FileAssets(Path::new(env!("CARGO_MANIFEST_DIR")));
+        let directory_error = root.resource("src").unwrap_err().to_string();
+        assert!(directory_error.contains("src"));
+        assert!(!directory_error.starts_with("missing asset: "));
+
+        let missing = "test-fixtures/absent-file.dat";
+        let missing_error = root.resource(missing).unwrap_err().to_string();
+        assert!(missing_error.contains(missing));
+        assert!(missing_error.contains("openburseg-extractor"));
+
+        #[cfg(unix)]
+        {
+            let invalid = "not-a-filesystem-entry".repeat(30);
+            let error = root.resource(&invalid).unwrap_err().to_string();
+            assert!(error.contains(&invalid));
+            assert!(!error.contains("openburseg-extractor"));
+        }
+
+        let manifest = root.resource("Cargo.toml").unwrap();
+        assert!(manifest.starts_with(b"[package]"));
+    }
+}

@@ -40,7 +40,9 @@ impl World {
                     if i32::from(origin.source_word_distance(p) as i16) < range {
                         return Ok(old);
                     }
+                // coverage-exclude-start: The preceding unit lookup succeeded, and script_target_position always returns that live unit's script coordinate.
                 }
+                // coverage-exclude-end
             }
         }
         let mut best = None;
@@ -261,5 +263,221 @@ impl World {
             rng,
         )?;
         Ok((if shot.is_some() { delay } else { 0 }, shot))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        mission::{BuildingKind, Cell, Heading, House},
+        world::UnitLocation,
+    };
+
+    #[test]
+    fn a_turret_rechecks_ground_targets_and_clears_engagement_after_release() {
+        let assets = crate::test_fixtures::assets();
+        let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+        let turret = world.map.building_at(Cell { x: 34, y: 27 }).unwrap();
+        let enemy = world
+            .units()
+            .iter()
+            .find(|unit| unit.owner == House::Harkonnen && unit.kind.id() == 9)
+            .unwrap()
+            .id;
+        let old = Some(Target::Unit(enemy));
+        assert_eq!(world.defensive_target(&assets, turret, old, 5000), Ok(old));
+        assert_eq!(world.defensive_target(&assets, turret, old, 1), Ok(None));
+        assert!(!world.building(turret).unwrap().construction.turret_engaged);
+        world.release_unit(&assets, enemy).unwrap();
+        assert_eq!(world.defensive_target(&assets, turret, old, 5000), Ok(None));
+        assert!(!world.building(turret).unwrap().construction.turret_engaged);
+    }
+
+    #[test]
+    fn non_turret_building_returns_no_shot_and_rejects_a_turn_request() {
+        let assets = crate::test_fixtures::assets();
+        let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+        let building = world.map.building_at(Cell { x: 30, y: 27 }).unwrap();
+        let origin = world.building(building).unwrap().origin;
+        let before = world.map.at(origin).ground;
+        let target = Some(Target::Cell(Cell { x: 34, y: 30 }));
+        let mut random = GameRandom::new([117, 41, 159]);
+        let seed = random;
+        assert_eq!(
+            world.turret_fire(&assets, building, target, 4000, &mut random),
+            Ok((0, None))
+        );
+        assert_eq!(
+            world.turret_turn(&assets, building, target),
+            Err(LiveError::InvalidPosition)
+        );
+        assert_eq!(world.map.at(origin).ground, before);
+        assert_eq!(
+            world.building(building).unwrap().construction.turret_idle,
+            30
+        );
+        assert_eq!(random, seed);
+    }
+
+    #[test]
+    fn turret_rejects_missing_aim_geometry_and_propagates_a_missing_projectile_program() {
+        let mut assets = crate::test_fixtures::assets();
+        let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+        let turret = world.map.building_at(Cell { x: 34, y: 27 }).unwrap();
+        let enemy = world.map.building_at(Cell { x: 45, y: 43 }).unwrap();
+        let kind = world.building(enemy).unwrap().kind;
+        let footprint = assets.catalog.buildings[kind.id()].footprint_id;
+        let mut random = GameRandom::new([117, 41, 159]);
+        let seed = random;
+        let units = world.units().len();
+        assets.catalog.buildings[kind.id()].footprint_id = 100;
+        assert_eq!(
+            world.turret_fire(
+                &assets,
+                turret,
+                Some(Target::Building(enemy)),
+                8000,
+                &mut random
+            ),
+            Ok((0, None))
+        );
+        assets.catalog.buildings[kind.id()].footprint_id = footprint;
+        let script = assets.programs.remove(&crate::emc::Module::Unit).unwrap();
+        let target = Some(Target::Cell(Cell { x: 35, y: 30 }));
+        assert_eq!(
+            world.turret_fire(&assets, turret, target, 8000, &mut random),
+            Err(LiveError::InvalidPosition)
+        );
+        assert_eq!(world.units().len(), units);
+        assert_eq!(random, seed);
+        assets.programs.insert(crate::emc::Module::Unit, script);
+        let (delay, shot) = world
+            .turret_fire(&assets, turret, target, 8000, &mut random)
+            .unwrap();
+        assert!(delay > 0);
+        assert!(shot.is_some());
+    }
+
+    #[test]
+    fn turret_turns_one_sector_and_skips_firing_at_allies_or_missing_cells() {
+        let assets = crate::test_fixtures::assets();
+        let owner = House::Atreides;
+        let mut world = World::from_assets(&assets, owner, 5).unwrap();
+        let origin = Cell { x: 34, y: 27 };
+        let turret = world.map.at(origin).building.unwrap();
+        let base = assets.world_rules.turret_bases[0];
+        let goal = Some(Target::Cell(Cell { x: 35, y: 30 }));
+        let sector = world.turret_direction(&assets, turret, goal).unwrap() / 32;
+        world.map.at_mut(origin).ground = base + (sector + 2) % 8;
+        assert!(world.turret_turn(&assets, turret, goal).unwrap());
+        assert_eq!(world.map.at(origin).ground, base + (sector + 1) % 8);
+        assert!(world.turret_turn(&assets, turret, goal).unwrap());
+        assert_eq!(world.map.at(origin).ground, base + sector);
+        assert!(!world.turret_turn(&assets, turret, goal).unwrap());
+        assert_eq!(
+            world.turret_direction(&assets, turret, None),
+            Ok(sector * 32)
+        );
+        assert!(!world.turret_turn(&assets, turret, None).unwrap());
+        let northwest = Some(Target::Cell(Cell { x: 33, y: 26 }));
+        let north = Some(Target::Cell(Cell { x: 34, y: 26 }));
+        world.map.at_mut(origin).ground = base;
+        assert!(world.turret_turn(&assets, turret, northwest).unwrap());
+        assert_eq!(world.map.at(origin).ground, base + 7);
+        assert!(world.turret_turn(&assets, turret, north).unwrap());
+        assert_eq!(world.map.at(origin).ground, base);
+        world.map.at_mut(origin).ground = 0;
+        assert!(world.turret_turn(&assets, turret, goal).unwrap());
+        assert_eq!(world.map.at(origin).ground, 0);
+
+        let ally = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+        let mut random = GameRandom::new([193, 34, 118]);
+        world.buildings[turret.0].construction.turret_engaged = true;
+        assert_eq!(
+            world.turret_fire(
+                &assets,
+                turret,
+                Some(Target::Unit(ally)),
+                32000,
+                &mut random
+            ),
+            Ok((0, None))
+        );
+        assert!(!world.building(turret).unwrap().construction.turret_engaged);
+        assert_eq!(
+            world.turret_fire(&assets, turret, None, 32000, &mut random),
+            Ok((0, None))
+        );
+        assert_eq!(
+            world.turret_fire(
+                &assets,
+                turret,
+                Some(Target::Cell(Cell { x: 0, y: 0 })),
+                32000,
+                &mut random
+            ),
+            Ok((0, None))
+        );
+
+        let (delay, shell) = world
+            .turret_fire(&assets, turret, goal, 3000, &mut random)
+            .unwrap();
+        assert_eq!(delay, assets.catalog.fields[9].reload_base);
+        let shell = world.unit(shell.unwrap()).unwrap();
+        assert_eq!(shell.kind.id(), 23);
+        assert!(shell.combat.heavy_bullet);
+        assert_eq!(shell.combat.source, Some(Target::Building(turret)));
+    }
+
+    #[test]
+    fn rocket_turret_acquires_unobserved_aircraft_beyond_the_ground_limit() {
+        let assets = crate::test_fixtures::assets();
+        let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+        let origin = Cell { x: 33, y: 35 };
+        let kind = BuildingKind::from_id(16).unwrap();
+        // A scenario-owned opposing turret doesn't require adjacency to a selected structure.
+        let crate::world::construction::PlacementResult::Building(turret) = world
+            .construct(&assets, House::Harkonnen, kind, origin)
+            .unwrap()
+        else {
+            panic!("rocket turret site was rejected") // coverage-exclude: The test only attempts placement at a prevalidated site.
+        };
+        let mut random = GameRandom::new([193, 34, 118]);
+        let aircraft = world
+            .create_transport_actor(
+                &assets,
+                House::Atreides,
+                FieldKind::from_id(1).unwrap(),
+                UnitLocation::Deployed(Position::center(Cell { x: 38, y: 35 })),
+                Heading::from_byte(71),
+                &mut random,
+            )
+            .unwrap()
+            .unwrap();
+        let target = Some(Target::Unit(aircraft));
+        assert!(!world.combat_visible(House::Harkonnen, target.unwrap()));
+        assert_eq!(
+            world.defensive_target(&assets, turret, None, 570),
+            Ok(target)
+        );
+        assert!(world.building(turret).unwrap().construction.turret_engaged);
+        world.buildings[turret.0].construction.turret_engaged = false;
+        assert_eq!(
+            world.defensive_target(&assets, turret, target, 570),
+            Ok(target)
+        );
+        assert!(!world.building(turret).unwrap().construction.turret_engaged);
+        assert_eq!(world.defensive_target(&assets, turret, target, 400), Ok(None));
+        assert!(world.turret_turn(&assets, turret, target).is_ok());
+
+        let (delay, shot) = world
+            .turret_fire(&assets, turret, target, 570, &mut random)
+            .unwrap();
+        assert_eq!(delay, assets.catalog.fields[7].reload_base + 30);
+        let rocket = world.unit(shot.unwrap()).unwrap();
+        assert_eq!(rocket.kind.id(), 20);
+        assert_eq!(rocket.health, 30);
+        assert_eq!(rocket.attack_target, target);
     }
 }

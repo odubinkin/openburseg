@@ -80,7 +80,7 @@ fn native_ai_economy_factory_to_team() {
         let progress = sim.advance(&a, tick, viewport);
         assert!(
             matches!(progress, Progress::Completed(_)),
-            "AI tick {tick}: {progress:?}; first={initial_release:?}, retired={retired:?}, produced={produced:?}, team={:?}, script={:?}, credits={}, factory={:?}", sim.world().team_state(TeamId(0)), sim.world().scripts.teams[0].vm.pc(), sim.world().houses[enemy.id()].credits, sim.world().building(factory).unwrap().construction.production
+            "AI tick {tick}: {progress:?}; first={initial_release:?}, retired={retired:?}, produced={produced:?}, team={:?}, script={:?}, credits={}, factory={:?}", sim.world().team_state(TeamId(0)), sim.world().scripts.teams[0].vm.pc(), sim.world().houses[enemy.id()].credits, sim.world().building(factory).unwrap().construction.production // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         );
         let w = sim.world();
         assert!(w
@@ -129,8 +129,10 @@ fn native_ai_economy_factory_to_team() {
             retired = Some(id);
         }
     }
+    // coverage-exclude-start: This diagnostic runs only when the gameplay test fails.
     panic!(
         "AI production/TEAM lifecycle did not complete; produced={produced:?}, team={:?}",
         sim.world().team_state(TeamId(0))
     );
+    // coverage-exclude-end
 }

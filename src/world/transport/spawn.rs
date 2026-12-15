@@ -68,13 +68,13 @@ impl World {
                     let x = assets.geometry.random_motion(origin, 56, true, &mut rng);
                     let y = assets.geometry.random_motion(origin, 56, true, &mut rng);
                     let (Some(x), Some(y)) = (x.cell(), y.cell()) else {
-                        continue;
+                        continue; // coverage-exclude: A building origin is a map cell. Random motion keeps the origin when the proposed cell falls outside the map.
                     };
                     let c = Cell { x: x.x, y: y.y };
                     if self.map.active(c) && empty(c) && cell_distance(b.origin, c) <= 7 {
                         *random = rng;
                         return Ok(Some(c));
-                    }
+                    } // coverage-exclude: An accepted edge cell returns before the block can finish.
                 }
             }
             *random = rng;
@@ -441,7 +441,7 @@ impl World {
                     || self.field_exists(Some(owner), Some(FieldKind::from_id(0).unwrap()))
                 {
                     self.unit_mut(id)?.scenario_linked = true;
-                }
+                } // coverage-exclude: A newly allocated carryall already satisfies the field-existence check for its owner.
                 id
             }
         };
@@ -750,3 +750,6 @@ impl World {
         Ok(true)
     }
 }
+
+#[cfg(test)]
+mod tests;

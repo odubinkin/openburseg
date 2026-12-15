@@ -10,9 +10,13 @@ use crate::{
 };
 
 mod presentation;
+pub(crate) use presentation::tutorial_compositor_assets;
+
+const TEAM_ACTIONS: &[u8] = b"JQLPV";
+const TEAM_MOVEMENTS: &[u8] = b"MZRAAB";
 
 use crate::{
-    assets::{scenario_name, GameAssets, MemoryAssets, SCRIPT_NAMES},
+    assets::{scenario_name, AssetSource, GameAssets, MemoryAssets, SCRIPT_NAMES},
     audio::{AudioAssets, Delivery, MusicChoice, Preview, SoundMaps},
     campaign::CampaignAssets,
     catalog::{
@@ -24,6 +28,22 @@ use crate::{
     resources::{EmcScript, Scenario, ScenarioRecord},
     world::{geometry::Geometry, radar::RadarAssets, rules::WorldRules},
 };
+
+pub(crate) struct ReplacedResource<'a> {
+    pub(crate) base: &'a dyn AssetSource,
+    pub(crate) path: &'a str,
+    pub(crate) bytes: &'a [u8],
+}
+
+impl AssetSource for ReplacedResource<'_> {
+    fn resource(&self, path: &str) -> crate::assets::Result<Vec<u8>> {
+        if path == self.path {
+            Ok(self.bytes.to_vec())
+        } else {
+            self.base.resource(path)
+        }
+    }
+}
 use std::collections::BTreeMap;
 
 pub(crate) fn sprite_frame(tile: u16) -> SpriteFrame {
@@ -339,7 +359,7 @@ fn scenario(house: House, stage: u8) -> Scenario {
     .enumerate()
     {
         add(
-            0x0800 + i as u16,
+            0x0801 + i as u16,
             &[
                 owner.id() as u16,
                 kind,
@@ -380,13 +400,28 @@ fn scenario(house: House, stage: u8) -> Scenario {
 fn team_tags() -> TeamTags {
     let mut source = MemoryAssets::default();
     source
-        .insert("gameplay/team-actions.bin".into(), b"JQLPV".to_vec())
+        .insert("gameplay/team-actions.bin".into(), TEAM_ACTIONS.to_vec())
         .unwrap();
     source
-        .insert("gameplay/team-movements.bin".into(), b"MZRAAB".to_vec())
+        .insert(
+            "gameplay/team-movements.bin".into(),
+            TEAM_MOVEMENTS.to_vec(),
+        )
         .unwrap();
     TeamTags::load(&source).unwrap()
 }
+
+pub(crate) const REVEAL_TRIAL_CODE: [u8; 10] = *b"LITTRIALXY";
+pub(crate) const CREDITS_TRIAL_CODE: [u8; 10] = *b"PAYTRIALXY";
+pub(crate) const VERSION_TRIAL_CODE: [u8; 10] = *b"VERTRIALXY";
+pub(crate) const DEBUG_TRIAL_CODE: [u8; 10] = *b"DBGTRIALXY";
+pub(crate) const END_TRIAL_CODE: [u8; 10] = *b"ENDTRIALZZ";
+
+pub(crate) const SCORE_CONTROLS: &[u8] = &[
+    0x81, 0x85, 0xc7, 0x61, 3, 0x62, 4, 0x66, 1, 0x68, 232, 0x6a, 23, 0x6c, 71, 254,
+    0x6d, 0x6e, 6, 0x72, 4, 13, 0x72, 5, 19, 0x64, 2, 49, 0x63, 0x65, 0x60,
+];
+pub(crate) const SCORE_LOOP: &[u8] = &[0xcb, 0x64, 127, 42, 0x65, 0x60];
 
 fn audio() -> AudioAssets {
     let (mut game, tuning) = crate::audio::synth::audio_fixture();
@@ -464,5 +499,502 @@ pub(crate) fn assets() -> GameAssets {
         campaign: CampaignAssets::synthetic(),
         live: LiveAssets::synthetic(),
         radar: RadarAssets::synthetic(),
+    }
+}
+
+pub(crate) fn campaign_retry_assets() -> GameAssets {
+    let mut assets = assets();
+    for (code, house) in [
+        ('A', House::Atreides),
+        ('H', House::Harkonnen),
+        ('O', House::Ordos),
+    ] {
+        let name = scenario_name(code, 1).unwrap();
+        let scenario = assets.scenarios.get_mut(&name).unwrap();
+        for (slot, kind) in [(6, 7), (7, 10)] {
+            scenario.records.push(ScenarioRecord {
+                key: 0x0a00 | slot,
+                values: vec![house.id() as u16, kind, 6, 0x6033],
+            });
+        }
+    }
+    assets
+}
+
+pub(crate) fn harvest_wait_assets() -> GameAssets {
+    let mut assets = assets();
+    for tile in &mut assets.battlefield.maps[0].cells {
+        if (81..=84).contains(tile) {
+            *tile = 5;
+        }
+    }
+    assets
+}
+
+pub(crate) fn mission_return_assets() -> GameAssets {
+    use crate::screens::ChunkLength;
+
+    let mut assets = assets();
+    let terrain = assets.screens.tiles.get_mut(&4).unwrap();
+    terrain.bytes = tiles(43, 784).bytes;
+    terrain.chunks = terrain
+        .bytes
+        .chunks(4096)
+        .map(|bytes| {
+            let len = u16::try_from(bytes.len()).unwrap();
+            ChunkLength {
+                declared: len,
+                decoded: len,
+            }
+        })
+        .collect();
+    assets.battlefield.atlas.common = vec![tiles(790, 2)];
+    assets.battlefield.sprites.frigate_variants = (0..4)
+        .map(|variant| {
+            let mut graphic = tiles(1069, 8);
+            graphic.bytes.rotate_left(13 * variant);
+            graphic
+        })
+        .collect();
+    assets
+}
+
+pub(crate) fn tutorial_resources() -> BTreeMap<String, Vec<u8>> {
+    use crate::{
+        battlefield::{
+            sprites::{SpriteFrame, SpritePiece},
+            TileRef,
+        },
+        tutorial::{INDEX_HEADER, SCENE_HEADER, SCENE_IDS, SET_HEADER, SET_IDS},
+    };
+
+    let mut files = BTreeMap::new();
+    let mut add = |name: &str, bytes: Vec<u8>| {
+        assert!(files.insert(format!("tutorial/{name}"), bytes).is_none());
+    };
+    let seed = |value: u16| {
+        [2, value, value + 1, 2, value + 2, value + 3]
+            .into_iter()
+            .flat_map(u16::to_be_bytes)
+            .collect::<Vec<_>>()
+    };
+    add(
+        "index.txt",
+        format!("{INDEX_HEADER}\npalettes 1\ncaptions 1\n").into_bytes(),
+    );
+    add(
+        "palettes/00.bin",
+        palette().into_iter().flat_map(u16::to_be_bytes).collect(),
+    );
+    add(
+        "captions/00.txt",
+        b"Practice geometry\nReview the marker".to_vec(),
+    );
+    add(
+        "glyph-map.bin",
+        (0..128).map(|i| ((7 * i + 3) % 16) as u8).collect(),
+    );
+    add("glyphs.4bpp", tiles(37, 16).bytes);
+    add("cursor/tiles.4bpp", tiles(81, 7).bytes);
+    add("cursor/frame-seed.bin", seed(7));
+    for id in 0..6 {
+        add(
+            &format!("cursor/shape-{id}.bin"),
+            (0..0xf2)
+                .map(|i| (i as u8).wrapping_mul(13).wrapping_add(id * 11 + 19))
+                .collect(),
+        );
+    }
+    let pieces = (0..36)
+        .map(|i| SpritePiece {
+            cull_width: 8,
+            cull_height: 8,
+            x: 8 * (i % 12) + 4,
+            y: 8 * (i / 12),
+            size: 0,
+            tile: TileRef((i + 5) as u16),
+        })
+        .collect();
+    add(
+        "caption.frame",
+        SpriteFrame {
+            source_header: 35,
+            pieces,
+        }
+        .encode(),
+    );
+    for id in SET_IDS {
+        let set = format!("sets/{id:02}");
+        let flags = if id == 0 { "1  1   0" } else { "0  0   0" };
+        add(
+            &format!("{set}/index.txt"),
+            format!("{SET_HEADER}\n\t{flags}\t  \n").into_bytes(),
+        );
+        if id == 0 {
+            add(&format!("{set}/tiles.4bpp"), tiles(97, 12).bytes);
+            add(&format!("{set}/frame-seed.bin"), seed(4));
+            let mut encoded = 3u16.to_be_bytes().to_vec();
+            encoded.extend([41, 0, 7]);
+            encoded.extend(u16::MAX.to_be_bytes());
+            add(&format!("{set}/plane-0.frames"), encoded);
+        }
+    }
+    for id in SCENE_IDS {
+        let source = if id == 0 {
+            format!("{SCENE_HEADER}\n  load 0\n frame 0\n caption 0\n wait 37\nend\n")
+        } else {
+            format!(
+                "{SCENE_HEADER}\n\t end\t{}\n",
+                " ".repeat(usize::from(id) + 14)
+            )
+        };
+        add(&format!("scene-{id}.txt"), source.into_bytes());
+    }
+    files
+}
+
+pub(crate) fn oversized_tutorial_tiles() -> Vec<u8> {
+    (0..716 * 32).map(|i| ((i * 29 + i / 41 + 97) % 251) as u8).collect()
+}
+
+pub(crate) fn bad_tutorial_resources(
+    files: &BTreeMap<String, Vec<u8>>,
+) -> Vec<(&'static str, Vec<u8>, &'static str)> {
+    use crate::tutorial::{INDEX_HEADER, SCENE_HEADER, SET_HEADER};
+    let baseline_palette = &files["tutorial/palettes/00.bin"];
+    let mut bad_palette = baseline_palette.clone();
+    bad_palette[1] |= 1;
+    let long_scene = format!("{SCENE_HEADER}\n{}end\n", "  wait 37\n".repeat(4096));
+    vec![
+        ("tutorial/index.txt", b"Training version 47\n".to_vec(), "invalid tutorial index version"),
+        ("tutorial/sets/00/plane-0.frames", vec![0x45], "truncated frame header"),
+        ("tutorial/scene-0.txt", format!("{SCENE_HEADER}\n jump 291\nend\n").into_bytes(), "invalid command operand"),
+        (
+            "tutorial/index.txt",
+            format!("{INDEX_HEADER}\npalettes 0\ncaptions 1\n").into_bytes(),
+            "count outside bounds",
+        ),
+        (
+            "tutorial/index.txt",
+            format!("{INDEX_HEADER}\npages 1\ncaptions 1\n").into_bytes(),
+            "unexpected tutorial index key",
+        ),
+        (
+            "tutorial/index.txt",
+            format!("{INDEX_HEADER}\npalettes 1\ncaptions 1\nwords 43\n").into_bytes(),
+            "unexpected tutorial index lines",
+        ),
+        (
+            "tutorial/palettes/00.bin",
+            baseline_palette[..124].to_vec(),
+            "invalid palette length",
+        ),
+        (
+            "tutorial/palettes/00.bin",
+            bad_palette,
+            "invalid palette color bits",
+        ),
+        (
+            "tutorial/glyph-map.bin",
+            vec![67; 128],
+            "invalid glyph resources",
+        ),
+        (
+            "tutorial/captions/00.txt",
+            b"Practice title\nSecond marker\nThird marker".to_vec(),
+            "caption outside two visible lines",
+        ),
+        (
+            "tutorial/captions/00.txt",
+            b"\n\n\n\n\n".to_vec(),
+            "empty caption",
+        ),
+        (
+            "tutorial/cursor/tiles.4bpp",
+            vec![0x86; 213],
+            "invalid tile data",
+        ),
+        (
+            "tutorial/cursor/shape-0.bin",
+            vec![0xa7; 238],
+            "invalid cursor shape length",
+        ),
+        (
+            "tutorial/sets/00/index.txt",
+            b"Practice graphics index\n1 1 0\n".to_vec(),
+            "invalid graphics set version",
+        ),
+        (
+            "tutorial/sets/00/index.txt",
+            format!("{SET_HEADER}\n1 1 3 0\n").into_bytes(),
+            "invalid graphics set flags",
+        ),
+        (
+            "tutorial/scene-0.txt",
+            format!("{SCENE_HEADER}\n load 143\nend\n").into_bytes(),
+            "invalid command operand",
+        ),
+        (
+            "tutorial/scene-0.txt",
+            format!("{SCENE_HEADER}\n wait several\nend\n").into_bytes(),
+            "invalid asset operand",
+        ),
+        (
+            "tutorial/scene-0.txt",
+            long_scene.into_bytes(),
+            "tutorial script exceeds command limit",
+        ),
+    ]
+}
+
+#[test]
+#[ignore = "requires the locally extracted stock asset manifest to audit fixture bytes"]
+fn authored_resource_bytes_do_not_match_stock_files() {
+    use crate::assets::sha256_hex;
+    use std::{fs, path::Path};
+
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/asset-manifest.tsv");
+    let manifest = fs::read_to_string(file).unwrap();
+    let mut rows = manifest.lines();
+    assert_eq!(rows.next(), Some("asset\tbytes\tsha256"));
+    let mut stock = BTreeMap::new();
+    for row in rows {
+        let mut columns = row.split('\t');
+        let name = columns.next().unwrap();
+        let len = columns.next().unwrap().parse::<usize>().unwrap();
+        let hash = columns.next().unwrap();
+        assert_eq!(hash.len(), 64, "invalid digest for {name}");
+        stock.insert((len, hash), name);
+    }
+    assert!(!stock.is_empty());
+    let check = |label: &str, bytes: &[u8]| {
+        let hash = sha256_hex(bytes);
+        if let Some(name) = stock.get(&(bytes.len(), hash.as_str())) {
+            panic!("generated fixture {label} matches stock resource {name}"); // coverage-exclude: The audit fails if these generated bytes match a stock resource.
+        }
+    };
+    let check_words = |label: &str, words: &[u16]| {
+        let bytes: Vec<_> = words.iter().copied().flat_map(u16::to_be_bytes).collect();
+        check(label, &bytes);
+    };
+
+    let assets = assets();
+    use crate::world::radar::test_assets::{bad_radar_resources, radar_resources};
+    for (path, bytes) in radar_resources() {
+        check(&path, &bytes);
+    }
+    for (path, bytes, _) in bad_radar_resources() {
+        check(path, &bytes);
+    }
+    let tutorial_files = tutorial_resources();
+    for (path, bytes) in &tutorial_files {
+        check(path, bytes);
+    }
+    for (path, bytes, _) in bad_tutorial_resources(&tutorial_files) {
+        check(path, &bytes);
+    }
+    check("oversized tutorial tile fixture", &oversized_tutorial_tiles());
+    use crate::battlefield::sprites::fixture::{authored_sprite_resources, bad_sprite_resources};
+    let sprite_files = authored_sprite_resources();
+    for (path, bytes) in &sprite_files {
+        check(path, bytes);
+    }
+    for (path, bytes, _) in bad_sprite_resources(&sprite_files) {
+        check(path, &bytes);
+    }
+    use crate::battlefield::format_tests::{authored_atlas_resources, bad_atlas_resources};
+    let atlas_files = authored_atlas_resources();
+    for (path, bytes) in &atlas_files {
+        check(path, bytes);
+    }
+    for (path, bytes, _) in bad_atlas_resources(&atlas_files) {
+        check(path, &bytes);
+    }
+    for (path, bytes, _) in crate::battlefield::format_tests::malformed_battlefield_tables() {
+        check(path, &bytes);
+    }
+    use crate::battlefield::animation::format_tests::{
+        authored_animation_resources, malformed_animation_resources,
+    };
+    let animation_files = authored_animation_resources();
+    for (path, bytes) in &animation_files {
+        check(path, bytes);
+    }
+    for (path, bytes, _) in malformed_animation_resources(&animation_files) {
+        check(path, &bytes);
+    }
+    use crate::emc::tests::edge_tests::{INVALID_STACK_PROGRAMS, ZERO_OPERAND_PROGRAM};
+    check_words("authored zero-operand program", ZERO_OPERAND_PROGRAM);
+    for &(words, _, label) in INVALID_STACK_PROGRAMS {
+        check_words(label, words);
+    }
+    for (name, scenario) in &assets.scenarios {
+        check(name, &scenario.encode().unwrap());
+    }
+    let retry = campaign_retry_assets();
+    for code in ['A', 'H', 'O'] {
+        let name = scenario_name(code, 1).unwrap();
+        check(&name, &retry.scenarios[&name].encode().unwrap());
+    }
+    check("team actions", TEAM_ACTIONS);
+    check("team movements", TEAM_MOVEMENTS);
+    check("generated reveal code", &REVEAL_TRIAL_CODE);
+    check("generated credits code", &CREDITS_TRIAL_CODE);
+    check("generated version code", &VERSION_TRIAL_CODE);
+    check("generated debug code", &DEBUG_TRIAL_CODE);
+    check("generated finale code", &END_TRIAL_CODE);
+    let trial_password = assets.campaign.password(House::Ordos, 5).unwrap();
+    check("generated campaign password", &trial_password);
+    check("score controls", SCORE_CONTROLS);
+    check("score loop", SCORE_LOOP);
+    for (name, bytes) in crate::world::rules::tests::audited_rules() {
+        check(name, &bytes);
+    }
+    for (name, bytes, _) in crate::world::geometry::tests::malformed_geometry_resources() {
+        check(name, &bytes);
+    }
+    for (name, bytes) in crate::audio::authored_sound_maps() {
+        check(name, &bytes);
+    }
+    for (name, bytes) in crate::audio::tests::authored_title_bank() {
+        check(&name, &bytes);
+    }
+    use crate::audio::tests::{CONTROL_ERRORS, INVALID_ENVELOPE, REFERENCE_ERRORS};
+    CONTROL_ERRORS.iter().chain(REFERENCE_ERRORS).for_each(|(bytes, label)| check(label, bytes));
+    check("invalid authored audio envelope", INVALID_ENVELOPE);
+    for (name, bytes) in crate::campaign::briefing::authored_briefing_resources() {
+        check(&name, &bytes);
+    }
+    for (name, bytes, _) in crate::campaign::briefing::invalid_briefing_resources() {
+        check(&name, &bytes);
+    }
+    for (name, bytes) in crate::campaign::tests::authored_campaign_tables() {
+        check(&name, &bytes);
+    }
+    for (name, bytes, _) in crate::campaign::tests::malformed_campaign_resources() {
+        check(name, &bytes);
+    }
+    for (name, text) in crate::catalog::tests::authored_catalog() {
+        check(name, text.as_bytes());
+    }
+    for (name, bytes) in crate::screens::tests::authored_title_choreography() {
+        check(&name, &bytes);
+    }
+    for (name, bytes, _) in crate::screens::tests::malformed_screen_resources() {
+        check(name, &bytes);
+    }
+    for (name, bytes, _) in crate::presentation::live::malformed_hud_resources() {
+        check(name, &bytes);
+    }
+    check("generated credit directives", &crate::screens::tests::authored_credits());
+    for (tile_count, map_len, font_len) in [
+        (479, 3584, 4096),
+        (480, 3582, 4096),
+        (480, 3584, 4095),
+        (480, 3584, 4096),
+    ] {
+        for (name, bytes) in crate::catalog::panel::authored_background_parts(tile_count, map_len, font_len) {
+            check(name, &bytes);
+        }
+    }
+    for (i, track) in assets.audio.game.sequences[0].tracks.iter().enumerate() {
+        check(&format!("mixer track {i}"), track.bytes());
+    }
+    for (i, sample) in assets.audio.game.samples.iter().enumerate() {
+        if let Some(sample) = sample {
+            check(&format!("mixer sample {i}"), sample.data());
+        }
+    }
+    for (name, script) in &assets.scripts {
+        check(name, &script.bytecode);
+        check_words(name, &script.order);
+    }
+    let atlas = &assets.battlefield.atlas;
+    check("terrain tiles", &atlas.terrain.bytes);
+    check_words("terrain palette", &atlas.palette);
+    for (i, chunk) in atlas.common.iter().chain(&atlas.periodic).enumerate() {
+        check(&format!("animated terrain tiles {i}"), &chunk.bytes);
+    }
+    for (i, map) in assets.battlefield.maps.iter().enumerate() {
+        check(&format!("terrain map {i}"), &map.cells);
+    }
+    let harvest = harvest_wait_assets();
+    check(
+        "terrain map without initial spice",
+        &harvest.battlefield.maps[0].cells,
+    );
+    let sprites = &assets.battlefield.sprites;
+    check("secondary cursor tiles", &sprites.secondary_cursor.bytes);
+    for (i, slot) in sprites.slots.iter().enumerate() {
+        if let Some(chunk) = &slot.graphic {
+            check(&format!("field sprite tiles {i}"), &chunk.bytes);
+        }
+    }
+    let production = &assets.production;
+    use crate::catalog::panel::asset_fixture::{malformed_panel_resources, panel_resources};
+    for (path, bytes) in panel_resources() {
+        check(&path, &bytes);
+    }
+    for (path, bytes, _) in malformed_panel_resources() {
+        check(path, &bytes);
+    }
+    for (label, background) in [("production", &production.product), ("starport", &production.starport)] {
+        check(&format!("{label} tiles"), &background.tiles);
+        check(&format!("{label} font"), &background.font);
+        check_words(&format!("{label} window"), &background.window_map);
+        check_words(&format!("{label} palette"), &background.palette);
+    }
+    for kind in 0..crate::catalog::FIELD_COUNT as i16 {
+        if let Some(icon) = production.icon(crate::catalog::panel::Panel::Starport, kind) {
+            check(&format!("generated panel icon {kind}"), icon);
+        }
+    }
+    let screens = &assets.screens;
+    check("generated password keyboard", &screens.menu.keyboard);
+    for (i, bank) in &screens.tiles {
+        check(&format!("screen tile bank {i}"), &bank.bytes);
+    }
+    for (i, bank) in &screens.maps {
+        check_words(&format!("screen map bank {i}"), &bank.words);
+    }
+    for (i, palette) in &screens.palettes {
+        check_words(&format!("screen palette bank {i}"), palette);
+    }
+    check_words("logo map", &screens.logo.map);
+    check_words("logo palette", &screens.logo.palette);
+    let tutorial = &assets.tutorial;
+    for (label, bytes) in [
+        ("shared font", &screens.shared_font),
+        ("logo tiles", &screens.logo.tiles.bytes),
+        ("title choreography", &screens.title.choreography.bytes),
+        ("title font", &screens.title.font),
+        ("settings font", &screens.menu.settings_font),
+        ("confirmation font", &screens.menu.confirmation_font),
+        ("confirmation tiles", &screens.menu.confirmation_tiles),
+        ("credits", &screens.finale.credits),
+        ("tutorial cursor tiles", &tutorial.cursor_tiles),
+        ("tutorial glyph tiles", &tutorial.glyph_tiles),
+    ] {
+        check(label, bytes);
+    }
+    for (i, shape) in tutorial.cursor_shapes.iter().enumerate() {
+        check(&format!("tutorial cursor shape {i}"), shape);
+    }
+    let compositor = tutorial_compositor_assets();
+    check("tutorial compositor cursor tiles", &compositor.cursor_tiles);
+    check("tutorial compositor cursor shape", &compositor.cursor_shapes[0]);
+    let returning = mission_return_assets();
+    check("mission return tiles", &returning.screens.tiles[&4].bytes);
+    for chunk in &returning.battlefield.atlas.common {
+        check("mission return common tiles", &chunk.bytes);
+    }
+    for (i, chunk) in returning
+        .battlefield
+        .sprites
+        .frigate_variants
+        .iter()
+        .enumerate()
+    {
+        check(&format!("generated frigate variant {i}"), &chunk.bytes);
     }
 }

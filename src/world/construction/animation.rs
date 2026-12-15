@@ -55,7 +55,7 @@ impl World {
         // Lethal damage schedules demolition without removing the placed
         // record. BUILD still updates its visuals before running that script.
         if matches!(kind, 0 | 1 | 14) {
-            return Ok(());
+            return Ok(()); // coverage-exclude: Terrain constructors reserve terrain admissions without placing an animated building.
         }
         if matches!(kind, 15 | 16) {
             // D6A4 idle rotation shares the same timer as BUILD turret turn.

@@ -312,4 +312,44 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn world_preview_composes_a_generated_overlay_and_rejects_missing_tiles() {
+        use crate::{mission::{Cell, House}, world::World};
+
+        let mut assets = crate::test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let margin = world.map.region.margin();
+        let start = world.map.at(Cell { x: margin, y: margin });
+        assert_ne!(start.ground, u16::from(start.overlay));
+        let battle = &mut assets.battlefield;
+        battle.metatiles[usize::from(start.ground)] = [TileRef(1); 16];
+        battle.metatiles[usize::from(start.overlay)] = [TileRef(2); 16];
+        battle.atlas.terrain.bytes[32..64].fill(0x11);
+        battle.atlas.terrain.bytes[64..96].fill(0x20);
+        battle.atlas.palette[1] = 0x000e;
+        battle.atlas.palette[2] = 0x00e0;
+
+        let raster = world_raster(battle, &world.map).unwrap();
+        let expected = (world.map.region.side() * 32) as u16;
+        assert_eq!((raster.width, raster.height), (expected, expected));
+        assert_eq!(&raster.rgba[..3], &color_rgb(battle.atlas.palette[2]));
+        assert_eq!(&raster.rgba[4..7], &color_rgb(battle.atlas.palette[1]));
+        assert_eq!(raster.rgba[3], 255);
+        assert_eq!(raster.rgba[7], 255);
+
+        battle.atlas.terrain.bytes.truncate(64);
+        assert!(world_raster(battle, &world.map).unwrap_err().to_string().contains("missing world map tile"));
+        battle.metatiles.clear();
+        assert!(world_raster(battle, &world.map).unwrap_err().to_string().contains("unknown world cell pattern"));
+    }
+
+    #[test]
+    fn title_preview_rejects_short_maps_and_incomplete_reveal_colors() {
+        let mut assets = crate::test_fixtures::assets();
+        assets.screens.title.reveal_colors.pop();
+        assert!(title_menu(&assets.screens).unwrap_err().to_string().contains("title palette or labels"));
+        assets.screens.maps.get_mut(&13).unwrap().words.pop();
+        assert!(title_menu(&assets.screens).unwrap_err().to_string().contains("title map size"));
+    }
 }

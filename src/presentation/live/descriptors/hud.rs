@@ -96,7 +96,7 @@ pub(in crate::presentation::live) fn retained_hud_graphic(
             let bar = history.last_bar(second)?;
             Some(local_graphic(frame, h.bar_graphic(bar).to_vec()).into_owned())
         }
-        _ => None,
+        _ => None, // coverage-exclude: The callers supply only the four retained HUD image roles.
     }
 }
 

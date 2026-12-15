@@ -140,3 +140,68 @@ pub(super) fn tutorial() -> TutorialAssets {
         glyph_tiles: tiles(42, 128).bytes,
     }
 }
+
+pub(crate) fn tutorial_compositor_assets() -> TutorialAssets {
+    use crate::{
+        battlefield::{
+            sprites::{SpriteFrame, SpritePiece},
+            TileRef,
+        },
+        tutorial::{Delta, GraphicSet, Stream},
+    };
+
+    let mut assets = tutorial();
+    assets.sets.insert(
+        41,
+        GraphicSet {
+            tiles: None,
+            seed: FrameSeed::default(),
+            streams: [
+                Some(Stream {
+                    frames: vec![Delta {
+                        changes: vec![(0, 0x8000 | 715), (1, 1799)],
+                    }],
+                }),
+                None,
+            ],
+        },
+    );
+    assets.scenes[0].commands = vec![
+        Command::Load(41),
+        Command::Frame(0),
+        Command::Palette(0),
+        Command::Cursor(0, 0, 0),
+        Command::Caption(0),
+        Command::Tick,
+        Command::End,
+    ];
+    assets.palettes[0][0..5].copy_from_slice(&[0, 0x00e, 0x0e0, 0xe00, 0x0ee]);
+    assets.cursor_tiles[..32].fill(0x44);
+    assets.cursor_tiles[32..64].fill(0x22);
+    assets.cursor_tiles[64..96].fill(0x33);
+    assets.cursor_tiles[35] = 0x02;
+    let piece = |x, tile| SpritePiece {
+        x,
+        y: 0,
+        size: 0,
+        tile: TileRef(tile),
+        cull_width: 8,
+        cull_height: 8,
+    };
+    assets.cursor_shapes[0] = SpriteFrame {
+        source_header: 3,
+        pieces: vec![
+            piece(-4, 716),
+            piece(4, 716),
+            piece(4, 717),
+            piece(320, 716),
+        ],
+    }
+    .encode();
+    assets.captions[0].glyphs.push(Glyph {
+        index: 200,
+        column: 32,
+        row: 0,
+    });
+    assets
+}

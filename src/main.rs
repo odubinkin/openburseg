@@ -4,9 +4,31 @@ use openburseg::{
     audio::Bank,
     mission::{House, MissionDefinition, Setup},
     tutorial::{Player, Wait},
-    world::World,
+    world::{scheduler::Progress, World},
 };
 use std::io::Write;
+
+/// Interpret one simulation result for the headless command.
+///
+/// - `progress` The result of the latest simulation observation.
+/// - `completed` The number of actor ticks already completed.
+///
+/// Returns a stop message, no message when work can continue, or a simulation error.
+fn simulation_progress_message(
+    progress: Progress,
+    completed: u64,
+) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    match progress {
+        Progress::Blocked { at, report } => Err(format!(
+            "tick {} after {} completed ticks: {at:?}",
+            report.tick, completed
+        ).into()),
+        Progress::Ended(result) => Ok(Some(format!("Mission ended: {result:?}"))),
+        Progress::RestartRequested => Ok(Some("Mission requested a restart".into())),
+        Progress::Completed(_) | Progress::Waiting => Ok(None),
+    }
+}
+
 /// Obtain the run for the main.
 ///
 /// Returns success after the operation completes, or the error that interrupted it.
@@ -16,7 +38,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         use openburseg::{
             presentation::{live::Camera, palette::MissionEntry},
             world::{
-                scheduler::{MissionSimulation, Progress},
+                scheduler::MissionSimulation,
                 scripts::GameRandom,
             },
         };
@@ -40,24 +62,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let camera = Camera::new(sim.world());
         for tick in 1..=ticks {
             sim.sound_tick(&assets, 1);
-            match sim.advance(&assets, tick, camera.viewport()) {
-                Progress::Blocked { at, report } => {
-                    return Err(format!(
-                        "tick {} after {} completed ticks: {at:?}",
-                        report.tick,
-                        sim.tick()
-                    )
-                    .into())
-                }
-                Progress::Ended(result) => {
-                    println!("Mission ended: {result:?}");
-                    break;
-                }
-                Progress::RestartRequested => {
-                    println!("Mission requested a restart");
-                    break;
-                }
-                Progress::Completed(_) | Progress::Waiting => {}
+            let progress = sim.advance(&assets, tick, camera.viewport());
+            if let Some(message) = simulation_progress_message(progress, sim.tick())? {
+                println!("{message}");
+                break;
             }
         }
         println!(
@@ -202,5 +210,19 @@ fn main() {
     if let Err(e) = run() {
         eprintln!("error: {e}");
         std::process::exit(2);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restart_progress_produces_the_simulation_stop_message() {
+        assert_eq!(simulation_progress_message(Progress::Waiting, 3).unwrap(), None);
+        assert_eq!(
+            simulation_progress_message(Progress::RestartRequested, 3).unwrap().as_deref(),
+            Some("Mission requested a restart")
+        );
     }
 }

@@ -652,6 +652,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn incomplete_field_catalogue_fails_during_world_initialization() {
+        let mut assets = crate::test_fixtures::assets();
+        let mission = MissionDefinition::from_assets(&assets, House::Atreides, 1).unwrap();
+        assets.catalog.fields.clear();
+        let result = World::initialize(
+            mission,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+        );
+        assert_eq!(
+            result.err().unwrap().to_string(),
+            "world: missing field type"
+        );
+    }
+
+    #[test]
     fn gameplay_capacities_are_shared_by_category() {
         let cap = |id| Category::for_kind(FieldKind::from_id(id).unwrap()).capacity();
         assert_eq!((cap(0), cap(1), cap(26)), (11, 11, 1));

@@ -28,10 +28,44 @@ fn stock_assets() -> PathBuf {
 }
 
 #[test]
+#[cfg(all(target_os = "macos", feature = "graphical"))]
+#[ignore = "requires a graphical macOS session"]
+fn native_graphical_entry_reports_missing_assets_and_returns() {
+    use std::{
+        process::Stdio,
+        thread,
+        time::{Duration, Instant},
+    };
+
+    let assets = Scratch::new("native-launch");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_openburseg"))
+        .arg(&assets.0)
+        .args(["o", "2"])
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            child.wait().unwrap();
+            panic!("native launch timed out");
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    let output = child.wait_with_output().unwrap();
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(output.status.success(), "{error}");
+    assert!(error.contains("OpenBurseg: missing asset"), "{error}");
+    assert!(error.contains("asset-format.txt"), "{error}");
+}
+
+#[test]
 #[ignore = "requires locally extracted stock assets"]
 fn layout_loaders_reject_changed_bytes_and_reordered_entries() {
     use openburseg::{
         assets::{AssetSource, FileAssets, Result},
+        catalog::TypeCatalog,
         screens::ScreenAssets,
         world::geometry::Geometry,
     };
@@ -53,6 +87,8 @@ fn layout_loaders_reject_changed_bytes_and_reordered_entries() {
     }
 
     let root = stock_assets();
+    let catalog = TypeCatalog::load(&root).unwrap();
+    assert_eq!((catalog.fields.len(), catalog.buildings.len()), (27, 19));
     for (name, width) in [
         ("ui/screens/menu/keyboard.txt", 1),
         ("gameplay/movement/adjacent-x.bin", 2),
@@ -180,6 +216,109 @@ fn validates_all_missions_and_advances_live_simulation() {
     assert!(String::from_utf8_lossy(&simulated.stdout).contains("Completed 12 ticks"));
 }
 
+#[cfg(unix)]
+#[test]
+#[ignore = "requires locally extracted stock assets for the unmodified campaign resources"]
+fn simulation_cli_reports_defeat_and_blocked_actor_passes() {
+    use openburseg::{
+        assets::{scenario_name, sha256_hex},
+        catalog::FIELD_COUNT,
+        mission::Order,
+        resources::{Scenario, ScenarioRecord},
+    };
+    use std::os::unix::fs::symlink;
+
+    let assets = stock_assets();
+    let scratch = Scratch::new("empty-base-scenario");
+    for entry in fs::read_dir(&assets).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name() != "scenarios" && entry.file_name() != "scripts" {
+            symlink(entry.path(), scratch.0.join(entry.file_name())).unwrap();
+        }
+    }
+    let scenario_name = scenario_name('A', 1).unwrap();
+    let scenario_dir = scratch.0.join("scenarios");
+    fs::create_dir(&scenario_dir).unwrap();
+    for entry in fs::read_dir(assets.join("scenarios")).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name() != scenario_name.as_str() {
+            symlink(entry.path(), scenario_dir.join(entry.file_name())).unwrap();
+        }
+    }
+    let script_dir = scratch.0.join("scripts");
+    fs::create_dir(&script_dir).unwrap();
+    for entry in fs::read_dir(assets.join("scripts")).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name() != "UNIT.EMC" {
+            symlink(entry.path(), script_dir.join(entry.file_name())).unwrap();
+        }
+    }
+    // Call the delay callback without the required argument to stop the actor pass.
+    let bytecode = [0x4e, 16, 0x48, 1];
+    let order_size = (FIELD_COUNT as u32) * 2;
+    let mut script = b"FORM".to_vec();
+    script.extend([0; 4]);
+    script.extend(b"EMC2ORDR");
+    script.extend(order_size.to_be_bytes());
+    script.resize(script.len() + order_size as usize, 0);
+    script.extend(b"DATA");
+    script.extend((bytecode.len() as u32).to_be_bytes());
+    script.extend(bytecode);
+    script.extend([255; 4]);
+    let form_size = u32::try_from(script.len() - 4).unwrap();
+    script[4..8].copy_from_slice(&form_size.to_be_bytes());
+
+    let mut scenario = Scenario {
+        strings: [
+            b"OUTPOST LOST\0".to_vec(),
+            b"RETURN SAFE\0".to_vec(),
+            b"TRIAL\0".to_vec(),
+        ],
+        scalars: [0, 1, 594, 594, 1, 1],
+        records: [
+            (0x0153, 1),
+            (0x0342, u16::from(b'H')),
+            (0x0343, 913),
+            (0x034d, 6),
+            (0x0351, 2813),
+        ]
+        .into_iter()
+        .map(|(key, value)| ScenarioRecord {
+            key,
+            values: vec![value],
+        })
+        .collect(),
+    };
+    let manifest = fs::read_to_string(assets.join("asset-manifest.tsv")).unwrap();
+    let write_fixture = |path, bytes: &[u8]| {
+        let digest = sha256_hex(bytes);
+        assert!(!manifest.lines().any(|row| row.ends_with(&digest)));
+        fs::write(path, bytes).unwrap();
+    };
+    let scenario_path = scenario_dir.join(scenario_name);
+    write_fixture(script_dir.join("UNIT.EMC"), &script);
+    write_fixture(scenario_path.clone(), &scenario.encode().unwrap());
+    let simulate = || {
+        Command::new(CHECK)
+            .arg("simulate")
+            .arg(&scratch.0)
+            .args(["a", "1", "200"])
+            .output()
+            .unwrap()
+    };
+    assert_success(simulate(), "Mission ended: Defeat");
+
+    scenario.records.push(ScenarioRecord {
+        key: 0x0801,
+        values: vec![1, 9, 256, 594, 87, Order::Guard as u16],
+    });
+    write_fixture(scenario_path, &scenario.encode().unwrap());
+    let failure = simulate();
+    assert_eq!(failure.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&failure.stderr);
+    assert!(stderr.contains("completed ticks:") && stderr.contains("missing EMC argument"));
+}
+
 #[test]
 #[ignore = "requires locally extracted stock assets"]
 fn loads_a_stock_bundle_and_completes_the_tutorial() {
@@ -222,6 +361,41 @@ fn loads_a_stock_bundle_and_completes_the_tutorial() {
             .unwrap(),
         "Tutorial complete:",
     );
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires locally extracted assets for the unchanged tutorial graphics and banks"]
+fn tutorial_cli_bounds_a_generated_scene_that_keeps_waiting() {
+    use openburseg::{assets::sha256_hex, tutorial::SCENE_HEADER};
+    use std::os::unix::fs::symlink;
+
+    let assets = stock_assets();
+    let scratch = Scratch::new("tutorial-loop");
+    let tutorial = scratch.0.join("tutorial");
+    fs::create_dir(&tutorial).unwrap();
+    for entry in fs::read_dir(&assets).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name() != "tutorial" {
+            symlink(entry.path(), scratch.0.join(entry.file_name())).unwrap();
+        }
+    }
+    for entry in fs::read_dir(assets.join("tutorial")).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name() != "scene-0.txt" {
+            symlink(entry.path(), tutorial.join(entry.file_name())).unwrap();
+        }
+    }
+    let scene = format!("{SCENE_HEADER}\nwait 47\njump 0\nend\n");
+    let manifest = fs::read_to_string(assets.join("asset-manifest.tsv")).unwrap();
+    let digest = sha256_hex(scene.as_bytes());
+    assert!(!manifest.lines().any(|row| row.ends_with(&digest)));
+    fs::write(tutorial.join("scene-0.txt"), scene).unwrap();
+
+    let result = Command::new(CHECK).arg("tutorial").arg(&scratch.0).output().unwrap();
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    assert_eq!(result.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("tutorial did not terminate within smoke-test budget"), "{stderr}");
 }
 
 #[test]

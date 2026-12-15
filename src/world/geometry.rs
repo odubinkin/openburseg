@@ -769,17 +769,55 @@ impl Geometry {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::assets::MemoryAssets;
 
+    #[test]
+    fn a_quantized_projectile_step_can_consume_a_pulse_without_moving() {
+        use crate::{
+            mission::{FieldKind, House},
+            test_fixtures,
+            world::{combat::Shot, live::MotionTick, motion::Orientation, traversal::Target, World},
+        };
+        let mut assets = test_fixtures::assets();
+        let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let mut random = GameRandom::new([79, 52, 143]);
+        let origin = Position::center(Cell { x: 33, y: 31 });
+        let id = world.spawn_projectile(
+            &assets,
+            Shot {
+                origin,
+                kind: FieldKind::from_id(21).unwrap(),
+                owner: House::Atreides,
+                strength: 7,
+                target: Target::Cell(Cell { x: 38, y: 31 }),
+                source: None,
+                heavy_bullet: false,
+            },
+            &mut random,
+        ).unwrap().unwrap();
+        let heading = Heading::from_byte(47);
+        assets.geometry.sine[47] = 1;
+        assets.geometry.cosine[47] = -1;
+        let unit = world.unit_mut(id).unwrap();
+        unit.motion.primary = Orientation::new(heading);
+        unit.motion.speed.stride = 1;
+        unit.motion.speed.phase = 1;
+        unit.motion.speed.cadence = 255;
+        assert_eq!(assets.geometry.fixed_motion(origin, 16, heading), origin);
+        assert_eq!(world.tick_projectile(&assets, id, &mut random), Ok(MotionTick::Idle));
+        assert_eq!(world.unit(id).unwrap().position(), Some(origin));
+        assert_eq!(world.unit(id).unwrap().motion.speed.phase, 0);
+    }
+
     fn selection(flags: &[u8], offsets: &[i16]) -> Result<SelectionTables> {
         let mut pack = MemoryAssets::default();
-        pack.insert("gameplay/movement/selection-overlay.bin".into(), flags.to_vec())?;
+        pack.insert("gameplay/movement/selection-overlay.bin".into(), flags.to_vec()).unwrap();
         pack.insert(
             "gameplay/movement/selection-neighbors.bin".into(),
             offsets.iter().flat_map(|delta| delta.to_be_bytes()).collect(),
-        )?;
+        ).unwrap();
         SelectionTables::load(&pack)
     }
 
@@ -803,6 +841,85 @@ mod tests {
         assert!(selection(&[0; 16], &[0; 8]).is_err());
         assert!(selection(&[0; 16], &[0; 9]).is_err());
         assert!(selection(&[0; 16], &[i16::MIN; 9]).is_err());
+    }
+
+    pub(crate) fn malformed_geometry_resources() -> [(&'static str, Vec<u8>, &'static str); 5] {
+        [
+            (
+                "gameplay/movement/packed-angle.bin",
+                vec![0xff; 32],
+                "missing reachable cell direction",
+            ),
+            (
+                "gameplay/movement/footprint-centers.bin",
+                vec![0xff; 132],
+                "invalid field footprint geometry",
+            ),
+            (
+                "gameplay/movement/spice-selection-offsets.bin",
+                vec![0xee; 32],
+                "invalid spice selection offsets",
+            ),
+            (
+                "gameplay/construction/yard-callback-offsets.bin",
+                vec![0xb1, 0x29, 0x74],
+                "invalid yard placement offsets",
+            ),
+            (
+                "gameplay/construction/exit-offsets.bin",
+                vec![0x9f, 0xc1, 0x6d, 0xb0, 0x07],
+                "invalid building exit table size",
+            ),
+        ]
+    }
+
+    #[test]
+    #[ignore = "requires the locally extracted canonical movement and construction tables"]
+    fn movement_loading_reports_the_invalid_table_after_accepting_its_predecessors() {
+        use crate::{assets::FileAssets, test_fixtures::ReplacedResource};
+        use std::path::Path;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        for (path, bytes, expected) in malformed_geometry_resources() {
+            let result = Geometry::load(&ReplacedResource {
+                base: &FileAssets(&root),
+                path,
+                bytes: &bytes,
+            });
+            assert_eq!(result.err().unwrap().to_string(), expected, "{path}");
+        }
+    }
+
+    #[test]
+    fn signed_midpoint_and_field_probes_preserve_their_coordinate_boundaries() {
+        let first = Position { x: i32::MAX, y: -8 };
+        let second = Position {
+            x: i32::MAX - 3,
+            y: 3,
+        };
+        assert_eq!(
+            first.midpoint(second),
+            Position {
+                x: i32::MAX - 2,
+                y: -3
+            }
+        );
+        assert_eq!(Direction::from_index(7), Some(Direction::NorthWest));
+        assert_eq!(Direction::from_index(8), None);
+
+        let mut geometry = Geometry::synthetic();
+        let region = &mut geometry.field_regions[17];
+        region.center = Displacement { x: 140, y: 0 };
+        region.offsets = vec![
+            Displacement { x: 0, y: 0 },
+            Displacement { x: 28, y: 0 },
+            Displacement { x: 31, y: 0 },
+            Displacement { x: 300, y: 150 },
+        ];
+        let at = Position { x: 128, y: 256 };
+        assert!(geometry.field_region(at, 0).is_empty());
+        assert!(geometry.field_region(Position::OFF_MAP, 40).is_empty());
+        assert_eq!(geometry.field_region(at, 40), [Cell { x: 1, y: 1 }]);
     }
 }
 

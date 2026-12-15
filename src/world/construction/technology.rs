@@ -208,5 +208,10 @@ mod tests {
                 }
             );
         }
+        let power = BuildingKind::from_id(9).unwrap();
+        assert_eq!(
+            dependency_transition(power, House::Atreides, 0, unit(17), true, 2),
+            DependencyTransition { choice: 2, cancel: false }
+        );
     }
 }

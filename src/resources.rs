@@ -338,6 +338,19 @@ mod tests {
         let mut trailing = data;
         trailing.push(0);
         assert!(Scenario::decode(&trailing).is_err());
+
+        let mut grouped = s;
+        grouped.records.extend([
+            ScenarioRecord { key: 0x0242, values: vec![37] },
+            ScenarioRecord { key: 0x0243, values: vec![811] },
+            ScenarioRecord { key: 0x0241, values: vec![] },
+            ScenarioRecord { key: 0x0251, values: vec![1947] },
+        ]);
+        assert_eq!(Scenario::decode(&grouped.encode().unwrap()).unwrap(), grouped);
+        let misplaced = grouped.records[2].values.pop().unwrap();
+        let key = std::mem::replace(&mut grouped.records[3].key, misplaced);
+        grouped.records[3].values.insert(0, key);
+        assert_eq!(grouped.encode().unwrap_err().to_string(), "invalid scenario record shape");
     }
     #[test]
     fn emc_container_validates_its_exact_file_length() {
@@ -362,5 +375,66 @@ mod tests {
             ]
         );
         assert!(Ini::decode(b"[a]\0").is_err());
+    }
+
+    #[test]
+    fn scenario_decoder_distinguishes_field_order_unknown_records_and_incomplete_owner_groups() {
+        let assets = crate::test_fixtures::assets();
+        let scenario = assets.scenarios.values().next().unwrap();
+        let original = scenario.encode().unwrap();
+        let scalar_start = scenario
+            .strings
+            .iter()
+            .map(|text| 4 + text.len())
+            .sum::<usize>();
+        let record_start = scalar_start + 4 * scenario.scalars.len();
+        for (index, word, message) in [
+            (0, 0x0403u16, "scenario string field order"),
+            (scalar_start, 0x0307, "scenario scalar field order"),
+            (record_start, 0x5482, "unknown scenario record 5482"),
+            (record_start + 8, 0xffff, "truncated owner group"),
+        ] {
+            let mut invalid = original.clone();
+            invalid[index..index + 2].copy_from_slice(&word.to_be_bytes());
+            let error = Scenario::decode(&invalid).unwrap_err();
+            assert_eq!(error.to_string(), message);
+        }
+        let mut invalid = scenario.clone();
+        invalid.records[0].values.clear();
+        assert!(invalid.encode().is_err());
+    }
+
+    #[test]
+    fn emc_decoder_checks_signature_alignment_and_exact_eof_independently() {
+        let mut data = b"FORM".to_vec();
+        data.extend(0u32.to_be_bytes());
+        data.extend_from_slice(b"EMC2ORDR");
+        data.extend(2u32.to_be_bytes());
+        data.extend(0u16.to_be_bytes());
+        data.extend_from_slice(b"DATA");
+        data.extend(2u32.to_be_bytes());
+        data.extend(0x4801u16.to_be_bytes());
+        data.extend([255; 4]);
+        data.push(0xa7);
+        let size = (data.len() - 4) as u32;
+        data[4..8].copy_from_slice(&size.to_be_bytes());
+        assert_eq!(
+            EmcScript::decode(&data).unwrap_err().to_string(),
+            "trailing EMC bytes"
+        );
+        data[19] = 3;
+        assert_eq!(
+            EmcScript::decode(&data).unwrap_err().to_string(),
+            "EMC order table size"
+        );
+        data[0] = b'X';
+        assert_eq!(
+            EmcScript::decode(&data).unwrap_err().to_string(),
+            "unexpected asset signature"
+        );
+        assert_eq!(
+            Ini::decode(b"ignored=57\n").unwrap_err().to_string(),
+            "INI has no sections"
+        );
     }
 }

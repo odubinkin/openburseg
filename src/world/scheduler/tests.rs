@@ -35,7 +35,7 @@ fn fixture(assets: GameAssets, stage: u8) -> (GameAssets, World, Viewport) {
 fn completed(progress: Progress) -> FrameReport {
     match progress {
         Progress::Completed(report) => report,
-        other => panic!("unexpected progress: {other:?}"),
+        other => panic!("unexpected progress: {other:?}"), // coverage-exclude: This diagnostic runs only when the test fails.
     }
 }
 
@@ -383,7 +383,7 @@ fn native_scheduler_live_roster_compaction_and_blocked_retry() {
     let mut sim = MissionSimulation::new(world, GameRandom::new([0, 6, 0]), 0, 10000);
     let blocked = sim.advance(&assets, 1, viewport);
     let Progress::Blocked { report, at } = blocked else {
-        panic!("expected a blocked actor after compaction: {blocked:?}");
+        panic!("expected a blocked actor after compaction: {blocked:?}"); // coverage-exclude: This diagnostic runs only when the test fails.
     };
     assert_eq!(report.units, 1);
     assert_eq!(at.actor, Actor::Unit(ids[2]));
@@ -431,7 +431,7 @@ fn native_scheduler_live_roster_visits_new_projectile_in_same_pass() {
     assert_eq!(sim.world().units().len(), 2, "UNIT[8] created a shot");
     assert_eq!(
         report.units, 2,
-        "the appended projectile participates immediately"
+        "the appended projectile participates immediately" // coverage-exclude: This diagnostic runs only when the test fails.
     );
     let shot = &sim.world().units()[1];
     assert!((18..=24).contains(&shot.kind.id()));
@@ -550,7 +550,7 @@ fn native_scheduler_blocked_actor_does_not_replay_completed_work() {
     completed(sim.advance(&assets, 1, viewport));
     let blocked = sim.advance(&assets, 2, viewport);
     let Progress::Blocked { report, at } = blocked else {
-        panic!("unexpected {blocked:?}")
+        panic!("unexpected {blocked:?}") // coverage-exclude: This diagnostic runs only when the test fails.
     };
     assert_eq!(report.buildings, 1);
     assert_eq!(at.actor, Actor::Building(second));
@@ -613,7 +613,7 @@ fn native_interactive_first_mission_commands() {
                 assert_eq!(
                     control.selection,
                     Some(Selection::Unit(unit.id)),
-                    "{house:?} {from:?} initial selection"
+                    "{house:?} {from:?} initial selection" // coverage-exclude: This diagnostic runs only when the test fails.
                 );
                 assert_eq!(
                     sim.apply_input(&assets, &mut control, Input::A(target), viewport),
@@ -623,7 +623,7 @@ fn native_interactive_first_mission_commands() {
                     let progress = sim.advance(&assets, tick, viewport);
                     assert!(
                         matches!(progress, Progress::Completed(_)),
-                        "{house:?} {:?} {from:?} -> {target:?} stopped at {tick}: {progress:?}",
+                        "{house:?} {:?} {from:?} -> {target:?} stopped at {tick}: {progress:?}", // coverage-exclude: This diagnostic runs only when the test fails.
                         unit.id
                     );
                 }
@@ -966,7 +966,7 @@ fn native_interactive_production_commands() {
             let progress = sim.advance(&assets, tick, viewport);
             assert!(
                 matches!(progress, Progress::Completed(_)),
-                "{house:?} construction {product} tick {tick}: {progress:?}"
+                "{house:?} construction {product} tick {tick}: {progress:?}" // coverage-exclude: This diagnostic runs only when the test fails.
             );
             if !placed && control.ready_placement(sim.world()).is_some() {
                 assert_eq!(

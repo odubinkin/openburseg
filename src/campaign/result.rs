@@ -580,8 +580,192 @@ impl CampaignEnding {
                     self.statistics_transition = Some(StatisticsTransition::Uploading(1));
                 }
             }
-            ResultPhase::Returned(_) => {}
+            ResultPhase::Returned(_) => {} // coverage-exclude: A returned result exits before the phase dispatch.
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        mission::{BuildingKind, Cell, HealthRatio, Setup, StructureMode, StructureSpawn},
+        test_fixtures,
+        world::scripts::GameRandom,
+    };
+
+    #[test]
+    fn late_defeat_uses_the_fallback_rival_only_without_a_qualifying_record() {
+        let assets = test_fixtures::assets();
+        for (house, rival, fallback, music) in [
+            (House::Harkonnen, House::Atreides, House::Ordos, 3),
+            (House::Ordos, House::Harkonnen, House::Atreides, 2),
+            (House::Atreides, House::Ordos, House::Harkonnen, 4),
+        ] {
+            for with_rival in [false, true] {
+                let mut setup = vec![Setup::Map(1)];
+                let colony = Cell { x: 32, y: 36 };
+                if with_rival {
+                    setup.push(Setup::Structure(StructureSpawn {
+                        owner: rival,
+                        kind: BuildingKind::from_id(9).unwrap(),
+                        cell: colony,
+                        mode: StructureMode::FindOrCreate {
+                            scenario_id: 29,
+                            declared_health: HealthRatio::from_raw(256),
+                        },
+                    }));
+                }
+                let mut world = World::initialize(
+                    test_fixtures::mission(house, 8, setup),
+                    &assets.catalog,
+                    &assets.battlefield,
+                    &assets.world_rules,
+                    &assets.programs,
+                )
+                .unwrap();
+                world.set_result_rival(rival);
+                assert_eq!(world.has_rival_structure_record(rival), with_rival);
+                let opponent = if with_rival { rival } else { fallback };
+                assert_eq!(ending_music(&world, false).unwrap(), (Some(opponent), music));
+                if let Some(id) = world.map.at(colony).building {
+                    world.demolish_building(&assets, id).unwrap();
+                    assert!(world.building(id).is_none());
+                    assert!(world.has_rival_structure_record(rival));
+                    assert_eq!(ending_music(&world, false).unwrap(), (Some(rival), music));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mission_results_require_a_finished_pass_and_reserve_the_final_rank_for_victory() {
+        let assets = test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 8).unwrap();
+        let simulation = MissionSimulation::new(world, GameRandom::new([121, 65, 137]), 0, u64::MAX);
+        assert!(MissionReport::capture(&assets.campaign, &simulation)
+            .unwrap_err()
+            .to_string()
+            .contains("mission still running"));
+        assert!(assets.campaign.rank(u16::MAX, false, 9).is_err());
+        assert!(assets.campaign.rank(u16::MAX, true, 8).is_err());
+        assert!(assets.campaign.rank(u16::MAX, true, 9).is_ok());
+        assert!(assets.campaign.rank(u16::MAX - 1, false, 8).is_ok());
+    }
+
+    #[test]
+    fn ending_music_checks_the_mission_owner_and_preserves_an_unmapped_rival() {
+        use crate::mission::HouseSetup;
+
+        let assets = test_fixtures::assets();
+        let mission = test_fixtures::mission(
+            House::Atreides,
+            8,
+            vec![
+                Setup::Map(1),
+                Setup::House(HouseSetup {
+                    house: House::Fremen,
+                    human: false,
+                    initial_credits: 583,
+                    credit_goal: 96,
+                    unit_limit: 6,
+                }),
+            ],
+        );
+        let mut world = World::initialize(
+            mission,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+        )
+        .unwrap();
+        assert!(!world.has_rival_structure_record(House::Fremen));
+        assert_eq!(
+            ending_music(&world, false).unwrap(),
+            (Some(House::Fremen), 4)
+        );
+        world.mission.house = House::Fremen;
+        assert!(ending_music(&world, false)
+            .unwrap_err()
+            .to_string()
+            .contains("noncampaign house"));
+    }
+
+    #[test]
+    fn result_observations_validate_the_next_view_and_keep_returned_state_still() {
+        use crate::presentation::campaign as raster;
+        use crate::presentation::live::Camera;
+
+        let assets = test_fixtures::assets();
+        let house = House::Atreides;
+        let mut world = World::from_assets(&assets, house, 8).unwrap();
+        world.mission.conditions.victory_flags = 4;
+        world.mission.conditions.ending_flags = 4;
+        world.houses[house.id()].credit_goal = 0;
+        let viewport = Camera::new(&world).viewport();
+        let mut simulation =
+            MissionSimulation::new(world, GameRandom::new([67, 143, 98]), 0, u64::MAX);
+        assert!((1..=600).any(|tick| {
+            simulation.advance(&assets, tick, viewport);
+            simulation.outcome() == MissionOutcome::Victory
+        }));
+        let mut ending = CampaignEnding::begin_at_with_control(
+            &assets,
+            &mut simulation,
+            viewport,
+            &mut Control::default(),
+        )
+        .unwrap();
+        assert!(raster::result(&assets, &ending)
+            .unwrap_err()
+            .to_string()
+            .contains("ceremony needs the live battlefield"));
+        let mut statistics = StatisticsScreen::begin(&assets.campaign, ending.report.clone());
+        statistics.background.fill(1);
+        let untransitioned = raster::statistics(&assets, &statistics).unwrap();
+        ending.phase = ResultPhase::Statistics(Box::new(statistics));
+        assert_eq!(raster::result(&assets, &ending).unwrap(), untransitioned);
+        let random = simulation.random();
+        let early = ending
+            .next_briefing(&assets, &mut simulation, 0)
+            .unwrap_err();
+        assert!(early
+            .to_string()
+            .contains("mission results have not returned"));
+        assert_eq!(simulation.random(), random);
+
+        ending.phase = ResultPhase::Banner(BannerState::default());
+        ending.banner_transition = Some(BannerTransition::BannerFade {
+            fade: PaletteFade::new([0; 64], [0; 64], 1),
+            displayed: [0; 64],
+        });
+        ending.report.stage = 10;
+        let error = ending
+            .step_inner(&assets, &mut simulation, false, |_, _, _, _| false)
+            .unwrap_err();
+        assert!(error.to_string().contains("briefing stage"));
+        assert!(matches!(ending.phase, ResultPhase::Banner(_)));
+
+        ending.phase = ResultPhase::Returned(Transition::Reload(9));
+        assert!(raster::result(&assets, &ending)
+            .unwrap_err()
+            .to_string()
+            .contains("result already acknowledged"));
+        let tick = simulation.session_display_tick();
+        let mut projected = false;
+        ending
+            .step_projected(&assets, &mut simulation, true, |_, _, _, _| { // coverage-exclude-start: A returned result never requests another projection.
+                projected = true
+            })
+            // coverage-exclude-end
+            .unwrap();
+        assert!(!projected);
+        assert_eq!(simulation.session_display_tick(), tick);
+        assert!(matches!(
+            ending.phase,
+            ResultPhase::Returned(Transition::Reload(9))
+        ));
     }
 }

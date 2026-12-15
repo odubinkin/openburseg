@@ -233,9 +233,10 @@ impl Host {
                             if let Err(e) = self
                                 .simulation
                                 .leave_control_mode(&self.assets, &mut self.control)
-                            {
+                            { // coverage-exclude-start: Settings runs between actor passes and retains a live selection until the validated campaign reload.
                                 eprintln!("OpenBurseg reload: {e}");
                                 return FrameFlow::Abort;
+                                // coverage-exclude-end
                             }
                             let retained_buttons = menu.last_polled_buttons();
                             self.pause_menu = None;
@@ -247,10 +248,12 @@ impl Host {
                                 retained_buttons,
                             ) {
                                 Ok(flow) => self.briefing_flow = Some(flow),
+                                // coverage-exclude-start: Reload uses a validated campaign or password destination; loaded briefing records, owner modes and phrases are complete for it.
                                 Err(e) => {
                                     eprintln!("OpenBurseg briefing: {e}");
                                     return FrameFlow::Abort;
                                 }
+                                // coverage-exclude-end
                             }
                             self.pause_clock.clear();
                             break;
@@ -259,9 +262,10 @@ impl Host {
                             if let Err(e) = self
                                 .simulation
                                 .leave_control_mode(&self.assets, &mut self.control)
-                            {
+                            { // coverage-exclude-start: Settings runs between actor passes and retains a live selection until the validated password handoff.
                                 eprintln!("OpenBurseg finale: {e}");
                                 return FrameFlow::Abort;
+                                // coverage-exclude-end
                             }
                             match Finale::begin(
                                 self.simulation.world().mission.house,
@@ -269,10 +273,12 @@ impl Host {
                                 menu.last_polled_buttons(),
                             ) {
                                 Ok(scene) => self.finale = Some(scene),
+                                // coverage-exclude-start: Finale::begin only rejects nonplayable houses, which mission loading rejects before Settings can open.
                                 Err(e) => {
                                     eprintln!("OpenBurseg finale: {e}");
                                     return FrameFlow::Abort;
                                 }
+                                // coverage-exclude-end
                             }
                             self.pause_menu = None;
                             self.pause_clock.clear();
@@ -356,7 +362,7 @@ impl Host {
                             return FrameFlow::Abort;
                         }
                     }
-                }
+                } // coverage-exclude: The tick loop starts with a screen, and removing the active screen breaks the loop before another poll.
             }
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);

@@ -151,7 +151,7 @@ fn field_skips_registration_reveal_for_unissued_shared_slot_without_build() {
     assert_eq!(
         *world.map.at(cell),
         before,
-        "the occupied selector must skip mode-one reveal"
+        "the occupied selector must skip mode-one reveal" // coverage-exclude: The diagnostic is evaluated only if the test fails.
     );
 
     world.map.clear_registration_target(cell);

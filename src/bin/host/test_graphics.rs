@@ -1,0 +1,153 @@
+//! In-memory graphics and input for driving the native host one frame at a time.
+
+pub(super) use macroquad::prelude::{
+    vec2, Color, DrawTextureParams, FilterMode, KeyCode, MouseButton, BLACK, WHITE,
+};
+use std::{
+    cell::RefCell,
+    future::{poll_fn, Future},
+    pin::Pin,
+    task::{Context, Poll, Waker},
+};
+
+#[derive(Clone, Copy)]
+pub(super) struct Frame {
+    pub elapsed: f32,
+    pub window: (f32, f32),
+    pub mouse: (f32, f32),
+    pub keys: &'static [KeyCode],
+    pub buttons: &'static [MouseButton],
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Self {
+            elapsed: 0.020,
+            window: (960.0, 672.0),
+            mouse: (-1.0, -1.0),
+            keys: &[],
+            buttons: &[],
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Draw {
+    pub pixels: Vec<u8>,
+    pub position: (f32, f32),
+    pub size: (f32, f32),
+}
+
+#[derive(Default)]
+struct State {
+    frame: Frame,
+    previous: Frame,
+    draw: Option<Draw>,
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+pub(super) fn step<F: Future>(task: Pin<&mut F>, frame: Frame) -> (Poll<F::Output>, Option<Draw>) {
+    STATE.with_borrow_mut(|state| {
+        state.previous = state.frame;
+        state.frame = frame;
+        state.draw = None;
+    });
+    let result = task.poll(&mut Context::from_waker(Waker::noop()));
+    let draw = STATE.with_borrow_mut(|state| state.draw.take());
+    (result, draw)
+}
+
+pub(super) struct Texture2D(RefCell<Vec<u8>>);
+
+impl Texture2D {
+    pub fn from_rgba8(width: u16, height: u16, bytes: &[u8]) -> Self {
+        let texture = Self(RefCell::new(Vec::new()));
+        texture.update_from_bytes(u32::from(width), u32::from(height), bytes);
+        texture
+    }
+
+    pub fn update_from_bytes(&self, width: u32, height: u32, bytes: &[u8]) {
+        assert_eq!(bytes.len(), width as usize * height as usize * 4);
+        let mut pixels = self.0.borrow_mut();
+        pixels.clear();
+        pixels.extend_from_slice(bytes);
+    }
+
+    pub fn set_filter(&self, mode: FilterMode) {
+        assert!(matches!(mode, FilterMode::Nearest));
+    }
+}
+
+pub(super) fn draw_texture_ex(
+    texture: &Texture2D,
+    x: f32,
+    y: f32,
+    _tint: Color,
+    params: DrawTextureParams,
+) {
+    let size = params.dest_size.unwrap();
+    STATE.with_borrow_mut(|state| {
+        state.draw = Some(Draw {
+            pixels: texture.0.borrow().clone(),
+            position: (x, y),
+            size: (size.x, size.y),
+        });
+    });
+}
+
+pub(super) fn clear_background(_color: Color) {
+    STATE.with_borrow_mut(|state| state.draw = None);
+}
+
+pub(super) fn show_mouse(_visible: bool) {}
+
+pub(super) async fn next_frame() {
+    let mut yielded = false;
+    poll_fn(|cx| {
+        if std::mem::replace(&mut yielded, true) {
+            Poll::Ready(())
+        } else {
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        }
+    })
+    .await;
+}
+
+pub(super) fn get_frame_time() -> f32 {
+    STATE.with_borrow(|state| state.frame.elapsed)
+}
+
+pub(super) fn screen_width() -> f32 {
+    STATE.with_borrow(|state| state.frame.window.0)
+}
+
+pub(super) fn screen_height() -> f32 {
+    STATE.with_borrow(|state| state.frame.window.1)
+}
+
+pub(super) fn mouse_position() -> (f32, f32) {
+    STATE.with_borrow(|state| state.frame.mouse)
+}
+
+pub(super) fn is_key_down(key: KeyCode) -> bool {
+    STATE.with_borrow(|state| state.frame.keys.contains(&key))
+}
+
+pub(super) fn is_key_pressed(key: KeyCode) -> bool {
+    STATE
+        .with_borrow(|state| state.frame.keys.contains(&key) && !state.previous.keys.contains(&key))
+}
+
+pub(super) fn is_mouse_button_down(button: MouseButton) -> bool {
+    STATE.with_borrow(|state| state.frame.buttons.contains(&button))
+}
+
+pub(super) fn is_mouse_button_pressed(button: MouseButton) -> bool {
+    STATE.with_borrow(|state| {
+        state.frame.buttons.contains(&button) && !state.previous.buttons.contains(&button)
+    })
+}

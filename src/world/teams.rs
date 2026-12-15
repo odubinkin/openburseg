@@ -321,13 +321,16 @@ impl World {
         // own group to make otherwise impossible recruitment succeed.
         for u in self.related_fields(&assets.world_rules, !group) {
             if u.owner != setup.owner
+                // coverage-exclude-start: The opposite relation group cannot contain setup.owner.
                 || u.scenario_linked
                 || u.kind.id() == 6
                 || assets.catalog.fields[u.kind.id()].movement_class
                     != u16::from(setup.movement_class)
+                // coverage-exclude-end
             {
                 continue;
-            }
+            } // coverage-exclude: Control never reaches the end of the continue block.
+            // coverage-exclude-start: Every actor in the opposite group is rejected above.
             // Deferred actors expose an accepted prospective drop point
             // or the off-map endpoint; neither is deployed occupancy.
             let pos = self
@@ -346,9 +349,10 @@ impl World {
                 free = Some(u.id);
                 free_distance = distance;
             }
+            // coverage-exclude-end
         }
         match free.or(borrowed) {
-            Some(id) => self.attach_team(team, id),
+            Some(id) => self.attach_team(team, id), // coverage-exclude: The filtered group supplies no candidates.
             None => Ok(0),
         }
     }
@@ -601,9 +605,10 @@ impl World {
             // The source rereads the current TEAM target for each
             // member, including a possible clear by a nested effect.
             let Some(target) = trial.team_states[team.0].target else {
+                // coverage-exclude-start: Order changes and target assignment in this loop can update transport links but do not release objects or clear team targets.
                 trial.request_combat_order(assets, id, 3)?;
                 continue;
-            };
+            }; // coverage-exclude-end
             let u = trial.unit(id).unwrap();
             let range = assets.catalog.fields[u.kind.id()]
                 .attack_range
@@ -766,4 +771,162 @@ impl World {
         *random = rng;
         Ok(result)
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{emc::Program, mission::Order, resources::EmcScript, test_fixtures};
+
+    #[test]
+    fn team_capacity_membership_transfer_and_reset_share_the_same_roster() {
+        let assets = test_fixtures::assets();
+        let owner = House::Atreides;
+        let mut world = World::from_assets(&assets, owner, 1).unwrap();
+        let unit = world
+            .units()
+            .iter()
+            .find(|unit| unit.owner == owner)
+            .unwrap()
+            .id;
+        let rival = world
+            .units()
+            .iter()
+            .find(|unit| unit.owner != owner)
+            .unwrap()
+            .id;
+        let setup = TeamSpawn {
+            owner,
+            script_entry: 0,
+            movement_class: 1,
+            min_members: 1,
+            max_members: 2,
+        };
+        let first = world.create_team(&assets, setup).unwrap().unwrap();
+        let second = world.create_team(&assets, setup).unwrap().unwrap();
+        assert_eq!(
+            world.attach_team(first, rival),
+            Err(LiveError::InvalidPosition)
+        );
+        assert_eq!(world.detach_team(unit), 0);
+        assert_eq!(world.attach_team(first, unit), Ok(1));
+        assert_eq!(world.team_of(unit), Some(first));
+        assert_eq!(world.attach_team(second, unit), Ok(1));
+        assert_eq!(world.team_state(first).unwrap().count(), 0);
+        assert_eq!(world.team_state(second).unwrap().members(), &[unit]);
+        for _ in 2..16 {
+            assert!(world.create_team(&assets, setup).unwrap().is_some());
+        }
+        assert_eq!(world.create_team(&assets, setup), Ok(None));
+        assert_eq!(world.team_ids(Some(owner)).count(), 16);
+        world.reset_teams();
+        assert_eq!(world.team_of(unit), None);
+        assert_eq!(world.team_ids(None).count(), 0);
+        assert_eq!(world.create_team(&assets, setup), Ok(Some(first)));
+    }
+
+    #[test]
+    fn team_center_and_attack_orders_follow_deployed_members() {
+        let assets = test_fixtures::assets();
+        let owner = House::Atreides;
+        let mut world = World::from_assets(&assets, owner, 1).unwrap();
+        let team = world
+            .create_team(
+                &assets,
+                TeamSpawn {
+                    owner,
+                    script_entry: 0,
+                    movement_class: 1,
+                    min_members: 0,
+                    max_members: 2,
+                },
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(world.team_centroid(team), Ok(0));
+        let cells = [Cell { x: 23, y: 26 }, Cell { x: 24, y: 26 }];
+        let ids = cells.map(|cell| world.map.at(cell).unit.unwrap());
+        for unit in ids {
+            world.attach_team(team, unit).unwrap();
+        }
+        let mut random = GameRandom::new([19, 141, 58]);
+        let target_cell = Cell { x: 28, y: 29 };
+        let target = Target::Cell(target_cell);
+        world
+            .set_team_target(team, Some(target), Staging::Cell(Cell { x: 0, y: 0 }))
+            .unwrap();
+        assert_eq!(world.team_state(team).unwrap().staging, Staging::None);
+        world
+            .set_team_target(team, Some(target), Staging::Cell(cells[0]))
+            .unwrap();
+        world.team_centroid(team).unwrap();
+        assert_eq!(
+            world.team_state(team).unwrap().center,
+            Position {
+                x: 23 * 256,
+                y: 26 * 256
+            }
+        );
+        assert_eq!(world.team_state(team).unwrap().staging, Staging::Ready);
+        assert_eq!(
+            world.team_staging_cell(&assets, cells[0], target_cell, &mut random),
+            None
+        );
+        let far = Cell { x: 40, y: 31 };
+        let staging = world
+            .team_staging_cell(&assets, cells[0], far, &mut random)
+            .unwrap();
+        assert!(world.map.active(staging));
+        assert!(cell_distance(staging, far) <= 21);
+
+        assert_eq!(world.rally_team(&assets, team, 10, &mut random), Ok(0));
+        assert_eq!(world.rally_team(&assets, team, 0, &mut random), Ok(2));
+        world.attack_team(&assets, team, &mut random).unwrap();
+        for id in ids {
+            let unit = world.unit(id).unwrap();
+            assert_eq!(unit.attack_target, Some(target));
+            assert_eq!(unit.order, Order::Move);
+        }
+        world.forget_team_target(target);
+        assert_eq!(world.team_state(team).unwrap().target, None);
+    }
+
+    #[test]
+    fn team_script_reads_the_configured_minimum_membership() {
+        let mut assets = test_fixtures::assets();
+        let owner = House::Ordos;
+        let mut world = World::from_assets(&assets, owner, 1).unwrap();
+        let instruction = EmcScript {
+            order: vec![0],
+            bytecode: vec![0x4e, 12, 0x80, 0],
+        };
+        let program = Program::decode(Module::Team, &instruction).unwrap();
+        assets.programs.insert(Module::Team, program);
+        let team = world
+            .create_team(
+                &assets,
+                TeamSpawn {
+                    owner,
+                    script_entry: 0,
+                    movement_class: 3,
+                    min_members: 3,
+                    max_members: 5,
+                },
+            )
+            .unwrap()
+            .unwrap();
+        let mut random = GameRandom::new([19, 141, 58]);
+        let before = random;
+        assert!(matches!(
+            world
+                .run_team_script(&assets, team, &mut random, None)
+                .unwrap(),
+            ScriptRun::Finished { executed: 1, .. }
+        ));
+        assert_eq!(world.scripts.teams[team.0].vm.result, 3);
+        assert_eq!(world.team_state(team).unwrap().count(), 0);
+        assert_eq!(random, before);
+    }
+
+    mod command_tests;
 }

@@ -136,6 +136,15 @@ fn semantic_record_decoding_preserves_source_order_and_rules() {
     assert_eq!(HealthRatio(128).initial_health(101), 50);
     assert_eq!(HealthRatio(256).initial_health(101), 101);
     assert_eq!(Heading(224).octant(), 7);
+    assert_eq!(Heading(224).turns(), 0.875);
+}
+
+#[test]
+fn auxiliary_records_preserve_words_outside_the_cell_index_range() {
+    let mut scenario = sample();
+    scenario.records[0] = record(0x0146, &[2, 4207, 65211]);
+    let mission = MissionDefinition::decode(House::Atreides, 1, &scenario, &TEST_TAGS).unwrap();
+    assert_eq!(mission.setup[0], Setup::AuxiliaryList(vec![4207, 65211]));
 }
 
 #[test]
@@ -154,6 +163,79 @@ fn invalid_records_are_not_silently_interpreted() {
     let mut scenario = sample();
     scenario.records[0].values[0] = 3;
     assert!(MissionDefinition::decode(House::Atreides, 1, &scenario, &TEST_TAGS).is_err());
+}
+
+#[test]
+fn scenario_errors_identify_the_rejected_header_or_record() {
+    let error = owner_group(&[], 6, &[None; 6]).unwrap_err();
+    assert!(error.to_string().contains("unknown owner group"));
+
+    let decode = |stage, scenario: &Scenario| {
+        MissionDefinition::decode(House::Atreides, stage, scenario, &TEST_TAGS)
+            .unwrap_err()
+            .to_string()
+    };
+    assert!(decode(10, &sample()).contains("invalid campaign stage"));
+
+    let mut scenario = sample();
+    scenario.scalars[1] = 2;
+    assert!(decode(1, &scenario).contains("unknown scenario region"));
+    scenario.scalars[1] = 1;
+    scenario.scalars[2] = 4096;
+    assert!(decode(1, &scenario).contains("invalid scenario cell index"));
+
+    let mut scenario = sample();
+    scenario.strings[0] = b"unfinished label".to_vec();
+    assert!(decode(1, &scenario).contains("unterminated header label"));
+    scenario.strings[0] = b"wrong\x17label\0".to_vec();
+    assert!(decode(1, &scenario).contains("invalid header label"));
+
+    for (index, replacement, message) in [
+        (0, record(0x0142, &[]), "empty counted list"),
+        (0, record(0x0153, &[18]), "invalid or repeated map selector"),
+        (
+            3,
+            record(0x03f1, &[4]),
+            "unexpected value for owner subtype",
+        ),
+        (
+            8,
+            record(0x0801, &[1, 13, 128, 65, 256, 3]),
+            "invalid direction",
+        ),
+        (9, record(0x0947, &[66, 1, 200]), "invalid building type"),
+        (
+            11,
+            record(0x0a01, &[1, 7, 6, 0x802b]),
+            "invalid reinforcement delay",
+        ),
+        (11, record(0x0b01, &[]), "unsupported scenario record"),
+    ] {
+        let mut scenario = sample();
+        scenario.records[index] = replacement;
+        assert!(decode(1, &scenario).contains(message), "{message}");
+    }
+}
+
+#[test]
+fn mission_loading_checks_scenario_presence_and_map_geometry() {
+    let mut assets = crate::test_fixtures::assets();
+    let name = crate::assets::scenario_name('A', 1).unwrap();
+    let mut scenario = assets.scenarios.remove(&name).unwrap();
+    let failure = |assets: &GameAssets| {
+        MissionDefinition::from_assets(assets, House::Atreides, 1)
+            .unwrap_err()
+            .to_string()
+    };
+    assert!(failure(&assets).contains("missing campaign scenario"));
+    let mission =
+        MissionDefinition::decode(House::Atreides, 1, &scenario, &assets.team_tags).unwrap();
+    scenario.scalars[1] = u16::from(mission.region == Region::Full);
+    scenario.scalars[2..4].copy_from_slice(&[88, 152]);
+    assets.scenarios.insert(name, scenario);
+    assert!(failure(&assets).contains("map dimensions differ from scenario region"));
+    assets.battlefield.maps.clear();
+    assert!(failure(&assets).contains("missing map"));
 }
 
 #[test]

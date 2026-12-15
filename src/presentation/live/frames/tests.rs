@@ -1,6 +1,100 @@
 use super::*;
 use crate::mission::House;
 
+mod selection;
+mod modal_callbacks;
+
+#[test]
+fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
+    use crate::{
+        pause::PauseMenu,
+        presentation::{
+            live::navigation::Button,
+            palette::{FadeDirection, RasterFade},
+        },
+        test_fixtures,
+        world::{scheduler::MissionSimulation, scripts::GameRandom},
+    };
+
+    let assets = test_fixtures::mission_return_assets();
+    let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let mut sim = MissionSimulation::new(world, GameRandom::new([19, 141, 58]), 17, u64::MAX);
+    let mut camera = Camera::new(sim.world());
+    let mut navigation = Navigation::new(camera.initial_cursor(sim.world()));
+    let control = Control::default();
+    let mut frames = MissionFrames::default();
+    frames.seed_battlefield(&assets, sim.world(), camera, &control, &navigation, 0, 17);
+    let initial = frames.raster(&assets).unwrap();
+    let start_point = navigation.point();
+    let mut fade = RasterFade::new(
+        initial,
+        assets.battlefield.atlas.palette,
+        FadeDirection::Black,
+    );
+    let finished_at = (1..=32)
+        .find(|_| {
+            frames
+                .observe_settings_fade(
+                    &mut fade,
+                    &assets,
+                    &mut sim,
+                    &control,
+                    &mut camera,
+                    &mut navigation,
+                    [8, 0],
+                )
+                .unwrap()
+        })
+        .unwrap();
+    assert!(finished_at >= 25);
+    assert!(fade
+        .raster()
+        .rgba
+        .chunks_exact(4)
+        .all(|pixel| pixel == [0, 0, 0, 255]));
+    assert_ne!(navigation.point(), start_point);
+    assert_eq!(sim.game_tick(), 17);
+
+    let still_visible = frames.published().unwrap().clone();
+    let mut loading = sim.return_loading(&assets);
+    let mut completed = false;
+    for _ in 0..16 {
+        let previous = frames.prepared().unwrap().clone();
+        completed = frames.observe_return_loading(
+            &mut loading,
+            &assets,
+            &mut sim,
+            &control,
+            &mut camera,
+            &mut navigation,
+            Some([0, 8]),
+        );
+        if completed {
+            assert_eq!(frames.published().unwrap().tick, previous.tick);
+            assert_eq!(frames.published().unwrap().camera, previous.camera);
+            assert!(frames.prepared().unwrap().tick > previous.tick);
+            break;
+        }
+        assert_eq!(frames.published(), Some(&still_visible));
+    }
+    assert!(completed);
+    assert_eq!(sim.game_tick(), 17);
+
+    let mut menu = PauseMenu::open(&assets, &mut sim, 0).unwrap();
+    frames.project_password_battlefield(
+        &assets,
+        &mut sim,
+        &control,
+        &mut camera,
+        &mut navigation,
+        &mut menu,
+        [0, 0],
+        16,
+    );
+    assert_eq!(menu.last_polled_buttons(), 16);
+    assert_eq!(navigation.queued_controller_button(), Some(Button::B));
+}
+
 #[test]
 fn native_radar_frame_publication_retains_geometry_across_image_changes() {
     use crate::test_fixtures::{radar_pixel, RADAR_OFF, RADAR_ON};
@@ -247,6 +341,10 @@ fn native_frame_publication_retains_input_tail_hud() {
     );
     assert!(has_primary(frames.prepared().unwrap()));
     assert!(!has_primary(frames.published().unwrap()));
+    let history = std::mem::take(&mut frames.history);
+    frames.publish_prepared(&assets, &world, 1000);
+    assert!(has_primary(frames.published().unwrap()));
+    frames.history = history;
     frames.refresh_hud(&assets, &world, &none);
     frames.publish_prepared(&assets, &world, 1000);
     frames.prepare(
@@ -287,9 +385,15 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         Some((&mut SpriteTimeline::default(), 0)),
     )
     .unwrap();
-    let first_difference = initial_raster.rgba.chunks_exact(4).zip(direct.rgba.chunks_exact(4))
+    let first_difference = initial_raster
+        .rgba
+        .chunks_exact(4)
+        .zip(direct.rgba.chunks_exact(4))
         .position(|(a, b)| a != b);
-    assert_eq!(first_difference, None, "the initial publication differs from direct rendering");
+    assert_eq!(
+        first_difference, None,
+        "the initial publication differs from direct rendering" // coverage-exclude: This diagnostic runs only when the test fails.
+    );
     let original_surface = frames.published_terrain().unwrap().clone();
     let original_background = original_surface.raster(&assets).unwrap();
     let mut changed_cells = 0;
@@ -382,7 +486,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
     );
     assert_eq!(
         frames, stable,
-        "a duplicate observation cannot replace prepared state"
+        "a duplicate observation cannot replace prepared state" // coverage-exclude: This diagnostic runs only when the test fails.
     );
     let a = frames.raster(&assets).unwrap();
     assert_eq!(
@@ -437,4 +541,436 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
     frames.seed_battlefield(&assets, &world, camera, &ctl, &nav, 4000, 8);
     assert_eq!(frames.published(), frames.prepared());
     assert_eq!(frames.published().unwrap().tick, 8);
+}
+
+#[test]
+fn field_selection_loss_hides_the_retained_marker_without_replacing_the_primary_cursor() {
+    use crate::{
+        mission::{FieldKind, Heading},
+        world::{allocation::FieldPresence, scripts::GameRandom},
+    };
+
+    let assets = crate::test_fixtures::assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let enemy = world
+        .create_positioned_ground(
+            &assets,
+            House::Harkonnen,
+            FieldKind::from_id(9).unwrap(),
+            Cell { x: 22, y: 26 },
+            Heading::from_byte(59),
+            FieldPresence::Deployed,
+            &mut GameRandom::new([75, 125, 38]),
+        )
+        .unwrap()
+        .unwrap();
+    let camera = Camera::new(&world);
+    let nav = Navigation::new(camera.initial_cursor(&world));
+    let mut frames = MissionFrames::default();
+    let selected = Some(Selection::Unit(enemy));
+    let mut control = Control {
+        selection: selected,
+        ..Control::default()
+    };
+    frames.seed_battlefield(&assets, &world, camera, &control, &nav, 100, 0);
+    frames.apply_field_selection_loss(&assets, &world, &mut control);
+    assert_eq!(control.selection, selected);
+    assert!(frames.cursor_state().visible(1));
+
+    frames.observe_cursor_action(selected, None);
+    assert!(!frames.cursor_state().visible(1));
+    frames.refresh_hud(&assets, &world, &control);
+    assert!(frames.cursor_state().visible(1));
+    let primary = frames.cursor_state().keys()[0];
+    world.release_unit(&assets, enemy).unwrap();
+    frames.refresh_hud(&assets, &world, &control);
+    assert_eq!(control.selection, selected);
+    frames.apply_field_selection_loss(&assets, &world, &mut control);
+    assert_eq!(control.selection, None);
+    assert!(!frames.cursor_state().visible(1));
+    assert_eq!(frames.cursor_state().keys()[0], primary);
+}
+
+#[test]
+fn duplicate_mission_entry_keeps_the_first_published_frame() {
+    let assets = crate::test_fixtures::assets();
+    let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let camera = Camera::new(&world);
+    let navigation = Navigation::new(camera.initial_cursor(&world));
+    let mut frames = MissionFrames::default();
+    let mut control = Control::default();
+
+    frames.apply_field_selection_loss(&assets, &world, &mut control);
+    assert_eq!(
+        frames.navigation_mode(&assets, &world, &control, camera, &navigation),
+        navigation.mode(&assets, &world, &control, camera)
+    );
+    frames.seed_mission_entry(&assets, &world, camera, &navigation, (83, 57), 217, 2);
+    let first = frames.published().unwrap().clone();
+
+    frames.seed_mission_entry(&assets, &world, camera, &navigation, (187, 67), 901, 3);
+    assert_eq!(frames.published(), Some(&first));
+}
+
+#[test]
+fn frigate_raster_uses_the_image_bank_saved_with_the_sprite_snapshot() {
+    use crate::battlefield::TileRef;
+
+    let assets = crate::test_fixtures::mission_return_assets();
+    let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let mut camera = Camera::new(&world);
+    let terrain = TerrainSnapshot::capture(&world, camera);
+    let actor = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+    let (x, y) = (103, 72);
+    let mut snapshot = SpriteFrameSnapshot {
+        tick: 12,
+        camera,
+        pieces: vec![FramePiece {
+            id: DescriptorId::UnitBody(actor),
+            piece: SpritePiece {
+                cull_width: 8,
+                cull_height: 8,
+                x: 0,
+                y: 0,
+                size: 0,
+                tile: TileRef(assets.battlefield.sprites.frigate_variants[0].first),
+            },
+            position: (x, y),
+            graphic: Some(PieceGraphic::FrigateBank),
+        }],
+        cursor_banks: None,
+        frigate_variant: Some(0),
+        shared_sprite_images: SharedSpriteImages::default(),
+    };
+    assert!(snapshot.pieces()[0].private_graphic().is_none());
+    let first = snapshot.raster(&assets, &terrain).unwrap();
+    snapshot.frigate_variant = Some(1);
+    let next = snapshot.raster(&assets, &terrain).unwrap();
+    assert_ne!(first.rgba, next.rgba);
+    for (index, (before, after)) in first
+        .rgba
+        .chunks_exact(4)
+        .zip(next.rgba.chunks_exact(4))
+        .enumerate()
+    {
+        if before != after {
+            assert!((x..x + 8).contains(&((index % WIDTH) as i32)));
+            assert!((y..y + 8).contains(&((index / WIDTH) as i32)));
+        }
+    }
+    camera.displace(32, 0);
+    assert!(snapshot
+        .raster(&assets, &TerrainSnapshot::capture(&world, camera))
+        .unwrap_err()
+        .to_string()
+        .contains("viewport mismatch"));
+}
+
+#[test]
+fn observed_sprite_banks_change_images_while_preserving_prepared_geometry() {
+    use crate::{
+        battlefield::{TileChunk, sprites::SharedSpriteBank},
+        mission::{FieldKind, Heading, HealthRatio, MissionDefinition, Order, Setup, UnitSpawn},
+        test_fixtures,
+        world::{combat::Shot, geometry::Position, scripts::GameRandom, traversal::Target},
+    };
+
+    let mut assets = test_fixtures::mission_return_assets();
+    let ship = &mut assets.battlefield.animations.fields[26];
+    ship.mode = 1;
+    for (index, direction) in assets
+        .battlefield
+        .animations
+        .directions
+        .octants
+        .iter_mut()
+        .enumerate()
+    {
+        direction.variant = if index == 0 { 0 } else { 2 };
+    }
+    let sprites = &mut assets.battlefield.sprites;
+    let variants = sprites.frigate_variants.clone();
+    sprites.slots[usize::from(ship.base)].frame =
+        Some(test_fixtures::sprite_frame(variants[0].first));
+    for (kind, slot, graphic) in [(19, 0x116, &variants[0]), (20, 0x117, &variants[1])] {
+        let animation = &mut assets.battlefield.animations.fields[kind];
+        animation.base = slot;
+        animation.mode = 0;
+        sprites.slots[usize::from(slot)].frame = Some(test_fixtures::sprite_frame(graphic.first));
+        sprites.slots[usize::from(slot)].graphic = Some(graphic.clone());
+    }
+
+    let house = House::Atreides;
+    let mut mission = MissionDefinition::from_assets(&assets, house, 1).unwrap();
+    mission.setup.push(Setup::Unit(UnitSpawn {
+        owner: house,
+        kind: FieldKind::from_id(26).unwrap(),
+        health: HealthRatio::from_raw(256),
+        cell: Cell { x: 25, y: 25 },
+        heading: Heading::from_byte(0),
+        order: Order::Guard,
+    }));
+    let mut world = World::initialize(
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
+    let frigate = world
+        .units()
+        .iter()
+        .find(|unit| unit.kind.id() == 26)
+        .unwrap()
+        .id;
+    let mut rng = GameRandom::new([109, 67, 233]);
+    let mut launch = |world: &mut World, kind| {
+        world
+            .spawn_projectile(
+                &assets,
+                Shot {
+                    origin: Position::center(Cell { x: 25, y: 27 }),
+                    kind: FieldKind::from_id(kind).unwrap(),
+                    owner: house,
+                    strength: 27,
+                    target: Target::Cell(Cell { x: 29, y: 26 }),
+                    source: None,
+                    heavy_bullet: false,
+                },
+                &mut rng,
+            )
+            .unwrap()
+            .unwrap()
+    };
+    let missile = launch(&mut world, 19);
+    let camera = Camera::new(&world);
+    let nav = Navigation::new(camera.initial_cursor(&world));
+    let mut frames = MissionFrames::default();
+    frames.seed_battlefield(&assets, &world, camera, &Control::default(), &nav, 17, 1);
+    let prepared = frames.prepared().unwrap().clone();
+    assert_eq!(prepared.frigate_variant, Some(0));
+    let body = |frame: &SpriteFrameSnapshot, id| {
+        frame
+            .pieces()
+            .iter()
+            .find(|p| p.id == DescriptorId::UnitBody(id))
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        body(&prepared, frigate).graphic,
+        Some(PieceGraphic::FrigateBank)
+    );
+    assert_eq!(
+        body(&prepared, missile).graphic,
+        Some(PieceGraphic::SharedBank(SharedSpriteBank::Missile))
+    );
+    frames.observe_battlefield(&assets, &mut world, 17);
+    let pixels = |frame: &SpriteFrameSnapshot, id| -> TileChunk {
+        body(frame, id).private_graphic().unwrap().clone()
+    };
+    let first = frames.published().unwrap().clone();
+    assert_eq!(pixels(&first, frigate), variants[0]);
+    assert_eq!(pixels(&first, missile), variants[0]);
+
+    world
+        .request_turn(&assets, frigate, Heading::from_byte(64), false)
+        .unwrap();
+    for _ in 0..6 {
+        world.turn_unit(&assets, frigate).unwrap();
+    }
+    assert_eq!(world.map.frigate_variant(), Some(2));
+    launch(&mut world, 20);
+    frames.publish_prepared(&assets, &world, 17);
+    assert_eq!(frames.published().unwrap().frigate_variant, Some(2));
+    assert_eq!(
+        frames.published().unwrap().shared_sprite_images,
+        world.map.shared_sprite_images()
+    );
+    frames.observe_battlefield(&assets, &mut world, 17);
+    let published = frames.published().unwrap();
+    assert_eq!(pixels(published, frigate), variants[2]);
+    assert_eq!(pixels(published, missile), variants[1]);
+    assert_eq!(
+        body(published, frigate).position,
+        body(&first, frigate).position
+    );
+    assert_eq!(
+        body(published, missile).position,
+        body(&first, missile).position
+    );
+    assert_eq!(pixels(&first, frigate), variants[0]);
+    assert_eq!(pixels(&first, missile), variants[0]);
+    assert_eq!(frames.prepared(), Some(&prepared));
+}
+
+#[test]
+fn panel_reveal_refreshes_primary_cursor_art_without_publishing_the_secondary_early() {
+    use crate::presentation::live::cursor::{CursorImage, CursorShape};
+
+    let assets = crate::test_fixtures::assets();
+    let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let camera = Camera::new(&world);
+    let nav = Navigation::new(camera.initial_cursor(&world));
+    let control = Control::default();
+    let mut frames = MissionFrames::default();
+    frames.seed_battlefield(&assets, &world, camera, &control, &nav, 100, 0);
+    let house = world.mission.house;
+    frames
+        .cursor_state
+        .request(&assets, house, CursorShape::Slot(0), Some(29));
+    frames.cursor_state.show(1);
+    frames.cursor_state.advance();
+    let pending = frames.cursor_state.pending(1);
+    assert_eq!(pending, Some((CursorImage::Slot(29), true)));
+    assert!(frames.cursor_state.deferred_show(1));
+
+    frames.resume_after_panel();
+    frames.seed_battlefield(&assets, &world, camera, &control, &nav, 1_000_003, 1);
+    assert_eq!(frames.cursor_state.pending(1), pending);
+    assert!(frames.cursor_state.deferred_show(1));
+    assert!(!frames.cursor_state.visible(1));
+    frames.publish_battlefield(&assets, &world, 1_000_003);
+    assert_eq!(frames.cursor_state.pending(1), None);
+    assert!(frames.cursor_state.visible(1));
+    assert_eq!(
+        frames.published().unwrap().cursor_banks().unwrap().0[1],
+        CursorImage::Slot(29)
+    );
+}
+
+#[test]
+fn observing_a_boundary_impact_updates_retained_terrain_without_repainting_the_world_map() {
+    use crate::world::{geometry::Position, scripts::GameRandom};
+
+    let assets = crate::test_fixtures::mission_return_assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let camera = Camera { x: 52 * 32, y: 0 };
+    let nav = Navigation::new(camera.initial_cursor(&world));
+    let mut frames = MissionFrames::default();
+    frames.seed_mission_entry(&assets, &world, camera, &nav, nav.point(), 210, 0);
+    assert!(frames.published().unwrap().pieces().is_empty());
+    let wrapped = Cell { x: 59, y: 1 };
+    let original = *world.map.at(wrapped);
+    world.starport.price_timer = 40;
+    world
+        .impact(
+            &assets,
+            1,
+            Position {
+                x: 59 * 256 + 128,
+                y: 65 * 256 + 128,
+            },
+            assets.catalog.buildings[14].stats.max_health,
+            None,
+            &mut GameRandom::new([19, 141, 58]),
+        )
+        .unwrap();
+    assert_eq!(*world.map.at(wrapped), original);
+    frames.observe_battlefield(&assets, &mut world, 210);
+    let terrain = frames.published_terrain().unwrap();
+    let pat = terrain.pattern(wrapped).unwrap();
+    assert_eq!(pat.metatiles(0).0, assets.world_rules.wall_base);
+    assert_eq!(pat.metatiles(15).0, assets.world_rules.wall_base);
+
+    let misaligned = TerrainSnapshot::capture(
+        &world,
+        Camera {
+            x: camera.x + 1,
+            ..camera
+        },
+    );
+    assert!(frames
+        .published()
+        .unwrap()
+        .raster(&assets, &misaligned)
+        .is_err());
+}
+
+#[test]
+fn a_bloom_restores_logical_ground_while_the_display_retains_its_previous_tiles() {
+    use crate::{
+        mission::{MissionDefinition, Setup},
+        world::{combat::BloomMode, scripts::GameRandom},
+    };
+
+    let mut assets = crate::test_fixtures::mission_return_assets();
+    let base = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let camera = Camera { x: 0, y: 0 };
+    let cell = Cell { x: 4, y: 3 };
+    let original = base.map.original_ground(cell);
+    assert_ne!(u16::from(original), assets.world_rules.ground_patch);
+    // Rock accepts the ground restoration without also gaining a spice layer.
+    assets.battlefield.classes[usize::from(original)] = 4;
+    let mut mission = MissionDefinition::from_assets(&assets, House::Atreides, 1).unwrap();
+    mission.setup.push(Setup::GroundPatch(vec![cell]));
+    let mut world = World::initialize(
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
+    world.hide_shroud = true;
+    let logical = u16::from(world.map.original_ground(cell));
+    let previous = assets.world_rules.ground_patch;
+    assert_eq!(world.map.at(cell).ground, previous);
+    let nav = Navigation::new(camera.initial_cursor(&world));
+    let mut frames = MissionFrames::default();
+    frames.seed_mission_entry(&assets, &world, camera, &nav, nav.point(), 210, 0);
+    world
+        .apply_spice_bloom(
+            &assets,
+            cell,
+            None,
+            BloomMode::Burst,
+            &mut GameRandom::new([43, 117, 213]),
+        )
+        .unwrap();
+    assert_eq!(world.map.at(cell).ground, logical);
+    frames.observe_ceremony(&assets, &mut world, 210);
+
+    let displayed = frames.published_terrain().unwrap().pattern(cell).unwrap();
+    assert!((0..16).all(|tile| displayed.metatiles(tile).0 == previous));
+    let fresh = TerrainSnapshot::capture(&world, camera);
+    assert_eq!(fresh.pattern(cell).unwrap().metatiles(0).0, logical);
+}
+
+#[test]
+fn hud_hides_a_lethally_hit_units_marker_before_the_unit_slot_is_freed() {
+    use crate::world::scripts::GameRandom;
+
+    let mut assets = crate::test_fixtures::assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let cell = Cell { x: 23, y: 26 };
+    let id = world.map.at(cell).unit.unwrap();
+    let actor = world.unit(id).unwrap();
+    let health = actor.health;
+    assets.catalog.fields[actor.kind.id()].movement_flags |= 0x8000;
+    let camera = Camera::new(&world);
+    let nav = Navigation::new(camera.initial_cursor(&world));
+    let mut frames = MissionFrames::default();
+    let control = Control {
+        selection: Some(Selection::Unit(id)),
+        ..Control::default()
+    };
+    frames.seed_battlefield(&assets, &world, camera, &control, &nav, 100, 0);
+    assert!(frames.cursor_state().visible(1));
+    assert_eq!(
+        world.damage_unit(
+            &assets,
+            id,
+            health,
+            false,
+            &mut GameRandom::new([47, 127, 183])
+        ),
+        Ok(true)
+    );
+    assert_eq!(world.unit(id).unwrap().cell(), Some(cell));
+    assert_eq!(world.unit(id).unwrap().health, 0);
+    frames.refresh_hud(&assets, &world, &control);
+    assert!(!frames.cursor_state().visible(1));
+    assert_eq!(control.selection, Some(Selection::Unit(id)));
 }

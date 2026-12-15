@@ -471,6 +471,113 @@ impl LiveAssets {
 }
 
 #[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::{
+        assets::{FileAssets, MemoryAssets},
+        test_fixtures,
+    };
+
+    pub(crate) fn malformed_hud_resources() -> Vec<(&'static str, Vec<u8>, &'static str)> {
+        vec![
+            (
+                "ui/panels/starport/flight-positions.bin",
+                vec![0x45; 63],
+                "flight-positions.bin",
+            ),
+            (
+                "ui/panels/product/power-indicator-shapes.bin",
+                vec![0x51; 7],
+                "product power shape",
+            ),
+            (
+                "ui/panels/product/power-indicator-00.frame",
+                test_fixtures::sprite_frame(347).encode(),
+                "product power graphic range",
+            ),
+            (
+                "ui/panels/product/blink-colors.bin",
+                vec![0x33, 9, 11, 3],
+                "product cursor blink color",
+            ),
+            (
+                "ui/panels/starport/damage-colors.bin",
+                vec![0x58; 16],
+                "modal color table",
+            ),
+            (
+                "gameplay/field-attributes.tsv",
+                b"id\tword_20\n0\t154\n2\t175\n".to_vec(),
+                "field-attributes.tsv",
+            ),
+            (
+                "gameplay/field-attributes.tsv",
+                b"id\tword_20\n0\t154\n".to_vec(),
+                "field-attributes.tsv",
+            ),
+        ]
+    }
+
+    #[test]
+    fn modal_ui_slots_distinguish_ordinary_and_market_hover_and_recolor_only_visible_pixels() {
+        let ui = LiveAssets::synthetic();
+        let (x, y) = ui.product_positions()[0];
+        assert_eq!(ui.panel_hit(x, y, 1), Some(0));
+        assert_eq!(ui.panel_hit(x, y, 0), None);
+        let (x, y) = ui.starport_slot_position(0).unwrap();
+        assert_eq!(ui.panel_hit_kind(x, y, 1, true), Some(0));
+        assert_eq!(ui.starport_slot_position(usize::MAX), None);
+        assert_eq!(
+            ui.product_cursor_graphic(Some(usize::MAX)),
+            ui.panel_cursor_tiles
+        );
+        let flash = ui.product_blink_colors[1] * 17;
+        assert_ne!(flash, 0);
+        assert_eq!(
+            ui.product_cursor_graphic(Some(1)),
+            ui.panel_cursor_tiles
+                .iter()
+                .map(|&byte| if byte == 0 { 0 } else { flash })
+                .collect::<Vec<_>>()
+        );
+
+        for (path, bytes, expected) in malformed_hud_resources()
+            .into_iter()
+            .filter(|case| case.0.starts_with("gameplay/"))
+        {
+            let mut data = MemoryAssets::default();
+            data.insert(path.into(), bytes).unwrap();
+            assert!(visuals(&data, "field", 27)
+                .err()
+                .unwrap()
+                .to_string()
+                .ends_with(expected));
+        }
+    }
+
+    #[test]
+    #[ignore = "requires locally extracted HUD and production layout resources"]
+    fn live_ui_loading_rejects_invalid_geometry_and_color_tables() {
+        use crate::test_fixtures::ReplacedResource;
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let base = FileAssets(&root);
+        for (path, bytes, expected) in malformed_hud_resources()
+            .into_iter()
+            .filter(|case| case.0.starts_with("ui/"))
+        {
+            let bad = ReplacedResource {
+                base: &base,
+                path,
+                bytes: &bytes,
+            };
+            let error = LiveAssets::load(&bad).unwrap_err();
+            assert!(error.to_string().ends_with(expected), "{path}: {error}");
+        }
+    }
+}
+
+#[cfg(test)]
 impl LiveAssets {
     pub(crate) fn synthetic() -> Self {
         let frame = crate::test_fixtures::sprite_frame;
@@ -529,7 +636,7 @@ impl LiveAssets {
             secondary_bar: frame(9),
             status: frame(10),
             power_shortage: frame(11),
-            ready: (12..18).map(frame).collect(),
+            ready: (12..18).chain([34]).map(frame).collect(),
             repair: (18..24).map(frame).collect(),
             panel_slots: (0..18).map(slot).collect(),
             product_map_patches: [patch(64, 65), patch(4, 102), patch(4, 110)],

@@ -195,7 +195,7 @@ impl World {
             }
             Target::Building(id) => {
                 let Some(b) = self.allocated_building(id) else {
-                    return 0;
+                    return 0; // coverage-exclude: The visibility gate already required an allocated building for this target.
                 };
                 if assets
                     .world_rules
@@ -213,7 +213,7 @@ impl World {
                     false,
                 )
             }
-            _ => return 0,
+            _ => return 0, // coverage-exclude: The visibility gate rejects inline targets before scoring.
         };
         let result = if dist != 0 {
             ((u32::from(weight) / dist) as u16).wrapping_add(u16::from(field))
@@ -354,5 +354,113 @@ impl World {
         } else {
             building
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        mission::{Cell, FieldKind, Heading},
+        world::{allocation::FieldPresence, scripts::GameRandom, UnitLocation},
+    };
+
+    #[test]
+    fn air_target_scoring_requires_antiair_capability_and_exposure() {
+        let mut assets = crate::test_fixtures::assets();
+        let house = House::Atreides;
+        let rival = House::Harkonnen;
+        let mut world = World::from_assets(&assets, house, 5).unwrap();
+        let mut random = GameRandom::new([84, 191, 44]);
+        let site = Cell { x: 32, y: 38 };
+        let tank = FieldKind::from_id(9).unwrap();
+        let air = FieldKind::from_id(0).unwrap();
+        let actor = world
+            .create_positioned_ground(
+                &assets,
+                rival,
+                tank,
+                site,
+                Heading::from_byte(19),
+                FieldPresence::Deployed,
+                &mut random,
+            )
+            .unwrap()
+            .unwrap();
+        let target = world
+            .create_transport_actor(
+                &assets,
+                house,
+                air,
+                UnitLocation::Deployed(Position::center(site)),
+                Heading::from_byte(77),
+                &mut random,
+            )
+            .unwrap()
+            .unwrap();
+        assets.catalog.fields[air.id()].stats.flags |= 0x2000;
+        assets.catalog.fields[tank.id()].stats.flags &= !0x1000;
+        assets.world_rules.fields[air.id()].target_weight = 733;
+        let field = Target::Unit(target);
+        world
+            .observe_ground_contact(&assets, target, rival)
+            .unwrap();
+        assert!(world.combat_visible(rival, field));
+        assert!(!world.combat_visible(rival, Target::Cell(site)));
+        assert_eq!(world.target_score(&assets, actor, field), 0);
+
+        assets.catalog.fields[tank.id()].stats.flags |= 0x1000;
+        world.map.at_mut(site).revealed = true;
+        world.map.at_mut(site).overlay = assets.world_rules.fog[3];
+        assert_eq!(world.target_score(&assets, actor, field), 0);
+        world.map.at_mut(site).overlay = 0;
+        assert_eq!(world.target_score(&assets, actor, field), 733);
+        assert_eq!(
+            world.ranked_field_score(&assets, UnitId(usize::MAX), target),
+            0
+        );
+
+        world.unit_mut(actor).unwrap().home = None;
+        assert_eq!(
+            world.choose_combat_target(&assets, actor, u16::MAX),
+            Ok(None)
+        );
+        assert_eq!(world.unit(actor).unwrap().home, Some(Target::Cell(site)));
+
+        let air_cell = Cell {
+            x: site.x + 1,
+            y: site.y,
+        };
+        world.unit_mut(target).unwrap().location =
+            UnitLocation::Deployed(Position::center(air_cell));
+        assets.catalog.fields[tank.id()].attack_range = 2;
+        assets.catalog.fields[tank.id()].stats.flags &= !0x1000;
+        assert_eq!(world.scan_combat_fields(&assets, actor, 1), Ok(None));
+        assets.catalog.fields[tank.id()].stats.flags |= 0x1000;
+        assert_eq!(world.scan_combat_fields(&assets, actor, 1), Ok(Some(field)));
+
+        let friendly = Target::Building(world.map.building_at(Cell { x: 45, y: 43 }).unwrap());
+        assert!(world.combat_visible(rival, friendly));
+        assert_eq!(world.target_score(&assets, actor, friendly), 0);
+    }
+
+    #[test]
+    fn ranked_hover_field_scores_its_motion_and_distance() {
+        let mut assets = crate::test_fixtures::assets();
+        let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let actor = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+        let cell = Cell { x: 24, y: 26 };
+        let hover = world.map.at(cell).unit.unwrap();
+        let kind = world.unit(hover).unwrap().kind;
+        assets.catalog.fields[kind.id()].movement_class = 3;
+        world.map.at_mut(cell).overlay = 0;
+        let terrain = usize::try_from(world.map.spice_class(&assets, cell)).unwrap();
+        assets.world_rules.terrain[terrain].rank_allowed = true;
+        assert_eq!(world.ranked_field_score(&assets, actor, hover), 10000);
+        world.unit_mut(hover).unwrap().motion.speed.stride = 1;
+        assert_eq!(
+            world.ranked_field_score(&assets, actor, hover),
+            20000_i16.wrapping_mul(2)
+        );
     }
 }

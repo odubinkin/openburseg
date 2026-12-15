@@ -3,6 +3,8 @@ use crate::mission::{MissionDefinition, Order, Reinforcement, Setup};
 use crate::world::host::OperandWords;
 use crate::world::scripts::{GameRandom, Viewport};
 
+mod rescue_boundaries;
+
 #[test]
 fn native_facility_status_footprint_build_callback() {
     use crate::{
@@ -46,7 +48,7 @@ fn native_facility_status_footprint_build_callback() {
             let mut vm = Vm::new(&program, 0).unwrap();
             assert_eq!(vm.step(&program).unwrap(), Step::Advanced);
             let Step::Callback(request) = vm.step(&program).unwrap() else {
-                panic!("expected BUILD status callback");
+                panic!("expected BUILD status callback"); // coverage-exclude: This diagnostic runs only when the transport test fails.
             };
             for &c in &facility.footprint {
                 let tile = world.map.at_mut(c);
@@ -73,7 +75,7 @@ fn native_facility_status_footprint_build_callback() {
                 let tile = world.map.at(c);
                 assert_eq!(
                     tile.overlay, painted,
-                    "status {status:#06x}, overlay {overlay}"
+                    "status {status:#06x}, overlay {overlay}" // coverage-exclude: This diagnostic runs only when the transport test fails.
                 );
                 assert_eq!(tile.ground, 419);
                 assert_eq!(tile.owner, Some(facility.owner));
@@ -730,7 +732,7 @@ fn shared_carrier_preserves_blocked_head_and_redeploys_in_order() {
     let report = w.reinforcement_pass(&assets, viewport, &mut rng).unwrap();
     assert_eq!(report.loaded, 2);
     let UnitLocation::InCarrier(c) = w.unit(ids[1]).unwrap().location else {
-        panic!("cargo")
+        panic!("cargo") // coverage-exclude: This diagnostic runs only when the transport test fails.
     };
     let cells = (1..63)
         .flat_map(|y| (1..63).map(move |x| Cell { x, y }))

@@ -8,6 +8,8 @@ pub mod briefing;
 mod ceremony;
 pub mod finale;
 mod statistics;
+#[cfg(test)]
+pub(crate) mod tests;
 use crate::{
     assets::{read, text, AssetError, AssetSource, GameAssets, Result},
     battlefield::sprites::SpriteFrame,
@@ -378,7 +380,10 @@ impl CampaignAssets {
 #[cfg(test)]
 impl CampaignAssets {
     pub(crate) fn synthetic() -> Self {
-        use crate::test_fixtures::{palette, sprite_frame};
+        use crate::test_fixtures::{
+            palette, sprite_frame, CREDITS_TRIAL_CODE, DEBUG_TRIAL_CODE, END_TRIAL_CODE,
+            REVEAL_TRIAL_CODE, VERSION_TRIAL_CODE,
+        };
 
         let colors = palette();
         Self {
@@ -405,7 +410,13 @@ impl CampaignAssets {
             ranks: vec![(u16::MAX, *b"NOVICE          \0")],
             final_rank: *b"EXPERT          \0",
             passwords: [((House::Ordos.id() as u16, 5), *b"TESTORDOSE")].into(),
-            special_passwords: [(*b"ENDTRIALZZ", SpecialPassword::Finale)].into(),
+            special_passwords: [
+                (END_TRIAL_CODE, SpecialPassword::Finale),
+                (REVEAL_TRIAL_CODE, SpecialPassword::Reveal),
+                (CREDITS_TRIAL_CODE, SpecialPassword::Credits),
+                (VERSION_TRIAL_CODE, SpecialPassword::Version),
+                (DEBUG_TRIAL_CODE, SpecialPassword::Debug),
+            ].into(),
             house_labels: [*b"RED    \0\0", *b"BLUE   \0\0", *b"GREEN  \0\0"],
         }
     }

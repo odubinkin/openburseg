@@ -71,6 +71,37 @@ fn native_gameplay_chain_placement_cursor_pixels() {
             w.building_economy_tick(&assets, yard, &mut rng).unwrap();
         }
         assert_eq!(control.ready_placement(&w), Some((yard, kind)));
+        if k == 1 {
+            use super::cursor::{CursorRequest, CursorShape};
+
+            let camera = Camera::new(&w);
+            let site = Cell { x: 0, y: 0 };
+            let score = w.placement(&assets, h, kind, site).score;
+            assert!(score >= 0);
+            let complete =
+                CursorRequest::for_world(&assets, &w, &control, camera, (37, 37), Some(site));
+            assert_eq!(
+                complete.primary,
+                CursorShape::Placement(score.min(15) as u8)
+            );
+            assert_eq!(complete.secondary, None);
+            assert!(complete.grid_limit.is_some());
+
+            let cursors = std::mem::take(&mut assets.battlefield.sprites.placement_cursors);
+            let fallback =
+                CursorRequest::for_world(&assets, &w, &control, camera, (37, 37), Some(site));
+            assets.battlefield.sprites.placement_cursors = cursors;
+            assert_eq!(fallback.selected, control.selection);
+            assert_eq!(fallback.primary, CursorShape::Slot(0));
+            assert_eq!(fallback.grid_limit, None);
+            let outside = Camera { x: -64, y: -64 };
+            let mut descriptors = Vec::new();
+            assert_eq!(outside.placement_cell(&assets, &w, &control, (0, 0)), None);
+            cursor_descriptors(
+                &assets, &w, &control, outside, (0, 0), None, false, true, &mut descriptors,
+            );
+            assert_eq!(descriptors.len(), 2);
+        }
         let shape = &assets.battlefield.animations.footprints
             [usize::from(assets.catalog.buildings[usize::from(k)].footprint_id)];
         let mut colors = Vec::new();
@@ -128,10 +159,44 @@ fn native_gameplay_chain_placement_cursor_pixels() {
                 }
                 assert!(
                     nonblack > 0,
-                    "invisible footprint cell {dx}/{dy}, type {k}, valid={valid}"
+                    "invisible footprint cell {dx}/{dy}, type {k}, valid={valid}" // coverage-exclude: This diagnostic runs only when the test fails.
                 );
             }
             colors.push(pixels);
+            if k == 9 && !valid {
+                use super::projection::{DescriptorId, UiRole};
+
+                assert!(w.placement(&assets, h, kind, site).score < 0);
+                let selector = usize::from(shape.placement_selectors[1]);
+                assert_ne!(selector, 0);
+                let art = assets.battlefield.sprites.slots[selector]
+                    .frame
+                    .take()
+                    .unwrap();
+                {
+                    let mut descriptors = Vec::new();
+                    cursor_descriptors(
+                        &assets,
+                        &w,
+                        &control,
+                        camera,
+                        cursor,
+                        None,
+                        false,
+                        true,
+                        &mut descriptors,
+                    );
+                    let pointer = descriptors
+                        .iter()
+                        .find(|d| d.id == DescriptorId::Ui(UiRole::Cursor))
+                        .unwrap();
+                    let ordinary = assets.battlefield.sprites.slots[0].graphic.as_ref().unwrap();
+                    let graphic = pointer.graphic.as_deref().unwrap();
+                    assert_eq!(graphic.first, 1980);
+                    assert!(graphic.bytes == ordinary.bytes);
+                }
+                assets.battlefield.sprites.slots[selector].frame = Some(art);
+            }
             // Host click and display must resolve exactly the same
             // clamped cell, even at the bottom-right screen edge.
             let mouse = screen_cursor(319, 223).unwrap();
@@ -151,7 +216,7 @@ fn native_gameplay_chain_placement_cursor_pixels() {
         }
         assert_ne!(
             colors[0], colors[1],
-            "valid and invalid cursor must differ for kind {k}"
+            "valid and invalid cursor must differ for kind {k}" // coverage-exclude: This diagnostic runs only when the test fails.
         );
         // A real ready product is confirmed via the same navigation
         // command as the graphical host, not a synthetic click cell.
@@ -223,6 +288,9 @@ fn native_gameplay_chain_placement_cursor_pixels() {
         frames.finish_placement(&assets, sim.world(), &mut nav);
         assert_eq!(frames.cursor_state().pending_offset(), (0, 0));
         assert_eq!(nav.point(), (before.0 + 16, before.1 + 16));
+        let callback_cursor = frames.cursor_state();
+        frames.refresh_cursor(&assets, sim.world(), camera, &control, &nav);
+        assert_eq!(frames.cursor_state(), callback_cursor);
         assert!(frames
             .navigation_mode(&assets, sim.world(), &control, camera, &nav)
             .grid());

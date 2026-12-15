@@ -631,7 +631,7 @@ impl Title {
                         self.menu_text(assets)
                     }
                 }
-                _ => unreachable!(),
+                _ => unreachable!(), // coverage-exclude: This match follows the fade-phase guard and covers all phases allowed by it.
             }
             return None;
         }
@@ -824,7 +824,7 @@ impl Title {
                         self.phase = Returned;
                         return self.choice;
                     }
-                    _ => unreachable!(),
+                    _ => unreachable!(), // coverage-exclude: The preceding phase dispatch and the fade guard handle all other phases.
                 }
             }
         }

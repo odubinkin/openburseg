@@ -405,7 +405,7 @@ impl CursorPublication {
                     _ => None,
                 },
             );
-        }
+        } // coverage-exclude: Constructors set the primary key. Clearing the keys here is immediately followed by restoring the saved primary.
     }
     /// Initial entry has no previous native frame; its images are already
     /// settled. Subsequent input requests never use this shortcut.
@@ -567,5 +567,198 @@ impl CursorRequest {
     /// Returns the selected position if it is available.
     pub fn selected_position(self, world: &World) -> Option<Position> {
         world.selection_marker_position(self.selected?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mission::House;
+
+    #[test]
+    fn cursor_publication_replaces_credit_glyphs_only_when_primary_art_settles() {
+        let mut assets = crate::test_fixtures::assets();
+        let house = House::Atreides;
+        assets.battlefield.sprites.cursor_palettes[house.id()] = 3;
+        let mut cursor = CursorPublication::blanked();
+        cursor.write_credit_bytes(&assets, 0, b'3', 0..TILE_BYTES);
+        cursor.write_credit_bytes(&assets, 0, b'8', 8..16);
+        let banks = cursor.banks();
+        let composed = banks.tile(&assets, 1980).unwrap();
+        assert_eq!(&composed[..8], &credit_tile(&assets, b'3')[..8]);
+        assert_eq!(&composed[8..16], &credit_tile(&assets, b'8')[8..16]);
+        assert_eq!(&composed[16..], &credit_tile(&assets, b'3')[16..]);
+        assert_eq!(banks.tile(&assets, 1979), None);
+        assert_eq!(banks.tile(&assets, 1996), None);
+
+        cursor.hide(0);
+        cursor.request(&assets, house, CursorShape::Slot(28), Some(29));
+        cursor.show(0);
+        assert!(cursor.deferred_show(0));
+        assert_eq!(cursor.palette(), 3);
+        assert!(!cursor.advance());
+        assert_eq!(cursor.pending(0), Some((CursorImage::Slot(28), true)));
+        assert!(!cursor.visible(0));
+        assert!(cursor.banks().tile(&assets, 1980).is_some());
+        assert!(cursor.advance());
+        assert!(cursor.visible(0));
+        assert_eq!(cursor.pending(0), None);
+        assert!(cursor.credit_tiles[0].is_none());
+        assert!(cursor.credit_glyphs[0].is_none());
+
+        cursor.force_reload(&assets, house);
+        assert_eq!(cursor.pending(1), Some((CursorImage::Slot(29), false)));
+        cursor.settle_initial();
+        assert_eq!(cursor.pending(1), None);
+        cursor.show(1);
+        assert!(cursor.visible(1));
+    }
+
+    #[test]
+    fn placement_cursor_keeps_the_offset_until_the_unchanged_request_is_observed() {
+        let assets = crate::test_fixtures::assets();
+        let house = House::Atreides;
+        let mut state = CursorPublication::default();
+        let previous = state.geometry()[1];
+        let footprint = CursorShape::Placement(4);
+        state.queue_offset((12, -7));
+        assert!(footprint.frame(&assets).is_some());
+        assert_eq!(state.request(&assets, house, footprint, None), None);
+        assert_eq!(state.pending_offset(), (12, -7));
+        assert_eq!(state.geometry(), [footprint, previous]);
+        assert_eq!(
+            state.pending(1),
+            Some((CursorImage::PlacementSecondary, false))
+        );
+        assert_eq!(
+            state.request(&assets, house, footprint, None),
+            Some((12, -7))
+        );
+        assert_eq!(state.pending_offset(), (0, 0));
+        state.settle_initial();
+        let banks = state.banks();
+        assert_eq!(
+            banks.tile(&assets, 1988),
+            assets.battlefield.sprites.secondary_cursor.tile(0)
+        );
+
+        state.force_reload(&assets, house);
+        assert_eq!(state.keys(), [Some(footprint); 2]);
+        assert_eq!(
+            state.pending(1),
+            Some((CursorImage::PlacementSecondary, false))
+        );
+        state.settle_initial();
+
+        state.write_credit_bytes(&assets, 0, b'-', 4..16);
+        state.restore_primary();
+        assert_eq!(state.banks().0[0], CursorImage::Slot(1));
+        assert!(state.credit_tiles[0].is_none());
+    }
+
+    #[test]
+    fn selected_enemy_and_friendly_units_use_different_cursor_requests() {
+        let assets = crate::test_fixtures::assets();
+        let house = House::Atreides;
+        let mut world = World::from_assets(&assets, house, 1).unwrap();
+        let friendly = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+        let rival = world
+            .create_positioned_ground(
+                &assets,
+                House::Harkonnen,
+                crate::mission::FieldKind::from_id(9).unwrap(),
+                Cell { x: 22, y: 26 },
+                crate::mission::Heading::from_byte(51),
+                crate::world::allocation::FieldPresence::Deployed,
+                &mut crate::world::scripts::GameRandom::new([62, 191, 41]),
+            )
+            .unwrap()
+            .unwrap();
+        let camera = Camera::new(&world);
+        let mut state = CursorPublication::default();
+        for (id, primary, secondary) in [(friendly, 5, 6), (rival, 0, 29)] {
+            let control = Control {
+                selection: Some(Selection::Unit(id)),
+                ..Control::default()
+            };
+            let request =
+                CursorRequest::for_world(&assets, &world, &control, camera, (160, 104), None);
+            assert_eq!(request.primary, CursorShape::Slot(primary));
+            assert_eq!(request.secondary, Some(secondary));
+            assert_eq!(
+                request.selected_position(&world),
+                world.unit(id).unwrap().position()
+            );
+            assert!(!request.lost_field_selection(&world));
+            request.update(&mut state, &assets, house);
+            state.settle_initial();
+            assert!(state.visible(1));
+            world.release_unit(&assets, id).unwrap();
+            assert_eq!(request.lost_field_selection(&world), id == rival);
+            assert_eq!(request.selected_position(&world), None);
+            assert_eq!(
+                CursorRequest::for_world(&assets, &world, &control, camera, (160, 104), None),
+                CursorRequest::default()
+            );
+        }
+    }
+
+    #[test]
+    fn charged_palace_uses_the_aim_cursor_until_its_selection_is_cleared() {
+        use crate::mission::{
+            BuildingKind, MissionDefinition, Setup, StructureMode, StructureSpawn,
+        };
+        use crate::world::scripts::GameRandom;
+
+        let assets = crate::test_fixtures::assets();
+        let house = House::Harkonnen;
+        let mut mission = MissionDefinition::from_assets(&assets, house, 9).unwrap();
+        mission
+            .setup
+            .retain(|record| matches!(record, Setup::Map(_) | Setup::House(_)));
+        mission.setup.push(Setup::Structure(StructureSpawn {
+            owner: house,
+            kind: BuildingKind::from_id(2).unwrap(),
+            cell: Cell { x: 25, y: 25 },
+            mode: StructureMode::FindOrCreate {
+                scenario_id: 2,
+                declared_health: crate::mission::HealthRatio::from_raw(256),
+            },
+        }));
+        let mut world = World::initialize(
+            mission,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+        )
+        .unwrap();
+        let palace = world.buildings()[0].id;
+        let camera = Camera::new(&world);
+        let mut random = GameRandom::new([56, 183, 21]);
+        world
+            .palace_tick(&assets, palace, camera.viewport(), &mut random)
+            .unwrap();
+        assert!(world.palace_ready(palace));
+        world.palace.targeting = Some(palace);
+
+        let control = Control {
+            selection: Some(Selection::Building(palace)),
+            ..Control::default()
+        };
+        let cursor = (160, 104);
+        let aimed = CursorRequest::for_world(&assets, &world, &control, camera, cursor, None);
+        assert_eq!(aimed.primary, CursorShape::Slot(5));
+        assert_eq!(aimed.selected, control.selection);
+        world.palace.targeting = None;
+        let unarmed = CursorRequest::for_world(&assets, &world, &control, camera, cursor, None);
+        assert_eq!(unarmed.primary, CursorShape::Slot(0));
+        assert_eq!(unarmed.secondary, aimed.secondary);
+
+        world.demolish_building(&assets, palace).unwrap();
+        assert_eq!(
+            CursorRequest::for_world(&assets, &world, &control, camera, cursor, None),
+            CursorRequest::default()
+        );
     }
 }

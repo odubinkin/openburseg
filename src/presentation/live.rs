@@ -2,6 +2,8 @@
 //! All art comes from named extracted tiles and sprite descriptors. Hardware
 //! sprite allocation, DMA slots and the VDP register file are not recreated.
 mod assets;
+#[cfg(test)]
+pub(crate) use assets::tests::malformed_hud_resources;
 pub use assets::LiveAssets;
 mod camera;
 pub use camera::{screen_cursor, ScrollPolicy, Camera};

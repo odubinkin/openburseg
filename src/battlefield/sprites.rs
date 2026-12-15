@@ -939,4 +939,6 @@ mod tests {
 }
 
 #[cfg(test)]
-mod fixture;
+pub(crate) mod fixture;
+#[cfg(test)]
+mod format_tests;

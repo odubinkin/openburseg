@@ -555,7 +555,8 @@ mod tests {
 
     #[test]
     fn radar_power_animation_and_hidden_reactivation() {
-        let (assets, mut world) = fixture();
+        let (mut assets, mut world) = fixture();
+        assets.radar.on[0].ticks = 1;
         let radar = &assets.radar;
         let h = world.mission.house;
         world.houses[h.id()].technology |= 1 << 18;
@@ -656,7 +657,55 @@ mod tests {
         world.houses[h].power_produced = 10;
         assert!(world.update_radar());
         assert!(world.radar.animation.unwrap().on);
+        assert_eq!(world.radar.next_row(), 0);
         assert_eq!(world.sound_cues, vec![Cue::Effect(62)]);
+    }
+
+    #[test]
+    fn exterior_impact_during_a_powered_radar_reveal_requests_a_fresh_session() {
+        use crate::world::{
+            geometry::Position,
+            map::{EdgeImpactRedraw, TerrainDisplayChange},
+            scheduler::{MissionSimulation, Progress},
+            scripts::{GameRandom, Viewport},
+        };
+
+        let (mut assets, mut world) = fixture();
+        assets.radar.on.extend([Step { ticks: 11, image: 2 }, Step { ticks: 13, image: 3 }]);
+        let index = world.mission.house.id();
+        world.houses[index].technology |= 1 << 18;
+        world.houses[index].power_used = 37;
+        world.houses[index].power_produced = 39;
+        assert!(world.update_radar());
+        assert!(!world.advance_radar(&assets.radar, 1));
+        assert!(!world.advance_radar(&assets.radar, 3));
+        assert!(!world.advance_radar(&assets.radar, 5));
+        assert_eq!(world.radar.interruption_overlay(), Some(70));
+
+        let mut random = GameRandom::new([41, 86, 181]);
+        let pos = Position { x: 53 * 256 + 128, y: 65 * 256 + 128 };
+        let strength = assets.catalog.buildings[14].stats.max_health;
+        world.map.take_terrain_display_changes();
+        let alias = Cell { x: 53, y: 1 };
+        let tile = world.map.at(alias);
+        let previous = (tile.ground, tile.overlay);
+        world.impact(&assets, 1, pos, strength, None, &mut random).unwrap();
+        assert_eq!(world.radar.interruption_overlay(), None);
+        assert_eq!(
+            world.map.take_terrain_display_changes(),
+            [TerrainDisplayChange::EdgeImpact(EdgeImpactRedraw {
+                cell: alias,
+                previous,
+                replacement: (assets.world_rules.wall_base, 70),
+            })]
+        );
+
+        let mut sim = MissionSimulation::new(world, random, 0, u64::MAX);
+        let viewport = Viewport { origin: Cell { x: 22, y: 24 } };
+        assert_eq!(sim.advance(&assets, 1, viewport), Progress::RestartRequested);
+        assert!(sim.restart_requested());
+        assert_eq!(sim.advance(&assets, 2, viewport), Progress::RestartRequested);
+        assert_eq!(sim.tick(), 0);
     }
 
     #[test]
@@ -768,3 +817,6 @@ impl RadarAssets {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) mod test_assets;

@@ -324,7 +324,9 @@ impl WorldMap {
                     .tile_variant(a.clip, 0)
                     .and_then(|clip| clip.get(a.next_frame))
                 else {
+                    // coverage-exclude-start: Each admitted tile animation begins at the first frame of a terminated variant and stops at that variant's terminator.
                     continue;
+                    // coverage-exclude-end
                 };
                 if frame.duration <= 0 {
                     continue;

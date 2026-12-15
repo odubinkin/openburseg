@@ -864,6 +864,58 @@ mod tests {
         assert_eq!(b.sample(0xf8), 0x28);
         assert_eq!(Buttons::action(b.sample(0)), None);
         assert_eq!(Buttons::action(b.sample(0x50)), Some(Button::A));
+        b.reset(16);
+        assert_eq!(Buttons::action(b.sample(16)), None);
+        assert_eq!(Buttons::action(b.sample(0)), None);
+        assert_eq!(Buttons::action(b.sample(16 | 32)), Some(Button::B));
+        assert_eq!(Buttons::action(b.sample(16 | 32)), Some(Button::C));
+    }
+
+    #[test]
+    fn mission_entry_preserves_the_previous_cell_and_consumes_each_press_once() {
+        use crate::{mission::House, test_fixtures, world::scripts::GameRandom};
+
+        let assets = test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let mut sim = MissionSimulation::new(world, GameRandom::new([0, 6, 0]), 0, u64::MAX);
+        let camera = Camera { x: 640, y: 640 };
+        let point = (160, 112);
+        let accept = MissionEntryInput {
+            button: Some(Button::A),
+            held: 64,
+        };
+        let mut cold = Navigation::cold_after_briefing(point, accept);
+        assert_eq!(
+            cold.take_mission_entry_input(&mut sim),
+            Some(Input::A(Cell::new(0, 0).unwrap()))
+        );
+        assert_eq!(cold.take_mission_entry_input(&mut sim), None);
+
+        let mut old = Navigation::new(point);
+        old.mouse(Some((96, 96)), true);
+        let mut next = old.reload_after_briefing((128, 96), camera, accept);
+        assert_eq!(next.point(), (128, 96));
+        assert_eq!(
+            next.take_mission_entry_input(&mut sim),
+            camera.cell(96, 96).map(Input::A)
+        );
+        let cancel = MissionEntryInput {
+            button: Some(Button::B),
+            held: 16,
+        };
+        assert_eq!(
+            cold.reload_after_briefing(point, camera, cancel)
+                .take_mission_entry_input(&mut sim),
+            Some(Input::B)
+        );
+        let start = MissionEntryInput {
+            button: Some(Button::Start),
+            held: 128,
+        };
+        let mut next = cold.reload_after_briefing(point, camera, start);
+        assert!(next.settings_requested());
+        assert_eq!(next.take_mission_entry_input(&mut sim), None);
+        assert!(!next.settings_requested());
     }
 
     #[test]
@@ -888,6 +940,8 @@ mod tests {
             (0, 0)
         );
     }
+
+    mod keyboard_pan;
 
     #[test]
     fn navigation_pan_acceleration_and_relative_grid_completion() {
@@ -915,4 +969,8 @@ mod tests {
         assert_eq!(c.x + n.point().0, 800);
         assert_eq!(c.y + n.point().1, 736);
     }
+
 }
+
+#[cfg(test)]
+mod transition_tests;

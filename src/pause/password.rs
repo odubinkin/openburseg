@@ -65,9 +65,6 @@ impl PasswordEditor {
             }
             Key::Right if self.column == 9 => {
                 self.column = 0;
-                if self.row == 2 {
-                    return false;
-                }
                 self.row += 1;
             }
             Key::Right => self.column += 1,
@@ -201,5 +198,136 @@ impl PasswordEditor {
         self.previous_key = key;
         self.normalize();
         Outcome::Active
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_fixtures::{
+        self, CREDITS_TRIAL_CODE, DEBUG_TRIAL_CODE, REVEAL_TRIAL_CODE, VERSION_TRIAL_CODE,
+    };
+    use crate::world::{scripts::GameRandom, World};
+
+    #[test]
+    fn password_special_actions_use_authored_codes_and_only_award_credits_during_a_mission() {
+        let assets = test_fixtures::assets();
+        let house = House::Atreides;
+        let world = World::from_assets(&assets, house, 1).unwrap();
+        let mut sim = MissionSimulation::new(world, GameRandom::new([47, 195, 39]), 0, u64::MAX);
+        let mut editor = PasswordEditor::default();
+        let original = sim.world().houses[house.id()].credits;
+        editor.buffer = CREDITS_TRIAL_CODE;
+        editor.submit(&assets, &mut sim, true);
+        assert_eq!(sim.world().houses[house.id()].credits, original);
+        editor.submit(&assets, &mut sim, false);
+        assert_eq!(sim.world().houses[house.id()].credits, 25000);
+
+        editor.buffer = REVEAL_TRIAL_CODE;
+        let visibility = sim.world().hide_shroud;
+        editor.submit(&assets, &mut sim, false);
+        assert_ne!(sim.world().hide_shroud, visibility);
+        editor.submit(&assets, &mut sim, false);
+        assert_eq!(sim.world().hide_shroud, visibility);
+
+        editor.buffer = DEBUG_TRIAL_CODE;
+        assert!(!sim.debug_enabled());
+        editor.submit(&assets, &mut sim, false);
+        assert!(sim.debug_enabled());
+
+        editor.buffer = VERSION_TRIAL_CODE;
+        editor.cursor = 10;
+        editor.submit(&assets, &mut sim, false);
+        assert!(editor.version_visible);
+        assert!(editor.edit(b'<'));
+        assert!(!editor.version_visible);
+        assert_eq!(editor.accepted_wait, 0);
+    }
+
+    #[test]
+    fn keyboard_wraps_through_submit_and_repeats_without_discarding_the_edited_suffix() {
+        let mut assets = test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let mut sim = MissionSimulation::new(world, GameRandom::new([71, 49, 182]), 0, u64::MAX);
+        let mut editor = PasswordEditor::default();
+        assert!(!editor.move_cursor(Key::Up));
+        assert!(editor.move_cursor(Key::Left));
+        assert_eq!((editor.column, editor.row), (8, 2));
+        assert!(editor.submit_selected());
+        assert!(editor.move_cursor(Key::Right));
+        assert_eq!((editor.column, editor.row), (0, 0));
+        assert!(editor.move_cursor(Key::Down));
+        assert_eq!((editor.column, editor.row), (0, 1));
+        assert!(editor.move_cursor(Key::Up));
+        for _ in 0..10 {
+            assert!(editor.move_cursor(Key::Right));
+        }
+        assert_eq!((editor.column, editor.row), (0, 1));
+        assert!(editor.move_cursor(Key::Up));
+
+        editor.step(&assets, &mut sim, Key::Right, false);
+        assert_eq!(editor.column, 1);
+        assert_eq!(editor.repeat, 25);
+        for _ in 0..25 {
+            editor.step(&assets, &mut sim, Key::Right, false);
+        }
+        assert_eq!(editor.column, 1);
+        editor.step(&assets, &mut sim, Key::Right, false);
+        assert_eq!(editor.column, 2);
+        assert_eq!(editor.repeat, 8);
+        assert!(editor.move_cursor(Key::Left));
+        assert_eq!(editor.column, 1);
+        editor.repeat = 0;
+        editor.step(&assets, &mut sim, Key::Up, false);
+        assert_eq!((editor.row, editor.repeat), (0, 0));
+        let before = editor.buffer;
+        assets.screens.menu.keyboard[1] = 0;
+        assert_eq!(editor.step(&assets, &mut sim, Key::Accept, false), Outcome::Active);
+        assert_eq!(editor.buffer, before);
+
+        for letter in VERSION_TRIAL_CODE {
+            assert!(editor.edit(letter));
+        }
+        assert!(!editor.edit(b'A'));
+        assert!(editor.edit(b'<'));
+        assert!(editor.edit(b'<'));
+        assert!(editor.edit(b'M'));
+        assert!(editor.edit(b'>'));
+        let mut expected = VERSION_TRIAL_CODE;
+        expected[8] = b'M';
+        assert_eq!(editor.buffer, expected);
+        assert_eq!(
+            editor.step(&assets, &mut sim, Key::Start, false),
+            Outcome::Resume
+        );
+    }
+
+    #[test]
+    fn password_confirmation_holds_the_destination_and_uses_both_success_cues() {
+        use crate::audio::dispatch::{Command, Preferences};
+
+        let assets = test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        for (seed, cue) in [(39, 68), (201, 67)] {
+            let random = GameRandom::new([seed, 89, 181]);
+            let mut sim = MissionSimulation::new(world.clone(), random, 0, u64::MAX);
+            sim.enable_sound(Preferences::default());
+            let mut editor = PasswordEditor::default();
+            assert_eq!(editor.step(&assets, &mut sim, Key::Accept, false), Outcome::Active);
+            assert_eq!(editor.buffer[0], assets.screens.menu.keyboard[0]);
+            assert_eq!(editor.cursor, 1);
+            editor.buffer = assets.campaign.password(House::Ordos, 5).unwrap();
+            editor.column = 8;
+            editor.row = 2;
+            assert_eq!(editor.step(&assets, &mut sim, Key::Accept, false), Outcome::Active);
+            assert!(sim.take_sound_commands().contains(&Command::Start(cue)));
+            for _ in 0..49 {
+                assert_eq!(editor.step(&assets, &mut sim, Key::Accept, false), Outcome::Active);
+            }
+            assert_eq!(
+                editor.step(&assets, &mut sim, Key::Idle, false),
+                Outcome::Reload { house: House::Ordos, stage: 5 },
+            );
+        }
     }
 }

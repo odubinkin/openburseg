@@ -162,7 +162,9 @@ impl World {
         motion.speed = Speed::tune(assets.world_rules.fields[k].speed_coefficient, 255);
         let id = UnitId(self.units.len());
         if !self.reserve_field(shot.kind, id) {
+            // coverage-exclude-start: The earlier capacity check found a vacancy in the same pool, which has not changed.
             return Ok(None);
+            // coverage-exclude-end
         }
         self.units.push(Unit {
             id,
@@ -676,3 +678,301 @@ impl World {
         Ok(result)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        mission::{Cell, HealthRatio, MissionDefinition, Order, Setup, UnitSpawn},
+        test_fixtures,
+    };
+
+    #[test]
+    fn sandworm_bite_spends_its_last_meal_without_allocating_a_projectile() {
+        let mut assets = test_fixtures::assets();
+        let kind = FieldKind::from_id(25).unwrap();
+        assets.catalog.fields[kind.id()].projectile = Some(25);
+        let house = House::Atreides;
+        let mut mission = MissionDefinition::from_assets(&assets, house, 1).unwrap();
+        let attacker = Cell { x: 22, y: 26 };
+        let defender = Cell { x: 23, y: 26 };
+        mission.setup.push(Setup::Unit(UnitSpawn {
+            owner: House::Ordos,
+            kind,
+            cell: attacker,
+            health: HealthRatio::from_raw(256),
+            heading: Heading::from_byte(0),
+            order: Order::Guard,
+        }));
+        let mut world = World::initialize(
+            mission,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+        )
+        .unwrap();
+        let worm = world
+            .units()
+            .iter()
+            .find(|unit| unit.kind == kind)
+            .unwrap()
+            .id;
+        let victim = world.map.at(defender).unit.unwrap();
+        let initial_count = world.units().len();
+        let mut random = GameRandom::new([19, 141, 58]);
+        let before = random;
+        world.unit_mut(worm).unwrap().attack_target = Some(Target::Unit(worm));
+        assert_eq!(
+            world.fire_unit(&assets, worm, &mut random),
+            Err(LiveError::Pending(PendingEffect::Projectile))
+        );
+        assert_eq!(random, before);
+        assert_eq!(world.unit(worm).unwrap().combat.worm_meals_remaining, 3);
+
+        let mut miss = world.clone();
+        miss.unit_mut(worm).unwrap().attack_target = Some(Target::Cell(attacker));
+        let fire = miss.fire_unit(&assets, worm, &mut random).unwrap().unwrap();
+        assert_eq!(fire.action, FireAction::WormBite { victim: None });
+        assert_eq!(fire.script_delay(), Some(12));
+        assert_eq!(miss.unit(worm).unwrap().combat.worm_meals_remaining, 2);
+
+        let unit = world.unit_mut(worm).unwrap();
+        unit.attack_target = Some(Target::Unit(victim));
+        unit.combat.worm_meals_remaining = 1;
+        world.command_unit = Some(victim);
+        let fire = world
+            .fire_unit(&assets, worm, &mut random)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            fire.action,
+            FireAction::WormBite {
+                victim: Some(victim)
+            }
+        );
+        assert_eq!(fire.projectile(), None);
+        assert_eq!(world.units().len(), initial_count);
+        assert!(world.unit(victim).is_none());
+        assert_eq!(world.command_unit, None);
+        assert_eq!(world.unit(worm).unwrap().combat.worm_meals_remaining, 0);
+        assert_eq!(world.unit(worm).unwrap().order, Order::Hunt);
+        assert_eq!(world.unit(worm).unwrap().cell(), Some(attacker));
+    }
+}
+
+#[cfg(test)]
+mod flight_tests {
+    use super::*;
+    use crate::{audio::dispatch::Cue, mission::Cell, test_fixtures};
+
+    fn launch(
+        world: &mut World,
+        assets: &GameAssets,
+        random: &mut GameRandom,
+        kind: u16,
+        from: Position,
+        target: Target,
+        strength: u16,
+    ) -> UnitId {
+        world
+            .spawn_projectile(
+                assets,
+                Shot {
+                    origin: from,
+                    kind: FieldKind::from_id(kind).unwrap(),
+                    owner: House::Atreides,
+                    strength,
+                    target,
+                    source: None,
+                    heavy_bullet: true,
+                },
+                random,
+            )
+            .unwrap()
+            .unwrap()
+    }
+
+    pub(super) fn contact(world: &mut World, assets: &GameAssets, id: UnitId) -> Position {
+        let projectile = world.unit_mut(id).unwrap();
+        let position = projectile.position().unwrap();
+        projectile.combat.reload = 0;
+        projectile.motion.previous_distance = Some(0);
+        projectile.motion.speed.phase = 2;
+        let mut motion = projectile.motion.clone();
+        match motion.propose_tick(&assets.geometry, position, 4) {
+            MotionProposal::Move { to, .. } => to,
+            other => panic!("expected flight pulse, got {other:?}"), // coverage-exclude: This diagnostic runs only when the test fails.
+        }
+    }
+
+    #[test]
+    fn projectile_assignment_filters_aircraft_and_preserves_secondary_movement() {
+        let mut assets = test_fixtures::assets();
+        let house = House::Atreides;
+        let mut world = World::from_assets(&assets, house, 1).unwrap();
+        let cell = Cell { x: 23, y: 26 };
+        let attacker = world.map.at(cell).unit.unwrap();
+        let aircraft = world
+            .create_transport_actor(
+                &assets,
+                House::Ordos,
+                FieldKind::from_id(0).unwrap(),
+                UnitLocation::Deployed(Position::center(Cell { x: 27, y: 26 })),
+                Heading::from_byte(63),
+                &mut GameRandom::new([38, 72, 169]),
+            )
+            .unwrap()
+            .unwrap();
+        let waypoint = Target::Cell(Cell { x: 25, y: 30 });
+        world.unit_mut(attacker).unwrap().movement_target = Some(waypoint);
+        world
+            .assign_combat_target(&assets, attacker, Some(Target::Unit(aircraft)))
+            .unwrap();
+        assert_eq!(world.unit(attacker).unwrap().attack_target, None);
+        assets.catalog.fields[9].stats.flags |= 0x1040;
+        world
+            .assign_combat_target(&assets, attacker, Some(Target::Unit(aircraft)))
+            .unwrap();
+        assert_eq!(
+            world.unit(attacker).unwrap().attack_target,
+            Some(Target::Unit(aircraft))
+        );
+        assert_eq!(
+            world.unit(attacker).unwrap().movement_target,
+            Some(waypoint)
+        );
+
+        let mut random = GameRandom::new([27, 125, 198]);
+        let rocket = launch(
+            &mut world,
+            &assets,
+            &mut random,
+            19,
+            Position::center(cell),
+            Target::Unit(aircraft),
+            9,
+        );
+        assert_eq!(
+            world.unit(rocket).unwrap().combat.reload,
+            2 * assets.catalog.fields[19].attack_range as u8
+        );
+        world
+            .assign_combat_target(&assets, attacker, Some(Target::Unit(attacker)))
+            .unwrap();
+        assert_eq!(
+            world.unit(attacker).unwrap().attack_target,
+            Some(Target::Cell(cell))
+        );
+        assert_eq!(
+            world.unit(attacker).unwrap().movement_target,
+            Some(waypoint)
+        );
+    }
+
+    #[test]
+    fn flight_impacts_dispatch_by_weapon_and_release_the_projectile() {
+        let assets = test_fixtures::assets();
+        let house = House::Atreides;
+        let from = Position::center(Cell { x: 30, y: 39 });
+        let target = Target::Cell(Cell { x: 37, y: 39 });
+        for (kind, effect) in [(18, 2), (19, 3), (20, 1), (21, 7), (22, 2), (23, 1)] {
+            let mut world = World::from_assets(&assets, house, 1).unwrap();
+            let mut random = GameRandom::new([17, 73, 212]);
+            let id = launch(&mut world, &assets, &mut random, kind, from, target, 8);
+            let to = contact(&mut world, &assets, id);
+            let cell = to.cell().unwrap();
+            world.map.at_mut(cell).ground = 5;
+            world.map.at_mut(cell).overlay = 0;
+            let tick = world.tick_projectile(&assets, id, &mut random).unwrap();
+            assert!(
+                matches!(tick, MotionTick::Moved(MoveResult { arrived: true, .. })),
+                "kind {kind}" // coverage-exclude: This diagnostic runs only when the test fails.
+            );
+            assert!(world.unit(id).is_none(), "kind {kind}");
+            assert_eq!(
+                world.impact_cues.last().unwrap().effect,
+                effect,
+                "kind {kind}" // coverage-exclude: This diagnostic runs only when the test fails.
+            );
+            if kind == 18 {
+                assert_eq!(world.impact_cues.len(), 17);
+                assert!(world.sound_cues.contains(&Cue::Effect(14)));
+            }
+        }
+    }
+
+    #[test]
+    fn bullet_collides_with_rough_terrain_and_bloom_keeps_its_previous_position() {
+        let assets = test_fixtures::assets();
+        let from = Position::center(Cell { x: 30, y: 39 });
+        let target = Target::Cell(Cell { x: 37, y: 39 });
+        for (ground, retires) in [(100, true), (143, false)] {
+            let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+            let mut random = GameRandom::new([17, 73, 212]);
+            let id = launch(&mut world, &assets, &mut random, 23, from, target, 29);
+            let origin = world.unit(id).unwrap().position().unwrap();
+            let to = contact(&mut world, &assets, id);
+            let cell = to.cell().unwrap();
+            world.map.at_mut(cell).ground = ground;
+            world.map.at_mut(cell).overlay = 0;
+            let tick = world.tick_projectile(&assets, id, &mut random).unwrap();
+            assert!(matches!(
+                tick,
+                MotionTick::Moved(MoveResult { arrived: true, .. })
+            ));
+            if retires {
+                assert!(world.unit(id).is_none());
+            } else {
+                let projectile = world.unit(id).unwrap();
+                assert_eq!(projectile.position(), Some(origin));
+                assert!(projectile.air_frame_alternate);
+                assert_ne!(world.map.at(cell).ground, 143);
+            }
+        }
+    }
+
+    #[test]
+    fn sonic_round_damages_ground_registration_before_its_last_pulse_retires() {
+        let mut assets = test_fixtures::assets();
+        let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let from = Position::center(Cell { x: 30, y: 39 });
+        let target = Target::Cell(Cell { x: 37, y: 39 });
+        let mut random = GameRandom::new([17, 73, 212]);
+        let id = launch(&mut world, &assets, &mut random, 24, from, target, 20);
+        let to = contact(&mut world, &assets, id);
+        let cell = to.cell().unwrap();
+        let victim = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+        let before = world.unit(victim).unwrap().health;
+        world.map.at_mut(cell).unit = Some(victim);
+        let mut shielded = world.clone();
+        let mut shielded_random = random;
+        let kind = world.unit(victim).unwrap().kind.id();
+        let movement_flags = assets.catalog.fields[kind].movement_flags;
+        assets.catalog.fields[kind].movement_flags |= 8;
+        let tick = shielded
+            .tick_projectile(&assets, id, &mut shielded_random)
+            .unwrap();
+        assert!(
+            matches!(tick, MotionTick::Moved(MoveResult { to: end, arrived: false, .. }) if end == to)
+        );
+        assert_eq!(shielded.unit(victim).unwrap().health, before);
+        assert!(shielded.unit(id).is_none());
+        assets.catalog.fields[kind].movement_flags = movement_flags;
+
+        let tick = world.tick_projectile(&assets, id, &mut random).unwrap();
+        assert!(
+            matches!(tick, MotionTick::Moved(MoveResult { to: end, arrived: false, .. }) if end == to)
+        );
+        assert_eq!(world.unit(victim).unwrap().health, before - 6);
+        assert!(world.unit(id).is_none());
+        assert_eq!(world.issued_unit(id).unwrap().health, 19);
+        assert_eq!(
+            world.issued_unit(id).unwrap().location,
+            UnitLocation::Released(to)
+        );
+    }
+}
+
+#[cfg(test)]
+mod firing_tests;

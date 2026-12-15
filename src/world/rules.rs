@@ -566,6 +566,9 @@ impl WorldRules {
 }
 
 #[cfg(test)]
+pub(crate) mod tests;
+
+#[cfg(test)]
 impl WorldRules {
     pub(crate) fn synthetic() -> Self {
         let field = FieldRules {

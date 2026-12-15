@@ -791,9 +791,14 @@ impl Control {
         if b.owner == world.mission.house && b.kind.id() == 8 && p.remaining == 0 {
             if let Product::Structure(kind) = p.product {
                 return Some(kind);
+            // coverage-exclude-start: request_production is the sole order constructor and rejects field products for a construction yard.
             }
+            // coverage-exclude-end
         }
         None
     }
 
 }
+
+#[cfg(test)]
+mod tests;

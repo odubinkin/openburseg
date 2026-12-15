@@ -625,6 +625,37 @@ mod tests {
     }
 
     #[test]
+    fn hud_refresh_updates_health_when_switching_directly_between_live_units() {
+        use crate::{
+            mission::{Cell, House},
+            world::scripts::GameRandom,
+        };
+
+        let assets = crate::test_fixtures::assets();
+        let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let mut timeline = SpriteTimeline::default();
+        let mut control = Control::default();
+        let mut random = GameRandom::new([62, 160, 19]);
+        let wounded = world.map.at(Cell { x: 24, y: 26 }).unit.unwrap();
+        assert!(!world
+            .damage_unit(&assets, wounded, 14, false, &mut random)
+            .unwrap());
+        for site in [Cell { x: 23, y: 26 }, Cell { x: 24, y: 26 }] {
+            let id = world.map.at(site).unit.unwrap();
+            let actor = world.unit(id).unwrap();
+            control.selection = Some(Selection::Unit(id));
+            timeline.refresh_hud(&assets, &world, &control);
+            assert_eq!(timeline.hud_selection, control.selection);
+            let health = timeline.hud_history().unwrap().visible()[0].unwrap();
+            assert_eq!(health.current, actor.health);
+            assert_eq!(
+                health.maximum,
+                assets.catalog.fields[actor.kind.id()].stats.max_health
+            );
+        }
+    }
+
+    #[test]
     fn native_modal_capacity_retains_allocated_nodes_and_reuses_releases() {
         let mut order = DescriptorOrder::default();
         let mut descriptors: Vec<_> = (0..MODAL_DESCRIPTOR_CAPACITY + 1)
@@ -659,6 +690,7 @@ mod tests {
     #[test]
     fn native_modal_isolates_mission_identity_and_pulse_history() {
         let mut mission = SpriteTimeline::default();
+        assert_eq!(mission.selection_blink(), None);
         let id = DescriptorId::Ui(UiRole::Selection);
         let spec = PulseSpec {
             initial_delay: 2,
@@ -673,11 +705,13 @@ mod tests {
             assert!(pass.accept(0, piece(16), true));
         }
         mission.commit_order(2, pass, order.clone());
+        assert_eq!(mission.selection_blink(), Some((1, false)));
         let saved = mission.clone();
         let mut modal = mission.enter_modal();
         assert_eq!(modal.retained_order(), DescriptorOrder::default());
         assert_eq!(modal.latest.congestion, mission.latest.congestion);
         assert!(modal.latest.pulses.is_empty());
+        assert_eq!(modal.selection_blink(), None);
         let mut modal_order = modal.retained_order();
         modal_order.reconcile_bounded(
             &[(

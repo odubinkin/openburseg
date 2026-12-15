@@ -26,7 +26,7 @@ fn native_build_contact_enables_the_same_visits_economy() {
     let viewport = Camera::new(base.world()).viewport();
     assert!(base.observe_gameplay_tick(&assets, |_| ()).is_some());
     let Progress::Completed(first) = base.advance(&assets, 1, viewport) else {
-        panic!("first gameplay pass");
+        panic!("first gameplay pass"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
     };
     assert_eq!(first.phase, Phase::Teams);
     base.take_sound_commands();
@@ -83,7 +83,7 @@ fn native_build_contact_enables_the_same_visits_economy() {
         }
         assert!(sim.observe_gameplay_tick(&assets, |_| ()).is_some());
         let Progress::Completed(report) = sim.advance(&assets, 2, viewport) else {
-            panic!("BUILD did not complete");
+            panic!("BUILD did not complete"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         };
         assert!(report.building_due.unwrap().economy);
         let world = sim.world();
@@ -93,11 +93,11 @@ fn native_build_contact_enables_the_same_visits_economy() {
         assert_eq!(
             b.construction.repairing,
             damaged && contact,
-            "contact reached by the factory marker must enable repair in that BUILD visit"
+            "contact reached by the factory marker must enable repair in that BUILD visit" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         );
         let field_product = b.construction.production.map(|order| match order.product {
             Product::Field(kind) => kind.id(),
-            Product::Structure(_) => panic!("factory requested a structure"),
+            Product::Structure(_) => panic!("factory requested a structure"), // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         });
         assert_eq!(field_product, (!damaged && contact).then_some(14));
         let delay = world.scripts.buildings[&factory].delay;
@@ -140,7 +140,7 @@ fn native_build_contact_enables_the_same_visits_economy() {
         assert_eq!(audible, if contact { 40 } else { 0 });
         assert!(sim.observe_gameplay_tick(&assets, |_| ()).is_some());
         let Progress::Completed(house) = sim.advance(&assets, 3, viewport) else {
-            panic!("HOUSE did not complete");
+            panic!("HOUSE did not complete"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         };
         assert_eq!(house.phase, Phase::Houses);
         let owner = sim.world().houses[enemy.id()];
@@ -155,6 +155,7 @@ fn native_build_contact_enables_the_same_visits_economy() {
 
 #[test]
 fn native_gameplay_chain_mcv_player_deployment() {
+    use crate::emc::{CallbackRequest, Module, Vm};
     use crate::mission::{BuildingKind, Cell, FieldKind, Heading, HealthRatio, Order, UnitSpawn};
     use crate::world::control::{Control, Input, InputResult, Selection};
     let assets = crate::test_fixtures::assets();
@@ -197,6 +198,22 @@ fn native_gameplay_chain_mcv_player_deployment() {
     world.map.at_mut(site).overlay = 0;
     let id = world.units()[0].id;
     let viewport = Viewport { origin: site };
+    let mut callback_world = world.clone();
+    let callback = callback_world
+        .unit_callback(
+            &assets,
+            id,
+            CallbackRequest { module: Module::Unit, slot: 9 },
+            &Vm::inactive(Module::Unit),
+            &mut GameRandom::new([89, 37, 149]),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(callback.reply.value, 1);
+    assert!(callback_world.unit(id).is_none());
+    let placed = callback_world.map.at(site).building.unwrap();
+    assert_eq!(callback_world.building(placed).unwrap().kind, kind);
+
     let mut sim = MissionSimulation::new(world, GameRandom::new([0, 0, 6]), 0, u64::MAX);
     let mut control = Control::default();
     assert_eq!(
@@ -215,7 +232,7 @@ fn native_gameplay_chain_mcv_player_deployment() {
         if tick < 255 {
             assert!(
                 sim.world().unit(id).is_some(),
-                "premature deployment at {tick}"
+                "premature deployment at {tick}" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
             );
         }
     }
@@ -308,13 +325,13 @@ fn native_gameplay_chain_construct_and_air_delivery() {
             let p = sim.advance(&assets, tick, viewport);
             assert!(
                 matches!(p, Progress::Completed(_)),
-                "product {k} tick {tick}: {p:?}"
+                "product {k} tick {tick}: {p:?}" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
             );
         }
         assert_eq!(
             control.ready_placement(sim.world()),
             Some((yard, kind)),
-            "product {k} never became ready"
+            "product {k} never became ready" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         );
         assert!(sim.world().houses[house.id()].credits < balance);
         // Clicking the ready yard itself enters the source product menu;
@@ -374,46 +391,47 @@ fn native_gameplay_chain_construct_and_air_delivery() {
         let p = sim.advance(&assets, tick, viewport);
         assert!(
             matches!(p, Progress::Completed(_)),
-            "air delivery tick {tick}: {p:?}"
+            "air delivery tick {tick}: {p:?}" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         );
         let w = sim.world();
-        if let Some(u) = w
+        let u = w
             .units()
             .iter()
             .find(|u| u.kind.id() == 16 && u.owner == house && u.alive())
-        {
-            if let UnitLocation::InCarrier(c) = u.location {
-                if carried.is_none() {
-                    eprintln!(
-                        "HOUSE allocated harvester {:?} in carrier {c:?} at tick {tick}",
-                        u.id
-                    );
-                }
-                carried = Some(u.id);
-                assert!(w.unit(c).unwrap().transport.cargo.contains(&u.id));
-            }
-            if carried == Some(u.id) && u.location == UnitLocation::InBuilding(refinery) {
-                if !unloaded {
-                    eprintln!("UNIT unloaded harvester {:?} at tick {tick}", u.id);
-                }
-                unloaded = true;
-                assert_eq!(w.building(refinery).unwrap().access.occupant, Some(u.id));
-            }
-            if unloaded && u.position().is_some() {
-                assert_eq!(carried, Some(u.id));
-                released = true;
+            .expect("the refinery keeps its delivered harvester throughout the test");
+        if let UnitLocation::InCarrier(c) = u.location {
+            if carried.is_none() {
                 eprintln!(
-                    "BUILD released harvester at tick {tick}; income {:?}",
-                    w.spice_income
+                    "HOUSE allocated harvester {:?} in carrier {c:?} at tick {tick}",
+                    u.id
                 );
-                break;
             }
+            carried = Some(u.id);
+            assert!(w.unit(c).unwrap().transport.cargo.contains(&u.id));
+        }
+        if carried == Some(u.id) && u.location == UnitLocation::InBuilding(refinery) {
+            if !unloaded {
+                eprintln!("UNIT unloaded harvester {:?} at tick {tick}", u.id);
+            }
+            unloaded = true;
+            assert_eq!(w.building(refinery).unwrap().access.occupant, Some(u.id));
+        }
+        if unloaded && u.position().is_some() {
+            assert_eq!(carried, Some(u.id));
+            released = true;
+            eprintln!(
+                "BUILD released harvester at tick {tick}; income {:?}",
+                w.spice_income
+            );
+            break;
         }
     }
     assert!(
         carried.is_some() && unloaded && released,
+        // coverage-exclude-start: These diagnostics run only when the gameplay test fails.
         "carried={carried:?}, unloaded={unloaded}, released={released}; units={:?}",
         sim.world().units()
+        // coverage-exclude-end
     );
     assert!(sim.world().spice_income[0] >= 7);
 }
@@ -543,7 +561,7 @@ fn factory_order_and_release(blocked: bool) {
         let p = sim.advance(&assets, tick, viewport);
         assert!(
             matches!(p, Progress::Completed(_)),
-            "factory tick {tick}: {p:?}"
+            "factory tick {tick}: {p:?}" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         );
         let w = sim.world();
         let u = w.unit(unit).expect("production preserves unit identity");
@@ -558,7 +576,7 @@ fn factory_order_and_release(blocked: bool) {
         if u.position().is_some() {
             assert_eq!(
                 carried, blocked,
-                "blocked factory requires the original airlift path"
+                "blocked factory requires the original airlift path" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
             );
             assert_eq!(u.kind.id(), 13);
             assert!(w.building(factory).unwrap().access.occupant.is_none());
@@ -574,9 +592,11 @@ fn factory_order_and_release(blocked: bool) {
             return;
         }
     }
+    // coverage-exclude-start: These diagnostics run only when the gameplay test fails.
     panic!(
         "factory did not release ordered unit; blocked={blocked}, carried={carried}, unit={:?}",
         sim.world().unit(unit)
+    // coverage-exclude-end
     );
 }
 
@@ -664,5 +684,5 @@ fn native_gameplay_chain_technology_loss_refunds_order() {
             return;
         }
     }
-    panic!("BUILD pass did not reconcile order");
+    panic!("BUILD pass did not reconcile order"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }

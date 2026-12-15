@@ -230,7 +230,9 @@ impl ScoreCursor {
                     0x6e => ScoreAction::PcmRateRequest(args[0]),
                     0x72 if args[0] == 4 => ScoreAction::MasterAttenuation(args[1]),
                     0x72 if args[0] == 5 => ScoreAction::TrackAttenuation(args[1]),
+                    // coverage-exclude-start: Track::decode accepts only the controls and operands handled above.
                     _ => unreachable!("validated stock score control"),
+                    // coverage-exclude-end
                 }
             }
             Token::End => {
@@ -313,5 +315,137 @@ impl<'a> ScorePlayer<'a> {
             return None;
         }
         cursor.step()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio::{dispatch::Command, AudioBank, Sequence};
+    use crate::test_fixtures::{SCORE_CONTROLS, SCORE_LOOP};
+
+    #[test]
+    fn score_cursor_keeps_delay_gate_and_controls_across_a_finite_loop() {
+        use ScoreAction::*;
+
+        let track = Track::decode(SCORE_CONTROLS.to_vec()).unwrap();
+        let mut cursor = ScoreCursor::new(&track);
+        let mut actual = Vec::new();
+        while let Some(step) = cursor.step() {
+            actual.push(step);
+        }
+
+        let expected = [
+            (Gate(69), 0),
+            (Delay(7), 0),
+            (Instrument(3), 7),
+            (PitchEnvelope(4), 7),
+            (Flag6(true), 7),
+            (TempoStep(27), 7),
+            (VoiceParameter(23), 7),
+            (PitchOffset(-441), 7),
+            (SetFlag3, 7),
+            (PcmRateRequest(6), 7),
+            (MasterAttenuation(13), 7),
+            (TrackAttenuation(19), 7),
+            (LoopStart(2), 0),
+            (
+                Note {
+                    note: 49,
+                    gate: 69,
+                    flag3: true,
+                },
+                7,
+            ),
+            (Rest, 7),
+            (LoopEnd { repeats: true }, 0),
+            (
+                Note {
+                    note: 49,
+                    gate: 69,
+                    flag3: true,
+                },
+                7,
+            ),
+            (Rest, 7),
+            (LoopEnd { repeats: false }, 0),
+            (End, 0),
+        ];
+        let mut tick = 0;
+        assert_eq!(actual.len(), expected.len());
+        for (step, (action, wait)) in actual.into_iter().zip(expected) {
+            assert_eq!(step, ScoreStep { tick, action, wait });
+            tick += u64::from(wait);
+        }
+        assert_eq!(cursor.next_tick(), None);
+    }
+
+    #[test]
+    fn player_keeps_track_clocks_independent_and_restarts_muted_tracks() {
+        let track = Track::decode(SCORE_LOOP.to_vec()).unwrap();
+        let bank = AudioBank {
+            samples: Vec::new(),
+            sequences: vec![Sequence {
+                tracks: vec![track.clone(), track],
+            }],
+            instruments: Vec::new(),
+            envelopes: Vec::new(),
+        };
+        let mut player = ScorePlayer::new(&bank);
+        assert!(!player.accept(Command::Start(29)));
+        assert!(player.tracks(29).is_none());
+        assert!(player.accept(Command::Start(0)));
+        assert!(player.accept(Command::MuteTrack {
+            sequence: 0,
+            track: 1
+        }));
+        assert!(player.accept(Command::MuteTrack {
+            sequence: 0,
+            track: 9
+        }));
+        assert_eq!(player.tracks(0).unwrap().len(), 2);
+        assert_eq!(player.step(0, 9, 0), None);
+
+        for track in 0..2 {
+            assert_eq!(
+                player.step(0, track, 0).unwrap().action,
+                ScoreAction::Delay(11)
+            );
+            assert_eq!(
+                player.step(0, track, 0).unwrap().action,
+                ScoreAction::LoopStart(127)
+            );
+        }
+        for tick in (0..4).map(|iteration| iteration * 11) {
+            assert_eq!(
+                player.step(0, 0, tick).unwrap().action,
+                ScoreAction::Note {
+                    note: 42,
+                    gate: 0,
+                    flag3: false
+                }
+            );
+            assert_eq!(player.step(0, 0, tick + 10), None);
+            assert_eq!(
+                player.step(0, 0, tick + 11).unwrap().action,
+                ScoreAction::LoopEnd { repeats: true }
+            );
+        }
+        assert_eq!(player.step(0, 1, 0).unwrap().action, ScoreAction::Rest);
+        assert!(player.accept(Command::Start(0)));
+        assert_eq!(player.step(0, 1, 0).unwrap().action, ScoreAction::Delay(11));
+        assert_eq!(
+            player.step(0, 1, 0).unwrap().action,
+            ScoreAction::LoopStart(127)
+        );
+        assert!(matches!(
+            player.step(0, 1, 0).unwrap().action,
+            ScoreAction::Note { .. }
+        ));
+        assert!(player.accept(Command::Stop(0)));
+        assert_eq!(player.step(0, 0, 0), None);
+        assert!(player.accept(Command::Start(0)));
+        assert!(player.accept(Command::Stop(u8::MAX)));
+        assert!(player.tracks(0).is_none());
     }
 }

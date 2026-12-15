@@ -537,7 +537,7 @@ impl World {
     ) -> Result<(), LiveError> {
         let u = self.unit(id).ok_or(LiveError::MissingUnit)?;
         if u.position().is_none() {
-            return Ok(());
+            return Ok(()); // coverage-exclude: Movement calls crush only after a positional collision check, and the intervening write affects the other actor.
         }
         self.clear_field_references(assets, id);
         self.request_combat_order(assets, id, 10)?;
@@ -551,3 +551,6 @@ impl World {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod aftermath_tests;

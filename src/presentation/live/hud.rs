@@ -599,3 +599,6 @@ impl LiveAssets {
         bytes
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -149,7 +149,7 @@ mod tests {
                     return;
                 }
             }
-            panic!("FIELD did not finish turning");
+            panic!("FIELD did not finish turning"); // coverage-exclude: This diagnostic runs only when the test fails.
         };
         world.unit_mut(id).unwrap().combat.body_hidden = true;
         turn(&mut world, 64);

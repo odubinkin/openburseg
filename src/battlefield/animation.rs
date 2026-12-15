@@ -2,6 +2,9 @@
 use super::*;
 use sprites::{SpriteKind, SLOT_COUNT};
 
+#[cfg(test)]
+pub(crate) mod format_tests;
+
 /// The keyframe used by the animation module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Keyframe {

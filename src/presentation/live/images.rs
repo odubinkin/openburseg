@@ -313,3 +313,107 @@ impl ImagePublication {
         had_pending
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{mission::House, test_fixtures};
+
+    #[test]
+    fn partial_hud_upload_preserves_the_atlas_tail_until_the_blanked_observation() {
+        let assets = test_fixtures::mission_return_assets();
+        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let mut images = ImagePublication::seed(&assets, &world, 0, None);
+        let mut cursor = CursorPublication::default();
+        let graphic = TileChunk {
+            first: 43,
+            bytes: assets.screens.tiles[&4].bytes.clone(),
+        };
+        let primary = ImageBank::Hud(UiRole::Primary);
+        let original_frigate = images.bank(ImageBank::Frigate).unwrap().clone();
+        images.stage_hud(0, UiRole::Primary, graphic.clone());
+        images.stage_frame(
+            &assets,
+            vec![
+                SpriteImageUpdate::Frigate(1),
+                SpriteImageUpdate::Periodic { group: 1, phase: 2 },
+                SpriteImageUpdate::Credits(2),
+            ],
+            |credits| {
+                if credits == 2 {
+                    vec![(0, b'2'), (6, b'3')]
+                } else {
+                    Vec::new()
+                }
+            },
+            0,
+        );
+
+        assert!(images.bank(primary).is_none());
+        assert!(images.accept(&assets, &mut cursor, false));
+        let partial = images.bank(primary).unwrap();
+        let boundary = IMAGE_BYTES_PER_OBSERVATION;
+        assert_eq!(&partial.bytes[..boundary], &graphic.bytes[..boundary]);
+        let offset = usize::from(graphic.first) * TILE_BYTES;
+        assert_eq!(
+            &partial.bytes[boundary..],
+            &assets.battlefield.atlas.terrain.bytes
+                [offset + boundary..offset + graphic.bytes.len()]
+        );
+        assert_eq!(images.bank(ImageBank::Frigate), Some(&original_frigate));
+
+        assert!(images.accept(&assets, &mut cursor, true));
+        assert_eq!(images.bank(primary).unwrap().as_ref(), &graphic);
+        assert_eq!(
+            images.bank(ImageBank::Frigate).unwrap().as_ref(),
+            &assets.battlefield.sprites.frigate_variants[1]
+        );
+        for (index, bank) in images.terrain_banks().iter().enumerate().skip(1) {
+            assert_eq!(
+                bank.as_deref(),
+                Some(&assets.battlefield.atlas.periodic[8 + index])
+            );
+        }
+        let credits = images.bank(ImageBank::Hud(UiRole::Credits)).unwrap();
+        assert_eq!(&credits.bytes[..TILE_BYTES], credit_tile(&assets, b'2'));
+        assert_eq!(
+            cursor.banks().tile(&assets, 1980),
+            Some(credit_tile(&assets, b'3'))
+        );
+        assert!(!images.accept(&assets, &mut cursor, false));
+    }
+
+    #[test]
+    fn deferred_radar_picture_replaces_only_its_quadrant() {
+        let assets = test_fixtures::mission_return_assets();
+        let house = House::Ordos;
+        let world = World::from_assets(&assets, house, 1).unwrap();
+        let mut images = ImagePublication::seed(&assets, &world, 0, None);
+        let mut cursor = CursorPublication::default();
+        let radar = ImageBank::Hud(UiRole::Radar);
+        let packed = std::array::from_fn::<_, 32, _>(|i| 7 * i as u8);
+        images.stage_frame(
+            &assets,
+            vec![
+                SpriteImageUpdate::RadarClear(house),
+                SpriteImageUpdate::RadarRow { y: 32, packed },
+                SpriteImageUpdate::RadarImage(2),
+            ],
+            |_| Vec::new(),
+            0,
+        );
+        let bytes = &images.bank(radar).unwrap().bytes;
+        let initial = assets.radar.initial_row(house, 0);
+        assert_eq!(bytes[0], initial[0] << 4 | initial[1]);
+        assert_eq!(&bytes[1024..1028], &packed[..4]);
+        assert_eq!(&bytes[1536..1540], &packed[16..20]);
+
+        assert!(images.accept(&assets, &mut cursor, false));
+        let bytes = &images.bank(radar).unwrap().bytes;
+        let first_pixels = assets.radar.image_row(2, 0);
+        assert_eq!(bytes[0], first_pixels[0] << 4 | first_pixels[1]);
+        assert_eq!(&bytes[1024..1028], &packed[..4]);
+        assert_eq!(&bytes[1536..1540], &packed[16..20]);
+        assert!(!images.accept(&assets, &mut cursor, false));
+    }
+}

@@ -466,7 +466,7 @@ impl ScoreScheduler {
                         break;
                     }
                     let Some(step) = track.cursor.step() else {
-                        break;
+                        break; // coverage-exclude: next_tick already excluded the ended cursor, and step returns None only for an ended cursor.
                     };
                     match step.action {
                         ScoreAction::Instrument(id) => track.instrument = Some(id),
@@ -557,7 +557,7 @@ impl ScoreScheduler {
             _ => return,
         }
         let Some(id) = pcm_slot_for_note(note) else {
-            return;
+            return; // coverage-exclude: Track decoding only emits note tokens in 0..96, and the cursor passes the note through unchanged.
         };
         let Some(sample) = self.bank.sample(id) else {
             return;
@@ -693,8 +693,10 @@ mod tests {
         #[derive(Default)]
         struct Events(Vec<Event>);
         impl AudioSink for Events {
+            // coverage-exclude-start: This fixture emits only synthesized notes and creates no PCM voice to start or stop.
             fn start(&mut self, _: PcmCue) {}
             fn stop(&mut self) {}
+            // coverage-exclude-end
             fn synth_start(&mut self, cue: SynthCue) {
                 self.0.push(Event::Note(cue));
             }
@@ -748,6 +750,32 @@ mod tests {
                 Event::Release(0),
             ]
         );
+
+        bank.envelopes.push(PitchEnvelope {
+            initial: 37,
+            steps: vec![PitchStep { duration: 2, delta: -9 }],
+        });
+        bank.sequences[0].tracks[0] = Track::decode(vec![
+            0xc0, 0x61, 0, 0x62, 0, 0x66, 1, 0x87, 0xc2, 48, 0x62, 1, 0xc5, 0x63, 0x60,
+        ])
+        .unwrap();
+        let mut scheduler = ScoreScheduler::new(&bank);
+        let mut sink = Events::default();
+        assert!(scheduler.accept(Command::Start(0), &mut sink));
+        scheduler.advance(FRAME * 18, &mut sink);
+        let [Event::Note(note), remaining @ ..] = sink.0.as_slice() else {
+            panic!("retuning requires a sounding note"); // coverage-exclude: The diagnostic is evaluated only if the test fails.
+        };
+        assert_eq!(note.pitch, 48 * 256 - 5);
+        assert!(remaining.contains(&Event::Pitch(0, 48 * 256 + 37)));
+        assert_eq!(remaining.last(), Some(&Event::Release(0)));
+        assert!(remaining.iter().all(|event| !matches!(event, Event::Note(_))));
+
+        let mut speaker = ScoreScheduler::new(&bank);
+        let mut pcm_only = Capture::default();
+        assert!(speaker.accept(Command::Start(0), &mut pcm_only));
+        speaker.advance(FRAME * 18, &mut pcm_only);
+        assert!(pcm_only.0.is_empty());
     }
 
     #[test]
@@ -767,5 +795,75 @@ mod tests {
         assert_eq!(a.fraction, 252);
         assert_eq!(a.fraction, b.fraction);
         assert!(a.tracks.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn a_fast_score_emits_extra_tempo_pulses_without_playing_a_muted_track() {
+        #[derive(Default)]
+        struct Output {
+            pulses: Vec<(bool, bool)>,
+            notes: Vec<(u8, u8)>,
+        }
+
+        impl AudioSink for Output {
+            // coverage-exclude-start: This fixture contains only FM instruments, so no PCM waveform can start or stop.
+            fn start(&mut self, _: PcmCue) {
+                panic!("the authored score uses only synthesized notes");
+            }
+
+            fn stop(&mut self) {}
+            // coverage-exclude-end
+
+            fn synth_start(&mut self, cue: SynthCue) {
+                self.notes.push((cue.slot, cue.note));
+            }
+
+            fn synth_pulse(&mut self, display: bool, tempo: bool) {
+                self.pulses.push((display, tempo));
+            }
+        }
+
+        let mut bank = fixture();
+        bank.instruments = vec![Instrument::Fm { parameters: [0x17; 38] }];
+        let first = Track::decode(vec![0xc0, 0x61, 0, 0x68, 215, 0xc2, 41, 51, 0x60]).unwrap();
+        let second = Track::decode(vec![0xc0, 0x61, 0, 0x6d, 0xc1, 43, 59, 0x60]).unwrap();
+        bank.sequences = vec![Sequence { tracks: vec![first, second] }];
+        let mut scheduler = ScoreScheduler::new(&bank);
+        let mut output = Output::default();
+        assert!(scheduler.accept(Command::Start(0), &mut output));
+        assert!(scheduler.accept(Command::MuteTrack { sequence: 0, track: 1 }, &mut output));
+        scheduler.advance(FRAME * 3, &mut output);
+        assert_eq!(
+            output.pulses,
+            [(true, false), (true, true), (true, true), (false, true)]
+        );
+        assert_eq!(output.notes, [(0, 41), (0, 51)]);
+        assert_eq!(scheduler.pending_tempo, 0);
+        scheduler.advance(FRAME * 3, &mut output);
+        assert!(scheduler.tracks.iter().all(Option::is_none));
+        assert_eq!(output.notes, [(0, 41), (0, 51)]);
+    }
+
+    #[test]
+    fn absent_pcm_samples_and_unsupported_rates_do_not_replace_an_active_voice() {
+        let mut bank = fixture();
+        bank.instruments.push(Instrument::Pcm { rate_selector: 7 });
+        for (instrument, note) in [(0, 49), (1, 48), (12, 48)] {
+            bank.sequences.push(Sequence {
+                tracks: vec![Track::decode(vec![0xc0, 0x61, instrument, 0x6a, 77, 0xc3, note, 0x60]).unwrap()],
+            });
+        }
+        let mut player = ScoreScheduler::new(&bank);
+        let mut capture = Capture::default();
+        assert!(player.accept(Command::Start(0), &mut capture));
+        player.advance(FRAME * 2, &mut capture);
+        assert_eq!(capture.0.len(), 1);
+        let voice = player.voice.as_ref().unwrap().owner_slot;
+        for sequence in [4, 5, 6] {
+            assert!(player.accept(Command::Start(sequence), &mut capture));
+            player.advance(FRAME * 2, &mut capture);
+            assert_eq!(capture.0.len(), 1);
+            assert_eq!(player.voice.as_ref().unwrap().owner_slot, voice);
+        }
     }
 }

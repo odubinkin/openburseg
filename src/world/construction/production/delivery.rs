@@ -2,6 +2,9 @@
 
 use super::*;
 
+#[cfg(test)]
+mod tests;
+
 impl World {
     /// Obtain the place produced for the mission world.
     ///

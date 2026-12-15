@@ -362,3 +362,178 @@ pub fn house_choice(assets: &GameAssets, chooser: &HouseChooser) -> Result<Raste
     )?;
     Ok(image)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        mission::House,
+        pause::Confirmation,
+        screens::MenuAssets,
+        test_fixtures,
+        world::{scripts::GameRandom, World},
+    };
+
+    #[test]
+    fn pause_reports_preview_text_errors_and_each_invalid_overlay() {
+        let mut assets = test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+        let mut sim = MissionSimulation::new(world, GameRandom::new([53, 111, 223]), 0, u64::MAX);
+        let mut menu = PauseMenu::open(&assets, &mut sim, 0).unwrap();
+        let font = &mut assets.screens.menu.settings_font;
+        font.truncate(127 * 32);
+        for effects in [false, true] {
+            let preview = if effects {
+                &mut assets.audio.maps.effect_previews[menu.effect_index]
+            } else {
+                &mut assets.audio.maps.music_previews[menu.music_index]
+            };
+            let valid = std::mem::replace(&mut preview.label, "\u{7f}".into());
+            assert!(dynamic_tiles(&assets, &menu, &sim)
+                .unwrap_err()
+                .to_string()
+                .contains("menu font glyph"));
+            let preview = if effects {
+                &mut assets.audio.maps.effect_previews[menu.effect_index]
+            } else {
+                &mut assets.audio.maps.music_previews[menu.music_index]
+            };
+            preview.label = valid;
+        }
+
+        let map = assets.screens.screens[14].map.take();
+        assert!(pause(&assets, &menu, &sim)
+            .unwrap_err()
+            .to_string()
+            .contains("menu map"));
+        assets.screens.screens[14].map = map;
+
+        type Overlay = fn(&mut MenuAssets) -> &mut SpriteFrame;
+        let confirmation = Screen::Confirmation(Confirmation::Restart);
+        let overlays: [(Screen, Overlay); 6] = [
+            (Screen::Options, |art| &mut art.settings_frame),
+            (Screen::Options, |art| &mut art.settings_cursor),
+            (confirmation, |art| &mut art.confirmation_frame),
+            (confirmation, |art| &mut art.password_cursor),
+            (Screen::Password, |art| &mut art.password_frame),
+            (Screen::Password, |art| &mut art.password_small_cursor),
+        ];
+        for (screen, overlay) in overlays {
+            menu.screen = screen;
+            assert!(pause(&assets, &menu, &sim).is_ok());
+            let frame = overlay(&mut assets.screens.menu);
+            let valid = std::mem::replace(&mut frame.pieces[0].tile, TileRef(379));
+            assert!(pause(&assets, &menu, &sim)
+                .unwrap_err()
+                .to_string()
+                .contains("menu sprite references unknown tile"));
+            overlay(&mut assets.screens.menu).pieces[0].tile = valid;
+        }
+    }
+
+    #[test]
+    fn house_chooser_draws_its_outgoing_fade_and_reports_bad_cursor_art() {
+        let mut assets = test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+        let mut sim = MissionSimulation::new(world, GameRandom::new([157, 93, 61]), 0, u64::MAX);
+        let mut chooser = HouseChooser::new(0);
+        let outgoing = house_choice(&assets, &chooser).unwrap();
+        let palette = *house_choice_palette(&assets).unwrap();
+        let fading = HouseChooser::begin(0, Some((outgoing.clone(), palette)));
+        assert!(house_choice(&assets, &fading).unwrap() == outgoing);
+
+        assets.screens.screens[0].palette = PaletteSource::Caller;
+        assert!(house_choice_palette(&assets)
+            .unwrap_err()
+            .to_string()
+            .contains("house palette"));
+        assets.screens.screens[0].palette = PaletteSource::Fixed(0);
+        assert_eq!(chooser.step(&assets, &mut sim, 0), None);
+        assert!(house_choice(&assets, &chooser).unwrap() != outgoing);
+        let frame = assets.battlefield.sprites.slots[27].frame.as_mut().unwrap();
+        frame.pieces[0].tile = TileRef(379);
+        assert!(house_choice(&assets, &chooser)
+            .unwrap_err()
+            .to_string()
+            .contains("menu sprite references unknown tile"));
+    }
+
+    #[test]
+    fn pause_glyphs_keep_startup_labels_and_password_version_cursor_independent() {
+        let assets = test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+        let mut sim = MissionSimulation::new(world, GameRandom::new([53, 111, 223]), 0, u64::MAX);
+        let mut menu = PauseMenu::open_startup(&assets, &mut sim, 0);
+        let art = &assets.screens.menu;
+        let slot = |i: usize| i * 32..(i + 1) * 32;
+        let glyph = |key| &art.settings_font[slot(usize::from(key))];
+        let startup = dynamic_tiles(&assets, &menu, &sim).unwrap();
+        assert_eq!(&startup[slot(39)], &[0; 32]);
+        assert_eq!(&startup[slot(54)], &[0; 32]);
+        menu.startup = false;
+        menu.screen = Screen::Confirmation(Confirmation::Restart);
+        let confirmation = dynamic_tiles(&assets, &menu, &sim).unwrap();
+        assert_eq!(
+            &confirmation[slot(39)],
+            glyph(art.settings_labels[6].as_bytes()[0])
+        );
+        assert_eq!(
+            &confirmation[slot(54)],
+            glyph(art.settings_labels[7].as_bytes()[0])
+        );
+        assert_eq!(&confirmation[slot(73)], &art.confirmation_tiles[slot(2)]);
+
+        menu.screen = Screen::Password;
+        menu.password.buffer = *b"PRACTICEQZ";
+        menu.password.version_visible = true;
+        menu.password.cursor = 4;
+        let shifted = dynamic_tiles(&assets, &menu, &sim).unwrap();
+        assert_eq!(&shifted[slot(0)], glyph(art.version_label.as_bytes()[0]));
+        assert_eq!(&shifted[slot(10)], glyph(b' '));
+        menu.password.cursor = 10;
+        let end = dynamic_tiles(&assets, &menu, &sim).unwrap();
+        assert_eq!(&end[slot(10)], glyph(b'_'));
+        menu.password.version_visible = false;
+        let entered = dynamic_tiles(&assets, &menu, &sim).unwrap();
+        assert_eq!(&entered[slot(0)], glyph(b'P'));
+        assert_eq!(&entered[slot(9)], glyph(b'Z'));
+    }
+
+    #[test]
+    fn pause_art_reports_missing_glyph_slots_and_rejects_unknown_sprite_tiles() {
+        let mut tiles = [0; 32];
+        let font = vec![0x31; 128 * 32];
+        assert!(write_text(&mut tiles, &font, 1, b"Q")
+            .unwrap_err()
+            .to_string()
+            .contains("menu glyph slot"));
+        let mut frame = test_fixtures::sprite_frame(379);
+        let palette = test_fixtures::palette();
+        let mut display = Raster::new(320, 224);
+        assert!(
+            sprite(&mut display, &frame, (0, 0), &palette, &tiles, &[], 1980)
+                .unwrap_err()
+                .to_string()
+                .contains("unknown tile")
+        );
+        assert!(sprite(
+            &mut display,
+            &frame,
+            (-80, -40),
+            &palette,
+            &tiles,
+            &[],
+            1980
+        )
+        .is_ok());
+
+        frame.pieces[0].tile = TileRef(0x400 | 0x1800);
+        let mut graphic = [0; 32];
+        graphic[31] = 0xa4;
+        sprite(&mut display, &frame, (0, 0), &palette, &graphic, &[], 1980).unwrap();
+        let x = usize::try_from(frame.pieces[0].x).unwrap();
+        let y = usize::try_from(frame.pieces[0].y).unwrap();
+        let point = (y * 320 + x) * 4;
+        assert_eq!(&display.rgba[point..point + 3], &color_rgb(palette[4]));
+    }
+}

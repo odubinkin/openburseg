@@ -229,3 +229,29 @@ impl Dispatcher {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{audio::MusicChoice, test_fixtures};
+
+    #[test]
+    fn disabling_music_stops_a_playing_sequence_once_without_drawing_randomness() {
+        let mut assets = test_fixtures::assets();
+        assets.audio.maps.music[4] = MusicChoice { sequence: Some(23), deadline: Some(61) };
+        let mut audio = Dispatcher::default();
+        let mut random = GameRandom::new([61, 123, 181]);
+        let seed = random;
+        assert!(audio.music(&assets.audio.maps, 4, &mut random));
+        assert_eq!(audio.take_commands(), [Command::Stop(0), Command::Start(23)]);
+        assert_eq!(audio.music_deadline, 61);
+        audio.preferences.music = false;
+        assert!(audio.music(&assets.audio.maps, 4, &mut random));
+        assert_eq!(audio.take_commands(), [Command::Stop(23)]);
+        assert_eq!(audio.current_music, 0);
+        assert_eq!(audio.music_deadline, u16::MAX);
+        assert!(audio.music(&assets.audio.maps, 4, &mut random));
+        assert!(audio.take_commands().is_empty());
+        assert_eq!(random, seed);
+    }
+}

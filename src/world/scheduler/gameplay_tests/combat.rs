@@ -98,10 +98,12 @@ fn native_gameplay_chain_autonomous_combat() {
             return;
         }
     }
+    // coverage-exclude-start: These diagnostics run only when the gameplay test fails.
     assert_eq!(fired, [true, true], "both stock UNIT programs must fire");
     assert!(damaged, "projectiles must cause real damage");
     assert!(visible_impact, "combat must generate live sprite effects");
     panic!("autonomous battle did not reach final unit release");
+    // coverage-exclude-end
 }
 
 /// The same field removal transition must invalidate live pursuit and
@@ -217,7 +219,7 @@ fn native_combat_target_lifecycle_reacquires_after_suspension() {
     }
     assert!(
         acquired && fired,
-        "stock scripts must reacquire and fire after suspension"
+        "stock scripts must reacquire and fire after suspension" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
     );
 }
 
@@ -339,7 +341,7 @@ fn native_gameplay_chain_team_assault() {
         let progress = sim.advance(&assets, tick, viewport);
         assert!(
             matches!(progress, Progress::Completed(_)),
-            "tick {tick}: {progress:?}"
+            "tick {tick}: {progress:?}" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         );
         let w = sim.world();
         let team = w.team_state(TeamId(0)).unwrap();
@@ -373,7 +375,7 @@ fn native_gameplay_chain_team_assault() {
             return;
         }
     }
-    panic!("TEAM assault timeout: members={has_members} target={acquired} assigned={assigned} fired={shot} defense={returned_fire} damage={damaged}; team={:?}", sim.world().team_state(TeamId(0)));
+    panic!("TEAM assault timeout: members={has_members} target={acquired} assigned={assigned} fired={shot} defense={returned_fire} damage={damaged}; team={:?}", sim.world().team_state(TeamId(0))); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }
 
 #[test]
@@ -459,7 +461,7 @@ fn native_unit_effect_devastator_stock_script_lifecycle() {
                     );
                     assert_eq!(control.selection, Some(Selection::Unit(id)));
                 }
-                _ => unreachable!(),
+                _ => unreachable!(), // coverage-exclude: This diagnostic runs only when the gameplay test fails.
             }
             let effect = sim.world().unit(id).unwrap().combat.effect;
             assert_eq!(effect.armed(), action == "B");
@@ -474,7 +476,7 @@ fn native_unit_effect_devastator_stock_script_lifecycle() {
             let progress = sim.advance(&a, tick, viewport);
             assert!(
                 matches!(progress, Progress::Completed(_)),
-                "{action} {tick}: {progress:?}"
+                "{action} {tick}: {progress:?}" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
             );
             blast |= sim.world().impact_cues.iter().any(|c| c.effect == 11);
             if tick < expiry && should_die {
@@ -496,7 +498,7 @@ fn native_unit_effect_devastator_stock_script_lifecycle() {
         assert_eq!(
             release.is_some(),
             should_die,
-            "{action} release {release:?}"
+            "{action} release {release:?}" // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         );
         assert_eq!(blast, should_die, "{action} actual UNIT.EMC blast");
         if should_die {
@@ -567,12 +569,11 @@ fn native_field_effect_clock_follows_live_sprite_visits() {
         .map
         .sprite_order()
         .iter()
-        .filter_map(|sprite| {
-            if let MissionSprite::Body(id) = *sprite {
-                Some(id)
-            } else {
-                None
-            }
+        .map(|sprite| {
+            let MissionSprite::Body(id) = *sprite else {
+                panic!("expected a body in the generated field sprite list"); // coverage-exclude: This diagnostic runs only when the fixture contract fails.
+            };
+            id
         })
         .collect();
     assert!(bodies.len() >= PIECE_CAPACITY);

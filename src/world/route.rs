@@ -194,8 +194,10 @@ impl Geometry {
         // Every iteration either advances i or removes one direction.
         while i < path.len() {
             let Some(next) = path[i] else {
+                // coverage-exclude-start: The only deletion of the current slot immediately advances i. Other deletions target an earlier slot.
                 i += 1;
                 continue;
+                // coverage-exclude-end
             };
             let Some(j) = (0..i).rev().find(|&j| path[j].is_some()) else {
                 i += 1;
@@ -345,7 +347,9 @@ impl Geometry {
         let mut fuel = 32768usize;
         'outer: while steps.len() < max_steps && current != goal {
             if fuel == 0 {
+                // coverage-exclude-start: Every outer iteration that can continue appends at least one step, and max_steps is bounded by i16::MAX.
                 return Err(RouteError::NonConvergent);
+                // coverage-exclude-end
             }
             fuel -= 1;
             let initial = self.route_direction(current, goal);
@@ -442,5 +446,154 @@ mod tests {
         assert_eq!(cache.directions().count(), 4);
         cache.clear();
         assert_eq!(cache.consume(), None);
+    }
+
+    #[test]
+    fn route_search_reports_bad_inputs_unavailable_cells_and_a_nonadvancing_probe() {
+        let mut geometry = Geometry::synthetic();
+        let start = Cell { x: 17, y: 22 };
+        let goal = Cell { x: 24, y: 22 };
+        let invalid = geometry
+            .plan_route(start, Cell { x: 64, y: 22 }, 9, 255, &mut |_, _| {
+                panic!("invalid route must be rejected before reading costs") // coverage-exclude: Invalid coordinates must return before the test cost callback.
+            })
+            .unwrap_err();
+        assert_eq!(invalid, RouteError::InvalidRequest);
+        assert_eq!(invalid.to_string(), "invalid route request");
+        let unavailable = geometry
+            .plan_route(start, goal, 9, 255, &mut |probe, direction| {
+                assert_eq!(probe.cell(), Some(Cell { x: 18, y: 22 }));
+                assert_eq!(direction, Direction::East);
+                Err(RouteError::TraversalUnavailable)
+            })
+            .unwrap_err();
+        assert_eq!(unavailable.to_string(), "route traversal state unavailable");
+        let start_of_map = Probe::from(Cell { x: 0, y: 0 });
+        let outside = geometry.neighbor(start_of_map, Direction::West);
+        assert_eq!(outside.index(), -1);
+        assert!(outside.cell().is_none());
+
+        geometry.route_offsets[Direction::East.index()] = 0;
+        let stalled = geometry
+            .plan_route(start, goal, 9, 255, &mut |_, _| Ok(256))
+            .unwrap_err();
+        assert_eq!(stalled, RouteError::NonConvergent);
+        assert_eq!(stalled.to_string(), "route search did not converge");
+    }
+
+    #[test]
+    fn a_second_obstacle_interrupts_the_forward_scan_after_a_failed_bypass() {
+        let geometry = Geometry::synthetic();
+        let start = Cell { x: 17, y: 22 };
+        let goal = Cell { x: 24, y: 22 };
+        let mut straight = Vec::new();
+        let route = geometry
+            .plan_route(start, goal, 9, 255, &mut |probe, direction| {
+                let cell = probe.cell().unwrap();
+                if direction == Direction::East && cell.y == start.y {
+                    straight.push(cell.x);
+                }
+                let clear = cell.y == start.y && matches!(cell.x, 19 | 21..=24);
+                Ok(if clear { 3 } else { 256 })
+            })
+            .unwrap();
+        assert!(straight.windows(2).any(|pair| pair == [20, 21]));
+        assert!(route.steps.is_empty());
+        assert_eq!(route.cost, 0);
+        assert!(route.terminated);
+    }
+
+    #[test]
+    fn a_cycle_in_the_open_probe_after_a_failed_bypass_is_reported() {
+        let mut geometry = Geometry::synthetic();
+        geometry.route_offsets[Direction::East.index()] = -1;
+        geometry.route_offsets[Direction::West.index()] = 1;
+        let mut candidates = Vec::new();
+        let result = geometry.plan_route(
+            Cell { x: 17, y: 22 },
+            Cell { x: 24, y: 22 },
+            9,
+            255,
+            &mut |probe, direction| {
+                let cell = probe.cell().unwrap();
+                let clear = (cell.y == 22 && cell.x <= 15) || cell == (Cell { x: 63, y: 21 });
+                if clear {
+                    candidates.push((cell, direction));
+                }
+                Ok(if clear { 3 } else { 256 })
+            },
+        );
+        assert_eq!(result, Err(RouteError::NonConvergent));
+        assert!(candidates.ends_with(&[
+            (Cell { x: 0, y: 22 }, Direction::East),
+            (Cell { x: 63, y: 21 }, Direction::East),
+            (Cell { x: 0, y: 22 }, Direction::West),
+        ]));
+    }
+
+    #[test]
+    fn a_bypass_that_smooths_to_no_steps_terminates_the_route() {
+        let mut geometry = Geometry::synthetic();
+        geometry.route_offsets[Direction::East.index()] = 2;
+        geometry.route_offsets[Direction::West.index()] = -2;
+        geometry.route_turns[4] = 3;
+        let start = Cell { x: 17, y: 22 };
+        let mut checked_north = false;
+        let route = geometry
+            .plan_route(
+                start,
+                Cell { x: 18, y: 22 },
+                9,
+                255,
+                &mut |probe, direction| {
+                    let north = (Cell { x: 17, y: 21 }, Direction::North);
+                    let open = (probe.cell().unwrap(), direction);
+                    checked_north |= open == north;
+                    Ok(if open == north || open == (start, Direction::West) {
+                        3
+                    } else {
+                        256
+                    })
+                },
+            )
+            .unwrap();
+        assert!(checked_north);
+        assert!(route.steps.is_empty());
+        assert_eq!(route.cost, 0);
+        assert!(route.terminated);
+    }
+
+    #[test]
+    fn route_smoothing_cancels_backtracking_before_the_next_direction() {
+        let mut geometry = Geometry::synthetic();
+        geometry.route_turns[4] = 3;
+        let start = Probe::from(Cell { x: 22, y: 27 });
+        assert_eq!(
+            geometry.smooth_route(
+                start,
+                &[Direction::East; DETOUR_MAX_STEPS + 1],
+                255,
+                // coverage-exclude-start: An oversized path returns before invoking the cost callback.
+                &mut |_, _| panic!("the length limit must be checked before traversal"),
+                // coverage-exclude-end
+            ),
+            Err(RouteError::InvalidRequest)
+        );
+        let smoothed = geometry
+            .smooth_route(
+                start,
+                &[Direction::East, Direction::West, Direction::North],
+                255,
+                &mut |probe, direction| {
+                    assert_eq!(probe.cell(), Some(Cell { x: 22, y: 26 }));
+                    assert_eq!(direction, Direction::North);
+                    Ok(19)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            smoothed,
+            Route { steps: vec![Direction::North], cost: 19, terminated: true }
+        );
     }
 }

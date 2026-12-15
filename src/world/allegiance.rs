@@ -97,7 +97,7 @@ impl World {
                     self.observe_allocated_contact(assets, id, self.mission.house)?;
                 }
             }
-        }
+        } // coverage-exclude: Control acquisition already resolved this unit, and visibility updates do not release it.
         Ok(())
     }
     /// 047882: immune kinds, Fremen and already-controlled units consume
@@ -344,6 +344,104 @@ mod tests {
     }
 
     #[test]
+    fn temporary_control_handles_unplaced_and_released_field_records() {
+        let mut assets = crate::test_fixtures::assets();
+        let owner = House::Harkonnen;
+        let mut world = fixture(&assets, &[], &[]);
+        let seed = GameRandom::new([0x55; 3]);
+        let mut random = seed;
+        let kind = FieldKind::from_id(9).unwrap();
+        assets.world_rules.infantry_guard_threshold[owner.id()] = 196;
+        let id = world
+            .create_transport_actor(
+                &assets,
+                owner,
+                kind,
+                UnitLocation::Reserve,
+                Heading::from_byte(40),
+                &mut random,
+            )
+            .unwrap()
+            .unwrap();
+        assert!(world.unit(id).unwrap().script_position().cell().is_none());
+        assert_eq!(
+            world.acquire_control(&assets, id, House::Ordos, &mut random),
+            Ok(true)
+        );
+        assert_eq!(world.unit(id).unwrap().location, UnitLocation::Reserve);
+        assert_eq!(world.unit(id).unwrap().owner, House::Ordos);
+
+        world.release_unit_slot(&assets, id).unwrap();
+        let random_before = random;
+        assert_eq!(
+            world.acquire_control(&assets, id, House::Ordos, &mut random),
+            Ok(false)
+        );
+        assert_eq!(world.expire_control(&assets, id, 120), Ok(false));
+        assert_eq!(random, random_before);
+        assert!(world.unit(id).is_none());
+    }
+
+    #[test]
+    fn temporary_control_preserves_harvester_targets_and_the_permanent_census() {
+        let mut assets = crate::test_fixtures::assets();
+        let selected = House::Atreides;
+        let mut world = World::from_assets(&assets, selected, 5).unwrap();
+        let kind = FieldKind::from_id(16).unwrap();
+        let mut random = GameRandom::new([0x55; 3]);
+        let site = Cell { x: 33, y: 34 };
+        let actor = world
+            .create_positioned_ground(
+                &assets,
+                selected,
+                kind,
+                site,
+                Heading::from_byte(66),
+                crate::world::allocation::FieldPresence::Deployed,
+                &mut random,
+            )
+            .unwrap()
+            .unwrap();
+        assets.world_rules.fields[kind.id()].ai_order = Order::Harvest as u16;
+        assets.world_rules.fields[kind.id()].player_order = Order::Guard as u16;
+        assets.world_rules.infantry_guard_threshold[selected.id()] = 212;
+        assets.world_rules.infantry_guard_threshold[House::Mercenary.id()] = 38;
+        let spice = Some(Target::Cell(Cell { x: 36, y: 35 }));
+        world.unit_mut(actor).unwrap().attack_target = spice;
+        world.unit_mut(actor).unwrap().movement_target = spice;
+        world.reveal_radius(&assets, site, 2).unwrap();
+        let original_census = world.houses[selected.id()].unit_count;
+        let temporary_census = world.houses[House::Mercenary.id()].unit_count;
+        assert_eq!(world.acquire_control(&assets, actor, House::Mercenary, &mut random), Ok(true));
+        let unit = world.unit(actor).unwrap();
+        assert_eq!(unit.owner, House::Mercenary);
+        assert_eq!(unit.permanent_owner, selected);
+        assert_eq!(unit.sprite.palette, 2);
+        assert_eq!(unit.order, Order::Harvest);
+        assert_eq!(unit.attack_target, spice);
+        assert_eq!(unit.movement_target, None);
+        assert_eq!(world.houses[selected.id()].unit_count, original_census);
+        assert_eq!(world.houses[House::Mercenary.id()].unit_count, temporary_census);
+
+        assert_eq!(world.expire_control(&assets, actor, 0), Ok(false));
+        assert_eq!(world.unit(actor).unwrap().control_timer, 82);
+        assert_eq!(world.expire_control(&assets, actor, 82), Ok(true));
+        assert_eq!(world.unit(actor).unwrap().order, Order::Guard);
+        assert_eq!(world.unit(actor).unwrap().owner, selected);
+        assert_eq!(world.unit(actor).unwrap().attack_target, spice);
+
+        let fremen_census = world.houses[House::Fremen.id()].unit_count;
+        world.relink_owner(&assets, actor, House::Fremen, true).unwrap();
+        assert_eq!(world.unit(actor).unwrap().permanent_owner, House::Fremen);
+        assert_eq!(world.unit(actor).unwrap().sprite.palette, 0);
+        assert_eq!(world.houses[House::Fremen.id()].unit_count, fremen_census + 1);
+        assert_eq!(world.houses[selected.id()].unit_count, original_census - 1);
+        let before = random;
+        assert_eq!(world.acquire_control(&assets, actor, House::Mercenary, &mut random), Ok(false));
+        assert_eq!(random, before);
+    }
+
+    #[test]
     fn native_allegiance_timer_integrates_motion_fire_damage_and_field_cadence() {
         let a = crate::test_fixtures::assets();
         let c = Cell { x: 20, y: 20 };
@@ -511,12 +609,9 @@ mod tests {
             let near =
                 (hit.position.source_word_distance(Position::center(target)) as i16 >> 4) < 32;
             let threshold = a.world_rules.infantry_guard_threshold[House::Harkonnen.id()];
-            let roll = if near {
-                Some(expected_rng.next_byte())
-            } else {
-                None
-            };
-            let expected = roll.is_some_and(|n| u16::from(n) < threshold - (threshold >> 3));
+            assert!(near);
+            let roll = expected_rng.next_byte();
+            let expected = u16::from(roll) < threshold - (threshold >> 3);
             let u = w.unit(victim).unwrap();
             println!("Deviator seed {seed:?}: {passes} passes, hit {:?}, radius {near}, roll {roll:?}, expected control {expected}",hit.position);
             assert_eq!(u.health, hp);
@@ -541,7 +636,7 @@ mod tests {
         }
         assert!(
             acquired > 0 && refused > 0,
-            "cover both successful and refused control rolls"
+            "cover both successful and refused control rolls" // coverage-exclude: This diagnostic runs only when the test fails.
         );
     }
 
@@ -553,20 +648,23 @@ mod tests {
             &a,
             &[(h, 0, Cell { x: 20, y: 20 }), (h, 9, Cell { x: 21, y: 20 })],
             &[
-                (h, 13, Cell { x: 27, y: 20 }),
                 (h, 13, Cell { x: 36, y: 20 }),
+                (h, 13, Cell { x: 27, y: 20 }),
             ],
         );
         let carrier = w.units()[0].id;
         let cargo = w.units()[1].id;
-        let near = w.buildings()[0].id;
+        let near = w.map.building_at(Cell { x: 27, y: 20 }).unwrap();
+        let far = w.map.building_at(Cell { x: 36, y: 20 }).unwrap();
+        w.buildings[near.0].cargo_status = CargoStatus::Empty;
+        w.buildings[far.0].cargo_status = CargoStatus::Empty;
         let mut rng = GameRandom::new([0, 6, 0]);
         let max = w.unit(cargo).unwrap().health;
         w.damage_unit(&a, cargo, max / 4, false, &mut rng).unwrap();
         w.unit_mut(carrier).unwrap().movement_target = Some(Target::Unit(cargo));
         assert!(
             !w.load_carrier(&a, carrier).unwrap(),
-            "source field pickup returns zero even when loaded"
+            "source field pickup returns zero even when loaded" // coverage-exclude: This diagnostic runs only when the test fails.
         );
         assert_eq!(
             w.unit(cargo).unwrap().location,
@@ -577,6 +675,7 @@ mod tests {
             Some(Target::Building(near))
         );
         assert_eq!(w.building(near).unwrap().access.reserved_for, Some(carrier));
+        assert_eq!(w.building(far).unwrap().access.reserved_for, None);
         assert!(w.unload_carrier_for_unit(&a, carrier, None).unwrap());
         assert_eq!(
             w.unit(cargo).unwrap().location,

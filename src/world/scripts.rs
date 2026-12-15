@@ -253,7 +253,7 @@ impl ScriptPass {
                 state.delay = ((state.delay as i16) >> 1) as u16;
             }
             self.finished = Some(reason);
-        }
+        } // coverage-exclude: Advance returns an already finished pass before reaching this helper.
         PassStep::Finished {
             executed: self.executed,
             reason,
@@ -607,33 +607,155 @@ mod tests {
     #[test]
     fn callback_context_clear_does_not_consume_an_empty_instruction() {
         for (module, policy, budget) in [
-            (Module::Unit, PassPolicy::Unit { selected: House::Atreides, long_budget: false }, 17),
-            (Module::Build, PassPolicy::Building { entry: 0, turret: true }, 3),
+            (
+                Module::Unit,
+                PassPolicy::Unit {
+                    selected: House::Atreides,
+                    long_budget: false,
+                },
+                17,
+            ),
+            (
+                Module::Build,
+                PassPolicy::Building {
+                    entry: 0,
+                    turret: true,
+                },
+                3,
+            ),
             (Module::Team, PassPolicy::Team, 1),
         ] {
             for prefix in [0usize, usize::from(budget - 1)] {
                 let mut words = vec![0x4101u16; prefix];
                 words.extend([0x4e01, 0x8000 | (prefix as u16 + 1)]);
-                let p = Program::decode(module, &EmcScript {
-                    order: vec![0], bytecode: words.iter().flat_map(|w| w.to_be_bytes()).collect(),
-                }).unwrap();
+                let p = Program::decode(
+                    module,
+                    &EmcScript {
+                        order: vec![0],
+                        bytecode: words.iter().flat_map(|w| w.to_be_bytes()).collect(),
+                    },
+                )
+                .unwrap();
                 let mut state = ScriptState::new(&p, 0, true).unwrap();
                 state.vm.registers[1] = 71;
                 let mut pass = state.begin_pass(&p, policy).unwrap();
-                assert!(matches!(pass.advance(&mut state, &p).unwrap(), PassStep::Callback(_)));
+                assert!(matches!(
+                    pass.advance(&mut state, &p).unwrap(),
+                    PassStep::Callback(_)
+                ));
                 state.vm.deactivate();
                 assert!(pass.advance(&mut state, &p).is_err());
-                pass.reply_live(&mut state, CallbackReply::value(42), false, None).unwrap();
-                assert!(pass.reply_live(&mut state, CallbackReply::value(99), false, None).is_err());
-                assert_eq!(pass.advance(&mut state, &p).unwrap(), PassStep::Finished {
-                    executed: prefix as u8 + 1,
-                    reason: if prefix as u8 + 1 == budget { PassEnd::Budget } else { PassEnd::Halted },
-                });
+                let delay = (module != Module::Unit).then_some(46);
+                pass.reply_live(&mut state, CallbackReply { value: 42, delay }, false, None)
+                    .unwrap();
+                assert!(pass
+                    .reply_live(&mut state, CallbackReply::value(99), false, None)
+                    .is_err());
+                assert_eq!(
+                    pass.advance(&mut state, &p).unwrap(),
+                    PassStep::Finished {
+                        executed: prefix as u8 + 1,
+                        reason: if prefix as u8 + 1 == budget {
+                            PassEnd::Budget
+                        } else {
+                            PassEnd::Halted
+                        },
+                    }
+                );
                 assert_eq!(state.vm.result, 42);
                 assert_eq!(state.vm.registers[1], 71);
+                assert_eq!(
+                    state.delay,
+                    if module == Module::Build && prefix == usize::from(budget - 1) {
+                        23
+                    } else {
+                        delay.unwrap_or(0)
+                    }
+                );
                 assert!(state.vm.pc().is_none());
             }
         }
+    }
+
+    #[test]
+    fn mismatched_modules_leave_script_passes_and_callbacks_unchanged() {
+        let script = EmcScript {
+            order: vec![0],
+            bytecode: [0x4e01u16, 0x8000]
+                .into_iter()
+                .flat_map(u16::to_be_bytes)
+                .collect(),
+        };
+        let team = Program::decode(Module::Team, &script).unwrap();
+        let unit = Program::decode(Module::Unit, &script).unwrap();
+        let mut team_state = ScriptState::new(&team, 0, true).unwrap();
+        let mut unit_state = ScriptState::new(&unit, 0, true).unwrap();
+        let saved = unit_state.clone();
+        assert_eq!(
+            unit_state.begin_pass(&unit, PassPolicy::Team).unwrap_err(),
+            Error("script pass module mismatch")
+        );
+        let mut pass = team_state.begin_pass(&team, PassPolicy::Team).unwrap();
+        assert_eq!(
+            pass.advance(&mut unit_state, &unit),
+            Err(Error("script pass module mismatch"))
+        );
+        let request = CallbackRequest {
+            module: Module::Team,
+            slot: 1,
+        };
+        assert_eq!(
+            pass.advance(&mut team_state, &team).unwrap(),
+            PassStep::Callback(request)
+        );
+        let mut random = GameRandom::new([23, 42, 67]);
+        let seed = random;
+        assert_eq!(
+            common_callback(request, &unit_state.vm, &mut random),
+            Err(Error("callback module mismatch"))
+        );
+        assert_eq!(
+            pass.reply_live(&mut unit_state, CallbackReply::value(81), false, None),
+            Err(Error("callback outside active script pass"))
+        );
+        assert_eq!(unit_state, saved);
+        assert_eq!(random, seed);
+        assert_eq!(
+            pass.advance(&mut team_state, &team).unwrap(),
+            PassStep::Callback(request)
+        );
+        pass.reply(&mut team_state, CallbackReply::value(32))
+            .unwrap();
+        let end = PassStep::Finished {
+            executed: 1,
+            reason: PassEnd::Budget,
+        };
+        assert_eq!(pass.advance(&mut team_state, &team).unwrap(), end);
+        assert_eq!(pass.advance(&mut team_state, &team).unwrap(), end);
+    }
+
+    #[test]
+    fn script_context_initialization_rejects_a_missing_team_entry() {
+        let program = Program::decode(
+            Module::Team,
+            &EmcScript {
+                order: vec![0],
+                bytecode: 0x8000u16.to_be_bytes().to_vec(),
+            },
+        )
+        .unwrap();
+        let programs = BTreeMap::from([(Module::Team, program)]);
+        let spawn = TeamSpawn {
+            owner: House::Atreides,
+            script_entry: 1,
+            movement_class: 1,
+            min_members: 1,
+            max_members: 5,
+        };
+        assert_eq!(
+            ScriptContexts::initialize(&[], &[], &[spawn], &programs).unwrap_err(),
+            Error("invalid EMC order")
+        );
     }
     #[test]
     fn suspended_pass_keeps_budget_and_requires_real_host_reply() {

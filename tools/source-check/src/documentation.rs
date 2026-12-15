@@ -364,4 +364,57 @@ mod tests {
         assert!(issues[0].message.contains("module file"));
         assert!(issues[1].message.contains("return description"));
     }
+
+    #[test]
+    fn checks_associated_items_unions_and_foreign_declarations() {
+        let file = syn::parse_file(
+            r#"
+            //! Sample declarations.
+            /// A fixture interface.
+            trait Api {
+                const LIMIT: usize;
+                type Value;
+                other_items!();
+            }
+            /// A fixture implementation.
+            struct Host;
+            impl Api for Host {
+                /// Its limit.
+                const LIMIT: usize = 4;
+                type Value = u16;
+                other_items!();
+            }
+            union Word {
+                unsigned: u16,
+                /// The signed form.
+                signed: i16,
+            }
+            trait Alias = Api;
+            extern "C" {
+                static COUNTER: u32;
+                type Context;
+                other_items!();
+            }
+            "#,
+        )
+        .unwrap();
+        let issues: Vec<_> = find_missing(&file).into_iter().map(|issue| issue.message).collect();
+        assert_eq!(
+            issues,
+            ["LIMIT", "Value", "Value", "Word", "unsigned", "Alias", "COUNTER", "Context"]
+                .map(|name| format!("missing Rustdoc summary for {name}"))
+        );
+    }
+
+    #[test]
+    fn only_literal_comments_and_the_matching_return_section_satisfy_rustdoc() {
+        let attributes = [
+            syn::parse_quote!(#[doc = concat!("Generated comment")]),
+            syn::parse_quote!(#[doc = 17]),
+            syn::parse_quote!(#[doc = "# Returns\n\n   The output."]),
+        ];
+        assert_eq!(doc_text(&attributes), "# Returns\n\nThe output.");
+        assert!(describes_return(&doc_text(&attributes)));
+        assert!(!describes_return("# Returns\n\n# Errors\nAn error when invalid."));
+    }
 }

@@ -174,7 +174,7 @@ impl World {
         match object {
             Target::Unit(id) => self.linked_target(id),
             Target::Building(id) => self.facility_link(id).map(Target::Unit),
-            _ => None,
+            _ => None, // coverage-exclude: Object-link callers supply FIELD or BUILD identities, and the link constructor rejects inline operands before reading either endpoint.
         }
     }
 

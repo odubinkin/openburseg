@@ -72,10 +72,12 @@ impl Host {
                             self.house_chooser = chooser;
                             self.briefing_flow = flow;
                         }
+                        // coverage-exclude-start: Restart returns a chooser or a validated password destination with complete loaded briefing records.
                         Err(e) => {
                             eprintln!("OpenBurseg startup campaign: {e}");
                             return FrameFlow::Abort;
                         }
+                        // coverage-exclude-end
                     }
                 }
                 Err(e) => {

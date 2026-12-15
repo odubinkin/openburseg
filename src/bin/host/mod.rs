@@ -1,6 +1,6 @@
 //! Native and browser host state and the ordered phases of a rendered frame.
 
-use macroquad::prelude::*;
+use super::graphics::*;
 use openburseg::{
     assets::GameAssets,
     campaign::{
@@ -156,18 +156,20 @@ enum FrameFlow {
     Abort,
 }
 
-/// Prepare the initial picture, follow startup if requested, and run the host loop.
+/// Prepare the initial picture and follow startup if requested.
 ///
 /// - `assets` Loaded game resources owned for the duration of the session.
 /// - `simulation` Initial mission simulation and campaign state.
 /// - `audio` Initialized platform audio output.
 /// - `direct` Whether to skip boot and enter the selected mission directly.
-pub(super) async fn run(
+///
+/// Returns the initialized frame state, or no state if startup failed.
+async fn start(
     assets: GameAssets,
     mut simulation: MissionSimulation,
     mut audio: HostAudio,
     direct: bool,
-) {
+) -> Option<Host> {
     let control = Control::for_mission(simulation.world());
     let camera = Camera::new(simulation.world());
     let navigation = Navigation::new(camera.initial_cursor(simulation.world()));
@@ -213,7 +215,7 @@ pub(super) async fn run(
         Ok(v) => v,
         Err(e) => {
             eprintln!("OpenBurseg: {e}");
-            return;
+            return None;
         }
     };
     let texture = Texture2D::from_rgba8(initial.width, initial.height, &initial.rgba);
@@ -237,18 +239,20 @@ pub(super) async fn run(
                     house_chooser = chooser;
                     briefing_flow = flow;
                 }
+                // coverage-exclude-start: Startup returns a chooser or a validated password destination with complete loaded briefing records.
                 Err(e) => {
                     eprintln!("OpenBurseg startup campaign: {e}");
-                    return;
+                    return None;
                 }
+                // coverage-exclude-end
             },
             Err(e) => {
                 eprintln!("OpenBurseg startup: {e}");
-                return;
+                return None;
             }
         }
     }
-    let mut host = Host {
+    Some(Host {
         assets,
         simulation,
         audio,
@@ -296,58 +300,31 @@ pub(super) async fn run(
         panel_palette_pending,
         return_loading,
         fade_clock,
-    };
-    host.run().await;
+    })
+}
+
+/// Start a session and run its graphical frame loop.
+///
+/// - `assets` Loaded game resources owned for the duration of the session.
+/// - `simulation` Initial mission simulation and campaign state.
+/// - `audio` Initialized platform audio output.
+/// - `direct` Whether to skip boot and enter the selected mission directly.
+pub(super) async fn run(
+    assets: GameAssets,
+    simulation: MissionSimulation,
+    audio: HostAudio,
+    direct: bool,
+) {
+    if let Some(mut host) = start(assets, simulation, audio, direct).await {
+        host.run().await;
+    }
 }
 
 impl Host {
     /// Observe host frames and dispatch the ordered entry, results, screens, and gameplay phases.
     async fn run(&mut self) {
         loop {
-            // Audio runs through modal screens and result screens even when
-            // the mission simulation is suspended.
-            let frame_time = get_frame_time();
-            let restarting = self.simulation.restart_requested()
-                || self
-                    .finale
-                    .as_ref()
-                    .is_some_and(|scene| scene.phase == FinalePhase::ResetRequested);
-            if !restarting {
-                self.audio
-                    .advance(Duration::from_secs_f32(frame_time.max(0.0)));
-            }
-            // A native host may scale the original screen but never alter its
-            // logical pixel layout. Letterbox outside the actual picture only.
-            let scale = (screen_width() / WIDTH as f32).min(screen_height() / HEIGHT as f32);
-            let scale = if scale >= 1.0 {
-                scale.floor()
-            } else {
-                scale.max(0.01)
-            };
-            let left = (screen_width() - WIDTH as f32 * scale) * 0.5;
-            let top = (screen_height() - HEIGHT as f32 * scale) * 0.5;
-            let (mx, my) = mouse_position();
-            let px = ((mx - left) / scale).floor() as i32;
-            let py = ((my - top) / scale).floor() as i32;
-            let mouse = live::screen_cursor(px, py);
-            let view = FrameView {
-                left,
-                top,
-                scale,
-                mouse,
-            };
-            let mut flow = self.step_entry(frame_time, view, restarting).await;
-            if matches!(flow, FrameFlow::Proceed) {
-                flow = self.step_results(frame_time, view).await;
-            }
-            if matches!(flow, FrameFlow::Proceed) {
-                let held = modal_buttons(false);
-                flow = self.step_screens(frame_time, view, held).await;
-                if matches!(flow, FrameFlow::Proceed) {
-                    flow = self.step_gameplay(frame_time, view, held).await;
-                }
-            }
-            match flow {
+            match self.step_frame().await {
                 FrameFlow::Proceed | FrameFlow::Next => {}
                 FrameFlow::Stop => break,
                 FrameFlow::Abort => return,
@@ -356,7 +333,60 @@ impl Host {
         self.audio.reset();
         show_mouse(true);
     }
+
+    /// Dispatch a single frame in host phase order.
+    ///
+    /// Returns the decision to continue, advance to the next frame, or leave the loop.
+    async fn step_frame(&mut self) -> FrameFlow {
+        // Audio runs through modal screens and result screens even when
+        // the mission simulation is suspended.
+        let frame_time = get_frame_time();
+        let restarting = self.simulation.restart_requested()
+            || self
+                .finale
+                .as_ref()
+                .is_some_and(|scene| scene.phase == FinalePhase::ResetRequested);
+        if !restarting {
+            self.audio
+                .advance(Duration::from_secs_f32(frame_time.max(0.0)));
+        }
+        // A native host may scale the original screen but never alter its
+        // logical pixel layout. Letterbox outside the actual picture only.
+        let scale = (screen_width() / WIDTH as f32).min(screen_height() / HEIGHT as f32);
+        let scale = if scale >= 1.0 {
+            scale.floor()
+        } else {
+            scale.max(0.01)
+        };
+        let left = (screen_width() - WIDTH as f32 * scale) * 0.5;
+        let top = (screen_height() - HEIGHT as f32 * scale) * 0.5;
+        let (mx, my) = mouse_position();
+        let px = ((mx - left) / scale).floor() as i32;
+        let py = ((my - top) / scale).floor() as i32;
+        let mouse = live::screen_cursor(px, py);
+        let view = FrameView {
+            left,
+            top,
+            scale,
+            mouse,
+        };
+        let mut flow = self.step_entry(frame_time, view, restarting).await;
+        if matches!(flow, FrameFlow::Proceed) {
+            flow = self.step_results(frame_time, view).await;
+        }
+        if matches!(flow, FrameFlow::Proceed) {
+            let held = modal_buttons(false);
+            flow = self.step_screens(frame_time, view, held).await;
+            if matches!(flow, FrameFlow::Proceed) {
+                flow = self.step_gameplay(frame_time, view, held).await;
+            }
+        }
+        flow
+    }
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;
 
 /// Upload the logical pixel buffer and draw it inside the letterboxed host view.
 ///
@@ -446,9 +476,9 @@ fn finish_input_pass(
         }
         Progress::RestartRequested => return true,
         Progress::Waiting => {
-            if resumed {
+            if resumed { // coverage-exclude-start: Only a successful restore calls this tail in resumed mode, and that restore guarantees the saved pass consumed by resume_panel_pass.
                 eprintln!("OpenBurseg: missing saved panel input pass");
-            }
+            } // coverage-exclude-end
             resumed
         }
     };

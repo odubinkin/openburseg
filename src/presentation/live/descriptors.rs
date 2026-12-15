@@ -650,7 +650,7 @@ pub(super) fn mission_descriptors<'a>(
         DescriptorId::UnitSecondary(id) => MissionSprite::Secondary(id),
         DescriptorId::Effect(id, _) => MissionSprite::Effect(id),
         DescriptorId::Flag => MissionSprite::ResultFlag,
-        _ => unreachable!("non-world descriptor in resident list"),
+        _ => unreachable!("non-world descriptor in resident list"), // coverage-exclude: Only the field, effect, building marker and ceremony flag constructors append to residents.
     };
     residents.retain(|d| rank.contains_key(&resident_id(d.id)));
     residents.sort_unstable_by_key(|d| rank[&resident_id(d.id)]);

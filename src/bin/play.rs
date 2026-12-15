@@ -3,7 +3,7 @@
 use macroquad::prelude::*;
 use openburseg::{
     assets::{AssetError, GameAssets},
-    audio::dispatch::Preferences,
+    audio::{dispatch::Preferences, AudioBank, Tuning},
     mission::House,
     presentation::live::{HEIGHT, WIDTH},
     startup,
@@ -12,6 +12,14 @@ use openburseg::{
 
 mod audio_output;
 mod frame_clock;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "host/test_graphics.rs"]
+mod graphics;
+/// Graphics and input for the host's frame loop.
+#[cfg(not(all(test, not(target_arch = "wasm32"))))]
+mod graphics {
+    pub(super) use macroquad::prelude::*;
+}
 mod host;
 mod startup_host;
 
@@ -95,7 +103,18 @@ fn mission_args(
 /// Run the program entry point.
 #[macroquad::main(config)]
 async fn main() {
-    let (assets, house, stage, direct) = match load_mission().await {
+    launch(load_mission().await, HostAudio::load).await;
+}
+
+/// Initialize the simulation and run the graphical host after loading the requested mission.
+///
+/// - `mission` contains the loaded assets and startup options, or the load error.
+/// - `open_audio` Opens the device for the loaded mission bank.
+async fn launch(
+    mission: Result<(GameAssets, House, u8, bool), AssetError>,
+    open_audio: impl AsyncFnOnce(&AudioBank, &Tuning) -> Result<HostAudio, AssetError>,
+) {
+    let (assets, house, stage, direct) = match mission {
         Ok(v) => v,
         Err(e) => {
             #[cfg(target_arch = "wasm32")]
@@ -119,7 +138,7 @@ async fn main() {
     if direct {
         simulation.enable_sound(Preferences::default());
     }
-    let audio = match HostAudio::load(&assets.audio.game, &assets.audio.tuning).await {
+    let audio = match open_audio(&assets.audio.game, &assets.audio.tuning).await {
         Ok(output) => output,
         Err(e) => {
             eprintln!("OpenBurseg audio: {e}");
@@ -133,6 +152,118 @@ async fn main() {
 mod tests {
     use super::*;
     use std::ffi::OsString;
+
+    #[test]
+    fn native_window_starts_at_three_times_the_logical_resolution() {
+        let window = config();
+        assert_eq!(window.window_title, "OpenBurseg");
+        assert_eq!(window.window_width as usize, WIDTH * 3);
+        assert_eq!(window.window_height as usize, HEIGHT * 3);
+        assert!(window.high_dpi && window.window_resizable);
+    }
+
+    #[test]
+    fn launch_returns_immediately_when_resources_cannot_be_loaded() {
+        use std::{pin::pin, task::Poll};
+
+        let mut task = pin!(launch(
+            Err(AssetError::invalid("missing generated asset pack")),
+            HostAudio::load,
+        ));
+        let (flow, draw) = graphics::step(task.as_mut(), graphics::Frame::default());
+        assert!(matches!(flow, Poll::Ready(())));
+        assert!(draw.is_none());
+    }
+
+    #[test]
+    #[ignore = "requires locally extracted mission assets"]
+    fn launch_checks_the_selected_mission_before_creating_the_host() {
+        use std::{pin::pin, task::Poll};
+
+        for direct in [false, true] {
+            let mut assets =
+                GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap();
+            let key = openburseg::assets::scenario_name('O', 3).unwrap();
+            assert!(assets.scenarios.remove(&key).is_some());
+            let mut task = pin!(launch(
+                Ok((assets, House::Ordos, 3, direct)),
+                HostAudio::load,
+            ));
+            let (flow, draw) = graphics::step(task.as_mut(), graphics::Frame::default());
+            assert!(matches!(flow, Poll::Ready(())));
+            assert!(draw.is_none());
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a locally extracted mission to reach audio initialization"]
+    fn launch_reports_audio_startup_failure_without_starting_the_frame_loop() {
+        use std::{cell::Cell, pin::pin, task::Poll};
+
+        let mut assets = GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap();
+        assets.audio.game = AudioBank {
+            samples: Vec::new(),
+            sequences: Vec::new(),
+            instruments: Vec::new(),
+            envelopes: Vec::new(),
+        };
+        let attempted = Cell::new(false);
+        let mut task = pin!(launch(
+            Ok((assets, House::Atreides, 1, true)),
+            async |bank: &AudioBank, _: &Tuning| {
+                assert!(bank.sequences.is_empty());
+                attempted.set(true);
+                Err(AssetError::invalid(
+                    "generated audio device startup failure",
+                ))
+            },
+        ));
+        let (flow, draw) = graphics::step(task.as_mut(), graphics::Frame::default());
+        assert!(attempted.get());
+        assert!(matches!(flow, Poll::Ready(())));
+        assert!(draw.is_none());
+    }
+
+    #[test]
+    #[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+    fn direct_launch_draws_the_mission_and_exits_after_a_blocked_script() {
+        use openburseg::{
+            catalog::FIELD_COUNT,
+            emc::{Module, Program},
+            resources::EmcScript,
+        };
+        use std::{pin::pin, task::Poll};
+
+        let mut assets = GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap();
+        let scripted_boundary = EmcScript {
+            order: vec![0; FIELD_COUNT],
+            bytecode: [0x4e02u16, 0x4801].into_iter().flat_map(u16::to_be_bytes).collect(),
+        };
+        assets.programs.insert(
+            Module::Unit,
+            Program::decode(Module::Unit, &scripted_boundary).unwrap(),
+        );
+        let mut task = pin!(launch(
+            Ok((assets, House::Atreides, 1, true)),
+            HostAudio::load,
+        ));
+        let mut drew = false;
+        let mut returned = false;
+        for frame in 0..96 {
+            let input = graphics::Frame {
+                elapsed: 0.080,
+                keys: if frame > 45 && frame % 2 == 0 { &[KeyCode::Escape] } else { &[] },
+                ..Default::default()
+            };
+            let (flow, draw) = graphics::step(task.as_mut(), input);
+            drew |= draw.is_some();
+            if flow == Poll::Ready(()) {
+                returned = true;
+                break;
+            }
+        }
+        assert!(drew && returned);
+    }
 
     #[test]
     fn native_launch_selects_title_or_valid_direct_mission() {
@@ -174,5 +305,211 @@ mod tests {
                 .to_string()
                 .contains("expected mission number"));
         }
+    }
+
+    pub(super) fn stock_graphics_with_silent_audio() -> (GameAssets, HostAudio) {
+        use openburseg::audio::AudioBank;
+        use std::{pin::pin, task::Poll};
+
+        let mut assets = GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap();
+        let silent = AudioBank {
+            samples: Vec::new(),
+            sequences: Vec::new(),
+            instruments: Vec::new(),
+            envelopes: Vec::new(),
+        };
+        assets.audio.title = silent.clone();
+        assets.audio.game = silent;
+        let audio = {
+            let mut task = pin!(HostAudio::load(&assets.audio.game, &assets.audio.tuning));
+            let Poll::Ready(audio) = graphics::step(task.as_mut(), graphics::Frame::default()).0
+            else {
+        panic!("native audio did not initialize synchronously"); // coverage-exclude: This diagnostic runs only when the test fails.
+            };
+            audio.unwrap()
+        };
+        (assets, audio)
+    }
+
+    #[test]
+    #[ignore = "requires locally extracted graphics and a native audio device"]
+    fn native_title_advances_from_boot_to_house_selection() {
+        use std::{pin::pin, task::Poll};
+
+        let (assets, mut audio) = stock_graphics_with_silent_audio();
+        let mut sim = startup::new_session(&assets, House::Atreides, 1).unwrap();
+        let texture = graphics::Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let mut task = pin!(startup_host::run(&assets, &mut sim, &mut audio, &texture));
+        let mut seen_color = false;
+        for tick in 0..1600 {
+            let frame = graphics::Frame {
+                elapsed: 0.080,
+                keys: if tick % 4 == 0 {
+                    &[KeyCode::Enter]
+                } else {
+                    &[]
+                },
+                ..Default::default()
+            };
+            let (result, draw) = graphics::step(task.as_mut(), frame);
+            seen_color |= draw.is_some_and(|frame| {
+                frame
+                    .pixels
+                    .chunks_exact(4)
+                    .any(|pixel| pixel[..3] != [0; 3])
+            });
+            if let Poll::Ready(result) = result {
+                let startup::Destination::ChooseHouse { outgoing, .. } = result.unwrap() else {
+                    panic!("the title confirmed an unexpected destination"); // coverage-exclude: Diagnostic for a failing title navigation test.
+                };
+                assert_eq!(
+                    (usize::from(outgoing.width), usize::from(outgoing.height)),
+                    (WIDTH, HEIGHT)
+                );
+                assert!(seen_color, "boot and title never drew a visible picture");
+                return;
+            }
+        }
+        panic!("the title never accepted Start Game"); // coverage-exclude: The title navigation test fails if it never receives the expected destination.
+    }
+
+    #[test]
+    #[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+    fn native_direct_entry_draws_a_letterboxed_battlefield_and_moves_the_cursor() {
+        use std::{pin::pin, task::Poll};
+
+        let play = |keys: &'static [KeyCode]| {
+            let (assets, audio) = stock_graphics_with_silent_audio();
+            let sim = MissionSimulation::load_scenario(
+                &assets,
+                House::Atreides,
+                1,
+                GameRandom::cold_start(),
+            )
+            .unwrap();
+            let mut task = pin!(host::run(assets, sim, audio, true));
+            let frame = graphics::Frame {
+                window: (1000.0, 720.0),
+                ..Default::default()
+            };
+            let mut last = Vec::new();
+            for tick in 0..35 {
+                let input = graphics::Frame {
+                    keys: if tick > 10 { keys } else { &[] },
+                    ..frame
+                };
+                let (result, draw) = graphics::step(task.as_mut(), input);
+                assert!(
+                    matches!(result, Poll::Pending),
+                    "mission ended at frame {tick}" // coverage-exclude: Evaluated only when the direct-entry test fails.
+                );
+                let draw = draw.expect("the battlefield was not drawn");
+                assert_eq!(draw.position, (20.0, 24.0));
+                assert_eq!(draw.size, (960.0, 672.0));
+                last = draw.pixels;
+            }
+            last
+        };
+        assert_ne!(play(&[]), play(&[KeyCode::Right]));
+    }
+
+    #[test]
+    fn native_modal_input_reports_both_button_edges_and_held_actions() {
+        use std::{pin::pin, task::Poll};
+
+        let frame = graphics::Frame::default();
+        let mut task = pin!(graphics::next_frame());
+        assert_eq!(graphics::step(task.as_mut(), frame).0, Poll::Pending);
+        let frame = graphics::Frame {
+            keys: &[KeyCode::Up, KeyCode::P],
+            buttons: &[MouseButton::Left, MouseButton::Right],
+            ..frame
+        };
+        assert_eq!(graphics::step(task.as_mut(), frame).0, Poll::Ready(()));
+        assert_eq!(host::modal_buttons(true), 0xd1);
+        assert_eq!(host::modal_buttons(false), 0xd1);
+
+        let mut task = pin!(graphics::next_frame());
+        assert_eq!(graphics::step(task.as_mut(), frame).0, Poll::Pending);
+        assert_eq!(host::modal_buttons(true), 0);
+        assert_eq!(host::modal_buttons(false), 0xd1);
+    }
+
+    pub(super) fn won_mission(stage: u8) -> (GameAssets, MissionSimulation, HostAudio) {
+        won_mission_with_score(stage, 0)
+    }
+
+    pub(super) fn won_mission_with_score(
+        stage: u8,
+        score: u16,
+    ) -> (GameAssets, MissionSimulation, HostAudio) {
+        use openburseg::{
+            mission::{
+                BuildingKind, Cell, HealthRatio, MissionDefinition, Setup, StructureMode,
+                StructureSpawn,
+            },
+            presentation::live::Camera,
+            world::{economy::MissionOutcome, scheduler::Progress, World},
+        };
+        let (assets, audio) = stock_graphics_with_silent_audio();
+        let house = House::Atreides;
+        let mut mission = MissionDefinition::from_assets(&assets, house, stage).unwrap();
+        mission
+            .setup
+            .retain(|entry| matches!(entry, Setup::Map(_) | Setup::House(_)));
+        mission.conditions.ending_flags = 1;
+        mission.conditions.victory_flags = 1;
+        mission.setup.push(Setup::Structure(StructureSpawn {
+            owner: house,
+            kind: BuildingKind::from_id(9).unwrap(),
+            cell: Cell::new(24, 24).unwrap(),
+            mode: StructureMode::FindOrCreate {
+                scenario_id: 9,
+                declared_health: HealthRatio::from_raw(256),
+            },
+        }));
+        let mut world = World::initialize(
+            mission,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+        )
+        .unwrap();
+        world.combat_statistics.score = score;
+        let viewport = Camera::new(&world).viewport();
+        let mut sim = MissionSimulation::new(world, GameRandom::new([19, 141, 58]), 0, u64::MAX);
+        for tick in 1..=600 {
+            assert!(matches!(
+                sim.advance(&assets, tick, viewport),
+                Progress::Completed(_)
+            ));
+            if sim.outcome() != MissionOutcome::Running {
+                break;
+            }
+        }
+        assert_eq!(sim.outcome(), MissionOutcome::Victory);
+        (assets, sim, audio)
+    }
+
+    #[test]
+    #[ignore = "requires locally extracted campaign artwork and a native audio device"]
+    fn native_result_screen_accepts_escape_and_stops_the_frame_loop() {
+        use std::{pin::pin, task::Poll};
+
+        let (assets, sim, audio) = won_mission(9);
+        let mut task = pin!(host::run(assets, sim, audio, true));
+        let frame = graphics::Frame {
+            elapsed: 0.080,
+            ..Default::default()
+        };
+        for _ in 0..20 {
+            assert_eq!(graphics::step(task.as_mut(), frame).0, Poll::Pending);
+        }
+        let quit = graphics::Frame {
+            keys: &[KeyCode::Escape],
+            ..frame
+        };
+        assert_eq!(graphics::step(task.as_mut(), quit).0, Poll::Ready(()));
     }
 }

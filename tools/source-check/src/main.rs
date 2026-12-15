@@ -19,7 +19,16 @@ const LINE_LIMIT: usize = 1000;
 ///
 /// Returns success only when the file inventory and all checks succeed.
 fn main() -> ExitCode {
-    match check_project() {
+    run(Path::new(env!("CARGO_MANIFEST_DIR")))
+}
+
+/// Run the checker using the repository that contains the supplied directory.
+///
+/// - `directory` The starting directory for Git worktree discovery.
+///
+/// Returns an exit code reflecting the inventory and source checks.
+fn run(directory: &Path) -> ExitCode {
+    match check_project(directory) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
@@ -31,9 +40,11 @@ fn main() -> ExitCode {
 
 /// Resolve the Git root and check all regular files in the project inventory.
 ///
+/// - `directory` The starting directory for Git worktree discovery.
+///
 /// Returns whether the checks passed, or an error if the inventory could not be read.
-fn check_project() -> io::Result<bool> {
-    let root = repository_root()?;
+fn check_project(directory: &Path) -> io::Result<bool> {
+    let root = repository_root(directory)?;
     let paths = project_files(&root)?;
     check_files(&root, &paths)
 }
@@ -96,14 +107,13 @@ fn check_files(root: &Path, paths: &[PathBuf]) -> io::Result<bool> {
     Ok(violations == 0)
 }
 
-/// Find the Git worktree containing the source checker.
+/// Find the Git worktree containing the supplied directory.
+///
+/// - `directory` The starting directory for Git worktree discovery.
 ///
 /// Returns the absolute root of that worktree.
-fn repository_root() -> io::Result<PathBuf> {
-    let bytes = git(
-        Path::new(env!("CARGO_MANIFEST_DIR")),
-        &["rev-parse", "--show-toplevel"],
-    )?;
+fn repository_root(directory: &Path) -> io::Result<PathBuf> {
+    let bytes = git(directory, &["rev-parse", "--show-toplevel"])?;
     let root = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
     Ok(PathBuf::from(os_string(root)?))
 }
@@ -197,6 +207,24 @@ fn parse_rust(bytes: &[u8]) -> Result<syn::File, String> {
 mod tests {
     use super::*;
 
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(label: &str) -> Self {
+            let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+            fs::create_dir_all(&target).unwrap();
+            let scratch = Self(target.join(format!("source-check-{label}-{}", std::process::id())));
+            fs::create_dir(&scratch.0).unwrap();
+            scratch
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[test]
     fn counts_exact_limits_and_missing_trailing_newline() {
         assert_eq!(line_count(b""), 0);
@@ -209,7 +237,7 @@ mod tests {
 
     #[test]
     fn checks_the_real_inventory_and_reports_failed_git_queries() {
-        let root = repository_root().unwrap();
+        let root = repository_root(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
         assert!(project_files(&root)
             .unwrap()
             .contains(&PathBuf::from("Cargo.toml")));
@@ -223,18 +251,7 @@ mod tests {
 
     #[test]
     fn ignores_missing_paths_and_rejects_oversized_or_invalid_source() {
-        struct Scratch(PathBuf);
-
-        impl Drop for Scratch {
-            fn drop(&mut self) {
-                let _ = fs::remove_dir_all(&self.0);
-            }
-        }
-
-        let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
-        fs::create_dir_all(&target).unwrap();
-        let scratch = Scratch(target.join(format!("source-check-cases-{}", std::process::id())));
-        fs::create_dir(&scratch.0).unwrap();
+        let scratch = Scratch::new("cases");
         fs::create_dir(scratch.0.join("directory")).unwrap();
         fs::write(scratch.0.join("valid.rs"), b"//! Valid fixture.").unwrap();
         let valid = ["valid.rs", "missing.rs", "directory"].map(PathBuf::from);
@@ -247,10 +264,26 @@ mod tests {
             ("undocumented.rs", b"pub fn undocumented() {}".to_vec()),
         ] {
             fs::write(scratch.0.join(filename), bytes).unwrap();
-            assert!(
-                !check_files(&scratch.0, &[PathBuf::from(filename)]).unwrap(),
-                "{filename}"
-            );
+            let files = [PathBuf::from(filename)];
+            assert!(!check_files(&scratch.0, &files).unwrap(), "{filename}");
         }
+    }
+
+    #[test]
+    fn source_checker_exit_status_distinguishes_success_and_both_failure_paths() {
+        let scratch = Scratch::new("exit");
+        git(&scratch.0, &["init", "--quiet"]).unwrap();
+        fs::write(
+            scratch.0.join("valid.rs"),
+            b"//! Generated source-check exit fixture.",
+        )
+        .unwrap();
+        assert_eq!(run(&scratch.0), ExitCode::SUCCESS);
+
+        fs::write(scratch.0.join("missing-doc.rs"), b"pub fn no_docs() {}").unwrap();
+        assert_eq!(run(&scratch.0), ExitCode::FAILURE);
+        assert_eq!(run(&scratch.0.join("missing")), ExitCode::FAILURE);
+        assert!(project_files(&scratch.0.join("missing")).is_err());
+        assert!(check_files(&scratch.0, &[PathBuf::from("valid.rs/child")]).is_err());
     }
 }

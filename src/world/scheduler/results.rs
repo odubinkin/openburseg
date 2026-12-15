@@ -54,8 +54,10 @@ impl MissionSimulation {
             });
             if release {
                 world.release_unit_slot(assets, id).map_err(|e| {
+                    // coverage-exclude-start: The release can only fail for a missing unit. The eligibility check just resolved this unit, with no intervening mutation.
                     crate::assets::AssetError::invalid(format!("ceremony field release: {e:?}"))
                 })?;
+                // coverage-exclude-end
             }
         }
         self.world = world;
@@ -239,7 +241,7 @@ impl MissionSimulation {
         if let Some(audio) = self.audio.as_mut() {
             if !audio.mission_prefix(&assets.audio.maps, &mut self.random, elapsed) {
                 return Err(crate::assets::AssetError::invalid("result return music selection blocked"));
-            }
+            } // coverage-exclude: The blocked selection returns before the block can finish.
         }
         Ok(())
     }
@@ -307,3 +309,6 @@ impl MissionSimulation {
         Ok(simulation)
     }
 }
+
+#[cfg(test)]
+mod tests;

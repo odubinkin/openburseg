@@ -277,7 +277,7 @@ impl World {
         &mut self, assets: &GameAssets, rank: usize, health: u16, amount: u16,
     ) -> Result<(), LiveError> {
         let Some(MapAdmission::Retired { owner, kind, previous, destroying, .. }) = self.map_admissions[rank] else {
-            return Ok(());
+            return Ok(()); // coverage-exclude: The registered building dispatcher calls this helper only for a retired admission.
         };
         let terrain_dying = kind.is_terrain() && self.terrain_admission_mut(kind).script
             .as_ref().is_some_and(|state| state.vm.registers[0] == 1);

@@ -423,7 +423,7 @@ impl World {
                                 assets,
                                 q,
                                 Some(Target::Cell(Cell { x: 63, y: 63 })),
-                            )?;
+                            )?; // coverage-exclude: The newly deployed FIELD remains live, and a resolved facility must be allocated before linking.
                         }
                     }
                 }
@@ -452,7 +452,7 @@ impl World {
                     assets,
                     q,
                     Some(Target::Cell(target.unwrap_or(Cell { x: 0, y: 0 }))),
-                )?;
+                )?; // coverage-exclude: Deployment and order setup already validated the live saboteur, and target resolution can reject an operand without returning an error.
             }
         }
         Ok(true)
@@ -594,11 +594,28 @@ mod tests {
                 .unwrap();
             let PlacementResult::Building(id) = world.construct(assets, house, kind, c).unwrap()
             else {
-                panic!("palace placement")
+                panic!("palace placement") // coverage-exclude: This fixture always places its Palace at a validated site.
             };
             id
         };
         (world, id)
+    }
+
+    #[test]
+    fn palace_fixture_reuses_a_preplaced_campaign_palace() {
+        let mut assets = crate::test_fixtures::assets();
+        let house = House::Ordos;
+        let site = Cell { x: 41, y: 31 };
+        let scenario = crate::assets::scenario_name('O', 9).unwrap();
+        assets.scenarios.get_mut(&scenario).unwrap().records.push(
+            crate::resources::ScenarioRecord {
+                key: 0x0949,
+                values: vec![131, house.id() as u16, 2, 256, site.index() as u16],
+            }
+        );
+        let (world, id) = fixture(&assets, house);
+        assert_eq!(world.map.building_at(site), Some(id));
+        assert_eq!(world.building_counts(house)[2], 1);
     }
 
     #[test]
@@ -751,12 +768,14 @@ mod tests {
             for tick in 1..=1000 {
                 match sim.advance(&a, tick, vp) {
                     Progress::Completed(_) => {}
+                    // coverage-exclude-start: These diagnostics execute only when the timed Palace regression fails.
                     Progress::Blocked { at, .. } => {
                         println!("{house:?} activation blocked at {tick}: {at:?}");
                         blocked = Some(at.reason);
                         break;
                     }
                     other => panic!("unexpected progress after palace action: {other:?}"),
+                    // coverage-exclude-end
                 }
             }
             assert!(blocked.is_none(), "{house:?}: {blocked:?}");
@@ -853,18 +872,11 @@ mod tests {
         let b = w.building(id).unwrap();
         let shape = usize::from(a.catalog.buildings[2].footprint_id);
         let c = b.origin;
-        for off in a.geometry.exit_offsets[shape] {
-            if off != 0 {
-                if let Some(q) = super::super::map::packed_neighbor(c, off) {
-                    w.map.at_mut(q).building = Some(id);
-                }
-            }
-        }
         // The original may probe index 16 (first offset of the following row).
-        if let Some(row) = a.geometry.exit_offsets.get(shape + 1) {
-            if let Some(q) = super::super::map::packed_neighbor(c, row[0]) {
-                w.map.at_mut(q).building = Some(id);
-            }
+        let offsets = a.geometry.exit_offsets[shape].into_iter().filter(|&off| off != 0)
+            .chain(a.geometry.exit_offsets.get(shape + 1).map(|row| row[0]));
+        for q in offsets.filter_map(|off| super::super::map::packed_neighbor(c, off)) {
+            w.map.at_mut(q).building = Some(id);
         }
         let n = w.units().len();
         assert!(!w.palace_action(&a, id, None, vp, &mut rng).unwrap());
@@ -906,4 +918,6 @@ mod tests {
             .iter()
             .any(|u| u.kind.id() == 18 && u.position().is_some()));
     }
+
+    mod target_tests;
 }

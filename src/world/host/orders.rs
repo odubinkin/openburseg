@@ -615,7 +615,7 @@ impl World {
                 id,
                 Heading::from_byte(random.next_byte()),
                 secondary,
-            )?;
+            )?; // coverage-exclude: The actor was just read and no intervening operation can release it.
         }
         Ok(())
     }

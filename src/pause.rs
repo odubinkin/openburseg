@@ -204,7 +204,7 @@ fn settings_colors(assets: &GameAssets) -> [u16; 64] {
 /// Returns the password colors values in the order shown by the signature.
 fn password_colors(assets: &GameAssets) -> [u16; 64] {
     let PaletteSource::Fixed(bank) = assets.screens.screens[10].palette else {
-        unreachable!("validated password screen")
+        unreachable!("validated password screen") // coverage-exclude: Screen loading permits caller palettes only on the two battlefield selectors.
     };
     assets.screens.palettes[&bank]
         .as_slice()
@@ -957,7 +957,7 @@ impl PauseMenu {
             {
                 self.fade_out(assets, outcome);
                 return Ok(Outcome::Active);
-            }
+            } // coverage-exclude: Options emits only Active or Resume, and other screens require the exit fade.
         }
         Ok(outcome)
     }

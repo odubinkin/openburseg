@@ -785,7 +785,9 @@ impl Vm {
                     crate::emc::Unary::LogicalNot => i16::from(value == 0),
                     crate::emc::Unary::Negate => value.wrapping_neg(),
                     crate::emc::Unary::Complement => !value,
+                // coverage-exclude-start: Popping the unary operand has already freed the one stack slot that push_word needs.
                 })?;
+                // coverage-exclude-end
             }
             Binary(op) => {
                 let b = self.pop_word()?;
@@ -798,7 +800,7 @@ impl Vm {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     fn program(words: &[u16]) -> Result<Program> {
         Program::decode(
@@ -900,4 +902,6 @@ mod tests {
         assert_eq!(vm.result, 7);
         assert!(vm.stack().is_empty());
     }
+
+    pub(crate) mod edge_tests;
 }

@@ -278,4 +278,58 @@ mod tests {
             ])
         );
     }
+
+    #[test]
+    fn binary_directories_and_path_overrides_resolve_test_modules_without_hiding_shared_files() {
+        let binary = PathBuf::from("src/bin/client/main.rs");
+        assert_eq!(module_directory(&binary), PathBuf::from("src/bin/client"));
+        let root = syn::parse_file(
+            r#"
+            #[cfg(test)] #[path = "driver.rs"] mod driver;
+            #[cfg(test)] #[path = "common.rs"] mod fake;
+            #[path = "common.rs"] mod real;
+            "#,
+        ).unwrap();
+        let sources = BTreeMap::from([
+            (binary, root),
+            ("src/bin/client/driver.rs".into(), syn::parse_file("").unwrap()),
+            ("src/bin/client/common.rs".into(), syn::parse_file("").unwrap()),
+        ]);
+        assert_eq!(test_only_sources(Path::new("."), &sources), BTreeSet::from([
+            "src/bin/client/driver.rs".into(),
+        ]));
+        assert_eq!(path_override(&syn::parse_quote!(#[path = 17])), None);
+        assert_eq!(path_override(&syn::parse_quote!(#[path = concat!("file.rs")])), None);
+    }
+
+    #[test]
+    fn uncertain_cfg_and_repeated_module_paths_cannot_hide_production_source() {
+        for cfg in [
+            syn::parse_quote!(unknown(test)),
+            syn::parse_quote!(not(test, unix)),
+            syn::parse_quote!(all(test + unix)),
+        ] {
+            assert_eq!(possibilities(&cfg), (true, true));
+        }
+        assert_eq!(path_override(&syn::parse_quote!(#[doc = "sample.rs"])), None);
+
+        let driver = syn::parse_file(
+            r#"
+            #[cfg(test)] #[path = "fixture.rs"] mod first;
+            #[cfg(test)] #[path = "fixture.rs"] mod second;
+            #[cfg(unknown(test))] #[path = "shared.rs"] mod uncertain;
+            #[cfg(test)] #[path = "shared.rs"] mod fallback;
+            "#,
+        )
+        .unwrap();
+        let sources = BTreeMap::from([
+            ("src/lib.rs".into(), driver),
+            ("src/fixture.rs".into(), syn::parse_file("").unwrap()),
+            ("src/shared.rs".into(), syn::parse_file("").unwrap()),
+        ]);
+        assert_eq!(
+            test_only_sources(Path::new("."), &sources),
+            BTreeSet::from(["src/fixture.rs".into()])
+        );
+    }
 }

@@ -307,3 +307,92 @@ impl World {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        mission::{Cell, FieldKind, Heading, House, Order},
+        test_fixtures,
+        world::{allocation::FieldPresence, scripts::GameRandom, UnitLocation},
+    };
+
+    #[test]
+    fn field_effect_services_play_due_sounds_then_start_the_expired_special_order() {
+        let assets = test_fixtures::assets();
+        let owner = House::Atreides;
+        let mut world = World::from_assets(&assets, owner, 5).unwrap();
+        let actor = world
+            .create_positioned_ground(
+                &assets,
+                owner,
+                FieldKind::from_id(11).unwrap(),
+                Cell { x: 34, y: 39 },
+                Heading::from_byte(51),
+                FieldPresence::Deployed,
+                &mut GameRandom::new([31, 119, 199]),
+            )
+            .unwrap()
+            .unwrap();
+        world
+            .start_field_effect(actor, EffectPurpose::TargetFeedback, 6, 1, 67)
+            .unwrap();
+        world.advance_visited_field_effects(&[actor]);
+        world.sound_cues.clear();
+        world.tick_target_effect(actor, 1);
+        assert_eq!(world.sound_cues, [Cue::Effect(67)]);
+        world.tick_target_effect(actor, 5);
+        assert!(!world.unit(actor).unwrap().combat.effect.targeted());
+
+        world
+            .start_field_effect(actor, EffectPurpose::SpecialAction, 5, 1, 71)
+            .unwrap();
+        world.advance_visited_field_effects(&[actor]);
+        world.sound_cues.clear();
+        world.tick_special_effect(&assets, actor, 2).unwrap();
+        assert_eq!(world.sound_cues, [Cue::Effect(71)]);
+        assert!(world.unit(actor).unwrap().combat.effect.armed());
+        world.tick_special_effect(&assets, actor, 3).unwrap();
+        assert_eq!(world.unit(actor).unwrap().order, Order::Hunt);
+        assert!(!world.unit(actor).unwrap().combat.effect.armed());
+        assert_eq!(world.sound_cues, [Cue::Effect(71)]);
+
+        world.start_field_effect(actor, EffectPurpose::SpecialAction, 2, 3, 71).unwrap();
+        world.release_unit_slot(&assets, actor).unwrap();
+        let cues = world.sound_cues.clone();
+        world.tick_target_effect(actor, 1);
+        world.tick_special_effect(&assets, actor, 2).unwrap();
+        assert!(!world.issued_unit(actor).unwrap().combat.effect.armed());
+        assert_eq!(world.sound_cues, cues);
+    }
+
+    #[test]
+    fn an_armed_mcv_without_a_retained_site_expires_with_two_failure_cues() {
+        let assets = test_fixtures::assets();
+        let owner = House::Atreides;
+        let mut world = World::from_assets(&assets, owner, 5).unwrap();
+        let actor = world
+            .create_transport_actor(
+                &assets,
+                owner,
+                FieldKind::from_id(17).unwrap(),
+                UnitLocation::Reserve,
+                Heading::from_byte(49),
+                &mut GameRandom::new([41, 109, 197]),
+            )
+            .unwrap()
+            .unwrap();
+        world
+            .start_field_effect(actor, EffectPurpose::SpecialAction, 2, 3, 73)
+            .unwrap();
+        world.sound_cues.clear();
+        world
+            .tick_special_effect(&assets, UnitId(usize::MAX), 2)
+            .unwrap();
+        assert!(world.sound_cues.is_empty());
+        world.tick_special_effect(&assets, actor, 2).unwrap();
+        assert_eq!(world.sound_cues, [Cue::Effect(47), Cue::Effect(47)]);
+        assert_eq!(world.unit(actor).unwrap().location, UnitLocation::Reserve);
+        assert!(!world.unit(actor).unwrap().combat.effect.armed());
+    }
+}
