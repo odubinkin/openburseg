@@ -1,10 +1,11 @@
 ---
 id: "202612151114-8XX697"
 title: "Commit OpenBurseg 0.1 project snapshot"
-status: "DOING"
+result_summary: "Committed 282 OpenBurseg 0.1 project files with passing local checks"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -24,7 +25,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-15T11:16:32.077Z"
+  updated_at: "2026-12-15T11:16:46.730Z"
   updated_by: "CODER"
   note: "Committed 282 OpenBurseg 0.1 project files with passing local checks"
   attempts: 0
@@ -47,11 +48,16 @@ quality_review:
     - "target/coverage/public/summary.json"
   findings:
     - "The commit contains 282 reviewed project files. Policy checks, source checks, public tests, Rustdoc, and Git whitespace checks passed. Ignored local data is absent from the commit."
-commit: null
+commit:
+  hash: "5823eeb5f098121f2784f05604cdeec62f963c71"
+  message: "🧩 8XX697 code: openburseg 0.1"
 comments:
   -
     author: "CODER"
     body: "Start: Validate and commit the reviewed OpenBurseg project snapshot on main."
+  -
+    author: "CODER"
+    body: "Verified: Committed 282 OpenBurseg 0.1 project files with passing local checks. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -78,8 +84,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Committed 282 OpenBurseg 0.1 project files with passing local checks"
+  -
+    type: "verify"
+    at: "2026-12-15T11:16:46.730Z"
+    author: "CODER"
+    state: "ok"
+    note: "Committed 282 OpenBurseg 0.1 project files with passing local checks"
+  -
+    type: "status"
+    at: "2026-12-15T11:16:46.838Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Committed 282 OpenBurseg 0.1 project files with passing local checks. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-15T11:16:32.130Z"
+doc_updated_at: "2026-12-15T11:16:46.839Z"
 doc_updated_by: "CODER"
 description: "Record the existing OpenBurseg source tree, project documentation, CI configuration, and repository policy gateway in a local Git commit. Leave ignored local inputs and build outputs outside Git."
 sections:
@@ -185,6 +204,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612151114-8XX697 --result verified-202612151114-8XX697 --commit 5823eeb5f098121f2784f05604cdeec62f963c71
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-15T11:16:46.730Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Committed 282 OpenBurseg 0.1 project files with passing local checks
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-15T11:16:32.130Z, excerpt_hash=sha256:855ea43b6fc2724a32d3174b57f5dcd4bb9437d374906adbe5e9ed577ffd89c0
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612151114-8XX697/blueprint/resolved-snapshot.json
+    - old_digest: 6a75e41df692c23c2849b3de0dd378ec1344280ac44093bee791bc3f65b2e35d
+    - current_digest: 6a75e41df692c23c2849b3de0dd378ec1344280ac44093bee791bc3f65b2e35d
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612151114-8XX697
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612151114-8XX697 --result verified-202612151114-8XX697 --commit bbd7dff2d33237915520dc0a268f5b2e9d30fed8
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -315,6 +364,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612151114-8XX697 --result verified-202612151114-8XX697 --commit 5823eeb5f098121f2784f05604cdeec62f963c71
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-15T11:16:46.730Z — VERIFY — ok
+
+By: CODER
+
+Note: Committed 282 OpenBurseg 0.1 project files with passing local checks
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-15T11:16:32.130Z, excerpt_hash=sha256:855ea43b6fc2724a32d3174b57f5dcd4bb9437d374906adbe5e9ed577ffd89c0
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612151114-8XX697/blueprint/resolved-snapshot.json
+- old_digest: 6a75e41df692c23c2849b3de0dd378ec1344280ac44093bee791bc3f65b2e35d
+- current_digest: 6a75e41df692c23c2849b3de0dd378ec1344280ac44093bee791bc3f65b2e35d
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612151114-8XX697
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612151114-8XX697 --result verified-202612151114-8XX697 --commit bbd7dff2d33237915520dc0a268f5b2e9d30fed8
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
