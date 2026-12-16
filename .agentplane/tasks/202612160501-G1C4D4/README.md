@@ -4,7 +4,7 @@ title: "Keep the battlefield fault test effective with cached repaints"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 12
 origin:
   system: "manual"
 depends_on:
@@ -24,6 +24,23 @@ verification:
   updated_by: "CODER"
   note: "The full release workspace run passed 806 tests including the previously failing host fault test. Packaged Chromium smoke and three Node audio tests passed. The diff modifies only test state when injecting invalid assets."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T05:05:18.429Z"
+  updated_by: "EVALUATOR"
+  note: "The host fault test exercises an uncached raster after injecting invalid assets."
+  evaluated_sha: "d38b842cc83bd902cb1cd44191a1c4e042fc2f03"
+  blueprint_digest: "b020cf17010402e80799b95e6311e39797e5021a61af0d7c464bec768f062da0"
+  evidence_refs:
+    - ".agentplane/tasks/202612160501-G1C4D4/README.md"
+    - ".agentplane/tasks/202612160501-G1C4D4/quality/20261216-050518429-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612160501-G1C4D4/quality/20261216-050518429-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612160501-G1C4D4/quality/20261216-050518429-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612160501-G1C4D4/blueprint/resolved-snapshot.json"
+    - "src/bin/host/tests.rs"
+    - "ef835c6b243572f882bfcf783aed8dabfb24561f"
+  findings:
+    - "The full native and Chromium checks passed after the test correction."
 commit: null
 comments:
   -
