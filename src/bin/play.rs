@@ -404,8 +404,8 @@ mod tests {
                     "mission ended at frame {tick}" // coverage-exclude: Evaluated only when the direct-entry test fails.
                 );
                 let draw = draw.expect("the battlefield was not drawn");
-                assert_eq!(draw.position, (20.0, 24.0));
-                assert_eq!(draw.size, (960.0, 672.0));
+                assert_eq!(draw.position, (0.0, 10.0));
+                assert_eq!(draw.size, (1000.0, 700.0));
                 last = draw.pixels;
             }
             last

@@ -162,20 +162,25 @@ impl FrameView {
     pub(super) fn sample() -> Self {
         let width = screen_width();
         let height = screen_height();
-        // A native host may scale the original screen but never alter its
-        // logical pixel layout. Letterbox outside the actual picture only.
-        let scale = (width / WIDTH as f32).min(height / HEIGHT as f32);
-        let scale = if scale >= 1.0 {
-            scale.floor()
-        } else {
-            scale.max(0.01)
-        };
-        let left = (width - WIDTH as f32 * scale) * 0.5;
-        let top = (height - HEIGHT as f32 * scale) * 0.5;
         #[cfg(all(target_os = "macos", not(test)))]
         let (mx, my) = macos_pointer::position(height);
         #[cfg(not(all(target_os = "macos", not(test))))]
         let (mx, my) = mouse_position();
+        Self::from_window(width, height, mx, my)
+    }
+
+    /// Fit the logical viewport and map a host pointer into it.
+    ///
+    /// - `width` The host surface width.
+    /// - `height` The host surface height.
+    /// - `mx` The pointer's horizontal window coordinate.
+    /// - `my` The pointer's vertical window coordinate.
+    ///
+    /// Returns the letterboxed viewport and its pointer coordinates.
+    fn from_window(width: f32, height: f32, mx: f32, my: f32) -> Self {
+        let scale = (width / WIDTH as f32).min(height / HEIGHT as f32).max(0.0);
+        let left = (width - WIDTH as f32 * scale) * 0.5;
+        let top = (height - HEIGHT as f32 * scale) * 0.5;
         let window_mouse =
             ((0.0..width).contains(&mx) && (0.0..height).contains(&my)).then_some(vec2(mx, my));
         let mouse = window_mouse.and_then(|position| {
@@ -192,6 +197,14 @@ impl FrameView {
             window_mouse,
             mouse_inside: mouse.is_some(),
         }
+    }
+
+    /// Upload and present a logical raster using this window transform.
+    ///
+    /// - `texture` The host texture receiving the logical raster.
+    /// - `raster` The picture to present.
+    pub(super) fn present(self, texture: &Texture2D, raster: &Raster) {
+        present_live(texture, raster, self.left, self.top, self.scale);
     }
 }
 
@@ -446,6 +459,9 @@ fn present_live(texture: &Texture2D, raster: &Raster, left: f32, top: f32, scale
 /// - `scale` The scale from logical pixels to host coordinates.
 fn draw_live(texture: &Texture2D, left: f32, top: f32, scale: f32) {
     clear_background(BLACK);
+    if scale == 0.0 {
+        return;
+    }
     draw_texture_ex(
         texture,
         left,

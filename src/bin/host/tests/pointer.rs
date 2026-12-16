@@ -35,8 +35,8 @@ fn the_stock_square_cursor_replaces_the_white_arrow() {
 fn pointer_leave_retains_hover_and_edge_scroll_until_reentry() {
     let mut host = mission_with_transparent_square();
     let frame = graphics::Frame {
-        window: (1000.0, 720.0),
-        mouse: (970.0, 300.0),
+        window: (1000.0, 672.0),
+        mouse: (970.0, 276.0),
         ..Default::default()
     };
     let starting_x = host.camera.x;
@@ -52,7 +52,7 @@ fn pointer_leave_retains_hover_and_edge_scroll_until_reentry() {
         observe(
             &mut host,
             graphics::Frame {
-                mouse: (x, 300.0),
+                mouse: (x, 276.0),
                 ..frame
             },
         );
@@ -61,7 +61,7 @@ fn pointer_leave_retains_hover_and_edge_scroll_until_reentry() {
         assert_eq!(graphics::mouse_visible(), outside_window);
         assert_eq!(
             graphics::white_pointer_tip(),
-            (!outside_window).then_some((x, 300.0))
+            (!outside_window).then_some((x, 276.0))
         );
     }
 
@@ -69,14 +69,14 @@ fn pointer_leave_retains_hover_and_edge_scroll_until_reentry() {
     observe(
         &mut host,
         graphics::Frame {
-            mouse: (500.0, 300.0),
+            mouse: (500.0, 276.0),
             ..frame
         },
     );
     assert_eq!(host.navigation.point(), (160, 92));
     assert_eq!(host.camera.x, before);
     assert!(!graphics::mouse_visible());
-    assert_eq!(graphics::white_pointer_tip(), Some((500.0, 300.0)));
+    assert_eq!(graphics::white_pointer_tip(), Some((500.0, 276.0)));
 }
 
 #[test]
@@ -128,4 +128,16 @@ fn white_pointer_gives_way_to_the_target_cursor_inside_the_window() {
     }
     assert!(!graphics::mouse_visible());
     assert_eq!(graphics::white_pointer_tip(), Some(inside.mouse));
+}
+
+
+#[test]
+fn fractional_fit_and_pointer_mapping_share_the_same_picture_bounds() {
+    let fit = FrameView::from_window(1000.0, 720.0, 999.9, 709.9);
+    assert_eq!((fit.left, fit.top, fit.scale), (0.0, 10.0, 3.125));
+    assert_eq!(fit.mouse, Some((319, 223)));
+    assert_eq!(FrameView::from_window(1000.0, 720.0, 500.0, 710.0).mouse, None);
+    assert_eq!(FrameView::from_window(1000.0, 720.0, 500.0, 9.9).mouse, None);
+    assert_eq!(FrameView::from_window(1.0, 1.0, 0.5, 0.5).mouse, Some((160, 112)));
+    assert_eq!(FrameView::from_window(0.0, 0.0, 0.0, 0.0).mouse, None);
 }

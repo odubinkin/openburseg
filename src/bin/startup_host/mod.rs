@@ -35,25 +35,9 @@ enum OptionsResult {
 /// - `texture` The texture used by this operation.
 /// - `raster` The destination or source pixel buffer.
 async fn display(texture: &Texture2D, raster: Raster) {
-    texture.update_from_bytes(raster.width.into(), raster.height.into(), &raster.rgba);
-    let scale = (screen_width() / WIDTH as f32).min(screen_height() / HEIGHT as f32);
-    let scale = if scale >= 1.0 {
-        scale.floor()
-    } else {
-        scale.max(0.01)
-    };
-    clear_background(BLACK);
-    draw_texture_ex(
-        texture,
-        (screen_width() - WIDTH as f32 * scale) * 0.5,
-        (screen_height() - HEIGHT as f32 * scale) * 0.5,
-        WHITE,
-        DrawTextureParams {
-            dest_size: Some(vec2(WIDTH as f32 * scale, HEIGHT as f32 * scale)),
-            ..Default::default()
-        },
-    );
-    FrameView::sample().finish_frame(false).await;
+    let view = FrameView::sample();
+    view.present(texture, &raster);
+    view.finish_frame(false).await;
 }
 
 /// Obtain the frame for the mod.
