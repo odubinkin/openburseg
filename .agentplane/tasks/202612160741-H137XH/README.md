@@ -1,10 +1,11 @@
 ---
 id: "202612160741-H137XH"
 title: "Record geometry decisions and refine the Rust refactoring plan"
-status: "DOING"
+result_summary: "Documented selected geometry kernels, nested snapshot costs, production spending and stock probability effects"
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T07:53:56.787Z"
-  updated_by: "DOCS"
-  note: "Verified 122 links, 190 lines, scoped diff, selected geometry checksums, 32,513 engine comparisons, snapshot costs, stock probabilities and production debit behavior. Routing checks and doctor passed."
+  updated_at: "2026-12-16T07:54:11.991Z"
+  updated_by: "CODER"
+  note: "Documented selected geometry kernels, nested snapshot costs, production spending and stock probability effects"
   attempts: 0
 quality_review:
   state: "pass"
@@ -38,11 +39,16 @@ quality_review:
     - "docs/specs/refactoring-02.md"
   findings:
     - "Isolated native and WASM measurements cover both input mixes. Production and stock consequences are separated from stream replacement. The only product change is the specification."
-commit: null
+commit:
+  hash: "7a31ffa5a956579f1fa5ae6f5cba3d6b336e0fb3"
+  message: "🧩 H137XH task: record verification and quality review"
 comments:
   -
     author: "DOCS"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Documented selected geometry kernels, nested snapshot costs, production spending and stock probability effects. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -57,9 +63,22 @@ events:
     author: "DOCS"
     state: "ok"
     note: "Verified 122 links, 190 lines, scoped diff, selected geometry checksums, 32,513 engine comparisons, snapshot costs, stock probabilities and production debit behavior. Routing checks and doctor passed."
+  -
+    type: "verify"
+    at: "2026-12-16T07:54:11.991Z"
+    author: "CODER"
+    state: "ok"
+    note: "Documented selected geometry kernels, nested snapshot costs, production spending and stock probability effects"
+  -
+    type: "status"
+    at: "2026-12-16T07:54:12.124Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Documented selected geometry kernels, nested snapshot costs, production spending and stock probability effects. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-16T07:53:56.840Z"
-doc_updated_by: "DOCS"
+doc_updated_at: "2026-12-16T07:54:12.124Z"
+doc_updated_by: "CODER"
 description: "Update docs/specs/refactoring-02.md with the agreed partition_point bearing and existing lookup and displacement paths, paired benchmark evidence and further source review of remaining costs. Keep data external."
 sections:
   Summary: |-
@@ -101,6 +120,36 @@ sections:
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
     - risks: none
 
+    ### 2026-12-16T07:54:11.991Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Documented selected geometry kernels, nested snapshot costs, production spending and stock probability effects
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T07:53:56.840Z, excerpt_hash=sha256:ce1c8ed3414b06e92b4596200821427d521f1cfe0d0887c4651e432ebda5abd8
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160741-H137XH/blueprint/resolved-snapshot.json
+    - old_digest: 23e78c583d856bba0b3cf97e67c451142af92466b648201083719ba040bf3063
+    - current_digest: 23e78c583d856bba0b3cf97e67c451142af92466b648201083719ba040bf3063
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160741-H137XH
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612160741-H137XH --result verified-202612160741-H137XH --commit 7a31ffa5a956579f1fa5ae6f5cba3d6b336e0fb3
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -112,6 +161,10 @@ sections:
     Command — git diff --check and git diff --cached --check. Result — pass. Evidence — no whitespace issues, only the specification staged for 60b3767.
     Command — python3 -BS - (inline path, anchor, math, data literal and length checks). Result — pass. Evidence — 122 links, 190 lines, no suspect numeric buffers. This limited check does not certify the whole tree.
     Local probes used ignored target/geometry-math-bench/selected. Initial layout and parity linkage issues were resolved with linked release libraries and a qualified type. Engine comparison matched 32,513 cases. Native and Chromium timed kernels matched between linear and partitioned lookup. Mixed browser intervals overlap. Direct order tests used a controlled player-owned factory and verified both paid totals. RNG state cycle, all byte inputs for stock selection and 27 initial scenarios were checked. Estimates assume independent draws. No frame gain inferred. Data exclusion remediation and gameplay changes remain future work.
+extensions:
+  implementation_commit:
+    hash: "60b376799d8beba7f25f860061ad9218f89ce5fd"
+    message: "🧩 H137XH docs: record geometry benchmarks, stock probabilities and snapshot costs"
 id_source: "generated"
 ---
 ## Summary
@@ -163,6 +216,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-16T07:54:11.991Z — VERIFY — ok
+
+By: CODER
+
+Note: Documented selected geometry kernels, nested snapshot costs, production spending and stock probability effects
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T07:53:56.840Z, excerpt_hash=sha256:ce1c8ed3414b06e92b4596200821427d521f1cfe0d0887c4651e432ebda5abd8
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160741-H137XH/blueprint/resolved-snapshot.json
+- old_digest: 23e78c583d856bba0b3cf97e67c451142af92466b648201083719ba040bf3063
+- current_digest: 23e78c583d856bba0b3cf97e67c451142af92466b648201083719ba040bf3063
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160741-H137XH
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612160741-H137XH --result verified-202612160741-H137XH --commit 7a31ffa5a956579f1fa5ae6f5cba3d6b336e0fb3
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
