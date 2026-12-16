@@ -1,10 +1,11 @@
 ---
 id: "202612160246-GFVR6G"
 title: "Preserve the extractor regression tests"
-status: "DOING"
+result_summary: "preserve extractor regression tests and helpers"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -40,11 +41,16 @@ quality_review:
     - "target/extractor-save-tests.log"
   findings:
     - "The implementation diff matches the initial SHA-256 and contains exactly the 13 extractor files in scope. Local-resource tests retain their existing ignore markers."
-commit: null
+commit:
+  hash: "7a812c93b5b1d0d8bbe319a4e4aaf474af42b73a"
+  message: "🧩 GFVR6G code: preserve extractor regression tests and helpers"
 comments:
   -
     author: "CODER"
     body: "Start: Preserve the extractor regression tests. Guided shortcut created the task, approved the plan, and entered execution."
+  -
+    author: "CODER"
+    body: "Verified: The original extractor patch was preserved in its own commit, and all 30 added tests passed locally."
 events:
   -
     type: "status"
@@ -59,8 +65,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Offline test-target compilation passed. All 30 added extractor tests passed by exact name, including explicitly ignored cases with local inputs. Whitespace and policy routing checks passed. The committed extractor diff has the same SHA-256 as the original working diff."
+  -
+    type: "status"
+    at: "2026-12-16T02:48:28.036Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: The original extractor patch was preserved in its own commit, and all 30 added tests passed locally."
 doc_version: 3
-doc_updated_at: "2026-12-16T02:48:02.362Z"
+doc_updated_at: "2026-12-16T02:48:28.037Z"
 doc_updated_by: "CODER"
 description: "Save the existing changes in the 13 modified extractor files in a separate task and commit. Preserve the patch exactly and keep local-resource-dependent tests marked ignored by default."
 sections:
