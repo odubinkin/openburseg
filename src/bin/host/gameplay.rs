@@ -2,7 +2,7 @@
 
 use super::*;
 use panel_transition::{PanelFade, PanelFadePhase, PanelFrameState};
-use pointer::{battlefield_cursor_visible, finish_panel_frame};
+use pointer::battlefield_cursor_visible;
 use std::ops::ControlFlow;
 
 /// The last logical picture available for reuse in the shared host texture.
@@ -676,22 +676,16 @@ impl Host {
             self.fade_clock.clear();
             self.clock.clear();
             self.panel_clock.clear();
-            if self.shown_panel.is_some() {
-                finish_panel_frame().await;
-            } else {
-                view.finish_frame(battlefield_cursor_visible(
-                    &self.assets,
-                    &self.sprite_frames,
-                ))
-                .await;
-            }
+            let game_cursor = self.shown_panel.is_none()
+                && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
+            view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }
         if published_panel_entry {
             // This wait publishes the initialized panel; the first poll
             // prepares geometry for the following display observation.
             present_live(&self.texture, &self.last_live, left, top, scale);
-            finish_panel_frame().await;
+            view.finish_frame(false).await;
             return FrameFlow::Next;
         }
         let frame = if let Some(id) = self.control.panel {
@@ -827,15 +821,9 @@ impl Host {
                 GameplayTexture::Battlefield
             };
         }
-        if self.shown_panel.is_some() {
-            finish_panel_frame().await;
-        } else {
-            view.finish_frame(battlefield_cursor_visible(
-                &self.assets,
-                &self.sprite_frames,
-            ))
-            .await;
-        }
+        let game_cursor = self.shown_panel.is_none()
+            && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
+        view.finish_frame(game_cursor).await;
         FrameFlow::Next
     }
 }

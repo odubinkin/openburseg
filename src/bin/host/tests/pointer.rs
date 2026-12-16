@@ -131,7 +131,7 @@ fn white_pointer_gives_way_to_the_target_cursor_inside_the_window() {
 }
 
 #[test]
-fn production_uses_the_system_pointer_between_panel_observations() {
+fn production_keeps_the_game_pointer_through_transitions_and_cached_frames() {
     let mut host = authored_mission();
     let yard = host
         .simulation
@@ -158,14 +158,30 @@ fn production_uses_the_system_pointer_between_panel_observations() {
         assert_eq!(draw.pixels, fade.rgba);
         assert_eq!(draw.size, (480.0, 336.0));
         assert_eq!(draw.position, (0.0, 32.0));
+        assert!(!graphics::mouse_visible());
         assert!(matches!(graphics::step(frame.as_mut(), while_fading).0, Poll::Ready(FrameFlow::Next)));
     }
     assert_eq!(host.gameplay_texture, GameplayTexture::Unavailable);
     assert_eq!(host.ordinary_edges, 0);
     assert!(host.ordinary_pointer.is_none());
     assert_eq!(host.simulation.tick(), frozen);
-    assert_eq!(open_panel(&mut host, id, origin), frozen);
-    observe(&mut host, graphics::Frame::default());
+    let margin = graphics::Frame {
+        window: (1000.0, 672.0),
+        mouse: (990.0, 100.0),
+        ..Default::default()
+    };
+    for _ in 0..100 {
+        observe(&mut host, margin);
+        assert!(!graphics::mouse_visible());
+        assert_eq!(host.simulation.tick(), frozen);
+        if host.shown_panel == Some(id) {
+            assert_eq!(graphics::white_pointer_tip(), Some(margin.mouse));
+        }
+        if host.gameplay_texture == GameplayTexture::Panel {
+            break;
+        }
+    }
+    assert_eq!(host.shown_panel, Some(id));
     assert_eq!(host.selection, 0);
     assert_eq!(host.gameplay_texture, GameplayTexture::Panel);
 
@@ -195,8 +211,8 @@ fn production_uses_the_system_pointer_between_panel_observations() {
         let (status, draw) = graphics::step(frame.as_mut(), hover);
         assert!(status.is_pending());
         assert_eq!(draw.unwrap().pixels, pixels);
-        assert!(graphics::mouse_visible());
-        assert_eq!(graphics::white_pointer_tip(), None);
+        assert!(!graphics::mouse_visible());
+        assert_eq!(graphics::white_pointer_tip(), Some(card));
         assert!(matches!(
             graphics::step(frame.as_mut(), hover).0,
             Poll::Ready(FrameFlow::Next)
@@ -217,6 +233,8 @@ fn production_uses_the_system_pointer_between_panel_observations() {
     assert_eq!(host.texture.upload_count(), uploads + 1);
     assert_eq!(host.selection, 1);
     assert_ne!(host.last_live.rgba, pixels);
+    assert!(!graphics::mouse_visible());
+    assert_eq!(graphics::white_pointer_tip(), Some(card));
 
     observe(
         &mut host,
@@ -227,7 +245,11 @@ fn production_uses_the_system_pointer_between_panel_observations() {
         },
     );
     assert!(host.control.panel.is_none());
-    assert!(graphics::mouse_visible());
+    assert!(!graphics::mouse_visible());
+    assert_eq!(graphics::white_pointer_tip(), Some(exit));
+    observe(&mut host, graphics::Frame { elapsed: 0.0, ..hover });
+    assert!(!graphics::mouse_visible());
+    assert_eq!(graphics::white_pointer_tip(), Some(card));
     assert_prompt_visible_return(&mut host, frozen);
     observe(
         &mut host,
