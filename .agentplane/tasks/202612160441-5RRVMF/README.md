@@ -1,10 +1,11 @@
 ---
 id: "202612160441-5RRVMF"
 title: "Create a synthetic mission replay baseline"
-status: "DOING"
+result_summary: "add a synthetic replay baseline"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -40,11 +41,16 @@ quality_review:
     - "4f4ca1b6bd912d45a233fe37a7b49253009b18f0"
   findings:
     - "cargo test --offline --locked --lib synthetic_mission_replay -- --nocapture passed. Two 120-tick traces agree on gameplay, sound commands and twelve raster hashes. cargo test --offline --locked --lib presentation::live passed 75 tests with one local-asset test ignored. git diff --check passed. This short native replay does not establish long-run or browser timings."
-commit: null
+commit:
+  hash: "4f4ca1b6bd912d45a233fe37a7b49253009b18f0"
+  message: "🧩 5RRVMF code: add a synthetic replay baseline"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: cargo test --offline --locked --lib synthetic_mission_replay -- --nocapture passed. Two 120-tick traces agree on gameplay, sound commands and twelve raster hashes. cargo test --offline --locked --lib presentation::live passed 75 tests with one local-asset test ignored. git diff --check passed. This short native replay does not establish long-run or browser timings."
 events:
   -
     type: "status"
@@ -59,8 +65,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "cargo test --offline --locked --lib synthetic_mission_replay -- --nocapture passed. Two 120-tick traces agree on gameplay, sound commands and twelve raster hashes. cargo test --offline --locked --lib presentation::live passed 75 tests with one local-asset test ignored. git diff --check passed. This short native replay does not establish long-run or browser timings."
+  -
+    type: "status"
+    at: "2026-12-16T04:45:19.785Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: cargo test --offline --locked --lib synthetic_mission_replay -- --nocapture passed. Two 120-tick traces agree on gameplay, sound commands and twelve raster hashes. cargo test --offline --locked --lib presentation::live passed 75 tests with one local-asset test ignored. git diff --check passed. This short native replay does not establish long-run or browser timings."
 doc_version: 3
-doc_updated_at: "2026-12-16T04:45:16.069Z"
+doc_updated_at: "2026-12-16T04:45:19.786Z"
 doc_updated_by: "CODER"
 description: "Add deterministic synthetic inputs and trace checkpoints, frame and audio observations, and a reusable measurement path."
 sections:
