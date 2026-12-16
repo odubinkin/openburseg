@@ -17,6 +17,7 @@ impl Host {
         view: FrameView,
         held: u8,
     ) -> FrameFlow {
+        let mut texture_current = std::mem::take(&mut self.battlefield_texture_current);
         let FrameView {
             left,
             top,
@@ -413,6 +414,7 @@ impl Host {
                                             }),
                                         ) {
                                             Ok((raster, palette)) => {
+                                                texture_current = false;
                                                 self.last_live = raster;
                                                 self.last_palette = palette;
                                             }
@@ -830,6 +832,7 @@ impl Host {
                     .as_mut()
                     .map(|state| (state, self.simulation.display_tick())),
             )
+            .map(|(raster, palette)| (Some(raster), palette))
         } else {
             if self.modal_projection.take().is_some() {
                 if self
@@ -854,16 +857,17 @@ impl Host {
                 self.sprite_frames.resume_after_panel();
             }
             self.ordinary_panel = None;
-            self.sprite_frames
-                .battlefield(
-                    &self.assets,
-                    self.simulation.world(),
-                    self.camera,
-                    &self.control,
-                    &self.navigation,
-                    self.simulation.credit().glyphs(),
-                    self.simulation.display_tick(),
-                )
+            self.sprite_frames.seed_battlefield(
+                &self.assets,
+                self.simulation.world(),
+                self.camera,
+                &self.control,
+                &self.navigation,
+                self.simulation.credit().glyphs(),
+                self.simulation.display_tick(),
+            );
+            self.battlefield_paint
+                .update(&self.assets, &self.sprite_frames, texture_current)
                 .map(|raster| (raster, self.assets.battlefield.atlas.palette))
         };
         let (raster, palette) = match frame {
@@ -875,7 +879,10 @@ impl Host {
         };
         self.shown_panel = self.control.panel;
         self.last_palette = palette;
-        self.last_live = raster;
+        let repaint = raster.is_some();
+        if let Some(raster) = raster {
+            self.last_live = raster;
+        }
         // The loaded panel queues its full palette after the final
         // hidden wait. The first modal observation publishes those colors.
         self.panel_palette_pending =
@@ -894,7 +901,12 @@ impl Host {
         } else if self.panel_palette_pending {
             clear_background(BLACK);
         } else {
-            present_live(&self.texture, &self.last_live, left, top, scale);
+            if repaint {
+                present_live(&self.texture, &self.last_live, left, top, scale);
+            } else {
+                draw_live(&self.texture, left, top, scale);
+            }
+            self.battlefield_texture_current = self.shown_panel.is_none();
         }
         let game_cursor = self.shown_panel.is_none()
             && battlefield_cursor_visible(&self.assets, &self.sprite_frames);

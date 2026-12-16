@@ -326,16 +326,33 @@ fn terrain_projection<'a>(assets: &'a GameAssets, world: &World, camera: Camera)
 ///
 /// Returns the computed value, or an error if the operation cannot complete.
 pub(super) fn terrain_snapshot_projection<'a>(assets: &'a GameAssets, terrain: &TerrainSnapshot) -> Result<Painter<'a>> {
+    terrain_snapshot_projection_using(assets, terrain, Vec::new())
+}
+
+/// Paint captured terrain using a reusable priority buffer.
+///
+/// - `assets` The loaded game resources.
+/// - `terrain` The terrain used by this operation.
+/// - `priority` Scratch storage for the new frame's pixel priorities.
+///
+/// Returns the painter or a terrain projection error.
+pub(super) fn terrain_snapshot_projection_using<'a>(
+    assets: &'a GameAssets,
+    terrain: &TerrainSnapshot,
+    mut priority: Vec<bool>,
+) -> Result<Painter<'a>> {
     let camera = terrain.camera;
     if camera.x < 0 || camera.y < 0
         || camera.x > 2048 - WIDTH as i32 || camera.y > 2048 - HEIGHT as i32
     {
         return Err(bad("terrain viewport outside map"));
     }
+    priority.resize(WIDTH * HEIGHT, false);
+    priority.fill(false);
     let mut p = Painter {
         assets,
         raster: Raster::new(WIDTH as u16, HEIGHT as u16),
-        priority: vec![false; WIDTH * HEIGHT],
+        priority,
         phases: terrain.phases(),
     };
     let b = &assets.battlefield;

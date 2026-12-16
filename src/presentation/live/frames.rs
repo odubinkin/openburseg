@@ -11,7 +11,7 @@ use super::{
     navigation::{CursorMode, Navigation},
     projection::{DescriptorId, SpriteTimeline, UiRole},
     terrain::TerrainCoverage,
-    terrain_snapshot_projection, Camera, Point, Raster, TerrainSnapshot, HEIGHT, WIDTH,
+    Camera, Point, Raster, TerrainSnapshot, HEIGHT, WIDTH,
 };
 use crate::{
     assets::{GameAssets, Result},
@@ -107,12 +107,33 @@ impl SpriteFrameSnapshot {
     ///
     /// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
     pub fn raster(&self, assets: &GameAssets, terrain: &TerrainSnapshot) -> Result<Raster> {
+        self.raster_using(assets, terrain, &mut Vec::new(), &mut Vec::new())
+    }
+
+    /// Render with reusable pixel masks.
+    ///
+    /// - `assets` The loaded game resources.
+    /// - `terrain` The captured terrain for this sprite list.
+    /// - `priority` Scratch storage for terrain pixel priority.
+    /// - `occupied` Scratch storage for pixels already painted by sprites.
+    ///
+    /// Returns the composited raster or a projection error.
+    fn raster_using(
+        &self,
+        assets: &GameAssets,
+        terrain: &TerrainSnapshot,
+        priority: &mut Vec<bool>,
+        occupied: &mut Vec<bool>,
+    ) -> Result<Raster> {
         if terrain.camera != self.camera {
             return Err(super::bad("sprite and terrain viewport mismatch"));
         }
-        let mut painter = terrain_snapshot_projection(assets, terrain)?;
+        let mut painter = super::render::terrain_snapshot_projection_using(
+            assets, terrain, std::mem::take(priority),
+        )?;
         let atlas = &assets.battlefield.atlas;
-        let mut occupied = vec![false; WIDTH * HEIGHT];
+        occupied.resize(WIDTH * HEIGHT, false);
+        occupied.fill(false);
         for item in &self.pieces {
             let p = item.piece;
             let graphic = match &item.graphic {
@@ -140,10 +161,11 @@ impl SpriteFrameSnapshot {
             ) {
                 blit_world_piece(
                     &mut painter.raster, item.position, &rgba, p.columns() * 8, p.rows() * 8,
-                    &painter.priority, &mut occupied, p.tile.priority(),
+                    &painter.priority, occupied, p.tile.priority(),
                 );
             }
         }
+        *priority = painter.priority;
         Ok(painter.raster)
     }
 }
@@ -155,6 +177,44 @@ struct PublishedFrame {
     sprites: Arc<SpriteFrameSnapshot>,
     /// The terrain stored for this published frame.
     terrain: TerrainSnapshot,
+}
+
+/// Tracks the host's most recently rasterized battlefield publication.
+#[derive(Default)]
+pub struct BattlefieldPaint {
+    /// The publication used to draw the host's current picture.
+    publication: Option<Arc<PublishedFrame>>,
+    /// Terrain pixel priority mask reused between paints.
+    priority: Vec<bool>,
+    /// Sprite pixel occupancy mask reused between paints.
+    occupied: Vec<bool>,
+}
+
+impl BattlefieldPaint {
+    /// Repaint only when a publication or the host's texture contents change.
+    ///
+    /// - `assets` The same asset set used to publish the frame.
+    /// - `frames` The current mission's frame publications.
+    /// - `texture_current` Whether the host still displays the previous raster.
+    ///
+    /// Returns a new raster if needed, or an error if projection fails.
+    pub fn update(
+        &mut self,
+        assets: &GameAssets,
+        frames: &MissionFrames,
+        texture_current: bool,
+    ) -> Result<Option<Raster>> {
+        let frame = frames.published.as_ref()
+            .ok_or_else(|| super::bad("mission frame not published"))?;
+        if texture_current && self.publication.as_ref().is_some_and(|old| Arc::ptr_eq(old, frame)) {
+            return Ok(None);
+        }
+        let raster = frame.sprites.raster_using(
+            assets, &frame.terrain, &mut self.priority, &mut self.occupied,
+        )?;
+        self.publication = Some(Arc::clone(frame));
+        Ok(Some(raster))
+    }
 }
 
 /// Projection history belongs to preparation, not publication or raster.

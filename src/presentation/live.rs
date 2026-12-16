@@ -20,7 +20,7 @@ mod frames;
 mod images;
 mod modal;
 mod terrain;
-pub use frames::{FramePiece, MissionFrames, SpriteFrameSnapshot};
+pub use frames::{BattlefieldPaint, FramePiece, MissionFrames, SpriteFrameSnapshot};
 pub use terrain::TerrainSnapshot;
 pub use modal::{ModalProjection, ModalPiece, DamageMosaic, modal_piece_trace};
 use descriptors::{mission_descriptors, prepare_mission_order, project, CeremonySprites, WorldDescriptor};

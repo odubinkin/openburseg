@@ -3,6 +3,7 @@ use crate::mission::House;
 
 mod selection;
 mod modal_callbacks;
+mod paint_cache;
 
 #[test]
 fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {

@@ -62,6 +62,10 @@ struct Host {
     last_live: Raster,
     /// Host texture updated with the rendered logical picture.
     texture: Texture2D,
+    /// Cached publication and reusable buffers for ordinary battlefield drawing.
+    battlefield_paint: live::BattlefieldPaint,
+    /// The texture and saved raster still hold the current battlefield picture.
+    battlefield_texture_current: bool,
     /// Controller edges latched for settings or campaign selection.
     pause_edges: u8,
     /// Accumulator for settings and campaign selection observations.
@@ -337,6 +341,8 @@ async fn start(
         pause_clock,
         pause_edges,
         texture,
+        battlefield_paint: live::BattlefieldPaint::default(),
+        battlefield_texture_current: false,
         last_live,
         last_palette,
         cold_entry,
@@ -412,9 +418,10 @@ impl Host {
             let held = modal_buttons(false, view.mouse_inside);
             flow = self.step_screens(frame_time, view, held).await;
             if matches!(flow, FrameFlow::Proceed) {
-                flow = self.step_gameplay(frame_time, view, held).await;
+                return self.step_gameplay(frame_time, view, held).await;
             }
         }
+        self.battlefield_texture_current = false;
         flow
     }
 }
@@ -431,6 +438,16 @@ mod tests;
 /// - `scale` Output coordinate or value multiplier.
 fn present_live(texture: &Texture2D, raster: &Raster, left: f32, top: f32, scale: f32) {
     texture.update_from_bytes(raster.width.into(), raster.height.into(), &raster.rgba);
+    draw_live(texture, left, top, scale);
+}
+
+/// Draw the picture already uploaded to the texture.
+///
+/// - `texture` The current logical picture.
+/// - `left` The left edge of the picture.
+/// - `top` The top edge of the picture.
+/// - `scale` The scale from logical pixels to host coordinates.
+fn draw_live(texture: &Texture2D, left: f32, top: f32, scale: f32) {
     clear_background(BLACK);
     draw_texture_ex(
         texture,
