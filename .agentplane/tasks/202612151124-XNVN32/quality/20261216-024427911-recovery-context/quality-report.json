@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612151124-XNVN32",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T02:44:27.911Z",
+  "verdict": "pass",
+  "summary": "Verified 100% native Rust source-line coverage and the approved checks.",
+  "evaluated_sha": "6cf2a308d2a17efdb9ea6b52097b2c2c0eae45d7",
+  "blueprint_digest": "48da3f1423c7b71609484de51a6665da3c652694b80c8769fab17957a2a08409",
+  "findings": [
+    "The full report covers 67917 of 67917 reachable lines. The browser smoke test and asset-free public run passed. The implementation commit excludes the extractor."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612151124-XNVN32/README.md",
+    "target/coverage/full/summary.json",
+    "target/coverage-XNVN32-full-final.log",
+    "target/XNVN32/coverage-public-final.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "The workspace-wide rustfmt check reports formatting differences. Original LLVM totals are preserved separately."
+  ]
+}
