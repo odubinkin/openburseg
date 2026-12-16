@@ -1,10 +1,11 @@
 ---
 id: "202612160545-YT6WZJ"
 title: "Remove prolonged black waits when returning from menus"
-status: "DOING"
+result_summary: "publish the battlefield promptly on menu return"
+status: "DONE"
 priority: "high"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "d5be0e8ee0eeed111005568f3bbcb2feb3dd4159"
   findings:
     - "Settings, construction yard and Starport host regressions resume within 12 synthetic 20 ms frames and present at most two black frames. 19 retained-projection tests pass. Full serial release workspace pass: 822 tests plus doctest targets, no failures, including ignored local-data cases. Offline WASM build and all three worklet tests pass; real Chromium resumes gameplay and observes FM and PCM. Source and routing checks pass."
-commit: null
+commit:
+  hash: "d5be0e8ee0eeed111005568f3bbcb2feb3dd4159"
+  message: "🧩 YT6WZJ code: publish the battlefield promptly on menu return"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Settings, construction yard and Starport host regressions resume within 12 synthetic 20 ms frames and present at most two black frames. 19 retained-projection tests pass. Full serial release workspace pass: 822 tests plus doctest targets, no failures, including ignored local-data cases. Offline WASM build and all three worklet tests pass; real Chromium resumes gameplay and observes FM and PCM. Source and routing checks pass."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Settings, construction yard and Starport host regressions resume within 12 synthetic 20 ms frames and present at most two black frames. 19 retained-projection tests pass. Full serial release workspace pass: 822 tests plus doctest targets, no failures, including ignored local-data cases. Offline WASM build and all three worklet tests pass; real Chromium resumes gameplay and observes FM and PCM. Source and routing checks pass."
+  -
+    type: "status"
+    at: "2026-12-16T05:55:08.630Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Settings, construction yard and Starport host regressions resume within 12 synthetic 20 ms frames and present at most two black frames. 19 retained-projection tests pass. Full serial release workspace pass: 822 tests plus doctest targets, no failures, including ignored local-data cases. Offline WASM build and all three worklet tests pass; real Chromium resumes gameplay and observes FM and PCM. Source and routing checks pass."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:55:04.926Z"
+doc_updated_at: "2026-12-16T05:55:08.631Z"
 doc_updated_by: "CODER"
 description: "Replace historical asset-transfer waits with in-memory battlefield publication and use the short fade for in-mission menu exits."
 sections:
