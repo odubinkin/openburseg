@@ -4,7 +4,7 @@ title: "Expand native replay workloads and diagnostics"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 7
 origin:
   system: "manual"
 depends_on:
@@ -23,11 +23,27 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T11:38:38.244Z"
+  updated_by: "CODER"
+  note: "Source checker, public provenance, locked workspace, existing graphical and browser checks, ignored extractor, and the full native and Chromium runs passed (714 library, 83 graphical host). Recorded synthetic native replay passes in debug and release and detects an injected random change, count changes, retries, and display boundaries."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T11:38:39.011Z"
+  updated_by: "EVALUATOR"
+  note: "The authored native scheduler and display reference covers the declared workloads and diagnostics."
+  evaluated_sha: "586cb57d181d09383ec7e79a0da8d75fabc55ae7"
+  blueprint_digest: "534c2e402d954a98e6d9b1594c7d7e0f89dd2ab8b055c97beee86a1e24c182b7"
+  evidence_refs:
+    - ".agentplane/tasks/202612161002-9XEE89/README.md"
+    - ".agentplane/tasks/202612161002-9XEE89/quality/20261216-113839011-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612161002-9XEE89/quality/20261216-113839011-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612161002-9XEE89/quality/20261216-113839011-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612161002-9XEE89/blueprint/resolved-snapshot.json"
+    - "target/refactoring-02-replay/full.log"
+  findings:
+    - "The first differing interval reruns with field diagnostics, record count is checked first, and the existing WebAssembly build and browser smoke pass. The fixture files contain authored digests."
 commit: null
 comments:
   -
@@ -41,8 +57,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-16T11:38:38.244Z"
+    author: "CODER"
+    state: "ok"
+    note: "Source checker, public provenance, locked workspace, existing graphical and browser checks, ignored extractor, and the full native and Chromium runs passed (714 library, 83 graphical host). Recorded synthetic native replay passes in debug and release and detects an injected random change, count changes, retries, and display boundaries."
 doc_version: 3
-doc_updated_at: "2026-12-16T11:25:42.454Z"
+doc_updated_at: "2026-12-16T11:38:38.333Z"
 doc_updated_by: "CODER"
 description: "Complete the native reference workload matrix and mismatch diagnostics in the existing test-only mission replay. Record authored stationary and moving actors, churn, effects, route failures, retries and display observations with fixed logical inputs. Reuse host stall/menu coverage and existing browser verification."
 sections:
@@ -60,6 +82,36 @@ sections:
     3. Run source checker, workspace, graphical host, public browser, ignored extractor and full local checks.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T11:38:38.244Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Source checker, public provenance, locked workspace, existing graphical and browser checks, ignored extractor, and the full native and Chromium runs passed (714 library, 83 graphical host). Recorded synthetic native replay passes in debug and release and detects an injected random change, count changes, retries, and display boundaries.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T11:25:42.454Z, excerpt_hash=sha256:dd5c3aa436640ec70956f0a46f46b35b612b5801a7b57c070ef32056db514034
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161002-9XEE89/blueprint/resolved-snapshot.json
+    - old_digest: 534c2e402d954a98e6d9b1594c7d7e0f89dd2ab8b055c97beee86a1e24c182b7
+    - current_digest: 534c2e402d954a98e6d9b1594c7d7e0f89dd2ab8b055c97beee86a1e24c182b7
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161002-9XEE89
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612161002-9XEE89
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -91,6 +143,36 @@ Complete synthetic workload and digest coverage using the existing native replay
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T11:38:38.244Z — VERIFY — ok
+
+By: CODER
+
+Note: Source checker, public provenance, locked workspace, existing graphical and browser checks, ignored extractor, and the full native and Chromium runs passed (714 library, 83 graphical host). Recorded synthetic native replay passes in debug and release and detects an injected random change, count changes, retries, and display boundaries.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T11:25:42.454Z, excerpt_hash=sha256:dd5c3aa436640ec70956f0a46f46b35b612b5801a7b57c070ef32056db514034
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161002-9XEE89/blueprint/resolved-snapshot.json
+- old_digest: 534c2e402d954a98e6d9b1594c7d7e0f89dd2ab8b055c97beee86a1e24c182b7
+- current_digest: 534c2e402d954a98e6d9b1594c7d7e0f89dd2ab8b055c97beee86a1e24c182b7
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161002-9XEE89
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612161002-9XEE89
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -99,7 +181,3 @@ Complete synthetic workload and digest coverage using the existing native replay
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
-
-- The authored 48-tick native workload records 50 observations, including both blocked attempts and the repaired retry. It exercises an interrupted FIELD pass, stationary and moving actors, seven retirements, 32 simultaneous effects, a rejected route, and camera movement. The earlier native golden still covers direct entry and a campaign reload, and the short manual replay still passes.
-- The reference contains only fixed-width digests of the authored workload. Collection keys, contact sequence, publications, palette, and RGBA pixels are encoded in explicit order. A mismatch selects the first differing interval and reports its earliest tick, retry ordinal, phase, and field. A deliberate extra draw identifies `random.stream_state` at tick 17. Truncated and extended traces fail the count check.
-- Native debug and optimized replay runs agree. The in-memory host also replays a one-second observation stall and drains it as 5, 5, and 2 fixed ticks before the idle presentation. The authored production panel test covers menu return.

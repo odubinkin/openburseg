@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161002-9XEE89",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T11:38:39.011Z",
+  "verdict": "pass",
+  "summary": "The authored native scheduler and display reference covers the declared workloads and diagnostics.",
+  "evaluated_sha": "586cb57d181d09383ec7e79a0da8d75fabc55ae7",
+  "blueprint_digest": "534c2e402d954a98e6d9b1594c7d7e0f89dd2ab8b055c97beee86a1e24c182b7",
+  "findings": [
+    "The first differing interval reruns with field diagnostics, record count is checked first, and the existing WebAssembly build and browser smoke pass. The fixture files contain authored digests."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161002-9XEE89/README.md",
+    "target/refactoring-02-replay/full.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
