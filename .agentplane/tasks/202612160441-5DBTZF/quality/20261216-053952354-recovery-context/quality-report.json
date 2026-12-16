@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160441-5DBTZF",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T05:39:52.354Z",
+  "verdict": "pass",
+  "summary": "store only issued admissions and keep gameplay quotas",
+  "evaluated_sha": "7fb6fc9a461ddabfd904945a7805f9f1f768de65",
+  "blueprint_digest": "4b53183308e1d4b974a753184538a4d2e0e7692a56a518d3a8eb0d7da8620e04",
+  "findings": [
+    "cargo test --offline --locked --lib world and the default workspace suite passed. The full release workspace passed 822 tests across all Cargo targets with ignored cases enabled. The WASM build, three Node audio tests and Chromium smoke passed. Synthetic and stock tests verify first-free issuance, stable operand resolution, resident-key ordering and unchanged production limits. Earlier aggregate counts in related task notes understated the printed Cargo totals by ten. git diff --check passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160441-5DBTZF/README.md",
+    "src/world.rs",
+    "7fb6fc9a461ddabfd904945a7805f9f1f768de65"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
