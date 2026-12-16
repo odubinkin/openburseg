@@ -1,0 +1,101 @@
+---
+id: "202612160839-QPZTH1"
+title: "Switch to a portable versioned mission generator"
+status: "DOING"
+priority: "med"
+owner: "CODER"
+revision: 5
+origin:
+  system: "manual"
+depends_on:
+  - "202612160839-VCS9QH"
+  - "202612160839-VRRQRF"
+tags:
+  - "code"
+  - "refactoring-02"
+verify:
+  - "Pin native RNG vectors, rollback and repeatability across seeds. Check music draws, stock and idle frequencies and run the existing WASM checks."
+  - "python3 tools/test_coverage.py public --offline --browser"
+  - "python3 tools/test_coverage.py full --offline"
+plan_approval:
+  state: "approved"
+  updated_at: "2026-12-16T09:56:34.678Z"
+  updated_by: "ORCHESTRATOR"
+  note: null
+verification:
+  state: "pending"
+  updated_at: null
+  updated_by: null
+  note: null
+  attempts: 0
+commit: null
+comments:
+  -
+    author: "CODER"
+    body: "Start: continue direct-mode task in current checkout."
+events:
+  -
+    type: "status"
+    at: "2026-12-16T10:55:42.441Z"
+    author: "CODER"
+    from: "TODO"
+    to: "DOING"
+    note: "Start: continue direct-mode task in current checkout."
+doc_version: 3
+doc_updated_at: "2026-12-16T10:55:42.441Z"
+doc_updated_by: "CODER"
+description: "Separate old seed input from snapshots, switch byte generation independently, preserve GameRandom::range and transaction snapshots, and prove direct loading, menu and campaign continuation with or without audio."
+sections:
+  Summary: |-
+    Switch to a portable versioned mission generator
+
+    Separate old seed input from snapshots, switch byte generation independently, preserve GameRandom::range and transaction snapshots, and prove direct loading, menu and campaign continuation with or without audio.
+  Scope: |-
+    - In scope: Separate old seed input from snapshots, switch byte generation independently, preserve GameRandom::range and transaction snapshots, and prove direct loading, menu and campaign continuation with or without audio.
+    - Out of scope: unrelated refactors not required for "Switch to a portable versioned mission generator".
+  Plan: "Separate legacy seed input from full state, then switch to a versioned explicit byte stream after both search gates. Preserve range weights and transaction semantics. Validate authored replay, session continuity and statistical distributions before rebaselining."
+  Verify Steps: |-
+    1. After bounded searches and exhaustive range proof, use separate seed construction and complete state inspection. Pin native portable byte vectors, draw counts and rollback before updating synthetic replay checkpoints.
+    2. Test continuity for menu boot, direct entry and campaign reload with music enabled and disabled. Replace short-cycle expectations with controlled draw tests and compare stock, price and idle frequencies across independent seeds.
+    3. Run source checker, workspace, graphical host, ignored extractor, public browser and full local checks. Keep the existing WASM build and smoke checks and record the new native golden replay.
+  Verification: |-
+    <!-- BEGIN VERIFICATION RESULTS -->
+    <!-- END VERIFICATION RESULTS -->
+  Rollback Plan: |-
+    - Revert task-related commit(s).
+    - Re-run required checks to confirm rollback safety.
+  Findings: ""
+id_source: "generated"
+---
+## Summary
+
+Switch to a portable versioned mission generator
+
+Separate old seed input from snapshots, switch byte generation independently, preserve GameRandom::range and transaction snapshots, and prove direct loading, menu and campaign continuation with or without audio.
+
+## Scope
+
+- In scope: Separate old seed input from snapshots, switch byte generation independently, preserve GameRandom::range and transaction snapshots, and prove direct loading, menu and campaign continuation with or without audio.
+- Out of scope: unrelated refactors not required for "Switch to a portable versioned mission generator".
+
+## Plan
+
+Separate legacy seed input from full state, then switch to a versioned explicit byte stream after both search gates. Preserve range weights and transaction semantics. Validate authored replay, session continuity and statistical distributions before rebaselining.
+
+## Verify Steps
+
+1. After bounded searches and exhaustive range proof, use separate seed construction and complete state inspection. Pin native portable byte vectors, draw counts and rollback before updating synthetic replay checkpoints.
+2. Test continuity for menu boot, direct entry and campaign reload with music enabled and disabled. Replace short-cycle expectations with controlled draw tests and compare stock, price and idle frequencies across independent seeds.
+3. Run source checker, workspace, graphical host, ignored extractor, public browser and full local checks. Keep the existing WASM build and smoke checks and record the new native golden replay.
+
+## Verification
+
+<!-- BEGIN VERIFICATION RESULTS -->
+<!-- END VERIFICATION RESULTS -->
+
+## Rollback Plan
+
+- Revert task-related commit(s).
+- Re-run required checks to confirm rollback safety.
+
+## Findings
