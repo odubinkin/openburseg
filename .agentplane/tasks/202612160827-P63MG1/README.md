@@ -1,10 +1,11 @@
 ---
 id: "202612160827-P63MG1"
 title: "Split browser distribution from local resource packs"
-status: "DOING"
+result_summary: "verified-202612160827-P63MG1"
+status: "DONE"
 priority: "high"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -25,7 +26,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T08:41:17.830Z"
+  updated_at: "2026-12-16T08:41:32.025Z"
   updated_by: "CODER"
   note: "verified-202612160827-P63MG1"
   attempts: 0
@@ -46,11 +47,16 @@ quality_review:
     - "python3 tools/test_coverage.py full --offline"
   findings:
     - "The clean checkout passed native and WASM builds and served only the allowlisted application inventory. The browser refused invalid input before opening audio and accepted the local pack through retry without an HTTP pack request."
-commit: null
+commit:
+  hash: "d2821aa9af17b9594ee77e3d4c85e599100cef59"
+  message: "🧩 P63MG1 task: record browser packaging verification"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612160827-P63MG1. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -77,8 +83,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612160827-P63MG1"
+  -
+    type: "verify"
+    at: "2026-12-16T08:41:32.025Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612160827-P63MG1"
+  -
+    type: "status"
+    at: "2026-12-16T08:41:32.152Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612160827-P63MG1. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-16T08:41:17.882Z"
+doc_updated_at: "2026-12-16T08:41:32.153Z"
 doc_updated_by: "CODER"
 description: "Implement the web packaging boundary in P0 of docs/specs/refactoring-02.md, including a data-free fresh allowlisted build, a separate validated local pack command, bounded explicit browser selection with retry, public and local browser coverage, documentation and a clean-checkout build gate."
 sections:
@@ -187,11 +206,45 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-16T08:41:32.025Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612160827-P63MG1
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T08:41:17.882Z, excerpt_hash=sha256:60f54933984758f9b0b2e2ec8196c7fd75b29d98e9f2e06d63b5c0c87d32c564
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160827-P63MG1/blueprint/resolved-snapshot.json
+    - old_digest: 4d275c0ace93274d3ed90745be8b751201a39b676f36a2c26e683a76dd301485
+    - current_digest: 4d275c0ace93274d3ed90745be8b751201a39b676f36a2c26e683a76dd301485
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160827-P63MG1
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612160827-P63MG1 --result verified-202612160827-P63MG1 --commit d2821aa9af17b9594ee77e3d4c85e599100cef59
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
   Findings: "The first Coverage public build exposed Cargo auto-discovery of a helper at src/bin/web_pack.rs. Moving that helper to src/bin/web_pack/mod.rs corrected the target inventory; all final Rust and browser runs passed. The earlier target/web was removed on user request. All subsequent browser runs used fresh paths; the local gameplay test kept screenshots in memory only. The hosted-runner cache policy was exercised locally by setting the runner environment marker. Hosted CI itself was not run."
+extensions:
+  implementation_commit:
+    hash: "cbb2c78b7dbcf9a91fc2157e35b25752b63189e5"
+    message: "🧩 P63MG1 code: ship a data-free browser distribution"
 id_source: "generated"
 ---
 ## Summary
@@ -302,6 +355,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612160827-P63MG1 --result verified-202612160827-P63MG1 --commit cbb2c78b7dbcf9a91fc2157e35b25752b63189e5
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-16T08:41:32.025Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612160827-P63MG1
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T08:41:17.882Z, excerpt_hash=sha256:60f54933984758f9b0b2e2ec8196c7fd75b29d98e9f2e06d63b5c0c87d32c564
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160827-P63MG1/blueprint/resolved-snapshot.json
+- old_digest: 4d275c0ace93274d3ed90745be8b751201a39b676f36a2c26e683a76dd301485
+- current_digest: 4d275c0ace93274d3ed90745be8b751201a39b676f36a2c26e683a76dd301485
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160827-P63MG1
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612160827-P63MG1 --result verified-202612160827-P63MG1 --commit d2821aa9af17b9594ee77e3d4c85e599100cef59
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
