@@ -21,11 +21,25 @@ use openburseg::{
 ///
 /// - `a` Resources loaded by the selected scenario.
 pub(super) fn run(a: &GameAssets) {
+    for fault in ["shader unavailable", "allocation failed"] {
+        super::device::FAIL.set(Some(fault));
+        assert!(matches!(Screens::new(),Err(reason) if reason==fault));
+    }
+    assert!(super::device::Surface::new((0, 224)).is_err());
     let mut gpu = Screens::new().unwrap();
     let mut n = 0;
     let mut check = |cpu: Raster, native: Raster| {
         n += 1;
         assert!(native.rgba.is_empty());
+        assert!(
+            native.recover().rgba == cpu.rgba,
+            "software recovery observation {n}"
+        );
+        if n == 2 {
+            super::device::FAIL.set(Some("context lost"));
+            assert!(matches!(gpu.render(&native), Err("context lost")));
+            drop(std::mem::replace(&mut gpu, Screens::new().unwrap()));
+        }
         let image = gpu.render(&native).unwrap().get_texture_data();
         compare(
             n,
@@ -79,7 +93,7 @@ pub(super) fn run(a: &GameAssets) {
     for _ in 0..openburseg::pause::EFFECTS.len() {
         options.step(a, &mut sim, 0).unwrap();
         options
-            .step_with_pointer(a, &mut sim, 64, Some((48, 152)))
+            .step_with_pointer(a, &mut sim, 64, Some((48, 136)))
             .unwrap();
         pair(&|| p::pause::pause(a, &options, &sim).unwrap(), false);
     }

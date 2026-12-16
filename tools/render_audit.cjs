@@ -37,6 +37,16 @@ const wasm = path.join(root, "target/cargo/wasm32-unknown-unknown/release/exampl
       setTimeout(() => reject(Error("No audit completion")), 120000).unref();
     });
     await Promise.all([page.goto(origin), done]);
+    console.log("WebGL", await page.evaluate(() => {
+      const canvas = document.getElementById("glcanvas");
+      const context = canvas.getContext("webgl") || canvas.getContext("webgl2");
+      const details = context.getExtension("WEBGL_debug_renderer_info");
+      return {
+        renderer: context.getParameter(details ? details.UNMASKED_RENDERER_WEBGL : context.RENDERER),
+        textureLimit: context.getParameter(context.MAX_TEXTURE_SIZE),
+        drawable: [canvas.width, canvas.height],
+      };
+    }));
   } finally {
     await browser.close();
   }

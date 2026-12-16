@@ -74,6 +74,13 @@ build the [local web bundle](#browser-build) from the complete pack.
 Use the arrow keys to scroll, WASD or the mouse to move the cursor, Enter
 or left click to confirm, and Backspace or right click to cancel.
 
+Press **P** during a mission and choose **Graphics** above **Exit Game**.
+Use the pause cursor or mouse to select a row, Left and Right to change it,
+and Back or Escape to return. Settings take effect during the session.
+Macroquad starts in Classic. Extended can reveal arrivals beyond the
+Classic viewport when shroud allows. The wheel adjusts world zoom. UI scale is independent. See the
+[rendering audit](docs/render-audit.md) for supported effects and limits.
+
 A campaign victory automatically saves the next mission if one follows.
 Continue or Load Game opens that mission at its briefing.
 

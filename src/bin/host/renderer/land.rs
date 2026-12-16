@@ -4,6 +4,7 @@ use macroquad::prelude::Material;
 use openburseg::{assets::GameAssets, presentation::live::TerrainSnapshot};
 
 /// One pair of sources, in signed logical coordinates.
+#[derive(PartialEq, Eq)]
 struct CellTile {
     /// Tile position relative to the current projection.
     at: (i32, i32),
@@ -21,6 +22,8 @@ pub struct Land {
     last: Option<TerrainSnapshot>,
     /// Resident handles retained until a new observation replaces them.
     tiles: Vec<CellTile>,
+    /// Resolve the next publication before dropping the previous handles.
+    pending: Vec<CellTile>,
 }
 
 impl Land {
@@ -34,6 +37,7 @@ impl Land {
             surface: Surface::new(size)?,
             last: None,
             tiles: Vec::new(),
+            pending: Vec::new(),
         })
     }
     /// Drop the cached projection when the shared view changes.
@@ -60,12 +64,12 @@ impl Land {
         if self.last.as_ref() == Some(snapshot) {
             return Ok(0);
         }
-        self.tiles.clear();
+        self.pending.clear();
         let mut error = None;
         snapshot
             .ground(assets, |ground| {
                 let mut append = || {
-                    self.tiles.push(CellTile {
+                    self.pending.push(CellTile {
                         at: ground.position,
                         base: atlas.region(ground.base)?,
                         overlay: ground.overlay.map(|tile| atlas.region(tile)).transpose()?,
@@ -80,30 +84,33 @@ impl Land {
         if let Some(reason) = error {
             return Err(reason);
         }
+        let unchanged = self.last.is_some() && self.pending == self.tiles;
+        std::mem::swap(&mut self.pending, &mut self.tiles);
+        self.pending.clear();
+        self.last = Some(snapshot.clone());
+        if unchanged {
+            return Ok(0);
+        }
         let mut count = 0;
         self.surface.pass(Some(index), || {
             for tile in &self.tiles {
-                atlas.draw(&tile.base, tile.at, true);
-                count += 1;
-                let mut draw = |source: &Region| {
-                    atlas.draw(source, tile.at, false);
-                    count += 1;
-                };
-                // A high base can only be obscured by a high overlay.
-                if let Some(over) = &tile.overlay {
-                    if tile.base.attributes.priority() && !over.attributes.priority() {
-                        draw(over);
-                        draw(&tile.base);
-                    } else {
-                        draw(&tile.base);
-                        draw(over);
+                // The first tile also writes the backdrop for transparent ink.
+                let (first, last) = match &tile.overlay {
+                    Some(over)
+                        if tile.base.attributes.priority() && !over.attributes.priority() =>
+                    {
+                        (over, Some(&tile.base))
                     }
-                } else {
-                    draw(&tile.base);
+                    over => (&tile.base, over.as_ref()),
+                };
+                atlas.draw(first, tile.at, true);
+                count += 1;
+                if let Some(top) = last {
+                    atlas.draw(top, tile.at, false);
+                    count += 1;
                 }
             }
         });
-        self.last = Some(snapshot.clone());
         Ok(count)
     }
 }

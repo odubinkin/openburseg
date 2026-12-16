@@ -175,6 +175,7 @@ impl Battle {
     ///
     /// Returns the number of submitted quads or a failure before presentation.
     pub fn render(&mut self, assets: &GameAssets, scene: &Scene) -> Result<usize, &'static str> {
+        check("context lost")?;
         let before = self.atlas.transfers;
         self.atlas.recolor(assets.battlefield.atlas.palette);
         let same = self.last.as_ref().is_some_and(|last| last.same(scene));

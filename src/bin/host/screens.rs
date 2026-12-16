@@ -140,7 +140,7 @@ impl Host {
                 let pointer = self.menu_pointer.take();
                 if let Some(menu) = self.pause_menu.as_mut() {
                     #[cfg(not(test))]
-                    { menu.graphics=self.renderer.graphics(); }
+                    menu.sync_graphics(&self.assets, self.renderer.graphics());
                     let revealing = menu.revealing_mission();
                     let password_gameplay = menu.password_gameplay_wait();
                     let outcome = self.sprite_frames.step_pause_with_pointer(

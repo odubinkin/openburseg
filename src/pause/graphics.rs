@@ -15,7 +15,7 @@ pub const EFFECTS: [&str; 7] = [
 /// Session preferences, deliberately separate from saved mission state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Graphics {
-    /// Select the indexed device renderer.
+    /// Whether this session supports Extended coverage.
     pub native: bool,
     /// Increase visible world coverage.
     pub extended: bool,
@@ -36,7 +36,7 @@ impl Default for Graphics {
     /// Returns the initial Classic preferences.
     fn default() -> Self {
         Self {
-            native: false,
+            native: true,
             extended: false,
             zoom: 12,
             ui: 8,
@@ -51,8 +51,6 @@ impl Default for Graphics {
 /// Adjustable rows of the Graphics page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Row {
-    /// Device backend.
-    Renderer,
     /// World coverage.
     View,
     /// Camera magnification.
@@ -71,15 +69,21 @@ pub(crate) enum Row {
 use Item::Display;
 use Row::*;
 /// Shared focus and display order.
-pub(super) const ITEMS: [Item; 9] = [
+pub(super) const ITEMS: [Item; 8] = [
     Item::Back,
-    Display(Renderer),
     Display(View),
     Display(Zoom),
     Display(Interface),
     Display(Alignment),
     Display(Sampling),
     Display(Effect),
+    Display(Reset),
+];
+/// Available output controls when the world device has failed.
+pub(super) const RECOVERY: [Item; 4] = [
+    Item::Back,
+    Display(Alignment),
+    Display(Sampling),
     Display(Reset),
 ];
 impl Graphics {
@@ -91,10 +95,6 @@ impl Graphics {
     pub(crate) fn label(self, row: Row) -> (&'static str, String) {
         let scale = |q: u8| format!("{}.{:02}X", q / 4, q % 4 * 25);
         match row {
-            Renderer => (
-                "RENDERER",
-                if self.native { "MACROQUAD" } else { "SOFTWARE" }.into(),
-            ),
             View => (
                 "VIEW",
                 if self.extended { "EXTENDED" } else { "CLASSIC" }.into(),
@@ -120,16 +120,8 @@ impl Graphics {
     pub(super) fn adjust(&mut self, row: Row, key: Key) {
         let step = if key == Key::Left { -1 } else { 1 };
         match row {
-            Renderer => {
-                self.native = !self.native;
-                self.extended = false;
-                self.warning = None;
-            }
-            View => {
-                self.extended = !self.extended;
-                self.native = true;
-                self.warning = None;
-            }
+            View if self.native => self.extended = !self.extended,
+            View => {}
             Zoom => self.zoom = self.zoom.saturating_add_signed(step).clamp(4, 32),
             Interface => self.ui = self.ui.saturating_add_signed(step).clamp(4, 32),
             Alignment => self.integer = !self.integer,
@@ -147,5 +139,21 @@ impl Graphics {
             }
             Reset => {}
         }
+    }
+}
+
+impl super::PauseMenu {
+    /// Refresh session preferences and discard a focus invalidated by device loss.
+    ///
+    /// - `assets` Shared row layout.
+    /// - `current` Actual capabilities and settings on this observation.
+    pub fn sync_graphics(&mut self, assets: &crate::assets::GameAssets, current: Graphics) {
+        if self.graphics_menu && current.native != self.graphics.native {
+            self.option = Self::DEFAULT_OPTION;
+            self.highlighted = self.option;
+            self.cursor_y = Self::option_rows(assets)[usize::from(self.option)];
+            self.option_motion = 0;
+        }
+        self.graphics = current;
     }
 }

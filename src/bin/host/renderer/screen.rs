@@ -71,6 +71,7 @@ impl Screens {
     ///
     /// Returns an opaque retained texture or a recovery reason.
     pub fn render(&mut self, frame: &Raster) -> Result<Texture2D, &'static str> {
+        check("context lost")?;
         let list = frame.picture.as_ref().ok_or("missing screen description")?;
         let same = self
             .last
@@ -91,7 +92,7 @@ impl Screens {
             let planes = Self::regions(&mut self.atlas, &list.planes)?;
             let sprites = Self::regions(&mut self.atlas, &list.sprites)?;
             self.planes.pass(Some(&self.index), || {
-                let backdrop = Color::from_rgba(0, 0, 1, 255);
+                let backdrop = Color::from_rgba(0, 0, 3, 255);
                 if list.backdrop {
                     draw_rectangle(0., 0., 320., 224., backdrop);
                 }

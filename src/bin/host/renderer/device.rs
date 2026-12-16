@@ -6,6 +6,27 @@ use openburseg::{
 };
 use std::{collections::HashMap, rc::Rc};
 
+#[cfg(feature = "test-support")]
+thread_local! {
+    /// Fail one named device operation before calling the graphics API.
+    pub static FAIL:std::cell::Cell<Option<&'static str>>=const{std::cell::Cell::new(None)};
+}
+
+/// Check for a requested one-shot device fault in diagnostic builds.
+///
+/// - `operation` Current graphics operation.
+///
+/// Returns an error at the selected boundary without touching a lost object.
+pub fn check(operation: &'static str) -> Result<(), &'static str> {
+    #[cfg(feature = "test-support")]
+    if FAIL.get() == Some(operation) {
+        FAIL.set(None);
+        return Err(operation);
+    }
+    let _ = operation;
+    Ok(())
+}
+
 /// One-pixel gutter on each side of an eight-pixel tile.
 const PITCH: usize = 10;
 /// Portable power-of-two page extent.
@@ -53,6 +74,7 @@ impl Surface {
     pub fn new(size: (u32, u32)) -> Result<Self, &'static str> {
         footprint(size, 1, 4096)?;
         let (w, h) = size;
+        check("allocation failed")?;
         let target = render_target(w, h);
         target.texture.set_filter(FilterMode::Nearest);
         let camera = Camera2D {
@@ -112,6 +134,7 @@ void main() {
 ///
 /// Returns a material or an initialization failure.
 pub fn shader(fragment: &str, textures: &[&str]) -> Result<Material, &'static str> {
+    check("shader unavailable")?;
     load_material(
         ShaderSource::Glsl {
             vertex: VERTEX,
@@ -134,8 +157,9 @@ varying mediump vec4 flags;
 uniform sampler2D Texture;
 void main(){
  float ink=floor(texture2D(Texture,uv).r*255.0+0.5);
+ if(flags.b>2.5){gl_FragColor=vec4(0.,0.,1.,1.);return;}
  if(flags.b>1.5){gl_FragColor=vec4(flags.r/255.,0.,1.,1.);return;}
- if(flags.b>0.5){gl_FragColor=vec4(0.,0.,1.,1.);return;}
+ if(flags.b>0.5 && ink<0.5){gl_FragColor=vec4(0.,0.,1.,1.);return;}
  if(ink<0.5) discard;
  gl_FragColor=vec4((flags.r*16.0+ink)/255.0,flags.g,1.,1.);
 }"#;

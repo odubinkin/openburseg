@@ -23,7 +23,8 @@ impl ScreenTexture {
     ///
     /// - `frame` Authored screen description or software image.
     pub(super) fn update(&self, frame: &Raster) {
-        if frame.picture.is_some() {
+        use openburseg::presentation::retained;
+        if frame.picture.is_some() && retained::enabled() {
             let mut cache = self.screens.borrow_mut();
             let result = (|| {
                 if cache.is_none() {
@@ -40,17 +41,25 @@ impl ScreenTexture {
                         .is_none_or(|old| old != &texture);
                     self.changed
                         .set(self.changed.get() || swapped || cache.as_ref().unwrap().changed);
+                    self.software.replace(None);
                     self.current.replace(Some(texture));
                     return;
                 }
                 Err(reason) => {
                     eprintln!("OpenBurseg screen recovery: {reason}");
-                    openburseg::presentation::retained::select(false);
+                    super::renderer::recover(reason);
                     *cache = None;
-                    return;
                 }
             }
         }
+        self.screens.replace(None);
+        let recovered;
+        let frame = if frame.picture.is_some() {
+            recovered = frame.recover();
+            &recovered
+        } else {
+            frame
+        };
         self.changed.set(true);
         let mut software = self.software.borrow_mut();
         if let Some(texture) = software.as_ref() {

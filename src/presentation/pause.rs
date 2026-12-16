@@ -547,7 +547,7 @@ pub fn pause(
                 )?;
             }
             let hint=if menu.graphics_menu{
-                menu.graphics.warning.or(Some("EXTENDED SHOWS MORE ARRIVALS"))
+                menu.graphics.warning.or(menu.graphics.native.then_some("EXTENDED SHOWS MORE ARRIVALS"))
             }else{None};
             if let Some(message) = menu.message.or(hint) {
                 settings_text(

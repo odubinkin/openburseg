@@ -1,4 +1,6 @@
 //! In-memory release workload. Only an explicit desktop flag reads a local pack.
+#[path = "render_audit/allocations.rs"]
+mod allocations;
 #[path = "../src/bin/host/renderer/battle.rs"]
 mod battle;
 #[path = "../src/bin/host/renderer/device.rs"]
@@ -160,6 +162,15 @@ async fn main() {
         let frames = scenario.observe(&assets, tick);
         let reference = frames.raster(&assets).unwrap();
         let scene = frames.scene(0).unwrap();
+        if tick == 45 {
+            device::FAIL.set(Some("context lost"));
+            assert!(matches!(
+                native.render(&assets, &scene),
+                Err("context lost")
+            ));
+            drop(native);
+            native = battle::Battle::new(&assets).unwrap();
+        }
         native.render(&assets, &scene).unwrap();
         let image = native.color.target.texture.get_texture_data();
         compare(
@@ -205,8 +216,8 @@ async fn main() {
     drop(native);
     drop(camera);
     drop(target);
-    for mode in ["software", "native"] {
-        let mut candidate = if mode == "native" {
+    for mode in ["software", "native", "extended"] {
+        let mut candidate = if mode != "software" {
             Some(battle::Battle::new(&assets).unwrap())
         } else {
             None
@@ -219,9 +230,11 @@ async fn main() {
             let mut draws = 0;
             let mut scenario = Scenario::new(&assets, true);
             let mut paint = BattlefieldPaint::default();
+            let mut area = (WIDTH, HEIGHT);
             let mut intervals = Vec::with_capacity(120);
             let (mut prep, mut submit, mut updates) = (0., 0., 0);
             let mut tick = 0;
+            let allocated = allocations::count();
             for frame in 0..120 {
                 let begin = get_time();
                 // One idle refresh followed by a two-tick catch-up every ten frames.
@@ -243,6 +256,22 @@ async fn main() {
                 let ready;
                 let source = if let Some(gpu) = candidate.as_mut() {
                     let scene = frames.scene(0).unwrap();
+                    if mode == "extended" {
+                        use openburseg::presentation::live::view::{Mode, View};
+                        let view = View::new(
+                            (960., 672.),
+                            1.,
+                            scene.sprites().camera,
+                            openburseg::mission::Region::Full,
+                            Mode::Extended(2.),
+                            true,
+                            2.,
+                        )
+                        .unwrap();
+                        scenario.request_view(view);
+                        area = (960, 672);
+                        gpu.configure(Some(view)).unwrap();
+                    }
                     ready = get_time();
                     draws += gpu.render(&assets, &scene).unwrap();
                     &gpu.color.target.texture
@@ -269,12 +298,16 @@ async fn main() {
                         ..Default::default()
                     },
                 );
+                if mode == "extended" {
+                    candidate.as_ref().unwrap().overlay(None);
+                }
                 set_default_camera();
                 prep += ready - begin;
                 submit += get_time() - ready;
                 next_frame().await;
                 intervals.push((get_time() - begin) * 1000.);
             }
+            let allocations = allocations::count() - allocated;
             if run == 0 {
                 continue;
             }
@@ -284,8 +317,8 @@ async fn main() {
                 updates = gpu.atlas.transfers.updates - before.updates;
                 bytes = gpu.atlas.transfers.bytes - before.bytes;
             }
-            info!("audit {} run={} requested=vsync hz={:.2} prep_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} quads={} updates={} bytes={} surface_bytes={} gpu_time=unavailable",
-            mode,run,120000./intervals.iter().sum::<f64>(),prep*1000./120.,submit*1000./120.,intervals[59],intervals[113],intervals[118],draws,updates,bytes,WIDTH*HEIGHT*4*if candidate.is_some(){3}else{1});
+            info!("audit {} run={} requested=vsync hz={:.2} prep_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} quads={} updates={} bytes={} surface_bytes={} allocations={allocations} gpu_time=unavailable",
+            mode,run,120000./intervals.iter().sum::<f64>(),prep*1000./120.,submit*1000./120.,intervals[59],intervals[113],intervals[118],draws,updates,bytes,area.0*area.1*4*if candidate.is_some(){3}else{1});
         }
     }
     info!("audit complete");

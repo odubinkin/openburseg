@@ -32,7 +32,11 @@ impl PauseMenu {
             };
             (&slots[..=count], controls)
         } else if self.graphics_menu {
-            (&graphics::ITEMS,&[])
+            if self.graphics.native {
+                (&graphics::ITEMS, &[])
+            } else {
+                (&graphics::RECOVERY, &[])
+            }
         } else if self.sound_menu {
             (&[Back, Music, Effects, MusicTest, EffectTest, Mix], &[])
         } else if self.startup {

@@ -443,6 +443,8 @@ impl Host {
             self.audio
                 .advance(Duration::from_secs_f32(frame_time.max(0.0)));
         }
+        #[cfg(not(test))]
+        self.renderer.synchronize();
         let mut view = FrameView::sample();
         self.last_mouse = view.mouse.or(self.last_mouse);
         view.mouse = self.last_mouse;

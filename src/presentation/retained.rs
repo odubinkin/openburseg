@@ -146,3 +146,91 @@ impl Picture {
         true
     }
 }
+
+impl Stamp {
+    /// Visit only opaque pixels inside the authored viewport during recovery.
+    ///
+    /// - `visit` Callback receiving the destination address and palette entry.
+    fn opaque(&self, mut visit: impl FnMut(usize, usize)) {
+        for y in 0..8 {
+            for x in 0..8 {
+                let (sx, sy) = (self.at.0 + x, self.at.1 + y);
+                if !(0..320).contains(&sx) || !(0..224).contains(&sy) {
+                    continue;
+                }
+                let tile = TileRef(self.tile.0 & !0x7ff);
+                let ink = super::index(&self.pixels, tile, x as usize, y as usize).unwrap();
+                if ink != 0 {
+                    visit(
+                        (sy * 320 + sx) as usize,
+                        usize::from(16 * tile.palette() + ink),
+                    );
+                }
+            }
+        }
+    }
+}
+impl Raster {
+    /// Reconstruct the exact pending frame when device resources are unavailable.
+    /// This path never advances an observation or samples the current simulation.
+    ///
+    /// Returns a standalone software picture including the retained fade step.
+    pub fn recover(&self) -> Self {
+        let Some(list) = &self.picture else {
+            return self.clone();
+        };
+        let colors = list.colors.map(|mut c| {
+            for _ in 0..self.fade {
+                c = super::palette::color_step(c, 0);
+            }
+            crate::battlefield::color_rgb(c)
+        });
+        let mut pixels = vec![if list.backdrop { colors[0] } else { [0; 3] }; 320 * 224];
+        let mut high = vec![false; pixels.len()];
+        for &(x, y) in &list.covered {
+            for sy in y.max(0)..(y + 8).min(224) {
+                for sx in x.max(0)..(x + 8).min(320) {
+                    pixels[(sy * 320 + sx) as usize] = colors[0];
+                }
+            }
+        }
+        for stamp in &list.planes {
+            stamp.opaque(|i, entry| {
+                if !high[i] || stamp.tile.priority() {
+                    high[i] = stamp.tile.priority();
+                    pixels[i] = colors[entry];
+                }
+            });
+        }
+        for &(x, y, rgb) in &list.patches {
+            let entry = list
+                .colors
+                .iter()
+                .position(|&c| crate::battlefield::color_rgb(c) == rgb)
+                .unwrap_or(0);
+            let i = usize::from(y) * 320 + usize::from(x);
+            pixels[i] = colors[entry];
+            high[i] = false;
+        }
+        let mut occupied = vec![false; pixels.len()];
+        for stamp in list.sprites.iter().rev() {
+            stamp.opaque(|i, entry| {
+                if !occupied[i] && (!high[i] || stamp.tile.priority()) {
+                    pixels[i] = colors[entry];
+                }
+                occupied[i] = true;
+            });
+        }
+        let rgba = pixels
+            .into_iter()
+            .flat_map(|[r, g, b]| [r, g, b, 255])
+            .collect();
+        Self {
+            width: 320,
+            height: 224,
+            rgba,
+            picture: None,
+            fade: 0,
+        }
+    }
+}

@@ -58,9 +58,7 @@ window. Keep only the count and the first failing observation and coordinate.
 target/cargo/release/examples/render_audit --local-pack
 ```
 
-Select the experimental battlefield with the build-time environment
-variable `OPENBURSEG_RENDERER=macroquad` in a debug graphical build.
-Software Classic remains the default. The device path retains the outgoing
+All interactive builds start in Macroquad Classic by default. The device path retains the outgoing
 tile and sprite list across fades. The audit compares screen publications
 for the field, production, settings, house choice, logo, title, tutorial,
 briefing, statistics, banners and finale. It steps both fade directions
@@ -68,9 +66,8 @@ on the field, production, settings and logo. Readback is test-only.
 
 ## Extended coverage
 
-For an experimental desktop or WASM build, set both
-`OPENBURSEG_RENDERER=macroquad` and `OPENBURSEG_VIEW=extended` at build time
-in the debug profile. Wheel zoom changes coverage around the displayed center.
+For Extended on desktop or WASM, set `OPENBURSEG_VIEW=extended` at build time
+in either profile. Wheel zoom changes coverage around the displayed center.
 The logical camera, including its 11 by 8 script checks, stays unchanged.
 An arrival outside that logical viewport may be visible in the extra area
 when shroud permits. Resize immediately reprojects the retained observation.
@@ -81,7 +78,8 @@ Newly exposed areas can remain black until the next publication.
 During a mission, open pause options and choose **Graphics** above
 Exit Game using the usual cursor or pointer. Use Up and Down to focus a row, Left and Right to adjust
 it, Enter to select, and Escape to return. Changes last for the session.
-Extended selects the native renderer. World zoom and HUD size are independent.
+View switches between Classic and Extended. Both use Macroquad.
+World zoom and HUD size are independent in Extended.
 Radar clicks move the logical camera, and visible status pieces consume hits
 before the world. Reset restores Classic with the original fit.
 
@@ -103,3 +101,69 @@ These discrete kernels use no external tables. The audit requires zero error
 against synthetic byte results, including repeated colors and edges.
 Extents above 4096 per side or failed shaders bypass the effect and restore
 nearest sampling. Select Off to avoid the additional target.
+
+## Qualification run
+
+The tested revision is identified by Git trees `src` at `fafd599c1bbd`
+and `examples` at `d411dec0d3c1` (compare with `git rev-parse HEAD:src HEAD:examples`).
+The build uses locked release dependencies with graphical and test-support
+features. The desktop target is aarch64-apple-darwin. The browser target
+is wasm32-unknown-unknown on Chromium 160.0.8195.19, headless ANGLE Vulkan
+SwiftShader, texture limit 8192. The desktop GPU model was not queried.
+Both runs request vsync, use 960 × 672 windows and disable optional effects.
+The cold fixture and reference setup took 1.088 ms on desktop and 3.000 ms in
+the browser. These numbers exclude context creation and shader warm-up.
+
+Each target passed 124 software transfer checks, 70 terrain color and 70
+priority checks, 120 native Classic frames, 120 unchanged repeats and 85
+screen observations. Screen observations also tested recovery by software
+from the retained lists. The separate local desktop pass matched 120 Classic
+frames and 85 screen observations. No game image is included in the report.
+
+The table shows the median of three warmed runs for each metric over 120
+refreshes. Times are milliseconds. Prep includes the scheduler. Allocation
+counts include the framework and successful Rust heap allocation and resize
+requests, excluding GPU driver allocations. Extended uses a 480 × 336 world
+view at 2× with an independently drawn HUD. Quad counts exclude the final
+Extended HUD. The two Classic rows per platform are directly comparable.
+
+| Target | Path | Hz | Prep | Submit | p50 | p95 | p99 | Quads | Allocations |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | Software | 60.02 | 1.433 | 0.457 | 16.675 | 18.106 | 18.660 | 120 | 54814 |
+| Desktop | Native | 59.97 | 0.232 | 1.655 | 16.687 | 18.225 | 18.574 | 43178 | 55215 |
+| Desktop | Extended | 59.99 | 0.261 | 1.928 | 16.678 | 18.383 | 18.609 | 91696 | 55534 |
+| Chromium | Software | 60.00 | 0.558 | 0.050 | 17.000 | 18.000 | 19.000 | 120 | 54814 |
+| Chromium | Native | 59.17 | 0.125 | 0.125 | 17.000 | 19.000 | 25.000 | 43178 | 55215 |
+| Chromium | Extended | 59.52 | 0.192 | 0.167 | 17.000 | 20.000 | 20.000 | 91696 | 55534 |
+
+Software uploaded 108 frames (30,965,760 bytes) in each run. Both native
+paths reported zero warmed atlas writes and no frame uploads. The measured
+source texture or three live RGBA8 targets occupy 286,720, 860,160 and
+7,741,440 bytes respectively. Those totals exclude the window, audit-only
+objects, palette rows and indexed atlases. Each atlas is capped at eight
+512 × 512 RGBA8 pages. World targets and their optional effect must fit
+128 MiB together with a maximum side of 4096. Fixed screens can retain a
+separate set of three 320 × 224 surfaces and one optional output.
+
+### Default decision
+
+Macroquad Classic is the requested default on both targets. Combining backdrop writes with the
+first covered tile and reusing unchanged terrain reduced native Classic
+submissions from 128,646 to 43,178 quads. Desktop submission still costs
+more than the reference. Vsync hides differences and one browser Classic
+run reached 29 ms p99. No GPU timestamps or physical browser GPU measurements
+are available. Extended remains opt-in. Set `OPENBURSEG_RENDERER=software`
+at build time for the explicit reference and `OPENBURSEG_RENDERER=macroquad`
+for a native cold start. The pause menu adjusts coverage and output
+settings only. Software is reserved for diagnostic builds, tests and recovery.
+When the native backend is unavailable, Graphics keeps alignment, sampling
+and reset available and discards focus on unavailable controls.
+
+The diagnostic driver injects one-shot shader, allocation and context
+failures at device boundaries and checks invalid extents. It rebuilds device
+resources from pinned input without a new simulation step. A reported
+device failure in play selects software and clears the active effect.
+Actual driver loss that also destroys Macroquad's window context and
+unreported driver exhaustion are outside this injection test. Physical
+controller input and a full visual traversal of every campaign branch on
+both devices remain unverified. These are promotion limits.

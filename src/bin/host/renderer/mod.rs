@@ -20,13 +20,25 @@ use openburseg::{
     },
 };
 
-/// Development renderer selection, independent of view geometry.
+/// Disable failing device paths for this session until the user explicitly retries.
+///
+/// - `reason` Failure reported by the current context.
+#[cfg(not(test))]
+pub(super) fn recover(reason: &'static str) {
+    openburseg::presentation::retained::select(false);
+    filter::SETTINGS.set(filter::Settings {
+        warning: Some(reason),
+        ..Default::default()
+    });
+}
+
+/// Context renderer selection, independent of view geometry.
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Backend {
     /// Reference and recovery renderer.
-    #[default]
     Software,
-    /// Experimental device renderer.
+    /// Default for interactive desktop and browser sessions.
+    #[default]
     Macroquad,
 }
 
@@ -60,7 +72,7 @@ pub(super) struct Renderer {
 }
 
 impl Renderer {
-    /// Returns a renderer with experimental selection confined to development.
+    /// Returns a renderer with an explicit build override for qualification.
     pub(super) fn new() -> Self {
         let mut renderer = Self::default();
         #[cfg(not(test))]
@@ -69,15 +81,28 @@ impl Renderer {
             renderer.ui_scale = 2.;
             renderer.world_scale = 3.;
         }
-        if cfg!(debug_assertions) && option_env!("OPENBURSEG_RENDERER") == Some("macroquad") {
-            renderer.backend = Backend::Macroquad;
-            #[cfg(not(test))]
-            if option_env!("OPENBURSEG_VIEW") == Some("extended") {
-                renderer.zoom = Some(3.);
-            }
+        if cfg!(test) || option_env!("OPENBURSEG_RENDERER") == Some("software") {
+            renderer.backend = Backend::Software;
+        }
+        #[cfg(not(test))]
+        if renderer.backend == Backend::Macroquad
+            && option_env!("OPENBURSEG_VIEW") == Some("extended")
+        {
+            renderer.zoom = Some(3.);
         }
         openburseg::presentation::retained::select(renderer.backend == Backend::Macroquad);
         renderer
+    }
+
+    /// Synchronize a deferred screen fallback before processing the next input.
+    #[cfg(not(test))]
+    pub(super) fn synchronize(&mut self) {
+        if self.backend == Backend::Macroquad && !openburseg::presentation::retained::enabled() {
+            self.backend = Backend::Software;
+            self.view = None;
+            self.zoom = None;
+            self.invalidate();
+        }
     }
 
     /// Drop retained state without changing the requested backend.
@@ -163,10 +188,8 @@ impl Renderer {
         })();
         if let Err(reason) = result {
             eprintln!("OpenBurseg: switching to Software Classic ({reason})");
-            self.backend = Backend::Software;
-            self.view = None;
-            self.zoom = None;
-            self.invalidate();
+            recover(reason);
+            self.synchronize();
             return None;
         }
         Some(

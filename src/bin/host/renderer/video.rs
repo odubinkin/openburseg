@@ -26,18 +26,10 @@ impl Renderer {
         if next == self.graphics() {
             return;
         }
-        let backend = if next.native {
-            Backend::Macroquad
-        } else {
-            Backend::Software
-        };
-        if self.backend != backend {
-            self.backend = backend;
-            self.invalidate();
-        }
         self.world_scale = f64::from(next.zoom) / 4.;
         self.ui_scale = f64::from(next.ui) / 4.;
-        self.zoom = next.extended.then_some(self.world_scale);
+        self.zoom =
+            (next.extended && self.backend == Backend::Macroquad).then_some(self.world_scale);
         if !next.extended {
             self.view = None;
         }

@@ -937,7 +937,7 @@ impl PauseMenu {
             {
                 self.fade_out(assets, outcome);
                 return Ok(Outcome::Active);
-            } // coverage-exclude: Options emits only Active or Resume, and other screens require the exit fade.
+            }
         }
         Ok(outcome)
     }

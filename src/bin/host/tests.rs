@@ -94,6 +94,11 @@ fn gameplay_settings_pause_the_actor_pass_and_resume_after_loading() {
     assert!(host.pause_menu.is_some());
     let frozen = host.simulation.tick();
     assert!(host.simulation.sound_preferences().music);
+    // The first row is Save. Enter Sound before toggling Music.
+    let sound = graphics::Frame { mouse: (144., 264.), keys: &[KeyCode::Enter], ..idle };
+    observe(&mut host, sound);
+    observe(&mut host, idle);
+    assert!(host.pause_menu.as_ref().unwrap().sound_menu);
     observe(
         &mut host,
         graphics::Frame {
@@ -105,6 +110,9 @@ fn gameplay_settings_pause_the_actor_pass_and_resume_after_loading() {
     observe(&mut host, idle);
     assert_eq!(host.simulation.tick(), frozen);
 
+    observe(&mut host, pause);
+    observe(&mut host, idle);
+    assert!(!host.pause_menu.as_ref().unwrap().sound_menu);
     observe(&mut host, pause);
     assert_prompt_visible_return(&mut host, frozen);
     assert!(host.pause_menu.is_none());

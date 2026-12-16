@@ -46,7 +46,7 @@ pub fn extent(size: (u32, u32), mode: usize) -> Result<(u32, u32), &'static str>
         3..=6 => 1,
         _ => return Err("Unknown effect"),
     };
-    footprint(size, 1, 4096)?;
+    footprint(size, 3 + factor * factor, 4096)?;
     let out = (size.0 * factor, size.1 * factor);
     footprint(out, 1, 4096)?;
     Ok(out)
