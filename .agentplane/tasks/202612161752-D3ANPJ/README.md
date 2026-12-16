@@ -1,10 +1,11 @@
 ---
 id: "202612161752-D3ANPJ"
 title: "Rendering 03 - Own indexed GPU atlases and targets"
-status: "DOING"
+result_summary: "All banks and flips passed desktop and WebGL comparisons with palette-only updates and two simultaneous generations."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "src/bin/host/renderer/device.rs"
   findings:
     - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 3."
-commit: null
+commit:
+  hash: "fd649bed45d25ed6cdd993bb7e6e5e26f8226957"
+  message: "🧩 D3ANPJ code: cache padded indexed tiles and resolve runtime palette banks"
 comments:
   -
     author: "CODER"
     body: "Start: Implement and validate Own indexed GPU atlases and targets with synthetic resources."
+  -
+    author: "CODER"
+    body: "Verified: All banks and flips passed desktop and WebGL comparisons with palette-only updates and two simultaneous generations."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "All banks and flips passed desktop and WebGL comparisons with palette-only updates and two simultaneous generations."
+  -
+    type: "status"
+    at: "2026-12-16T18:04:55.125Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: All banks and flips passed desktop and WebGL comparisons with palette-only updates and two simultaneous generations."
 doc_version: 3
-doc_updated_at: "2026-12-16T18:04:51.465Z"
+doc_updated_at: "2026-12-16T18:04:55.125Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 03. Exercise all banks, flips, seams, pack generations and allocation recovery on desktop and web. Preserve data-free distribution."
 sections:
