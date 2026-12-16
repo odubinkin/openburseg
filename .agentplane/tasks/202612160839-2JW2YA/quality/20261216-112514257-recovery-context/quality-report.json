@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160839-2JW2YA",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T11:25:14.257Z",
+  "verdict": "pass",
+  "summary": "The frame coordinator preserves ordered gameplay, input and presentation boundaries.",
+  "evaluated_sha": "4d9c73365f8586c76562944ed284784d4ffdbec4",
+  "blueprint_digest": "bf70c6645f64098aef3f29ba303faf354af96ed13e643473872e18097850cf9f",
+  "findings": [
+    "Texture states remain exclusive. Authored input and a fake presenter verify the same public host loop with an inactive audio queue; full local and existing browser checks pass."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160839-2JW2YA/README.md",
+    "target/refactoring-02-host/full.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
