@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160839-P37D1K",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T11:14:59.205Z",
+  "verdict": "pass",
+  "summary": "Route and registration allocations were removed while preserving legacy publication and admission boundaries.",
+  "evaluated_sha": "aeab75ab7ac06fea23f369831fa584c3611285b2",
+  "blueprint_digest": "a81ab4a0d8849494c14d740f5bcef4f225367b58ec7b7ced2635be34e71f7bb0",
+  "findings": [
+    "Authored tests preserve marker rules, map and zoom observations, world footprint order, animation admission, and the native reference. The existing WASM build and browser smoke pass."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160839-P37D1K/README.md",
+    "target/refactoring-02-legacy/full.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

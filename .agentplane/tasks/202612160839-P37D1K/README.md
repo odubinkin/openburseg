@@ -4,7 +4,7 @@ title: "Isolate remaining world and campaign constraints"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 7
 origin:
   system: "manual"
 depends_on:
@@ -22,11 +22,27 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T11:14:58.726Z"
+  updated_by: "CODER"
+  note: "Source checker, locked workspace, graphical host, ignored extractor, public packaging and full native and Chromium suites passed (713 library and 81 graphical host tests). Authored deployment, marker reuse, ordered cell probes and animation thresholds passed."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T11:14:59.205Z"
+  updated_by: "EVALUATOR"
+  note: "Route and registration allocations were removed while preserving legacy publication and admission boundaries."
+  evaluated_sha: "aeab75ab7ac06fea23f369831fa584c3611285b2"
+  blueprint_digest: "a81ab4a0d8849494c14d740f5bcef4f225367b58ec7b7ced2635be34e71f7bb0"
+  evidence_refs:
+    - ".agentplane/tasks/202612160839-P37D1K/README.md"
+    - ".agentplane/tasks/202612160839-P37D1K/quality/20261216-111459205-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612160839-P37D1K/quality/20261216-111459205-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612160839-P37D1K/quality/20261216-111459205-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612160839-P37D1K/blueprint/resolved-snapshot.json"
+    - "target/refactoring-02-legacy/full.log"
+  findings:
+    - "Authored tests preserve marker rules, map and zoom observations, world footprint order, animation admission, and the native reference. The existing WASM build and browser smoke pass."
 commit: null
 comments:
   -
@@ -40,8 +56,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-16T11:14:58.726Z"
+    author: "CODER"
+    state: "ok"
+    note: "Source checker, locked workspace, graphical host, ignored extractor, public packaging and full native and Chromium suites passed (713 library and 81 graphical host tests). Authored deployment, marker reuse, ordered cell probes and animation thresholds passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T11:06:09.643Z"
+doc_updated_at: "2026-12-16T11:14:58.782Z"
 doc_updated_by: "CODER"
 description: "Extract marker refresh and transition rules, preserve animation admission and route limits, reuse route storage, profile detour alternatives, and remove temporary field registration snapshots where order remains exact. Keep visible choices subject to separate approval."
 sections:
@@ -60,6 +82,36 @@ sections:
     4. Run native reference, source checker, workspace, graphical host, public browser, ignored extractor and full local checks after the changes.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T11:14:58.726Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Source checker, locked workspace, graphical host, ignored extractor, public packaging and full native and Chromium suites passed (713 library and 81 graphical host tests). Authored deployment, marker reuse, ordered cell probes and animation thresholds passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T11:06:09.643Z, excerpt_hash=sha256:4e6027f247854eb44e49a5578bc7d8e73fd366dd343fe515b3d9e4d1f0b97ac5
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160839-P37D1K/blueprint/resolved-snapshot.json
+    - old_digest: a81ab4a0d8849494c14d740f5bcef4f225367b58ec7b7ced2635be34e71f7bb0
+    - current_digest: a81ab4a0d8849494c14d740f5bcef4f225367b58ec7b7ced2635be34e71f7bb0
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160839-P37D1K
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612160839-P37D1K
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -92,6 +144,36 @@ Separate marker, deployment, terrain admission, routing and field registration w
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T11:14:58.726Z — VERIFY — ok
+
+By: CODER
+
+Note: Source checker, locked workspace, graphical host, ignored extractor, public packaging and full native and Chromium suites passed (713 library and 81 graphical host tests). Authored deployment, marker reuse, ordered cell probes and animation thresholds passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T11:06:09.643Z, excerpt_hash=sha256:4e6027f247854eb44e49a5578bc7d8e73fd366dd343fe515b3d9e4d1f0b97ac5
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160839-P37D1K/blueprint/resolved-snapshot.json
+- old_digest: a81ab4a0d8849494c14d740f5bcef4f225367b58ec7b7ced2635be34e71f7bb0
+- current_digest: a81ab4a0d8849494c14d740f5bcef4f225367b58ec7b7ced2635be34e71f7bb0
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160839-P37D1K
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612160839-P37D1K
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -100,8 +182,3 @@ Separate marker, deployment, terrain admission, routing and field registration w
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
-
-- The production panel keeps its neighboring-marker suppression rule. An authored comparison bypassed the rule and changed the restored sprite while preserving both latches, the pulse period, and the publication identity. The normal path suppresses again when the blocking slot is reused.
-- The territory palette uses its own observation clock. Territory redraws publish the same partial slices, then promote the prepared banks on the final observation. A complete authored deployment checked all nine region removals, region overlap, the region-7 slot, focus clear, partial initial zoom, and all 16 zoom steps and waits.
-- An authored queue kernel ran nine rotated, warmed samples of 524,288 installs and consumes. Fresh allocation measured 21.81 ns median (21.09–22.33), retained capacity 6.38 ns (6.12–10.59), and the inline-array kernel 5.47 ns (5.38–6.35). The latter is an isolated comparison and does not establish a mission improvement. The route search retains its signed probes, two phases and guard.
-- Registration copies the actor's cell, owner, kind and history before callbacks. Both callers stream footprint probes, including the west-edge borrow and repeated origin rule. Terrain admission still counts eligible clips, with 162–164 cases, same-origin replacement, removal and newest timer verified on authored inputs.
