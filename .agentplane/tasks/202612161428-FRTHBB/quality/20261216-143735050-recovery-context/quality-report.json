@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161428-FRTHBB",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T14:37:35.050Z",
+  "verdict": "pass",
+  "summary": "persist paused missions and add continue and sound menus",
+  "evaluated_sha": "fe15088710953d48c284e890fc0f19bd679bc913",
+  "blueprint_digest": "e7e2b4d9616451f70466b316663b24d29c6eb6bcc1c88738f9a306ea905eae0f",
+  "findings": [
+    "727 passed, 100 ignored by default. WASM cargo check and node web/saves.test.cjs passed. No embedded game resources in the scoped diff."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161428-FRTHBB/README.md",
+    "fe15088710953d48c284e890fc0f19bd679bc913",
+    "cargo test --offline --locked -p openburseg --features graphical"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
