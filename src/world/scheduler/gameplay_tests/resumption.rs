@@ -68,8 +68,33 @@ fn repairing_a_missing_team_program_resumes_the_original_pass_without_replaying_
     assert_eq!(resumed.advance(&assets, 500, other_viewport), blocked);
     assert_eq!(resumed.random(), frozen_random);
 
+    let team_before = resumed.world().scripts.teams[0].clone();
+    // A generated randomized wait with no operand reaches the callback,
+    // then fails. The attempted instruction must leave its VM unchanged.
+    let invalid_wait = crate::resources::EmcScript {
+        order: vec![0],
+        bytecode: [0x4e0au16, 0x8000]
+            .into_iter()
+            .flat_map(u16::to_be_bytes)
+            .collect(),
+    };
+    assets.programs.insert(
+        Module::Team,
+        crate::emc::Program::decode(Module::Team, &invalid_wait).unwrap(),
+    );
+    let Progress::Blocked { at, .. } = resumed.advance(&assets, 501, other_viewport) else {
+        panic!("the wait without an operand must block the team callback"); // coverage-exclude: Only reached when the assertion fails.
+    };
+    assert_eq!(at.actor, Actor::Team(0));
+    assert_eq!(
+        at.reason,
+        BlockReason::Host(HostError::Script(crate::emc::Error("missing EMC argument")))
+    );
+    assert_eq!(resumed.world().scripts.teams[0], team_before);
+    assert_eq!(resumed.random(), frozen_random);
+
     assets.programs.insert(Module::Team, program);
-    assert_eq!(resumed.advance(&assets, 501, other_viewport), expected);
+    assert_eq!(resumed.advance(&assets, 502, other_viewport), expected);
     assert_eq!(resumed.tick(), 1);
     assert_eq!(resumed.random(), continuous.random());
     assert_eq!(resumed.world().scripts.units[&unit].delay, 7);

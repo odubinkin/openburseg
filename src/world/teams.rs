@@ -735,11 +735,33 @@ impl World {
     ) -> Result<ScriptRun, HostError> {
         let mut trial = self.clone();
         let mut rng = *random;
+        let result = trial.run_team_script_in_transaction(assets, team, &mut rng, resume)?;
+        *self = trial;
+        *random = rng;
+        Ok(result)
+    }
+
+    /// Execute the team instruction inside a transaction owned by the caller.
+    ///
+    /// - `assets` The decoded mission script and gameplay tables.
+    /// - `team` The team whose instruction is due.
+    /// - `random` The caller's transactional random stream.
+    /// - `resume` The suspended instruction to resume, when present.
+    ///
+    /// Returns the instruction result or an error. The caller must discard
+    /// both the trial world and random stream on failure.
+    pub(in crate::world) fn run_team_script_in_transaction(
+        &mut self,
+        assets: &GameAssets,
+        team: TeamId,
+        random: &mut GameRandom,
+        resume: Option<ScriptPass>,
+    ) -> Result<ScriptRun, HostError> {
         let program = assets
             .programs
             .get(&Module::Team)
             .ok_or(HostError::MissingContext)?;
-        let mut state = trial
+        let mut state = self
             .scripts
             .teams
             .get(team.0)
@@ -759,16 +781,14 @@ impl World {
                     // contact register, just as an order switch can re-enter
                     // the current script. Never overwrite that state with a
                     // stale pre-callback context.
-                    trial.scripts.teams[team.0] = state.clone();
-                    let reply = trial.team_callback(assets, team, &state.vm, request, &mut rng)?;
-                    state = trial.scripts.teams[team.0].clone();
+                    self.scripts.teams[team.0] = state.clone();
+                    let reply = self.team_callback(assets, team, &state.vm, request, random)?;
+                    state = self.scripts.teams[team.0].clone();
                     pass.reply_live(&mut state, reply, false, None)?;
                 }
             }
         };
-        trial.scripts.teams[team.0] = state;
-        *self = trial;
-        *random = rng;
+        self.scripts.teams[team.0] = state;
         Ok(result)
     }
 }

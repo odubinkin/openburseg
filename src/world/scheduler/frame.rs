@@ -162,7 +162,7 @@ impl MissionSimulation {
     /// One actor is an atomic source work boundary, including any nested
     /// effects and RNG use. Never publish a callback that did not return.
     ///
-    /// - `f` The formatter receiving the display text.
+    /// - `f` The actor operation applied to the trial world and RNG.
     ///
     /// Returns the computed value, or an error if the operation cannot complete.
     pub(super) fn transaction<T>(
@@ -189,7 +189,7 @@ impl MissionSimulation {
             return Ok(false);
         }
         self.transaction(|w, rng| {
-            script_result(w.run_team_script(assets, TeamId(index), rng, None)?)
+            script_result(w.run_team_script_in_transaction(assets, TeamId(index), rng, None)?)
         })
     }
 
