@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160426-DDDTGF",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T04:30:31.480Z",
+  "verdict": "pass",
+  "summary": "Documentation review confirms scoped static findings and staged validation.",
+  "evaluated_sha": "c18d1add690c5d5fecd0b38fd378e2d2aa2e262f",
+  "blueprint_digest": "699c845ce1a220f2900d5c3cdb7982915b05c9337122f0efc8e238d247732112",
+  "findings": [
+    "The spec distinguishes retained identity semantics and display-only limits, marks performance claims as hypotheses and defines rollback conditions."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160426-DDDTGF/README.md",
+    "docs/specs/refactoring-01.md",
+    "ap doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Performance priorities require replay measurements."
+  ]
+}
