@@ -62,6 +62,26 @@ Git ignores `rom/`, `assets/` and `target/` at the repository root. Put
 custom export directories under `target/` too. Other paths can expose
 game data to Git, including ROMs with a Markdown-like `.md` extension.
 
+## Desktop packages
+
+Run `python3 tools/build_desktop.py` with Rust and the locked dependencies
+available locally. The result goes under `target/desktop/`. Use `--target`
+for a configured Rust cross target or `--output` for a new output path.
+
+- macOS produces `OpenBurseg.app` with its Finder and Dock icon. To pass a
+  local asset directory, run
+  `open target/desktop/OpenBurseg.app --args "$PWD/assets"`.
+- Windows produces `openburseg.exe` with its embedded Explorer and window
+  icon. Run the build from a Visual Studio Developer Command Prompt for MSVC,
+  or with the target MinGW `windres` on PATH. Set `OPENBURSEG_RC` to use a
+  different compatible resource compiler.
+- Linux produces a tree with `bin/` and `share/` for a desktop installation
+  prefix. Its desktop entry uses `openburseg` on PATH and the icon installed
+  in the prefix's `share/icons/hicolor/` directory.
+
+Keep locally extracted game data outside the package. Pass its directory as
+the first argument when launching the executable from a different directory.
+
 ## Extractor library
 
 `openburseg-extractor` is also a Rust library. Add it as a dependency and use

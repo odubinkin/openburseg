@@ -60,6 +60,8 @@ def main():
             (staging / "mq_js_bundle.js").write_bytes(gl + b"\n;\n" + web_audio)
             for name in WEB_FILES:
                 shutil.copyfile(ROOT / "web" / name, staging / name)
+            shutil.copyfile(ROOT / "branding" / "openburseg-icon.png",
+                            staging / "openburseg-icon.png")
             for notice in NOTICES:
                 shutil.copyfile(ROOT / notice, staging / notice)
             require_empty(args.output)

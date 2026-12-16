@@ -4,7 +4,7 @@ title: "Package the application icon for macOS, Windows, and Linux"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 6
 origin:
   system: "manual"
 depends_on:
@@ -21,10 +21,44 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T12:37:56.720Z"
+  updated_by: "CODER"
+  note: |-
+    Command: git diff --check
+    Result: pass
+    Evidence: no whitespace errors.
+    Scope: native and web packaging changes.
+
+    Command: cargo run --locked --offline -p openburseg-source-check
+    Result: pass
+    Evidence: 660 project paths and 241 production Rust files checked.
+    Scope: source inventory and Rustdoc requirements.
+
+    Command: python3 tools/test_coverage.py public --offline --browser
+    Result: pass
+    Evidence: native tests, provenance, and Chromium smoke passed. Chromium decoded the shipped local favicon as a 64 by 64 image. See target/package-34PQ6Q-public.log.
+    Scope: application startup, web compatibility, favicon, and data-free web inventory.
+
+    Command: python3 tools/build_desktop.py
+    Result: pass
+    Evidence: Apple Silicon OpenBurseg.app built; plutil validated Info.plist, codesign verified the bundle, OpenBurseg.icns was identified, and the native executable started and handled missing game data normally.
+    Scope: macOS Finder and Dock icon and packaged native launch.
+
+    Command: python3 tools/build_desktop.py --target x86_64-pc-windows-gnullvm
+    Result: pass
+    Evidence: built offline with the existing LLVM MinGW toolchain and target sysroot. llvm-readobj --coff-resources found ICON, GROUP_ICON and RCDATA entries. Both image entries contain the approved PNG bytes. See target/package-34PQ6Q-windows-resources.log.
+    Scope: x86-64 Windows PE resources. The Windows UI was not run on macOS.
+
+    Command: python3 tools/build_desktop.py
+    Result: pass
+    Evidence: the existing Linux ARM64 build container used --pull=never and --network none; the package contains an executable ELF and correctly matched desktop entry and hicolor asset.
+    Scope: Linux package assembly and desktop integration paths.
+
+    Command: python3 tools/build_web.py --output target/openburseg-web-34PQ6Q
+    Result: pass
+    Evidence: packaged favicon matches the approved PNG byte for byte.
+    Scope: reusable local web build.
   attempts: 0
 commit: null
 comments:
@@ -39,8 +73,48 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: use the approved PNG for all four platform icon formats and verify the generated application packages."
+  -
+    type: "verify"
+    at: "2026-12-16T12:37:56.720Z"
+    author: "CODER"
+    state: "ok"
+    note: |-
+      Command: git diff --check
+      Result: pass
+      Evidence: no whitespace errors.
+      Scope: native and web packaging changes.
+
+      Command: cargo run --locked --offline -p openburseg-source-check
+      Result: pass
+      Evidence: 660 project paths and 241 production Rust files checked.
+      Scope: source inventory and Rustdoc requirements.
+
+      Command: python3 tools/test_coverage.py public --offline --browser
+      Result: pass
+      Evidence: native tests, provenance, and Chromium smoke passed. Chromium decoded the shipped local favicon as a 64 by 64 image. See target/package-34PQ6Q-public.log.
+      Scope: application startup, web compatibility, favicon, and data-free web inventory.
+
+      Command: python3 tools/build_desktop.py
+      Result: pass
+      Evidence: Apple Silicon OpenBurseg.app built; plutil validated Info.plist, codesign verified the bundle, OpenBurseg.icns was identified, and the native executable started and handled missing game data normally.
+      Scope: macOS Finder and Dock icon and packaged native launch.
+
+      Command: python3 tools/build_desktop.py --target x86_64-pc-windows-gnullvm
+      Result: pass
+      Evidence: built offline with the existing LLVM MinGW toolchain and target sysroot. llvm-readobj --coff-resources found ICON, GROUP_ICON and RCDATA entries. Both image entries contain the approved PNG bytes. See target/package-34PQ6Q-windows-resources.log.
+      Scope: x86-64 Windows PE resources. The Windows UI was not run on macOS.
+
+      Command: python3 tools/build_desktop.py
+      Result: pass
+      Evidence: the existing Linux ARM64 build container used --pull=never and --network none; the package contains an executable ELF and correctly matched desktop entry and hicolor asset.
+      Scope: Linux package assembly and desktop integration paths.
+
+      Command: python3 tools/build_web.py --output target/openburseg-web-34PQ6Q
+      Result: pass
+      Evidence: packaged favicon matches the approved PNG byte for byte.
+      Scope: reusable local web build.
 doc_version: 3
-doc_updated_at: "2026-12-16T12:32:56.479Z"
+doc_updated_at: "2026-12-16T12:37:56.787Z"
 doc_updated_by: "CODER"
 description: "Use the approved PNG as the source for a local macOS app bundle icon, a Windows executable resource, and a Linux desktop entry and icon. Keep packaged outputs separate from source and local game data."
 sections:
@@ -63,6 +137,69 @@ sections:
     5. Build the Linux package in an offline local container and verify the desktop entry, executable, and hicolor icon paths.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T12:37:56.720Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Command: git diff --check
+    Result: pass
+    Evidence: no whitespace errors.
+    Scope: native and web packaging changes.
+
+    Command: cargo run --locked --offline -p openburseg-source-check
+    Result: pass
+    Evidence: 660 project paths and 241 production Rust files checked.
+    Scope: source inventory and Rustdoc requirements.
+
+    Command: python3 tools/test_coverage.py public --offline --browser
+    Result: pass
+    Evidence: native tests, provenance, and Chromium smoke passed. Chromium decoded the shipped local favicon as a 64 by 64 image. See target/package-34PQ6Q-public.log.
+    Scope: application startup, web compatibility, favicon, and data-free web inventory.
+
+    Command: python3 tools/build_desktop.py
+    Result: pass
+    Evidence: Apple Silicon OpenBurseg.app built; plutil validated Info.plist, codesign verified the bundle, OpenBurseg.icns was identified, and the native executable started and handled missing game data normally.
+    Scope: macOS Finder and Dock icon and packaged native launch.
+
+    Command: python3 tools/build_desktop.py --target x86_64-pc-windows-gnullvm
+    Result: pass
+    Evidence: built offline with the existing LLVM MinGW toolchain and target sysroot. llvm-readobj --coff-resources found ICON, GROUP_ICON and RCDATA entries. Both image entries contain the approved PNG bytes. See target/package-34PQ6Q-windows-resources.log.
+    Scope: x86-64 Windows PE resources. The Windows UI was not run on macOS.
+
+    Command: python3 tools/build_desktop.py
+    Result: pass
+    Evidence: the existing Linux ARM64 build container used --pull=never and --network none; the package contains an executable ELF and correctly matched desktop entry and hicolor asset.
+    Scope: Linux package assembly and desktop integration paths.
+
+    Command: python3 tools/build_web.py --output target/openburseg-web-34PQ6Q
+    Result: pass
+    Evidence: packaged favicon matches the approved PNG byte for byte.
+    Scope: reusable local web build.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:32:56.479Z, excerpt_hash=sha256:af99ee9c84664a9e8be4ab9cf2a3c91f8341369c3d77a432242f4d004b09f292
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161232-34PQ6Q/blueprint/resolved-snapshot.json
+    - old_digest: 1f8d09e63db61852e628293428b7af826dbb01a49654bc313e0a7d92d51bae62
+    - current_digest: 1f8d09e63db61852e628293428b7af826dbb01a49654bc313e0a7d92d51bae62
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161232-34PQ6Q
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612161232-34PQ6Q
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the packaging implementation commit and rerun the application build and public checks."
   Findings: ""
@@ -97,6 +234,69 @@ Package the approved OpenBurseg icon for macOS, Windows, Linux, and the browser 
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T12:37:56.720Z — VERIFY — ok
+
+By: CODER
+
+Note: Command: git diff --check
+Result: pass
+Evidence: no whitespace errors.
+Scope: native and web packaging changes.
+
+Command: cargo run --locked --offline -p openburseg-source-check
+Result: pass
+Evidence: 660 project paths and 241 production Rust files checked.
+Scope: source inventory and Rustdoc requirements.
+
+Command: python3 tools/test_coverage.py public --offline --browser
+Result: pass
+Evidence: native tests, provenance, and Chromium smoke passed. Chromium decoded the shipped local favicon as a 64 by 64 image. See target/package-34PQ6Q-public.log.
+Scope: application startup, web compatibility, favicon, and data-free web inventory.
+
+Command: python3 tools/build_desktop.py
+Result: pass
+Evidence: Apple Silicon OpenBurseg.app built; plutil validated Info.plist, codesign verified the bundle, OpenBurseg.icns was identified, and the native executable started and handled missing game data normally.
+Scope: macOS Finder and Dock icon and packaged native launch.
+
+Command: python3 tools/build_desktop.py --target x86_64-pc-windows-gnullvm
+Result: pass
+Evidence: built offline with the existing LLVM MinGW toolchain and target sysroot. llvm-readobj --coff-resources found ICON, GROUP_ICON and RCDATA entries. Both image entries contain the approved PNG bytes. See target/package-34PQ6Q-windows-resources.log.
+Scope: x86-64 Windows PE resources. The Windows UI was not run on macOS.
+
+Command: python3 tools/build_desktop.py
+Result: pass
+Evidence: the existing Linux ARM64 build container used --pull=never and --network none; the package contains an executable ELF and correctly matched desktop entry and hicolor asset.
+Scope: Linux package assembly and desktop integration paths.
+
+Command: python3 tools/build_web.py --output target/openburseg-web-34PQ6Q
+Result: pass
+Evidence: packaged favicon matches the approved PNG byte for byte.
+Scope: reusable local web build.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:32:56.479Z, excerpt_hash=sha256:af99ee9c84664a9e8be4ab9cf2a3c91f8341369c3d77a432242f4d004b09f292
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161232-34PQ6Q/blueprint/resolved-snapshot.json
+- old_digest: 1f8d09e63db61852e628293428b7af826dbb01a49654bc313e0a7d92d51bae62
+- current_digest: 1f8d09e63db61852e628293428b7af826dbb01a49654bc313e0a7d92d51bae62
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161232-34PQ6Q
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612161232-34PQ6Q
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=OpenBurseg
+Exec=openburseg
+Icon=openburseg
+StartupWMClass=openburseg
+Categories=Game;StrategyGame;

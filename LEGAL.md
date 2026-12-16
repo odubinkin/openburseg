@@ -37,8 +37,8 @@ runtime input. Share only the verified browser distribution inventory.
 
 The [desktop icon](branding/openburseg-icon.png) is original OpenBurseg
 artwork generated in ImageGen and converted to a 64 × 64 pixel PNG. It
-contains no cartridge artwork. Include it as `openburseg-icon.png` beside the
-executable when packaging the desktop app.
+contains no cartridge artwork. The desktop and browser packagers derive
+their application icons from this file.
 
 The extractor checks the [SHA-256 digest of the complete local ROM](README.md#build-and-play)
 before decoding resources. It reads tables from that image and uses digests
@@ -66,7 +66,7 @@ build outputs and development workflow templates.
 ```sh
 mkdir -p target
 git archive --format=tar --prefix=openburseg/ -o target/openburseg-source.tar HEAD -- \
-  LICENSE LEGAL.md README.md THIRD_PARTY_NOTICES.md licenses Cargo.toml Cargo.lock \
+  LICENSE LEGAL.md README.md THIRD_PARTY_NOTICES.md licenses Cargo.toml Cargo.lock build.rs \
   .cargo .gitignore branding src extractor tests tools web
 tar -tf target/openburseg-source.tar
 ```

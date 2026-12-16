@@ -11,6 +11,7 @@ const types = {
   "index.html": "text/html",
   "mq_js_bundle.js": "application/javascript",
   "audio-worklet.js": "application/javascript",
+  "openburseg-icon.png": "image/png",
   "openburseg.wasm": "application/wasm",
   "pack-picker.js": "application/javascript",
 };
@@ -150,6 +151,15 @@ const types = {
       if (msg.type() === "error") errors.push(msg.text());
     });
     await page.goto(origin);
+    const favicon = await page.evaluate(async () => {
+      const link = document.querySelector('link[rel="icon"]');
+      const image = new Image();
+      image.src = link.href;
+      await image.decode();
+      return [new URL(link.href).pathname, image.naturalWidth, image.naturalHeight];
+    });
+    assert.deepEqual(favicon, ["/openburseg-icon.png", 64, 64]);
+    console.log("PASS: the local favicon decodes at 64 by 64 pixels");
     const picker = page.getByLabel("Local asset pack");
     const status = page.getByRole("status");
     const sound = () => page.evaluate(() => window.dune2AudioProbe);

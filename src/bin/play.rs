@@ -44,6 +44,11 @@ fn config() -> Conf {
         window_resizable: true,
         #[cfg(not(target_arch = "wasm32"))]
         icon: app_icon::load(),
+        #[cfg(target_os = "linux")]
+        platform: macroquad::miniquad::conf::Platform {
+            linux_wm_class: "openburseg",
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
