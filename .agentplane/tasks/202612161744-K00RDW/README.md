@@ -1,10 +1,11 @@
 ---
 id: "202612161744-K00RDW"
 title: "Specify the native Macroquad rendering migration"
-status: "DOING"
+result_summary: "Specified native Macroquad rendering in 11 blocks with parity gates, viewport isolation, rollback and local-only game data handling."
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -22,7 +23,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T17:49:49.764Z"
+  updated_at: "2026-12-16T17:49:59.501Z"
   updated_by: "CODER"
   note: "Specified native Macroquad rendering in 11 blocks with parity gates, viewport isolation, rollback and local-only game data handling."
   attempts: 0
@@ -45,11 +46,16 @@ quality_review:
     - "python3 -B tools/provenance.py public"
   findings:
     - "The baseline is main at 662893b. Filter work is explicitly conditional. The document separates synthetic public evidence from local input and forbids staging derived content."
-commit: null
+commit:
+  hash: "db6ddf3865982d44b19dae4261c279bd15045a5d"
+  message: "📝 K00RDW docs: specify native Macroquad rendering and scalable viewports"
 comments:
   -
     author: "DOCS"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Specified native Macroquad rendering in 11 blocks with parity gates, viewport isolation, rollback and local-only game data handling.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -76,9 +82,22 @@ events:
     author: "CODER"
     state: "ok"
     note: "Specified native Macroquad rendering in 11 blocks with parity gates, viewport isolation, rollback and local-only game data handling."
+  -
+    type: "verify"
+    at: "2026-12-16T17:49:59.501Z"
+    author: "CODER"
+    state: "ok"
+    note: "Specified native Macroquad rendering in 11 blocks with parity gates, viewport isolation, rollback and local-only game data handling."
+  -
+    type: "status"
+    at: "2026-12-16T17:49:59.592Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Specified native Macroquad rendering in 11 blocks with parity gates, viewport isolation, rollback and local-only game data handling.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-16T17:49:49.819Z"
-doc_updated_by: "DOCS"
+doc_updated_at: "2026-12-16T17:49:59.592Z"
+doc_updated_by: "CODER"
 description: "Write docs/specs/refactoring-03.md against main at 662893b on graphics-refactoring. Detail staged rendering changes, parity, extended view, input, verification, rollback and safeguards against committing game data. Documentation only."
 sections:
   Summary: |-
@@ -178,6 +197,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612161744-K00RDW --result verified-202612161744-K00RDW --commit db6ddf3865982d44b19dae4261c279bd15045a5d
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-16T17:49:59.501Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Specified native Macroquad rendering in 11 blocks with parity gates, viewport isolation, rollback and local-only game data handling.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T17:49:49.819Z, excerpt_hash=sha256:efdb3baff66806ab10279ae4e020dfe6e8f79d7456605b6da5cbba8b072af6b4
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161744-K00RDW/blueprint/resolved-snapshot.json
+    - old_digest: 2cd5d3309cd0b70e92f5636ab492f212fa7961e7641e5a78d127a4bd77a6adef
+    - current_digest: 2cd5d3309cd0b70e92f5636ab492f212fa7961e7641e5a78d127a4bd77a6adef
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161744-K00RDW
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612161744-K00RDW --result verified-202612161744-K00RDW --commit 3445afda0437fdbc566f5eb1d70e94f9f67c2674
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -305,6 +354,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612161744-K00RDW --result verified-202612161744-K00RDW --commit db6ddf3865982d44b19dae4261c279bd15045a5d
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-16T17:49:59.501Z — VERIFY — ok
+
+By: CODER
+
+Note: Specified native Macroquad rendering in 11 blocks with parity gates, viewport isolation, rollback and local-only game data handling.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T17:49:49.819Z, excerpt_hash=sha256:efdb3baff66806ab10279ae4e020dfe6e8f79d7456605b6da5cbba8b072af6b4
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161744-K00RDW/blueprint/resolved-snapshot.json
+- old_digest: 2cd5d3309cd0b70e92f5636ab492f212fa7961e7641e5a78d127a4bd77a6adef
+- current_digest: 2cd5d3309cd0b70e92f5636ab492f212fa7961e7641e5a78d127a4bd77a6adef
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161744-K00RDW
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612161744-K00RDW --result verified-202612161744-K00RDW --commit 3445afda0437fdbc566f5eb1d70e94f9f67c2674
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
