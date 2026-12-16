@@ -1,10 +1,11 @@
 ---
 id: "202612160254-3GE2CG"
 title: "Restore the mouse pointer and retain offscreen hover"
-status: "DOING"
+result_summary: "verified-202612160254-3GE2CG"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -21,9 +22,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T03:01:44.076Z"
+  updated_at: "2026-12-16T03:02:23.617Z"
   updated_by: "CODER"
-  note: "All 77 graphical host tests pass with local assets. Source and patch checks passed, and the macOS and WebAssembly targets compiled."
+  note: "verified-202612160254-3GE2CG"
   attempts: 0
 quality_review:
   state: "pass"
@@ -43,11 +44,16 @@ quality_review:
     - "macOS build and WebAssembly host check passed"
   findings:
     - "The asset-backed tests cover continued edge scrolling, restored tracking on reentry, blocked outside clicks, and pointer visibility in ordinary, targeting, and construction modes."
-commit: null
+commit:
+  hash: "95501c78087e8bae710beaa6191dff87c789c7b0"
+  message: "🧩 3GE2CG task: record pointer verification and quality review"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612160254-3GE2CG. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -62,8 +68,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "All 77 graphical host tests pass with local assets. Source and patch checks passed, and the macOS and WebAssembly targets compiled."
+  -
+    type: "verify"
+    at: "2026-12-16T03:02:23.617Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612160254-3GE2CG"
+  -
+    type: "status"
+    at: "2026-12-16T03:02:23.748Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612160254-3GE2CG. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-16T03:01:44.133Z"
+doc_updated_at: "2026-12-16T03:02:23.749Z"
 doc_updated_by: "CODER"
 description: "Show the standard pointer when a gameplay cursor is absent and preserve the last in-picture hover after leaving the picture or window without accepting offscreen clicks."
 sections:
@@ -139,11 +158,45 @@ sections:
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
     - risks: none
 
+    ### 2026-12-16T03:02:23.617Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612160254-3GE2CG
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T03:01:44.133Z, excerpt_hash=sha256:f9707ace37f178f2940a1ed0e49d0deeea7cc81b4303bb491cca70a8085e9323
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160254-3GE2CG/blueprint/resolved-snapshot.json
+    - old_digest: bf158bc03a7515c7c307dc4b0627b3337dbc0aff833b0dd43c56df21694ed05e
+    - current_digest: bf158bc03a7515c7c307dc4b0627b3337dbc0aff833b0dd43c56df21694ed05e
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160254-3GE2CG
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612160254-3GE2CG --result verified-202612160254-3GE2CG --commit 95501c78087e8bae710beaa6191dff87c789c7b0
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
   Findings: ""
+extensions:
+  implementation_commit:
+    hash: "e9f488dd55fc5d365a849394f23be32a499463ec"
+    message: "🧩 3GE2CG code: restore the mouse pointer and retain hover"
 id_source: "generated"
 ---
 ## Summary
@@ -225,6 +278,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-16T03:02:23.617Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612160254-3GE2CG
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T03:01:44.133Z, excerpt_hash=sha256:f9707ace37f178f2940a1ed0e49d0deeea7cc81b4303bb491cca70a8085e9323
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160254-3GE2CG/blueprint/resolved-snapshot.json
+- old_digest: bf158bc03a7515c7c307dc4b0627b3337dbc0aff833b0dd43c56df21694ed05e
+- current_digest: bf158bc03a7515c7c307dc4b0627b3337dbc0aff833b0dd43c56df21694ed05e
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160254-3GE2CG
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612160254-3GE2CG --result verified-202612160254-3GE2CG --commit 95501c78087e8bae710beaa6191dff87c789c7b0
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
