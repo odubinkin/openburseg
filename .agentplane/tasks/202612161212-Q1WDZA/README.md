@@ -4,7 +4,7 @@ title: "Fix initial deployment zoom coverage classification"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -19,10 +19,24 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T12:15:00.434Z"
+  updated_by: "CODER"
+  note: |-
+    Command: python3 tools/test_coverage.py public --offline --browser
+    Result: pass
+    Evidence: public coverage report generated on macOS and both Chromium package checks passed. LCOV reports 3 hits each on the initial call and its closing line and 0 on the excluded error return.
+    Scope: public tests, coverage classification, and browser smoke.
+
+    Command: python3 tools/test_coverage.py public --offline (inside the local openburseg-linux-coverage:graphical container with networking disabled)
+    Result: pass
+    Evidence: Linux public coverage report generated with the same LCOV hits on the call and zero hits on the excluded return.
+    Scope: Linux coverage classification.
+
+    Command: git diff --check
+    Result: pass
+    Evidence: no whitespace errors.
+    Scope: deployment zoom patch.
   attempts: 0
 commit: null
 comments:
@@ -37,8 +51,28 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-16T12:15:00.434Z"
+    author: "CODER"
+    state: "ok"
+    note: |-
+      Command: python3 tools/test_coverage.py public --offline --browser
+      Result: pass
+      Evidence: public coverage report generated on macOS and both Chromium package checks passed. LCOV reports 3 hits each on the initial call and its closing line and 0 on the excluded error return.
+      Scope: public tests, coverage classification, and browser smoke.
+
+      Command: python3 tools/test_coverage.py public --offline (inside the local openburseg-linux-coverage:graphical container with networking disabled)
+      Result: pass
+      Evidence: Linux public coverage report generated with the same LCOV hits on the call and zero hits on the excluded return.
+      Scope: Linux coverage classification.
+
+      Command: git diff --check
+      Result: pass
+      Evidence: no whitespace errors.
+      Scope: deployment zoom patch.
 doc_version: 3
-doc_updated_at: "2026-12-16T12:12:59.876Z"
+doc_updated_at: "2026-12-16T12:15:00.498Z"
 doc_updated_by: "CODER"
 description: "Move the coverage exclusion from the initial scale call to its unreachable error return so the public coverage report counts successful zoom initialization."
 sections:
@@ -55,6 +89,49 @@ sections:
     2. Run `git diff --check` to verify whitespace.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T12:15:00.434Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Command: python3 tools/test_coverage.py public --offline --browser
+    Result: pass
+    Evidence: public coverage report generated on macOS and both Chromium package checks passed. LCOV reports 3 hits each on the initial call and its closing line and 0 on the excluded error return.
+    Scope: public tests, coverage classification, and browser smoke.
+
+    Command: python3 tools/test_coverage.py public --offline (inside the local openburseg-linux-coverage:graphical container with networking disabled)
+    Result: pass
+    Evidence: Linux public coverage report generated with the same LCOV hits on the call and zero hits on the excluded return.
+    Scope: Linux coverage classification.
+
+    Command: git diff --check
+    Result: pass
+    Evidence: no whitespace errors.
+    Scope: deployment zoom patch.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:12:59.876Z, excerpt_hash=sha256:148dcff337ff0a62d05c8e52e4e45d9866900a8b536e9f99305b066e2a21360d
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161212-Q1WDZA/blueprint/resolved-snapshot.json
+    - old_digest: f335c156b8f0e3cadf7c6a68e9f49ff017aca11e6021a69e083eecd18141ba3c
+    - current_digest: f335c156b8f0e3cadf7c6a68e9f49ff017aca11e6021a69e083eecd18141ba3c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161212-Q1WDZA
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612161212-Q1WDZA
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the task implementation commit to restore the original inline error propagation."
   Findings: ""
@@ -83,6 +160,49 @@ Replace the initial scale call’s inline error propagation with an explicit err
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T12:15:00.434Z — VERIFY — ok
+
+By: CODER
+
+Note: Command: python3 tools/test_coverage.py public --offline --browser
+Result: pass
+Evidence: public coverage report generated on macOS and both Chromium package checks passed. LCOV reports 3 hits each on the initial call and its closing line and 0 on the excluded error return.
+Scope: public tests, coverage classification, and browser smoke.
+
+Command: python3 tools/test_coverage.py public --offline (inside the local openburseg-linux-coverage:graphical container with networking disabled)
+Result: pass
+Evidence: Linux public coverage report generated with the same LCOV hits on the call and zero hits on the excluded return.
+Scope: Linux coverage classification.
+
+Command: git diff --check
+Result: pass
+Evidence: no whitespace errors.
+Scope: deployment zoom patch.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:12:59.876Z, excerpt_hash=sha256:148dcff337ff0a62d05c8e52e4e45d9866900a8b536e9f99305b066e2a21360d
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161212-Q1WDZA/blueprint/resolved-snapshot.json
+- old_digest: f335c156b8f0e3cadf7c6a68e9f49ff017aca11e6021a69e083eecd18141ba3c
+- current_digest: f335c156b8f0e3cadf7c6a68e9f49ff017aca11e6021a69e083eecd18141ba3c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161212-Q1WDZA
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612161212-Q1WDZA
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan

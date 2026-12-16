@@ -182,7 +182,7 @@ impl Zoom {
             prepared: None,
             published_tiles: vec![0; BANK_BYTES],
         };
-        scale_region(
+        if let Err(error) = scale_region(
             &state.pixels,
             &mut state.tiles[0],
             ZoomParameters {
@@ -191,7 +191,9 @@ impl Zoom {
                 rows: 10,
                 scroll_delta: [0, 0],
             },
-        )?; // coverage-exclude: Region pixels always supply the full canvas, and the fixed initial dimensions and tile bank fit it.
+        ) {
+            return Err(error); // coverage-exclude: Region pixels supply the full canvas, and the fixed initial dimensions and tile bank fit it.
+        }
         Ok(state)
     }
     /// Prepare the first.
