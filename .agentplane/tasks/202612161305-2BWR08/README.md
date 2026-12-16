@@ -1,10 +1,11 @@
 ---
 id: "202612161305-2BWR08"
 title: "Enable pointer selection in menus for OpenBurseg 0.2.1"
-status: "DOING"
+result_summary: "verified-202612161305-2BWR08"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -24,7 +25,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T13:15:11.437Z"
+  updated_at: "2026-12-16T13:15:38.654Z"
   updated_by: "CODER"
   note: "verified-202612161305-2BWR08"
   attempts: 0
@@ -45,11 +46,16 @@ quality_review:
     - "target/2BWR08-tests.log"
   findings:
     - "Pointer events use the existing logical viewport and stop when the pointer stays still. Existing keyboard entry points remain covered by the workspace suite."
-commit: null
+commit:
+  hash: "c8cebd218c1d40057b90cdf641b928a0a848c04d"
+  message: "🧩 2BWR08 task: persist verification and quality evidence"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612161305-2BWR08. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -70,8 +76,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612161305-2BWR08"
+  -
+    type: "verify"
+    at: "2026-12-16T13:15:38.654Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612161305-2BWR08"
+  -
+    type: "status"
+    at: "2026-12-16T13:15:38.786Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612161305-2BWR08. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-16T13:15:11.488Z"
+doc_updated_at: "2026-12-16T13:15:38.787Z"
 doc_updated_by: "CODER"
 description: "Enable pointer hover on choices already reachable by arrow keys across startup and campaign screens while preserving keyboard behavior. Bump the local application version to 0.2.1 and verify with synthetic data."
 sections:
@@ -154,6 +173,36 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-16T13:15:38.654Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612161305-2BWR08
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T13:15:11.488Z, excerpt_hash=sha256:36e94fee2d30b298c5be094e57691fb77bb6823e8c840f88b555522d3e35eb7d
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161305-2BWR08/blueprint/resolved-snapshot.json
+    - old_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+    - current_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161305-2BWR08
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612161305-2BWR08 --result verified-202612161305-2BWR08 --commit c8cebd218c1d40057b90cdf641b928a0a848c04d
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -167,6 +216,10 @@ sections:
     - Command: `git diff --check`. Result: pass. Evidence: no whitespace errors. Scope: scoped change.
     - Command: `cargo metadata --offline --locked --no-deps --format-version 1`. Result: pass. Evidence: the application reports 0.2.1 and both auxiliary packages report 0.1.0. Scope: version and lockfile agreement.
     - Command: `cargo check --offline --locked --target wasm32-unknown-unknown --target-dir target/2BWR08-wasm --features graphical --bin openburseg`. Result: pass. Evidence: the graphical target compiled. Scope: browser host build.
+extensions:
+  implementation_commit:
+    hash: "3bcc93829b9924c6ddce210cc24a9266b0116e52"
+    message: "🧩 2BWR08 code: add menu hover selection for OpenBurseg 0.2.1"
 id_source: "generated"
 ---
 ## Summary
@@ -250,6 +303,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612161305-2BWR08 --result verified-202612161305-2BWR08 --commit 3bcc93829b9924c6ddce210cc24a9266b0116e52
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-16T13:15:38.654Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612161305-2BWR08
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T13:15:11.488Z, excerpt_hash=sha256:36e94fee2d30b298c5be094e57691fb77bb6823e8c840f88b555522d3e35eb7d
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161305-2BWR08/blueprint/resolved-snapshot.json
+- old_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+- current_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161305-2BWR08
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612161305-2BWR08 --result verified-202612161305-2BWR08 --commit c8cebd218c1d40057b90cdf641b928a0a848c04d
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
