@@ -336,7 +336,7 @@ impl World {
                 *target = Some(Target::Building(current));
             }
         };
-        for unit in self.units.iter_mut().filter(|unit| unit.allocated()) {
+        for unit in self.units.matching_mut(Unit::allocated) {
             rebind(&mut unit.movement_target);
             rebind(&mut unit.attack_target);
             rebind(&mut unit.transport.link);

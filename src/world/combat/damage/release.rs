@@ -60,13 +60,12 @@ impl World {
                 self.unlink_transport(assets, qid);
             }
         }
-        for b in &mut self.buildings {
-            if b.allocated() && (presence == FieldPresence::Allocated || b.placed())
+        for b in self.buildings.matching_mut(|b| {
+            b.allocated() && (presence == FieldPresence::Allocated || b.placed())
                 && matches!(b.kind.id(), 15 | 16)
                 && b.construction.turret_target == Some(Target::Unit(id))
-            {
-                b.construction.turret_target = None;
-            }
+        }) {
+            b.construction.turret_target = None;
         }
         self.forget_team_target(Target::Unit(id));
     }
@@ -229,7 +228,12 @@ impl World {
         // The source clears the carrier record but does not walk and
         // release its payloads. Keep their successor links independently.
         self.detach_cargo_chain(&u.transport.cargo);
-        for q in &mut self.units {
+        for q in self.units.matching_mut(|q| {
+            q.home == Some(Target::Unit(id))
+                || (retained_carrier != Some(q.id) && q.transport.cargo.contains(&id))
+                || q.transport.orphan_successor == Some(id)
+                || q.location == UnitLocation::InCarrier(id)
+        }) {
             if q.home == Some(Target::Unit(id)) {
                 q.home = None;
             }
@@ -247,10 +251,10 @@ impl World {
             // The projectile's source operand survives here. Impact looks
             // up the current record of the admission that issued it.
         }
-        for b in &mut self.buildings {
-            if retained_facility == Some(b.id) {
-                continue;
-            }
+        for b in self.buildings.matching_mut(|b| {
+            retained_facility != Some(b.id)
+                && (b.access.occupant == Some(id) || b.construction.cargo_tail.contains(&id))
+        }) {
             // Script targets and reservations are not ownership of the
             // cargo container. Only the source cleanup above can clear
             // their words; an unmatched stale identity remains invalid.

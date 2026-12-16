@@ -189,11 +189,11 @@ impl super::World {
 /// - `harvester_requests` The harvester requests used by this operation.
 ///
 /// Returns the houses values in the order shown by the signature.
-pub(super) fn initialize_houses(
+pub(super) fn initialize_houses<'a>(
     selected: House,
     setup: &[Option<HouseSetup>; 6],
-    units: &[Unit],
-    buildings: &[Building],
+    units: impl IntoIterator<Item = &'a Unit>,
+    buildings: impl IntoIterator<Item = &'a Building>,
     catalog: &TypeCatalog,
     rules: &WorldRules,
     harvester_requests: [u16; 6],

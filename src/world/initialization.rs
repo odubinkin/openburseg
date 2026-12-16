@@ -102,10 +102,10 @@ impl World {
         let control_cells = control::ControlCells::new(mission.initial_focus());
         let mut world = Self {
             mission,
-            units: Vec::new(),
+            units: ActorRecords::default(),
             field_allocations: Default::default(),
             field_relation_order: Vec::new(),
-            buildings: Vec::new(),
+            buildings: ActorRecords::default(),
             map_admissions: [None; allocation::BUILD_ADMISSION_COUNT],
             build_roster: Vec::new(),
             terrain_admissions: Default::default(),
@@ -380,7 +380,7 @@ impl World {
         // Positioned scenario records allocate only a body. Deferred
         // reinforcements use the ordinary constructor, including its
         // hidden harvester terrain descriptor.
-        for unit in &world.units {
+        for unit in world.units.iter() {
             let deferred = unit.location == UnitLocation::Reserve;
             world.map.admit_field_sprites(battlefield, &world.units, unit, deferred);
         }
@@ -399,7 +399,7 @@ impl World {
         world.map.initialize(
             &world.mission,
             field_order.into_iter().map(|id| &world.units[id.0]),
-            &world.buildings,
+            world.buildings.iter(),
             catalog,
             battlefield,
             rules,
@@ -411,15 +411,15 @@ impl World {
         world.houses = initialize_houses(
             world.mission.house,
             &world.house_setup,
-            &world.units,
-            &world.buildings,
+            world.units.iter(),
+            world.buildings.iter(),
             catalog,
             rules,
             harvester_requests,
         );
         world.initialize_palace_origins();
         world.scripts =
-            ScriptContexts::initialize(&world.units, &world.buildings, &world.teams, programs)
+            ScriptContexts::initialize(world.units.iter(), world.buildings.iter(), &world.teams, programs)
                 .map_err(|e| AssetError::invalid(format!("world scripts: {e}")))?;
         world.initialize_visibility(catalog, rules);
         world.initialize_selection_cell(rules);

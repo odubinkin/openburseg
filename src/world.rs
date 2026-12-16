@@ -1,6 +1,8 @@
 //! Native mission state, initialized from named scenario and gameplay assets.
 //! Time evolution and scripts are separate work.
+mod actor_records;
 mod initialization;
+pub use actor_records::{ActorIter, ActorRecords};
 
 pub mod allegiance;
 pub mod allocation;
@@ -292,13 +294,13 @@ pub struct World {
     /// The scenario definition or mission state to use.
     pub mission: MissionDefinition,
     /// The units stored for this mission world.
-    units: Vec<Unit>,
+    units: ActorRecords<Unit>,
     /// The field allocations stored for this mission world.
     field_allocations: allocation::FieldAllocations,
     /// Oldest to newest field relation membership; relinking moves to the head.
     field_relation_order: Vec<UnitId>,
     /// The buildings stored for this mission world.
-    buildings: Vec<Building>,
+    buildings: ActorRecords<Building>,
     /// Logical first-free admissions, including the last owner/type of retired orders.
     map_admissions: [Option<allocation::MapAdmission>; allocation::BUILD_ADMISSION_COUNT],
     /// BUILD walks admissions in constructor order. Terrain constructors can
@@ -494,13 +496,13 @@ impl World {
     /// Obtain the units for the mission world.
     ///
     /// Returns the units.
-    pub fn units(&self) -> &[Unit] {
+    pub fn units(&self) -> &ActorRecords<Unit> {
         &self.units
     }
     /// Stable identity history, including reserved and retired records.
     ///
     /// Returns the buildings.
-    pub fn buildings(&self) -> &[Building] {
+    pub fn buildings(&self) -> &ActorRecords<Building> {
         &self.buildings
     }
     /// Walk the live field relation group newest-first, including relinked

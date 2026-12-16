@@ -859,8 +859,7 @@ fn placing_a_finished_refinery_dispatches_a_harvester_with_the_new_facility_as_h
     let id = world.map.at(site).building.unwrap();
     assert_eq!(world.building(id).unwrap().kind, refinery);
     assert!(control.ready_placement(&world).is_none());
-    let cargo = world.units()[before..]
-        .iter()
+    let cargo = world.units().iter().skip(before)
         .find(|unit| unit.kind.id() == 16)
         .unwrap();
     assert_eq!(cargo.home, Some(Target::Building(id)));

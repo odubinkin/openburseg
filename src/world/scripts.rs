@@ -428,9 +428,9 @@ impl ScriptContexts {
     /// - `programs` The programs used by this operation.
     ///
     /// Returns the resulting value, or an error if the operation cannot complete.
-    pub(super) fn initialize(
-        units: &[Unit],
-        buildings: &[Building],
+    pub(super) fn initialize<'a>(
+        units: impl IntoIterator<Item = &'a Unit>,
+        buildings: impl IntoIterator<Item = &'a Building>,
         teams: &[TeamSpawn],
         programs: &BTreeMap<Module, Program>,
     ) -> Result<Self> {

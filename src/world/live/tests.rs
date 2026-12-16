@@ -26,7 +26,7 @@ fn fixture(a: &GameAssets, actors: &[(House, u16, Cell, Order)]) -> World {
     }
     let mut w =
         World::initialize(m, &a.catalog, &a.battlefield, &a.world_rules, &a.programs).unwrap();
-    for u in w.units.clone() {
+    for u in &w.units.clone() {
         w.register_field_at(a, u.id, u.position().unwrap()).unwrap();
     }
     w

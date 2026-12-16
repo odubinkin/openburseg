@@ -88,7 +88,7 @@ impl World {
     pub(super) fn initialize_palace_origins(&mut self) {
         // Source map refresh retains the first building origin, overridden
         // by every palace encountered. Dynamic palace placement also stores it.
-        for b in &self.buildings {
+        for b in self.buildings.iter() {
             let p = &mut self.palace.launch_origin[b.owner.id()];
             if b.kind.id() == 2 || *p == Position::default() {
                 *p = Position {
@@ -678,7 +678,7 @@ mod tests {
         let before = world.units.len();
         let mut random = GameRandom::new([0x93, 0x5b, 0x82]);
         assert!(world.palace_action(&assets, palace, None, viewport, &mut random).unwrap());
-        let missile = world.units[before..].iter()
+        let missile = world.units.iter().skip(before)
             .find(|unit| unit.kind.id() == 18 && unit.position().is_some()).unwrap();
         assert_eq!(missile.attack_target, Some(Target::Cell(Cell { x: 0, y: 0 })));
     }

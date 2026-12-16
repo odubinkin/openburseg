@@ -7,7 +7,7 @@ use crate::{
         BattlefieldAssets,
     },
     mission::{Cell, House},
-    world::{combat::ImpactCue, geometry::Position, BuildingId, Unit, UnitId},
+    world::{combat::ImpactCue, geometry::Position, ActorRecords, BuildingId, Unit, UnitId},
 };
 use std::collections::BTreeMap;
 
@@ -302,7 +302,7 @@ impl WorldMap {
     pub(in crate::world) fn admit_result_flag(
         &mut self,
         assets: &crate::assets::GameAssets,
-        units: &[Unit],
+        units: &ActorRecords<Unit>,
         flag: &crate::campaign::FlagMotion,
     ) {
         self.refresh_field_keys(&assets.battlefield, units);
@@ -328,7 +328,7 @@ impl WorldMap {
     ///
     /// - `battlefield` The terrain and battlefield art resources.
     /// - `units` The units used by this operation.
-    pub(in crate::world) fn refresh_field_keys(&mut self, battlefield: &BattlefieldAssets, units: &[Unit]) {
+    pub(in crate::world) fn refresh_field_keys(&mut self, battlefield: &BattlefieldAssets, units: &ActorRecords<Unit>) {
         let sprites = &battlefield.sprites;
         for unit in units.iter().filter(|u| u.allocated()) {
             // Hidden payloads keep the source coordinate of their last
@@ -357,7 +357,7 @@ impl WorldMap {
     pub(in crate::world) fn admit_field_sprites(
         &mut self,
         battlefield: &BattlefieldAssets,
-        units: &[Unit],
+        units: &ActorRecords<Unit>,
         unit: &Unit,
         with_harvester_secondary: bool,
     ) {

@@ -333,7 +333,7 @@ fn a_failed_death_script_rolls_back_contact_for_each_radial_impact_path() {
             Err(LiveError::InvalidPosition),
             "kind {kind}, rough wall {rough_wall}" // coverage-exclude: This diagnostic runs only when the test fails.
         );
-        assert_eq!(world.units(), &units);
+        assert!(world.units().iter().eq(&units));
         assert_eq!(world.map.at(contact.cell().unwrap()), &terrain);
         assert_eq!(world.sound_cues, sound);
         assert!(world.impact_cues.is_empty());

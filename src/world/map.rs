@@ -687,7 +687,7 @@ impl WorldMap {
         &mut self,
         mission: &MissionDefinition,
         fields_in_slot_order: impl Iterator<Item = &'a Unit>,
-        buildings: &[Building],
+        buildings: impl IntoIterator<Item = &'a Building>,
         catalog: &TypeCatalog,
         battlefield: &BattlefieldAssets,
         rules: &WorldRules,
@@ -716,7 +716,7 @@ impl WorldMap {
         for u in fields_in_slot_order.filter(|u| u.owner == mission.house) {
             map.register_unit(u, catalog, rules, exterior);
         }
-        for b in buildings.iter().filter(|b| b.owner == mission.house) {
+        for b in buildings.into_iter().filter(|b| b.owner == mission.house) {
             let shape = &battlefield.animations.footprints
                 [usize::from(catalog.buildings[b.kind.id()].footprint_id)];
             map.reveal_building(b, shape, rules, exterior);

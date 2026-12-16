@@ -220,16 +220,14 @@ impl World {
     ///
     /// - `elapsed` The number of elapsed ticks since the last observation.
     pub(crate) fn advance_field_effect_display(&mut self, elapsed: u64) {
-        for u in &mut self.units {
-            // Source projection rejects hidden descriptors before touching
-            // their periodic countdown. A retained but unadmitted body is
-            // not traversed either; FIELD still services its duration.
-            if u.position().is_some()
+        let map = &self.map;
+        for u in self.units.matching_mut(|u| {
+            u.position().is_some()
                 && !u.combat.body_hidden
-                && self.map.sprite_publication(crate::world::map::MissionSprite::Body(u.id)).is_some()
-            {
-                u.combat.effect.advance_display(elapsed);
-            }
+                && u.combat.effect.has_display_pulse()
+                && map.sprite_publication(crate::world::map::MissionSprite::Body(u.id)).is_some()
+        }) {
+            u.combat.effect.advance_display(elapsed);
         }
     }
 

@@ -278,7 +278,7 @@ impl World {
     /// - `rules` The world rules that govern this operation.
     pub(super) fn initialize_visibility(&mut self, catalog: &TypeCatalog, rules: &WorldRules) {
         let selected = self.mission.house;
-        for u in &self.units {
+        for u in self.units.iter() {
             if u.position().is_none() {
                 continue;
             }
@@ -295,7 +295,7 @@ impl World {
                 self.visibility.commit(u.id, u.owner, observation);
             }
         }
-        for b in &self.buildings {
+        for b in self.buildings.iter() {
             self.visibility
                 .buildings
                 .entry(b.id)
