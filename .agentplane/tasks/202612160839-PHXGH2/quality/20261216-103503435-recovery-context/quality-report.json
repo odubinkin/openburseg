@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160839-PHXGH2",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T10:35:03.435Z",
+  "verdict": "pass",
+  "summary": "Mission raster reuses a bounded piece buffer with exact authored output.",
+  "evaluated_sha": "72a511d6aad4e68f26802d6f51648d97471b5ce7",
+  "blueprint_digest": "173111ec3a4cb260b1358eebdfabb1ae024b06bb1bc8fc3a32b6ae0334796d3e",
+  "findings": [
+    "Owned previews and opacity claims remain intact. The per-piece allocation is eliminated. Timing spread and publication profiling do not support broader renderer changes."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160839-PHXGH2/README.md",
+    "72a511d6aad4; synthetic raster and native replay tests, allocation and timing runs, full suite and browser"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
