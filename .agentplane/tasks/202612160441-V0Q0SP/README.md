@@ -4,7 +4,7 @@ title: "Buffer browser audio off the rendering thread"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -19,10 +19,10 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T05:05:37.667Z"
+  updated_by: "CODER"
+  note: "cargo test --offline --locked --workspace --all-features --release --no-fail-fast -- --include-ignored passed 806 tests. WASM check, bundled release, three Node audio tests and the real Chromium worklet smoke passed."
   attempts: 0
 commit: null
 comments:
@@ -37,8 +37,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-16T05:05:37.667Z"
+    author: "CODER"
+    state: "ok"
+    note: "cargo test --offline --locked --workspace --all-features --release --no-fail-fast -- --include-ignored passed 806 tests. WASM check, bundled release, three Node audio tests and the real Chromium worklet smoke passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:02:24.161Z"
+doc_updated_at: "2026-12-16T05:05:37.715Z"
 doc_updated_by: "CODER"
 description: "Feed variable output blocks to a worklet, maintain bounded buffering, reset safety, and all sound cues."
 sections:
@@ -50,9 +56,43 @@ sections:
     2. Run cargo test --offline --locked --workspace --all-features --release --no-fail-fast -- --include-ignored. Expect zero failures across the workspace and native host.
     3. Run node --test web/audio.test.cjs, python3 tools/build_web.py, and PLAYWRIGHT_BROWSERS_PATH="$PWD/target/web-smoke/browsers" node tools/smoke_web.cjs. Expect audio and interaction checks to pass in Chromium.
     4. Run git diff --check and inspect staged paths for ROM bytes or extracted resources.
-  Verification: "Pending implementation."
+  Verification: |-
+    Pending implementation.
+
+    <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T05:05:37.667Z — VERIFY — ok
+
+    By: CODER
+
+    Note: cargo test --offline --locked --workspace --all-features --release --no-fail-fast -- --include-ignored passed 806 tests. WASM check, bundled release, three Node audio tests and the real Chromium worklet smoke passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T05:05:37.396Z, excerpt_hash=sha256:2b9c9a184283c93c5859fae678b1f8811d2ebdd40ad0d3d1e973266ebf2e8aed
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160441-V0Q0SP/blueprint/resolved-snapshot.json
+    - old_digest: cadcdba328d6ae149d01448a51689078f5f7a8600e1bf062d4f44dab8e016ec1
+    - current_digest: cadcdba328d6ae149d01448a51689078f5f7a8600e1bf062d4f44dab8e016ec1
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160441-V0Q0SP
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612160441-V0Q0SP
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the implementation commit for this task and rerun the affected verification."
-  Findings: "Pending implementation."
+  Findings: "All 806 native tests passed after fixing the prior framebuffer fault test in G1C4D4. The WASM check, release packaging, three synthetic Node tests and real Chromium smoke passed. Each browser bank uses the worklet and both FM and PCM previews are audible."
 id_source: "generated"
 ---
 ## Summary
@@ -78,10 +118,43 @@ Feed variable output blocks to a worklet, maintain bounded buffering, reset safe
 
 Pending implementation.
 
+<!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T05:05:37.667Z — VERIFY — ok
+
+By: CODER
+
+Note: cargo test --offline --locked --workspace --all-features --release --no-fail-fast -- --include-ignored passed 806 tests. WASM check, bundled release, three Node audio tests and the real Chromium worklet smoke passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T05:05:37.396Z, excerpt_hash=sha256:2b9c9a184283c93c5859fae678b1f8811d2ebdd40ad0d3d1e973266ebf2e8aed
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160441-V0Q0SP/blueprint/resolved-snapshot.json
+- old_digest: cadcdba328d6ae149d01448a51689078f5f7a8600e1bf062d4f44dab8e016ec1
+- current_digest: cadcdba328d6ae149d01448a51689078f5f7a8600e1bf062d4f44dab8e016ec1
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160441-V0Q0SP
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612160441-V0Q0SP
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+<!-- END VERIFICATION RESULTS -->
+
 ## Rollback Plan
 
 Revert the implementation commit for this task and rerun the affected verification.
 
 ## Findings
 
-Pending implementation.
+All 806 native tests passed after fixing the prior framebuffer fault test in G1C4D4. The WASM check, release packaging, three synthetic Node tests and real Chromium smoke passed. Each browser bank uses the worklet and both FM and PCM previews are audible.
