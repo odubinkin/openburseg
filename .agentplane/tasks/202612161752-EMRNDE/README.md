@@ -1,10 +1,11 @@
 ---
 id: "202612161752-EMRNDE"
 title: "Rendering 08 - Scale HUD and expose display settings"
-status: "DOING"
+result_summary: "Desktop and WebGL changed HUD scale without changing world pixels. Radar edge, focus, restore and replay tests passed."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "src/bin/host/renderer/video.rs"
   findings:
     - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 8."
-commit: null
+commit:
+  hash: "6f098bef92671556d21342a627e1f2ef579bfe97"
+  message: "🧩 EMRNDE code: separate Extended HUD and add paused display controls"
 comments:
   -
     author: "CODER"
     body: "Start: Implement and validate Scale HUD and expose display settings with synthetic resources."
+  -
+    author: "CODER"
+    body: "Verified: Desktop and WebGL changed HUD scale without changing world pixels. Radar edge, focus, restore and replay tests passed."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Desktop and WebGL changed HUD scale without changing world pixels. Radar edge, focus, restore and replay tests passed."
+  -
+    type: "status"
+    at: "2026-12-16T18:20:15.374Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Desktop and WebGL changed HUD scale without changing world pixels. Radar edge, focus, restore and replay tests passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T18:20:11.631Z"
+doc_updated_at: "2026-12-16T18:20:15.375Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 08. Check radar, independent scaling, focus, saves and paused switching. Preserve data-free distribution."
 sections:
