@@ -623,9 +623,7 @@ impl Geometry {
         };
         let index = self
             .thresholds
-            .iter()
-            .position(|&v| ratio >= u64::from(v))
-            .unwrap_or(32) as i32;
+            .partition_point(|&threshold| u64::from(threshold) > ratio) as i32;
         let offset = if reversed { index } else { 64 - index };
         let base = i32::from(self.quadrant_angles[quadrant]);
         let angle = if self.quadrant_mirror[quadrant] == 0 {

@@ -280,3 +280,45 @@ fn bearing_accepts_independent_valid_quadrant_angles_and_mirror_flags() {
     let mirrored = geometry.bearing(from, Position { x: -1, y: 1 });
     assert_eq!(mirrored, Heading::from_byte(36 + 32));
 }
+
+#[test]
+fn bearing_selects_the_first_threshold_at_or_below_the_ratio() {
+    let mut geometry = Geometry::synthetic();
+    geometry.thresholds = std::array::from_fn(|i| 3500 - 91 * i as u32);
+    let origin = Position::default();
+
+    for threshold in geometry.thresholds {
+        for ratio in [threshold - 1, threshold, threshold + 1] {
+            let index = geometry
+                .thresholds
+                .iter()
+                .position(|&value| value <= ratio)
+                .unwrap_or(geometry.thresholds.len()) as u8;
+            // The vertical axis is 256 units long, so the east and west
+            // deltas feed the same ratio to the search.
+            let east = Position {
+                x: ratio as i32,
+                y: 256,
+            };
+            let west = Position {
+                x: -east.x,
+                y: east.y,
+            };
+            assert_eq!(
+                geometry.bearing(origin, east),
+                Heading::from_byte(64 + index),
+                "{ratio}"
+            );
+            assert_eq!(
+                geometry.bearing(origin, west),
+                Heading::from_byte(192 - index),
+                "{ratio}"
+            );
+        }
+    }
+    assert_eq!(geometry.bearing(origin, origin), Direction::East.heading());
+    assert_eq!(
+        geometry.bearing(origin, Position { x: 1, y: 1 }),
+        Direction::SouthEast.heading()
+    );
+}
