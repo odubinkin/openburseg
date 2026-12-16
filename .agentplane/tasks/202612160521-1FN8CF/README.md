@@ -1,10 +1,11 @@
 ---
 id: "202612160521-1FN8CF"
 title: "Improve battlefield and pause fade responsiveness"
-status: "DOING"
+result_summary: "paint terrain by tile and speed up the Settings fade"
+status: "DONE"
 priority: "high"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "d66c39a62cc6b263348a00e89ddfaf952d489496"
   findings:
     - "The median total for twelve synthetic release rasterizations went from 12.21 ms to 3.81 ms over three interleaved runs. The pixel-by-pixel reference and sprite priority test passed. The full release workspace passed 810 tests including ignored cases. Chromium measured FM and PCM on the audio thread and passed the settings smoke after the test probe correction. Three Node audio tests, WASM checks, and git diff --check passed."
-commit: null
+commit:
+  hash: "d66c39a62cc6b263348a00e89ddfaf952d489496"
+  message: "🧩 1FN8CF code: paint terrain by tile and speed up the Settings fade"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: The median total for twelve synthetic release rasterizations went from 12.21 ms to 3.81 ms over three interleaved runs. The pixel-by-pixel reference and sprite priority test passed. The full release workspace passed 810 tests including ignored cases. Chromium measured FM and PCM on the audio thread and passed the settings smoke after the test probe correction. Three Node audio tests, WASM checks, and git diff --check passed."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "The median total for twelve synthetic release rasterizations went from 12.21 ms to 3.81 ms over three interleaved runs. The pixel-by-pixel reference and sprite priority test passed. The full release workspace passed 810 tests including ignored cases. Chromium measured FM and PCM on the audio thread and passed the settings smoke after the test probe correction. Three Node audio tests, WASM checks, and git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T05:29:28.355Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: The median total for twelve synthetic release rasterizations went from 12.21 ms to 3.81 ms over three interleaved runs. The pixel-by-pixel reference and sprite priority test passed. The full release workspace passed 810 tests including ignored cases. Chromium measured FM and PCM on the audio thread and passed the settings smoke after the test probe correction. Three Node audio tests, WASM checks, and git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:29:24.557Z"
+doc_updated_at: "2026-12-16T05:29:28.355Z"
 doc_updated_by: "CODER"
 description: "Reduce repeated per-pixel terrain lookup and avoid rasterizing intermediate settings fade observations. Shorten the settings palette transition while preserving fixed simulation ticks and audio dispatch."
 sections:
