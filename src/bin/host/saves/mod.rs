@@ -148,7 +148,7 @@ impl Host {
         self.clock.clear();
         self.pause_clock.clear();
         self.sprite_frames = live::MissionFrames::default();
-        self.battlefield_paint = live::BattlefieldPaint::default();
+        self.renderer.invalidate();
         self.gameplay_texture = GameplayTexture::Unavailable;
         self.sprite_frames.seed_mission_entry(
             &self.assets,

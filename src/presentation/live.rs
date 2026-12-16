@@ -17,6 +17,7 @@ pub mod navigation;
 pub mod projection;
 mod descriptors;
 mod frames;
+pub use frames::scene;
 mod images;
 mod modal;
 mod terrain;

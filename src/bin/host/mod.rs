@@ -29,6 +29,7 @@ use std::time::Duration;
 use super::{audio_output::HostAudio, frame_clock::FrameClock, startup_host};
 
 mod entry;
+mod renderer;
 pub(super) mod saves;
 mod gameplay;
 use gameplay::GameplayTexture;
@@ -65,7 +66,7 @@ struct Host {
     /// Host texture updated with the rendered logical picture.
     texture: Texture2D,
     /// Cached publication and reusable buffers for ordinary battlefield drawing.
-    battlefield_paint: live::BattlefieldPaint,
+    renderer: renderer::Renderer,
     /// Controller edges latched for settings or campaign selection.
     pause_edges: u8,
     /// Movement queued for the next settings or campaign observation.
@@ -361,7 +362,7 @@ async fn start(
         pause_edges,
         menu_pointer: MenuPointer::default(),
         texture,
-        battlefield_paint: live::BattlefieldPaint::default(),
+        renderer: renderer::Renderer::new(),
         gameplay_texture: GameplayTexture::Unavailable,
         last_live,
         last_palette,

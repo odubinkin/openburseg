@@ -376,3 +376,27 @@ fn retained_frame_survives_modal_and_save_boundaries() {
     let restored = paint.update(&assets, &scenario.frames, false).unwrap().unwrap();
     assert!(reference.rgba == restored.rgba);
 }
+
+#[test]
+fn retained_scene_never_observes_future_banks() {
+    let assets = crate::test_fixtures::mission_return_assets();
+    let mut scenario = scenario::Scenario::new(&assets, true);
+    let frames = scenario.observe(&assets, 1);
+    let scene = frames.scene(7).unwrap();
+    assert!(scene.same(&frames.scene(7).unwrap()));
+    assert!(!scene.same(&frames.scene(8).unwrap()));
+    let expected = frames.raster(&assets).unwrap();
+    let mut paint = crate::presentation::live::BattlefieldPaint::default();
+    for tick in 2..=120 {
+        let frames = scenario.observe(&assets, tick);
+        let next = frames.scene(7).unwrap();
+        let mut tiles = 0;
+        next.ground(&assets, |_| tiles += 1).unwrap();
+        assert!(tiles > 0);
+        let actual = paint.paint(&assets, &next, false).unwrap().unwrap();
+        assert!(actual.rgba == frames.raster(&assets).unwrap().rgba);
+        assert!(paint.paint(&assets, &next, true).unwrap().is_none());
+    }
+    let final_frame = paint.paint(&assets, &scene, true).unwrap().unwrap();
+    assert!(expected.rgba == final_frame.rgba);
+}

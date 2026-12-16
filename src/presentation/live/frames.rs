@@ -2,6 +2,7 @@
 //! simulation that generated it; a display tick publishes that list before
 //! preparing the next one. No physical sprite table or device is modeled.
 mod modal;
+pub mod scene;
 
 use super::{
     blit_world_piece,
@@ -185,7 +186,7 @@ struct PublishedFrame {
 #[derive(Default)]
 pub struct BattlefieldPaint {
     /// The publication used to draw the host's current picture.
-    publication: Option<Arc<PublishedFrame>>,
+    publication: Option<scene::Scene>,
     /// Terrain pixel priority mask reused between paints.
     priority: Vec<bool>,
     /// Sprite pixel occupancy mask reused between paints.
@@ -206,16 +207,7 @@ impl BattlefieldPaint {
         frames: &MissionFrames,
         texture_current: bool,
     ) -> Result<Option<Raster>> {
-        let frame = frames.published.as_ref()
-            .ok_or_else(|| super::bad("mission frame not published"))?;
-        if texture_current && self.publication.as_ref().is_some_and(|old| Arc::ptr_eq(old, frame)) {
-            return Ok(None);
-        }
-        let raster = frame.sprites.raster_using(
-            assets, &frame.terrain, &mut self.priority, &mut self.occupied,
-        )?;
-        self.publication = Some(Arc::clone(frame));
-        Ok(Some(raster))
+        self.paint(assets, &frames.scene(0)?, texture_current)
     }
 }
 

@@ -768,7 +768,7 @@ impl Host {
                 self.simulation.credit().glyphs(),
                 self.simulation.display_tick(),
             );
-            self.battlefield_paint
+            self.renderer
                 .update(
                     &self.assets,
                     &self.sprite_frames,
