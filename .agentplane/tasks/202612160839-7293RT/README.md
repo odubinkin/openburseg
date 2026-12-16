@@ -1,10 +1,10 @@
 ---
 id: "202612160839-7293RT"
-title: "Build an authored cross-target replay reference"
+title: "Extend the native mission replay reference"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 11
 origin:
   system: "manual"
 depends_on:
@@ -14,12 +14,12 @@ tags:
   - "code"
   - "refactoring-02"
 verify:
-  - "Compare both targets and revisions on common synthetic workloads. Require paired and end-of-stream equality, deliberate divergence detection, and first-phase diagnostics."
-  - "python3 tools/test_coverage.py full --offline"
+  - "Run the existing native replay tests with authored checkpoints, stream length checks and a deliberate extra draw."
   - "python3 tools/test_coverage.py public --offline --browser"
+  - "python3 tools/test_coverage.py full --offline"
 plan_approval:
   state: "approved"
-  updated_at: "2026-12-16T09:06:01.570Z"
+  updated_at: "2026-12-16T09:25:01.949Z"
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
@@ -42,53 +42,43 @@ events:
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
 doc_version: 3
-doc_updated_at: "2026-12-16T09:14:09.328Z"
+doc_updated_at: "2026-12-16T09:30:27.476Z"
 doc_updated_by: "CODER"
-description: "Stream versioned native and Chromium phase digests for identical synthetic mission inputs. Cover direct entry, campaign reload, presentation, audio and blocked or interrupted actors. Diagnose first differences, reject truncated and extended streams and detect injected divergence. Record reference timings separately."
+description: "Use the existing synthetic Rust replay tests to detect regressions between native revisions. Update the specification to keep the existing WASM build and browser checks and remove direct cross-target state comparison."
 sections:
-  Summary: |-
-    Build an authored cross-target replay reference
-
-    Stream versioned native and Chromium phase digests for identical synthetic mission inputs. Cover direct entry, campaign reload, presentation, audio and blocked or interrupted actors. Diagnose first differences, reject truncated and extended streams and detect injected divergence. Record reference timings separately.
-  Scope: |-
-    - In scope: Stream versioned native and Chromium phase digests for identical synthetic mission inputs. Cover direct entry, campaign reload, presentation, audio and blocked or interrupted actors. Diagnose first differences, reject truncated and extended streams and detect injected divergence. Record reference timings separately.
-    - Out of scope: unrelated refactors not required for "Build an authored cross-target replay reference".
-  Plan: "Extend the existing short test with count equality. Build a dedicated, explicitly enabled native/WASM replay target with authored scenarios and a portable typed trace format. Stream phase digests and isolate first differences on a diagnostic rerun. Prove comparator strictness and intentional divergence detection before creating a reference. Separate timing from trace capture and retain a reproducible command for later stage comparisons."
+  Summary: "Pin a native synthetic replay reference in the existing scheduler tests and retain the existing WASM build and browser checks under the revised specification."
+  Scope: "The existing native scheduler replay, compact authored comparisons, strict record counts and the corresponding text in docs/specs/refactoring-02.md."
+  Plan: "Revise the specification and extend the existing native replay test. Keep the production build and browser verification entry points unchanged. Pin authored reference observations, compare counts before samples, and demonstrate detection of shortened, extended and deliberately altered streams."
   Verify Steps: |-
-    1. The short repeatability test compares record counts before pairing and exercises a truncated and an extra stream internally or through the long comparator.
-    2. Build and run the dedicated synthetic reference on native Rust and Chromium WebAssembly. Give both targets identical fixture, seeds, schedule, viewport and audio preferences. Verify fixed-width, versioned logical fields and stage ordering. Compare rendering and PCM only on the same target.
-    3. Compare before and after authored runs for direct entry, campaign reload, moving and stationary actors, churn, route failure, dense effects, blocked and interrupted scheduler paths, menu and camera motion and a one-second stall. Require first tick, phase and field on injection of a changed rounding boundary or extra draw. Rerun the differing interval with field diagnostics. Exercise strict end-of-stream on both targets.
-    4. Run a timed release replay after warming with correctness traces disabled. Record the benchmark protocol and retain a baseline suitable for alternated native and WASM comparisons. Public and full suites must pass via python3 tools/test_coverage.py public --offline --browser and python3 tools/test_coverage.py full --offline. Inspect the standard application package to verify it excludes the harness.
+    1. The existing synthetic replay verifies the record count before pairing and rejects a truncated or extended stream.
+    2. A native comparison uses authored fixtures, fixed seed and inputs, and independent checkpoints for simulation and display. Verify a deliberate extra draw is found at the first differing tick. Exercise direct entry and a campaign reload. Keep timing separate from correctness.
+    3. Retain the existing WASM and browser checks. Run python3 tools/test_coverage.py public --offline --browser and python3 tools/test_coverage.py full --offline. Run source check, workspace and graphical tests, ignored extractor tests, policy routing and git diff --check.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: "The user removed the direct native-to-WASM state-comparison requirement. The revised specification uses the existing WASM build and browser checks and compares native builds with authored fixtures. The temporary browser replay prototype was discarded. The native test pins six phase digests in two intervals around direct loading and scenario reload. It detects an extra draw at tick 13 and rejects both missing and extra records. Focused replay tests passed in both debug and release."
 id_source: "generated"
 ---
 ## Summary
 
-Build an authored cross-target replay reference
-
-Stream versioned native and Chromium phase digests for identical synthetic mission inputs. Cover direct entry, campaign reload, presentation, audio and blocked or interrupted actors. Diagnose first differences, reject truncated and extended streams and detect injected divergence. Record reference timings separately.
+Pin a native synthetic replay reference in the existing scheduler tests and retain the existing WASM build and browser checks under the revised specification.
 
 ## Scope
 
-- In scope: Stream versioned native and Chromium phase digests for identical synthetic mission inputs. Cover direct entry, campaign reload, presentation, audio and blocked or interrupted actors. Diagnose first differences, reject truncated and extended streams and detect injected divergence. Record reference timings separately.
-- Out of scope: unrelated refactors not required for "Build an authored cross-target replay reference".
+The existing native scheduler replay, compact authored comparisons, strict record counts and the corresponding text in docs/specs/refactoring-02.md.
 
 ## Plan
 
-Extend the existing short test with count equality. Build a dedicated, explicitly enabled native/WASM replay target with authored scenarios and a portable typed trace format. Stream phase digests and isolate first differences on a diagnostic rerun. Prove comparator strictness and intentional divergence detection before creating a reference. Separate timing from trace capture and retain a reproducible command for later stage comparisons.
+Revise the specification and extend the existing native replay test. Keep the production build and browser verification entry points unchanged. Pin authored reference observations, compare counts before samples, and demonstrate detection of shortened, extended and deliberately altered streams.
 
 ## Verify Steps
 
-1. The short repeatability test compares record counts before pairing and exercises a truncated and an extra stream internally or through the long comparator.
-2. Build and run the dedicated synthetic reference on native Rust and Chromium WebAssembly. Give both targets identical fixture, seeds, schedule, viewport and audio preferences. Verify fixed-width, versioned logical fields and stage ordering. Compare rendering and PCM only on the same target.
-3. Compare before and after authored runs for direct entry, campaign reload, moving and stationary actors, churn, route failure, dense effects, blocked and interrupted scheduler paths, menu and camera motion and a one-second stall. Require first tick, phase and field on injection of a changed rounding boundary or extra draw. Rerun the differing interval with field diagnostics. Exercise strict end-of-stream on both targets.
-4. Run a timed release replay after warming with correctness traces disabled. Record the benchmark protocol and retain a baseline suitable for alternated native and WASM comparisons. Public and full suites must pass via python3 tools/test_coverage.py public --offline --browser and python3 tools/test_coverage.py full --offline. Inspect the standard application package to verify it excludes the harness.
+1. The existing synthetic replay verifies the record count before pairing and rejects a truncated or extended stream.
+2. A native comparison uses authored fixtures, fixed seed and inputs, and independent checkpoints for simulation and display. Verify a deliberate extra draw is found at the first differing tick. Exercise direct entry and a campaign reload. Keep timing separate from correctness.
+3. Retain the existing WASM and browser checks. Run python3 tools/test_coverage.py public --offline --browser and python3 tools/test_coverage.py full --offline. Run source check, workspace and graphical tests, ignored extractor tests, policy routing and git diff --check.
 
 ## Verification
 
@@ -101,3 +91,5 @@ Extend the existing short test with count equality. Build a dedicated, explicitl
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+The user removed the direct native-to-WASM state-comparison requirement. The revised specification uses the existing WASM build and browser checks and compares native builds with authored fixtures. The temporary browser replay prototype was discarded. The native test pins six phase digests in two intervals around direct loading and scenario reload. It detects an extra draw at tick 13 and rejects both missing and extra records. Focused replay tests passed in both debug and release.

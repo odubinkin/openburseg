@@ -3,8 +3,8 @@
   "artifactKind": "agentplane.blueprint.resolved_snapshot",
   "resolverInput": {
     "taskId": "202612160839-7293RT",
-    "title": "Build an authored cross-target replay reference",
-    "description": "Stream versioned native and Chromium phase digests for identical synthetic mission inputs. Cover direct entry, campaign reload, presentation, audio and blocked or interrupted actors. Diagnose first differences, reject truncated and extended streams and detect injected divergence. Record reference timings separately.",
+    "title": "Extend the native mission replay reference",
+    "description": "Use the existing synthetic Rust replay tests to detect regressions between native revisions. Update the specification to keep the existing WASM build and browser checks and remove direct cross-target state comparison.",
     "tags": [
       "code",
       "refactoring-02"
@@ -406,6 +406,6 @@
   ],
   "digest": {
     "algorithm": "sha256",
-    "value": "23890d201502037cf3e63cadba5e7633bfe54726bc33fed7e8f4aadf3fe6e517"
+    "value": "e2fdc02a84899c7935fbd75e8d7f535d6d3729b6af9c24ff25440bb82a330f84"
   }
 }
