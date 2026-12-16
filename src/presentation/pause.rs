@@ -4,7 +4,7 @@ use super::{bad, index, sample, Raster};
 use crate::{
     assets::{GameAssets, Result},
     battlefield::{color_rgb, sprites::SpriteFrame, TileRef},
-    pause::{HouseChooser, PauseMenu, Screen},
+    pause::{HouseChooser, PasswordEditor, PauseMenu, Screen},
     screens::PaletteSource,
     world::scheduler::MissionSimulation,
 };
@@ -412,12 +412,19 @@ pub fn pause(
                 &large.bytes,
                 1980,
             )?;
+            let (back_x, back_y) = PasswordEditor::BACK_ORIGIN;
             settings_text(
-                &mut image, &art.settings_font, colors, (LABEL_LEFT, 40), "BACK", 0x6000,
+                &mut image, &art.settings_font, colors, (back_x, back_y), "BACK", 0x6000,
             )?;
             if menu.password.back_selected {
                 sprite(
-                    &mut image, &art.settings_cursor, (12, 36), colors, &glyphs, &small.bytes, 1980,
+                    &mut image,
+                    &art.settings_cursor,
+                    (back_x as i16 - 20, back_y as i16 - 4),
+                    colors,
+                    &glyphs,
+                    &small.bytes,
+                    1980,
                 )?;
             } else {
                 let cursor = if menu.password.submit_selected() {

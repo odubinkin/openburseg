@@ -14,6 +14,8 @@ impl PauseMenu {
             return;
         }
         let (x, y) = point;
+        let (back_x, back_y) = PasswordEditor::BACK_ORIGIN;
+        let (back_x, back_y) = (back_x as i32, back_y as i32);
         match self.screen {
             Screen::Options if (12..308).contains(&x) => {
                 let count = self.items().count();
@@ -37,7 +39,10 @@ impl PauseMenu {
                     simulation.pause_cue(assets, Cue::Direct(25));
                 }
             }
-            Screen::Password if (12..68).contains(&x) && (36..48).contains(&y) => {
+            Screen::Password
+                if (back_x - 20..back_x + 36).contains(&x)
+                    && (back_y - 4..back_y + 12).contains(&y) =>
+            {
                 if !self.password.back_selected {
                     self.password.back_selected = true;
                     simulation.pause_cue(assets, Cue::Direct(25));

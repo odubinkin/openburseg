@@ -25,6 +25,11 @@ fn hover_selects_password_keys_and_both_halves_of_submit() {
     menu.step_with_pointer(&assets, &mut sim, 0, Some((236, 84))).unwrap();
     assert!(menu.password.submit_selected());
     assert_eq!(menu.password.cursor, 1);
+    let back = Some((164, 140));
+    menu.step_with_pointer(&assets, &mut sim, 0, back).unwrap();
+    assert!(menu.password.back_selected);
+    menu.step_with_pointer(&assets, &mut sim, 64, back).unwrap();
+    assert!(menu.closing());
 }
 
 fn finish_exit_fade(
