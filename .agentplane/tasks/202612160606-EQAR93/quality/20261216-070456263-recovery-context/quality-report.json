@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160606-EQAR93",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T07:04:56.263Z",
+  "verdict": "pass",
+  "summary": "Measured both revisions on native and Chromium with complete repeated trial evidence",
+  "evaluated_sha": "23ede518b23abd95e4161315b6251526afa162ff",
+  "blueprint_digest": "125a06eb3c9271d2a21e69c756a067626b831d9f84a2f10d1c750a56dacaf46c",
+  "findings": [
+    "The short report distinguishes measured CPU work and effective delivery. The 120-rate workload completed on both targets and actual delivery was below that requested rate. Long-run outcomes matched."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160606-EQAR93/README.md",
+    "target/refactoring-perf/results/summary.md",
+    "target/refactoring-perf/results/summary.json",
+    "docs/specs/refactoring-01.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
