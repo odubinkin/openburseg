@@ -381,7 +381,9 @@ fn wall_neighbors(c: Cell) -> [Option<Cell>; 4] {
 ///
 /// Returns the tile distance.
 pub fn tile_distance(a: Cell, b: Cell) -> u16 {
-    super::geometry::Position::center(a).rounded_cells(super::geometry::Position::center(b)) as u16
+    let dx = u16::from(a.x.abs_diff(b.x));
+    let dy = u16::from(a.y.abs_diff(b.y));
+    dx.max(dy) + dx.min(dy).div_ceil(2)
 }
 impl WorldMap {
     /// Obtain the cells for the world map.

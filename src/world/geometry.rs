@@ -214,7 +214,9 @@ fn approximate(dx: u32, dy: u32) -> u32 {
 ///
 /// Returns the cell distance.
 pub fn cell_distance(a: Cell, b: Cell) -> u16 {
-    approximate(u32::from(a.x.abs_diff(b.x)), u32::from(a.y.abs_diff(b.y))) as u16
+    let dx = u16::from(a.x.abs_diff(b.x));
+    let dy = u16::from(a.y.abs_diff(b.y));
+    dx.max(dy) + dx.min(dy) / 2
 }
 
 /// The possible direction values used by geometry.

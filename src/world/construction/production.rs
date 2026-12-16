@@ -12,7 +12,7 @@ use super::super::{
 use super::{BuildingState, DeferredStructure, EconomyTick, PlacementResult, Product, ProductionOrder, Upgrade};
 use crate::{
     assets::GameAssets,
-    mission::{BuildingKind, FieldKind, Heading, HealthRatio, House},
+    mission::{fraction_8_8, BuildingKind, FieldKind, Heading, HealthRatio, House},
 };
 
 /// Obtain the scale for the production.
@@ -36,6 +36,16 @@ fn ratio(max: u16, hp: u16) -> u16 {
     } else {
         HealthRatio::scaled_fraction(max, hp)
     }
+}
+
+/// Quantize a production rate before adjusting for factory speed.
+///
+/// - `cost` The listed cost of the order in credits.
+/// - `duration` The duration at full factory speed.
+///
+/// Returns the charge per economy visit in units of 1/256 credit.
+fn production_rate(cost: u16, duration: u16) -> u16 {
+    fraction_8_8(duration, cost)
 }
 
 impl World {
@@ -583,7 +593,7 @@ impl World {
             if !selected {
                 speed = speed.min(u16::from(self.mission.stage.saturating_sub(1)) * 20 + 95)
             }
-            let mut cost = HealthRatio::scaled_fraction(child.build_duration, child.cost);
+            let mut cost = production_rate(child.cost, child.build_duration);
             if speed != 256 {
                 cost = scale(cost, speed)
             }

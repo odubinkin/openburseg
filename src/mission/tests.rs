@@ -2,6 +2,33 @@ use super::*;
 use crate::assets::{AssetSource, FileAssets, MemoryAssets};
 use std::{cell::RefCell, path::Path};
 
+#[test]
+fn scaled_health_matches_repeated_halving_at_every_boundary() {
+    // provenance: Integer edge cases around powers of two, with 999 as an odd divisor.
+    for maximum in [
+        0, 1, 2, 3, 127, 128, 255, 256, 257, 511, 512, 513, 999, 32767, 32768, 65534, 65535,
+    ] {
+        for health in 0..=u16::MAX {
+            assert_eq!(
+                HealthRatio::scaled_fraction(maximum, health),
+                repeated_fraction(maximum, health),
+                "{maximum}, {health}"
+            );
+        }
+    }
+    assert_eq!(HealthRatio::scaled_fraction(257, 256), 254);
+}
+
+fn repeated_fraction(divisor: u16, value: u16) -> u16 {
+    let mut divisor = u32::from(divisor);
+    let mut value = u32::from(value) * 256;
+    while value > u32::from(u16::MAX) {
+        value = (value + 1) / 2;
+        divisor = (divisor + 1) / 2;
+    }
+    value.checked_div(divisor).map_or(u16::MAX, |quotient| quotient as u16)
+}
+
 fn record(key: u16, values: &[u16]) -> ScenarioRecord {
     ScenarioRecord {
         key,

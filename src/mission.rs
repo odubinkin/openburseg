@@ -337,6 +337,24 @@ impl Heading {
     }
 }
 
+/// Divide using an 8.8 scale, reducing both operands to fit a word.
+/// The numerator is a multiple of 256, so each of its at most eight
+/// halvings is exact. Repeated upward halving of the divisor composes
+/// into one ceiling division by the same power of two.
+///
+/// - `divisor` The unscaled denominator.
+/// - `value` The unscaled numerator.
+///
+/// Returns the scaled quotient, or the maximum word for a zero divisor.
+pub(crate) fn fraction_8_8(divisor: u16, value: u16) -> u16 {
+    let numerator = u32::from(value) * 256;
+    let shift = 16u32.saturating_sub(numerator.leading_zeros());
+    let denominator = u32::from(divisor).div_ceil(1 << shift);
+    (numerator >> shift)
+        .checked_div(denominator)
+        .map_or(u16::MAX, |quotient| quotient as u16)
+}
+
 /// The health ratio used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HealthRatio(u16);
@@ -350,17 +368,7 @@ impl HealthRatio {
     ///
     /// Returns the scaled fraction.
     pub fn scaled_fraction(maximum: u16, health: u16) -> u16 {
-        let mut denominator = u32::from(maximum);
-        let mut numerator = u32::from(health) * 256;
-        while numerator > 65535 {
-            numerator = numerator.div_ceil(2);
-            denominator = denominator.div_ceil(2);
-        }
-        if denominator == 0 {
-            u16::MAX
-        } else {
-            (numerator / denominator) as u16
-        }
+        fraction_8_8(maximum, health)
     }
 
     /// Construct the health ratio from the supplied raw.

@@ -85,6 +85,21 @@ impl Bar {
     }
 }
 
+/// Scale a credit balance and storage together to fit the cargo bar.
+///
+/// - `credits` The signed house credit balance.
+/// - `storage` The house storage capacity.
+///
+/// Returns the bar before visibility filtering.
+fn cargo_bar(credits: i32, storage: u32) -> Bar {
+    let shift = 21u32.saturating_sub(storage.leading_zeros());
+    Bar {
+        current: ((credits as u32) >> shift).max(1) as u16,
+        maximum: (storage >> shift) as u16,
+        kind: BarKind::Cargo,
+    }
+}
+
 /// Semantic content of the primary and secondary slots. The status
 /// message is the source logical selector, not a fabricated text sprite.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -543,12 +558,7 @@ impl LiveAssets {
                     let used = (hs.power_used as u16).max(1);
                     out.secondary_bar = bar(used, hs.power_produced as u16, BarKind::Countdown);
                 } else if matches!(k, 12 | 17) {
-                    let (mut credits, mut storage) = (hs.credits as u32, hs.storage);
-                    while storage > 2047 {
-                        credits >>= 1;
-                        storage >>= 1;
-                    }
-                    out.secondary_bar = bar(credits.max(1) as u16, storage as u16, BarKind::Cargo);
+                    out.secondary_bar = Some(cargo_bar(hs.credits, hs.storage));
                 }
             }
             None => {}

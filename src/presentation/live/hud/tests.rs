@@ -2,6 +2,33 @@ use super::*;
 use crate::test_fixtures;
 
 #[test]
+fn cargo_bar_matches_the_shift_loop_and_word_wrapping() {
+    let storage_boundaries = std::iter::once(0)
+        .chain((0..32).flat_map(|bit| {
+            let power = 1u32 << bit;
+            [power - 1, power, power + 1]
+        }))
+        .chain(std::iter::once(u32::MAX));
+    for storage in storage_boundaries {
+        for credits in [i32::MIN, -83179, -1, 0, 1, 2039, 65536, i32::MAX] {
+            let (mut expected_credits, mut expected_storage) = (credits as u32, storage);
+            while expected_storage > 2047 {
+                expected_credits >>= 1;
+                expected_storage >>= 1;
+            }
+            assert_eq!(
+                cargo_bar(credits, storage),
+                Bar {
+                    current: expected_credits.max(1) as u16,
+                    maximum: expected_storage as u16,
+                    kind: BarKind::Cargo,
+                }
+            );
+        }
+    }
+}
+
+#[test]
 fn invalid_hud_requests_preserve_the_last_image_without_rewriting_it() {
     let assets = test_fixtures::assets();
     let mut hud = HudBarHistory::default();

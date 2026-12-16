@@ -1,4 +1,21 @@
 use super::*;
+
+#[test]
+fn cell_and_tile_distances_preserve_their_separate_rounding() {
+    use crate::world::geometry::{cell_distance, Position};
+
+    let origin = Cell { x: 0, y: 0 };
+    for x in 0..=u8::MAX {
+        for y in 0..=u8::MAX {
+            let end = Cell { x, y };
+            let expected_floor = u32::from(x.max(y)) + u32::from(x.min(y)) / 2;
+            let expected_ceiling = Position::center(origin).rounded_cells(Position::center(end));
+            assert_eq!(u32::from(cell_distance(origin, end)), expected_floor);
+            assert_eq!(u32::from(tile_distance(end, origin)), expected_ceiling);
+        }
+    }
+}
+
 #[test]
 fn native_visual_tile_elapsed_uses_head_timer_without_affecting_banks() {
     let b = &crate::test_fixtures::battlefield();

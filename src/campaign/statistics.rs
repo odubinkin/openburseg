@@ -23,8 +23,24 @@ pub fn bar_increment(a: u16, b: u16) -> u16 {
 /// - `pal` Whether pal applies to this operation.
 ///
 /// Returns the elapsed registers values in the order shown by the signature.
+#[inline]
 pub fn elapsed_registers(ticks: u32, pal: bool) -> (u32, u32) {
     let rate = if pal { 3000 } else { 3600 };
+    let minutes = ticks / rate;
+    if minutes < 32768 {
+        return (minutes / 60, minutes % 60);
+    }
+    elapsed_registers_overflow(ticks, rate)
+}
+
+/// Reproduce the word overflow and sign extension of unusually long missions.
+///
+/// - `ticks` The number of logical ticks.
+/// - `rate` The number of ticks per minute.
+///
+/// Returns the legacy hours and minutes words, sign-extended to 32 bits.
+#[cold]
+fn elapsed_registers_overflow(ticks: u32, rate: u32) -> (u32, u32) {
     let divu_ext = |value: u32, divisor: u32| {
         let q = value / divisor;
         let low = if q > 0xffff { value as u16 } else { q as u16 };

@@ -29,6 +29,15 @@ pub struct MissionReport {
     pub next_password: Option<[u8; 10]>,
 }
 impl MissionReport {
+    /// Refresh elapsed time after the clock advances in the results sequence.
+    /// - `ticks` The updated count of logical campaign ticks.
+    fn update_elapsed(&mut self, ticks: u32) {
+        self.elapsed_ticks = ticks;
+        let (hours, minutes) = elapsed_registers(ticks, true);
+        self.hours = hours as u16;
+        self.minutes = minutes as u16;
+    }
+
     /// Obtain the capture for the mission report.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -436,11 +445,10 @@ impl CampaignEnding {
                             sim.finish_result_ceremony();
                             self.report = MissionReport::capture(&assets.campaign, sim)?;
                             if !sim.has_runtime_clock() {
-                                self.report.elapsed_ticks += u32::from(Ceremony::DURATION);
+                                self.report.update_elapsed(
+                                    self.report.elapsed_ticks + u32::from(Ceremony::DURATION),
+                                );
                             }
-                            let (hours, minutes) = elapsed_registers(self.report.elapsed_ticks, true);
-                            self.report.hours = hours as u16;
-                            self.report.minutes = minutes as u16;
                             let art = &assets.campaign.banners[usize::from(self.report.won)];
                             self.banner_transition = Some(BannerTransition::Loading(
                                 art.load_observations(&assets.screens),
@@ -511,10 +519,7 @@ impl CampaignEnding {
                     }
                     briefing::ResultMessageStep::Cleared => {
                         if sim.has_runtime_clock() {
-                            self.report.elapsed_ticks = sim.elapsed_ticks() as u32;
-                            let (hours, minutes) = elapsed_registers(self.report.elapsed_ticks, true);
-                            self.report.hours = hours as u16;
-                            self.report.minutes = minutes as u16;
+                            self.report.update_elapsed(sim.elapsed_ticks() as u32);
                         }
                         self.phase = ResultPhase::Statistics(Box::new(StatisticsScreen::begin(
                             &assets.campaign,

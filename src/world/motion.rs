@@ -75,14 +75,10 @@ impl Orientation {
             return TurnUpdate::default();
         }
         let old = self.current;
-        let mut distance = i16::from(self.desired.units()) - i16::from(old.units());
-        if distance > 128 {
-            distance -= 256;
-        }
-        if distance < -128 {
-            distance += 256;
-        }
-        if distance.unsigned_abs() <= self.step.unsigned_abs() {
+        let current = old.units();
+        let desired = self.desired.units();
+        let distance = current.wrapping_sub(desired).min(desired.wrapping_sub(current));
+        if u16::from(distance) <= self.step.unsigned_abs() {
             self.current = self.desired;
             self.step = 0;
         } else {
@@ -311,6 +307,44 @@ impl MotionState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orientation_advance_uses_the_shortest_wrapping_magnitude() {
+        let sector = |heading: u8| (u16::from(heading) + 8) / 16 % 16;
+        for current in 0..=u8::MAX {
+            for desired in 0..=u8::MAX {
+                let mut distance = i16::from(desired) - i16::from(current);
+                if distance > 128 {
+                    distance -= 256;
+                } else if distance < -128 {
+                    distance += 256;
+                }
+                let magnitude = distance.abs();
+                for step in [0, 1, -1, magnitude, -magnitude, 127, -128, i16::MIN] {
+                    let mut orientation = Orientation {
+                        current: Heading::from_byte(current),
+                        desired: Heading::from_byte(desired),
+                        step,
+                    };
+                    let update = orientation.advance();
+                    let (next, next_step) = if step == 0 {
+                        (current, 0)
+                    } else if magnitude as u16 <= step.unsigned_abs() {
+                        (desired, 0)
+                    } else {
+                        (current.wrapping_add(step as u8), step)
+                    };
+                    assert_eq!((orientation.current.units(), orientation.step), (next, next_step));
+                    assert_eq!(update.changed, next != current);
+                    assert_eq!(
+                        update.sector_changed,
+                        sector(current) != sector(next)
+                            || Heading::from_byte(current).octant() != Heading::from_byte(next).octant()
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn half_turn_ties_and_cadence_are_deterministic() {

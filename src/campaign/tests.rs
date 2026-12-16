@@ -1,6 +1,30 @@
 //! Campaign table validation using authored resources.
 
 use super::*;
+
+#[test]
+fn elapsed_registers_preserve_legacy_overflow_on_both_tick_rates() {
+    let reference = |ticks, rate| {
+        let divide = |value: u32, divisor| {
+            let quotient = value / divisor;
+            let low_word = if quotient > u32::from(u16::MAX) { value } else { quotient };
+            low_word as i16 as i32 as u32
+        };
+        let hours = divide(divide(ticks, rate), 60);
+        let consumed = u32::from((hours as u16).wrapping_mul(60)) * rate;
+        (hours, divide(ticks.wrapping_sub(consumed), rate))
+    };
+    for (pal, rate) in [(true, 3000), (false, 3600)] {
+        for minute in [0u32, 1, 59, 60, 61, 32767, 32768, 65535, 65536] {
+            let boundary = minute * rate;
+            for tick in [boundary.saturating_sub(1), boundary, boundary + rate - 1] {
+                assert_eq!(elapsed_registers(tick, pal), reference(tick, rate), "{pal}, {tick}");
+            }
+        }
+        assert_eq!(elapsed_registers(u32::MAX, pal), reference(u32::MAX, rate));
+    }
+}
+
 use crate::{
     assets::{FileAssets, MemoryAssets},
     test_fixtures::ReplacedResource,
