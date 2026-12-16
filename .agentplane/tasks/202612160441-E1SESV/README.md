@@ -1,10 +1,11 @@
 ---
 id: "202612160441-E1SESV"
 title: "Index descriptor membership without reordering"
-status: "DOING"
+result_summary: "index descriptor membership during reconciliation"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "c9eee44ab333998e30765b97ddcd892249ccadcd"
   findings:
     - "cargo test --offline --locked --lib presentation::live passed 75 tests with one local-asset test ignored. Modal admission, retained order, ties and pulse tests passed. The membership lookup uses the priority index and leaves the existing insertion steps unchanged. git diff --check passed."
-commit: null
+commit:
+  hash: "c9eee44ab333998e30765b97ddcd892249ccadcd"
+  message: "🧩 E1SESV code: index descriptor membership during reconciliation"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: cargo test --offline --locked --lib presentation::live passed 75 tests with one local-asset test ignored. Modal admission, retained order, ties and pulse tests passed. The membership lookup uses the priority index and leaves the existing insertion steps unchanged. git diff --check passed."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "cargo test --offline --locked --lib presentation::live passed 75 tests with one local-asset test ignored. Modal admission, retained order, ties and pulse tests passed. The membership lookup uses the priority index and leaves the existing insertion steps unchanged. git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T04:47:17.980Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: cargo test --offline --locked --lib presentation::live passed 75 tests with one local-asset test ignored. Modal admission, retained order, ties and pulse tests passed. The membership lookup uses the priority index and leaves the existing insertion steps unchanged. git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T04:47:14.228Z"
+doc_updated_at: "2026-12-16T04:47:17.981Z"
 doc_updated_by: "CODER"
 description: "Avoid repeated membership scans while keeping incremental insertion order and ties."
 sections:
