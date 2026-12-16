@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161428-VRSAQT",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T14:39:21.577Z",
+  "verdict": "pass",
+  "summary": "browse dated mission saves with mouse and keyboard",
+  "evaluated_sha": "dc841146693cd8305c596e8536429c93e944a7d0",
+  "blueprint_digest": "8ba03d4e43fd0bedc9673871cc056d846b966616e1e1cfefd9029ba2c1bcfe82",
+  "findings": [
+    "729 tests passed, 100 ignored by default. Checked pagination, selected IDs and UTC dates. No embedded game resources in the scoped diff."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161428-VRSAQT/README.md",
+    "dc841146693cd8305c596e8536429c93e944a7d0",
+    "cargo test --offline --locked -p openburseg --features graphical"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
