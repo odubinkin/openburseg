@@ -2,25 +2,42 @@
 
 use super::FrameView;
 use crate::graphics::*;
-use openburseg::presentation::live::{
-    cursor::CursorImage,
-    projection::{DescriptorId, UiRole},
-    MissionFrames,
+use openburseg::{
+    assets::GameAssets,
+    presentation::live::{
+        projection::{DescriptorId, UiRole},
+        MissionFrames,
+    },
 };
 
-/// Check for a targeting or placement cursor in the published battlefield frame.
+/// Check for cursor artwork in the published battlefield frame.
+/// - `assets` The tiles used by the battlefield renderer.
 /// - `frames` The retained battlefield frames.
 /// Returns whether the published picture contains gameplay pointer artwork.
-pub(super) fn battlefield_cursor_visible(frames: &MissionFrames) -> bool {
-    frames.published().is_some_and(|frame| {
-        frame
-            .cursor_banks()
-            .is_some_and(|banks| !matches!(banks.0[0], CursorImage::Blank | CursorImage::Slot(0)))
-            && frame
-                .pieces()
-                .iter()
-                .any(|piece| piece.id == DescriptorId::Ui(UiRole::Cursor))
-    })
+pub(super) fn battlefield_cursor_visible(assets: &GameAssets, frames: &MissionFrames) -> bool {
+    let Some(frame) = frames.published() else {
+        return false;
+    };
+    let Some(banks) = frame.cursor_banks() else {
+        return false;
+    };
+    frame
+        .pieces()
+        .iter()
+        .filter(|item| item.id == DescriptorId::Ui(UiRole::Cursor))
+        .any(|item| {
+            let piece = item.piece;
+            let first = piece.tile.id();
+            let count = (piece.columns() * piece.rows()) as u16;
+            // The renderer skips the piece when any tile is missing. A
+            // tile with only color index zero contributes no visible pixels.
+            (first..first + count)
+                .try_fold(false, |has_pixels, id| {
+                    let tile = banks.tile(assets, id)?;
+                    Some(has_pixels || tile.iter().any(|&byte| byte != 0))
+                })
+                .unwrap_or(false)
+        })
 }
 
 impl FrameView {

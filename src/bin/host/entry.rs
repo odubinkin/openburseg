@@ -53,8 +53,8 @@ impl Host {
                 self.pending_mouse = None;
                 self.navigation.reset_buttons(gameplay_actions(false));
             }
-            let game_cursor =
-                !loading && pointer::battlefield_cursor_visible(&self.sprite_frames);
+            let game_cursor = !loading
+                && pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
             view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }

@@ -197,7 +197,7 @@ impl Host {
                 let game_cursor = matches!(
                     result.banner_transition(),
                     Some(BannerTransition::BattlefieldFade { fade, .. }) if !fade.finished()
-                ) && pointer::battlefield_cursor_visible(&self.sprite_frames);
+                ) && pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
                 view.finish_frame(game_cursor).await;
                 return FrameFlow::Next;
             }

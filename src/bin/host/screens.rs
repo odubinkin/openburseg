@@ -57,8 +57,8 @@ impl Host {
                 }
             }
             let raster = fade.raster();
-            let game_cursor =
-                !fade.finished() && pointer::battlefield_cursor_visible(&self.sprite_frames);
+            let game_cursor = !fade.finished()
+                && pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
             if ready {
                 self.settings_opening =
                     Some(PauseOpening::new(&self.assets, *opening_buttons, false));
@@ -460,7 +460,7 @@ impl Host {
                     self.simulation.credit().glyphs(),
                     self.simulation.display_tick(),
                 );
-                game_cursor = pointer::battlefield_cursor_visible(&self.sprite_frames);
+                game_cursor = pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
                 battlefield
             };
             match frame {

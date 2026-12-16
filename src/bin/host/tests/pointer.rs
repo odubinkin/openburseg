@@ -1,10 +1,39 @@
 use super::*;
+use live::cursor::CursorImage;
 use openburseg::world::control::Selection;
+
+fn mission_with_transparent_square() -> Host {
+    let mut host = direct_mission();
+    host.assets.battlefield.sprites.slots[0]
+        .graphic
+        .as_mut()
+        .unwrap()
+        .bytes
+        .fill(0);
+    host
+}
+
+#[test]
+#[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+fn the_stock_square_cursor_replaces_the_white_arrow() {
+    let mut host = direct_mission();
+    observe(
+        &mut host,
+        graphics::Frame {
+            mouse: (420.0, 330.0),
+            ..Default::default()
+        },
+    );
+    let frame = host.sprite_frames.published().unwrap();
+    assert_eq!(frame.cursor_banks().unwrap().0[0], CursorImage::Slot(0));
+    assert!(!graphics::mouse_visible());
+    assert_eq!(graphics::white_pointer_tip(), None);
+}
 
 #[test]
 #[ignore = "requires locally extracted battlefield graphics and a native audio device"]
 fn pointer_leave_retains_hover_and_edge_scroll_until_reentry() {
-    let mut host = direct_mission();
+    let mut host = mission_with_transparent_square();
     let frame = graphics::Frame {
         window: (1000.0, 720.0),
         mouse: (970.0, 300.0),
@@ -53,7 +82,7 @@ fn pointer_leave_retains_hover_and_edge_scroll_until_reentry() {
 #[test]
 #[ignore = "requires locally extracted battlefield graphics and a native audio device"]
 fn white_pointer_gives_way_to_the_target_cursor_inside_the_window() {
-    let mut host = direct_mission();
+    let mut host = mission_with_transparent_square();
     let unit = host
         .simulation
         .world()

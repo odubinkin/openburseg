@@ -167,8 +167,10 @@ impl Host {
                 let battlefield = fade.direction() == FadeDirection::Reveal
                     || (entering && !fade.finished());
                 present_live(&self.texture, &raster, left, top, scale);
-                view.finish_frame(battlefield && battlefield_cursor_visible(&self.sprite_frames))
-                    .await;
+                view.finish_frame(
+                    battlefield && battlefield_cursor_visible(&self.assets, &self.sprite_frames),
+                )
+                .await;
                 return FrameFlow::Next;
             }
             switch_ready = fade.direction() == FadeDirection::Black;
@@ -704,8 +706,10 @@ impl Host {
                 self.audio.accept(command);
             }
             present_live(&self.texture, &fade.raster(), left, top, scale);
-            view.finish_frame(!fade.finished() && battlefield_cursor_visible(&self.sprite_frames))
-                .await;
+            view.finish_frame(
+                !fade.finished() && battlefield_cursor_visible(&self.assets, &self.sprite_frames),
+            )
+            .await;
             return FrameFlow::Next;
         }
         if self.simulation.outcome() != openburseg::world::economy::MissionOutcome::Running {
@@ -764,8 +768,8 @@ impl Host {
             self.fade_clock.clear();
             self.clock.clear();
             self.panel_clock.clear();
-            let game_cursor =
-                self.shown_panel.is_none() && battlefield_cursor_visible(&self.sprite_frames);
+            let game_cursor = self.shown_panel.is_none()
+                && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
             view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }
@@ -892,8 +896,8 @@ impl Host {
         } else {
             present_live(&self.texture, &self.last_live, left, top, scale);
         }
-        let game_cursor =
-            self.shown_panel.is_none() && battlefield_cursor_visible(&self.sprite_frames);
+        let game_cursor = self.shown_panel.is_none()
+            && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
         view.finish_frame(game_cursor).await;
         FrameFlow::Next
     }

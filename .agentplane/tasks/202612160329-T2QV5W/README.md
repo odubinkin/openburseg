@@ -4,7 +4,7 @@ title: "Hide the white arrow behind the stock square cursor"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 6
 origin:
   system: "manual"
 depends_on: []
@@ -22,10 +22,10 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T03:32:29.796Z"
+  updated_by: "CODER"
+  note: "The reported overlap was reproduced and the new case passes after checking published cursor tiles for visible artwork. All 78 graphical tests passed."
   attempts: 0
 commit: null
 comments:
@@ -40,8 +40,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-16T03:32:29.796Z"
+    author: "CODER"
+    state: "ok"
+    note: "The reported overlap was reproduced and the new case passes after checking published cursor tiles for visible artwork. All 78 graphical tests passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T03:30:10.729Z"
+doc_updated_at: "2026-12-16T03:32:29.881Z"
 doc_updated_by: "CODER"
 description: "Follow up on the approved single-pointer behavior. Identify every rendered battlefield cursor by its published artwork, including the stock square, and keep the white fallback for frames without cursor artwork."
 sections:
@@ -62,6 +68,61 @@ sections:
     3. Run `cargo run --offline --locked -p openburseg-source-check` and `git diff --check`.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T03:32:29.796Z — VERIFY — ok
+
+    By: CODER
+
+    Note: The reported overlap was reproduced and the new case passes after checking published cursor tiles for visible artwork. All 78 graphical tests passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T03:30:10.729Z, excerpt_hash=sha256:5bbc36ef53e83df6d311c68f7d8fda449cd72cd83e32716df2682a7b1dfb93e2
+
+    Details:
+
+    - Command: cargo test --offline --locked -p openburseg --features graphical --bin openburseg the_stock_square_cursor_replaces_the_white_arrow -- --include-ignored
+      Result: fail before fix
+      Evidence: The stock square frame also emitted a white arrow at (420, 330).
+      Scope: Reproduced the reported overlap.
+    - Command: cargo test --offline --locked -p openburseg --features graphical --bin openburseg -- --include-ignored
+      Result: pass
+      Evidence: 78 passed, including the new stock-square regression, transparent art fallback, targeting, construction, and edge scrolling.
+      Scope: Graphical host and pointer rendering rules.
+    - Command: cargo build --offline --locked -p openburseg --features graphical --bin openburseg
+      Result: pass
+      Evidence: The macOS executable compiled and linked. The running game showed the white arrow in the production panel.
+      Scope: Native build and neutral panel pointer.
+    - Command: cargo check --offline --locked -p openburseg --features graphical --bin openburseg --target wasm32-unknown-unknown
+      Result: pass
+      Evidence: WebAssembly graphical host compiled.
+      Scope: Browser renderer.
+    - Command: cargo run --offline --locked -p openburseg-source-check
+      Result: pass
+      Evidence: Checked 403 project paths and 228 production Rust files.
+      Scope: Source structure and documentation.
+    - Command: git diff --check
+      Result: pass
+      Evidence: No whitespace diagnostics.
+      Scope: Task patch.
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160329-T2QV5W/blueprint/resolved-snapshot.json
+    - old_digest: 07c1fe620062aecb6dc3244323c3e9af21f6e79132491ab4c14ec9b9ece3789b
+    - current_digest: 07c1fe620062aecb6dc3244323c3e9af21f6e79132491ab4c14ec9b9ece3789b
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160329-T2QV5W
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612160329-T2QV5W
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -95,6 +156,61 @@ Follow up on the approved single-pointer behavior. Identify every rendered battl
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T03:32:29.796Z — VERIFY — ok
+
+By: CODER
+
+Note: The reported overlap was reproduced and the new case passes after checking published cursor tiles for visible artwork. All 78 graphical tests passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T03:30:10.729Z, excerpt_hash=sha256:5bbc36ef53e83df6d311c68f7d8fda449cd72cd83e32716df2682a7b1dfb93e2
+
+Details:
+
+- Command: cargo test --offline --locked -p openburseg --features graphical --bin openburseg the_stock_square_cursor_replaces_the_white_arrow -- --include-ignored
+  Result: fail before fix
+  Evidence: The stock square frame also emitted a white arrow at (420, 330).
+  Scope: Reproduced the reported overlap.
+- Command: cargo test --offline --locked -p openburseg --features graphical --bin openburseg -- --include-ignored
+  Result: pass
+  Evidence: 78 passed, including the new stock-square regression, transparent art fallback, targeting, construction, and edge scrolling.
+  Scope: Graphical host and pointer rendering rules.
+- Command: cargo build --offline --locked -p openburseg --features graphical --bin openburseg
+  Result: pass
+  Evidence: The macOS executable compiled and linked. The running game showed the white arrow in the production panel.
+  Scope: Native build and neutral panel pointer.
+- Command: cargo check --offline --locked -p openburseg --features graphical --bin openburseg --target wasm32-unknown-unknown
+  Result: pass
+  Evidence: WebAssembly graphical host compiled.
+  Scope: Browser renderer.
+- Command: cargo run --offline --locked -p openburseg-source-check
+  Result: pass
+  Evidence: Checked 403 project paths and 228 production Rust files.
+  Scope: Source structure and documentation.
+- Command: git diff --check
+  Result: pass
+  Evidence: No whitespace diagnostics.
+  Scope: Task patch.
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160329-T2QV5W/blueprint/resolved-snapshot.json
+- old_digest: 07c1fe620062aecb6dc3244323c3e9af21f6e79132491ab4c14ec9b9ece3789b
+- current_digest: 07c1fe620062aecb6dc3244323c3e9af21f6e79132491ab4c14ec9b9ece3789b
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160329-T2QV5W
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612160329-T2QV5W
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
