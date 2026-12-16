@@ -909,8 +909,11 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl ProductionAssets {
+    /// Construct invented production and market menus.
+    ///
+    /// Returns the fixture product art and configuration.
     pub(crate) fn synthetic() -> Self {
         use crate::catalog::{BUILDING_COUNT, FIELD_COUNT};
 

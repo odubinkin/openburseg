@@ -1,6 +1,9 @@
 //! Deterministic audio inputs for the mixer and desktop host tests.
 use super::audio::{AudioBank, Instrument, PcmSample, Sequence, Track, Tuning};
 
+/// Build oscillator tables from authored steps.
+///
+/// Returns compatible FM and PSG tuning for mixer tests.
 pub(crate) fn synthetic_tuning() -> Tuning {
     Tuning {
         // Uniform steps make fractional pitch changes easy to check by hand.
@@ -12,6 +15,9 @@ pub(crate) fn synthetic_tuning() -> Tuning {
     }
 }
 
+/// Compose a score that exercises FM, PSG, and PCM.
+///
+/// Returns the score bank and its fixture oscillator tuning.
 pub(crate) fn audio_fixture() -> (AudioBank, Tuning) {
     let mut fm = [0; 38];
     fm[2] = 7;

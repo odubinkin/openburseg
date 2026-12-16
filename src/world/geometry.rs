@@ -445,7 +445,7 @@ use validation::{
     validate_yard_offsets, MAP_WIDTH,
 };
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 mod fixture;
 
 impl Geometry {

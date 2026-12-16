@@ -377,8 +377,11 @@ impl CampaignAssets {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl CampaignAssets {
+    /// Construct authored campaign graphics and settings.
+    ///
+    /// Returns the in-memory campaign assets.
     pub(crate) fn synthetic() -> Self {
         use crate::test_fixtures::{
             palette, sprite_frame, CREDITS_TRIAL_CODE, DEBUG_TRIAL_CODE, END_TRIAL_CODE,

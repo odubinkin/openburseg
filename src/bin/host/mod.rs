@@ -30,6 +30,7 @@ use super::{audio_output::HostAudio, frame_clock::FrameClock, startup_host};
 
 mod entry;
 mod gameplay;
+use gameplay::GameplayTexture;
 #[cfg(all(target_os = "macos", not(test)))]
 mod macos_pointer;
 mod panel_transition;
@@ -47,8 +48,8 @@ struct Host {
     panel_fade: Option<panel_transition::PanelFade>,
     /// Producer whose panel is currently visible.
     shown_panel: Option<BuildingId>,
-    /// The host texture holds the last published production panel.
-    panel_texture_current: bool,
+    /// The visible gameplay surface stored in the host texture.
+    gameplay_texture: GameplayTexture,
     /// Accumulator for mission entry observations.
     entry_clock: FrameClock,
     /// Pending mission entry and palette reveal.
@@ -63,8 +64,6 @@ struct Host {
     texture: Texture2D,
     /// Cached publication and reusable buffers for ordinary battlefield drawing.
     battlefield_paint: live::BattlefieldPaint,
-    /// The texture and saved raster still hold the current battlefield picture.
-    battlefield_texture_current: bool,
     /// Controller edges latched for settings or campaign selection.
     pause_edges: u8,
     /// Accumulator for settings and campaign selection observations.
@@ -352,8 +351,7 @@ async fn start(
         pause_edges,
         texture,
         battlefield_paint: live::BattlefieldPaint::default(),
-        battlefield_texture_current: false,
-        panel_texture_current: false,
+        gameplay_texture: GameplayTexture::Unavailable,
         last_live,
         last_palette,
         cold_entry,
@@ -430,8 +428,7 @@ impl Host {
                 return self.step_gameplay(frame_time, view, held).await;
             }
         }
-        self.battlefield_texture_current = false;
-        self.panel_texture_current = false;
+        self.gameplay_texture = GameplayTexture::Unavailable;
         flow
     }
 }

@@ -130,72 +130,10 @@ fn a_victory_discovered_during_gameplay_suspends_the_next_actor_pass() {
 }
 
 #[test]
-#[ignore = "requires locally extracted battlefield art and a native audio device"]
-fn only_a_right_click_inside_the_picture_queues_selection_restore() {
-    use openburseg::world::control::Selection;
-
-    let mut host = direct_mission();
-    let world = host.simulation.world();
-    let unit = world
-        .units()
-        .iter()
-        .find(|unit| unit.owner == House::Atreides && unit.position().is_some())
-        .unwrap();
-    let yard = world
-        .buildings()
-        .iter()
-        .find(|building| building.owner == House::Atreides && building.kind.id() == 8)
-        .unwrap();
-    let selected = Some(Selection::Unit(unit.id));
-    let restored = Some(Selection::Building(yard.id));
-    host.control.selection = selected;
-    host.control.retained_building = Some(yard.id);
-    host.control.previous_building = Some(yard.id);
-    host.clock.clear();
-    let tick = host.simulation.tick();
-    let inside = graphics::Frame {
-        elapsed: 0.0,
-        mouse: (450.0, 275.0),
-        ..Default::default()
-    };
-    let outside = graphics::Frame { mouse: (-30.0, 19.0), ..inside };
-    for buttons in [&[MouseButton::Left][..], &[MouseButton::Right][..]] {
-        observe(&mut host, inside);
-        observe(&mut host, graphics::Frame { buttons, ..outside });
-        assert!(host.pending_mouse.is_none());
-    }
-    observe(&mut host, inside);
-    observe(
-        &mut host,
-        graphics::Frame {
-            buttons: &[MouseButton::Right],
-            ..inside
-        },
-    );
-    assert_eq!(host.pending_mouse, Some(Input::B));
-    assert_eq!(host.control.selection, selected);
-    assert_eq!(host.simulation.tick(), tick);
-
-    let idle = graphics::Frame {
-        elapsed: 0.080,
-        ..outside
-    };
-    let mut frames = 0;
-    while frames < 4 && host.control.selection != restored {
-        observe(&mut host, idle);
-        frames += 1;
-    }
-    assert_eq!(host.control.selection, restored);
-    assert!(host.pending_mouse.is_none());
-    assert!(host.simulation.tick() > tick);
-}
-
-#[test]
-#[ignore = "requires locally extracted battlefield art and a native audio device"]
 fn blocked_actor_pass_freezes_the_mission_and_keeps_the_small_window_drawable() {
     use openburseg::emc::Module;
 
-    let mut host = direct_mission();
+    let mut host = authored_mission();
     let visual = graphics::Frame {
         window: (160.0, 112.0),
         elapsed: 0.080,

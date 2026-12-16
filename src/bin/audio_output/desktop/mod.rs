@@ -108,6 +108,16 @@ impl HostAudio {
         Self::start(AudioEngine::new(bank, tuning), open)
     }
 
+    #[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
+    pub(crate) fn without_device(_bank: &AudioBank, _tuning: &Tuning) -> Self {
+        Self {
+            messages: mpsc::channel().0,
+            running: Arc::new(AtomicBool::new(false)),
+            worker: None,
+            reported_failure: false,
+        }
+    }
+
     /// Start the host audio.
     ///
     /// - `engine` The engine used by this operation.

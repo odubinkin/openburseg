@@ -278,13 +278,13 @@ mod platform {
         pub async fn load(bank: &AudioBank, tuning: &Tuning) -> Result<Self, AssetError> {
             Self::open(bank, tuning)
         }
-        /// Open the host audio.
+        /// Create callback state which owns no device until the queue is opened.
         ///
-        /// - `bank` The resource or memory bank to use.
-        /// - `tuning` The tuning used by this operation.
+        /// - `bank` The sample and score bank for this output.
+        /// - `tuning` The oscillator tuning for the mixer.
         ///
-        /// Returns the host audio on success, or the error that prevented it from being created.
-        fn open(bank: &AudioBank, tuning: &Tuning) -> Result<Self, AssetError> {
+        /// Returns the output with an inactive queue.
+        fn new(bank: &AudioBank, tuning: &Tuning) -> Self {
             let (sender, receiver) = mpsc::channel();
             let failed = Arc::new(AtomicBool::new(false));
             #[cfg(test)]
@@ -296,7 +296,7 @@ mod platform {
                 #[cfg(test)]
                 callbacks: Arc::clone(&callbacks),
             }));
-            let mut output = Self {
+            Self {
                 queue: ptr::null_mut(),
                 state,
                 sender,
@@ -304,7 +304,22 @@ mod platform {
                 reported_failure: false,
                 #[cfg(test)]
                 callbacks,
-            };
+            }
+        }
+
+        #[cfg(test)]
+        pub(crate) fn without_device(bank: &AudioBank, tuning: &Tuning) -> Self {
+            Self::new(bank, tuning)
+        }
+        /// Open the host audio.
+        ///
+        /// - `bank` The resource or memory bank to use.
+        /// - `tuning` The tuning used by this operation.
+        ///
+        /// Returns the host audio on success, or the error that prevented it from being created.
+        fn open(bank: &AudioBank, tuning: &Tuning) -> Result<Self, AssetError> {
+            let mut output = Self::new(bank, tuning);
+            let state = output.state;
             let format = StreamFormat {
                 sample_rate: f64::from(SAMPLE_RATE),
                 format_id: u32::from_be_bytes(*b"lpcm"),
@@ -643,6 +658,17 @@ mod platform {
                 },
             })
         }
+        #[cfg(test)]
+        pub(crate) fn without_device(bank: &AudioBank, _tuning: &Tuning) -> Self {
+            Self {
+                scheduler: ScoreScheduler::new(bank),
+                pcm: MacroquadPcm {
+                    samples: vec![None; bank.samples.len()],
+                    active: None,
+                },
+            }
+        }
+
         /// Apply the accept operation to the host audio.
         ///
         /// - `command` The command to execute or queue.

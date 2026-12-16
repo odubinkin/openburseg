@@ -574,13 +574,13 @@ impl AudioEngine {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 use crate::audio;
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 mod test_fixtures;
 #[cfg(test)]
 use test_fixtures::synthetic_tuning;
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use test_fixtures::audio_fixture;
 
 #[cfg(test)]

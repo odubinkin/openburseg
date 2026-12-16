@@ -577,8 +577,11 @@ pub(crate) mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl LiveAssets {
+    /// Construct authored battlefield UI assets.
+    ///
+    /// Returns the live menu and battlefield graphics.
     pub(crate) fn synthetic() -> Self {
         let frame = crate::test_fixtures::sprite_frame;
         let mut radar_cursor_frame = frame(1);

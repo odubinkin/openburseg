@@ -2,6 +2,9 @@
 use super::*;
 
 impl Sprites {
+    /// Construct authored sprite definitions.
+    ///
+    /// Returns the descriptor and image tables.
     pub(crate) fn synthetic() -> Self {
         let frame = crate::test_fixtures::sprite_frame;
         Self {
@@ -72,6 +75,7 @@ impl Sprites {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn authored_sprite_resources() -> std::collections::BTreeMap<String, Vec<u8>> {
     use crate::test_fixtures::tiles;
 
@@ -162,6 +166,7 @@ pub(crate) fn authored_sprite_resources() -> std::collections::BTreeMap<String, 
     resources
 }
 
+#[cfg(test)]
 pub(crate) fn bad_sprite_resources(
     files: &std::collections::BTreeMap<String, Vec<u8>>,
 ) -> Vec<(&'static str, Vec<u8>, &'static str)> {

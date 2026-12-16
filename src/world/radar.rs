@@ -788,8 +788,11 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl RadarAssets {
+    /// Construct authored radar frames and timers.
+    ///
+    /// Returns the fixture radar assets.
     pub(crate) fn synthetic() -> Self {
         use crate::test_fixtures::{radar_pixel, RADAR_OFF, RADAR_ON};
 
@@ -816,6 +819,14 @@ impl RadarAssets {
             on: steps(RADAR_ON),
             off: steps(RADAR_OFF),
         }
+    }
+}
+
+#[cfg(feature = "test-support")]
+impl RadarAssets {
+    /// Extend the authored reveal through the interruptible observations.
+    pub(crate) fn extend_authored_reveal(&mut self) {
+        self.on.extend([Step { ticks: 11, image: 2 }, Step { ticks: 13, image: 3 }]);
     }
 }
 

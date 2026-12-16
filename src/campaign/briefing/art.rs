@@ -866,8 +866,11 @@ impl BriefingAssets {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl BriefingAssets {
+    /// Construct authored briefing graphics.
+    ///
+    /// Returns the briefing and territory assets.
     pub(crate) fn synthetic() -> Self {
         let palette = crate::test_fixtures::palette();
         let intro = || vec![b"Training at the outpost.".to_vec()];

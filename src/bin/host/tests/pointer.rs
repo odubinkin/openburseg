@@ -131,9 +131,8 @@ fn white_pointer_gives_way_to_the_target_cursor_inside_the_window() {
 }
 
 #[test]
-#[ignore = "requires locally extracted production and battlefield graphics and a native audio device"]
 fn production_uses_the_system_pointer_between_panel_observations() {
-    let mut host = direct_mission();
+    let mut host = authored_mission();
     let yard = host
         .simulation
         .world()
@@ -142,10 +141,33 @@ fn production_uses_the_system_pointer_between_panel_observations() {
         .find(|building| building.owner == House::Atreides && building.kind.id() == 8)
         .unwrap();
     let (id, origin) = (yard.id, yard.origin);
-    let frozen = open_panel(&mut host, id, origin);
+    let frozen = begin_panel_opening(&mut host, id, origin);
+    let fade = host.panel_fade.as_ref().unwrap().fade.raster();
+    let while_fading = graphics::Frame {
+        elapsed: 0.0,
+        window: (480.0, 400.0),
+        mouse: (170.0, 100.0),
+        buttons: &[MouseButton::Left],
+        ..Default::default()
+    };
+    {
+        let mut frame = pin!(host.step_frame());
+        let (status, draw) = graphics::step(frame.as_mut(), while_fading);
+        assert!(status.is_pending());
+        let draw = draw.unwrap();
+        assert_eq!(draw.pixels, fade.rgba);
+        assert_eq!(draw.size, (480.0, 336.0));
+        assert_eq!(draw.position, (0.0, 32.0));
+        assert!(matches!(graphics::step(frame.as_mut(), while_fading).0, Poll::Ready(FrameFlow::Next)));
+    }
+    assert_eq!(host.gameplay_texture, GameplayTexture::Unavailable);
+    assert_eq!(host.ordinary_edges, 0);
+    assert!(host.ordinary_pointer.is_none());
+    assert_eq!(host.simulation.tick(), frozen);
+    assert_eq!(open_panel(&mut host, id, origin), frozen);
     observe(&mut host, graphics::Frame::default());
     assert_eq!(host.selection, 0);
-    assert!(host.panel_texture_current);
+    assert_eq!(host.gameplay_texture, GameplayTexture::Panel);
 
     let count = host
         .simulation
@@ -226,4 +248,68 @@ fn fractional_fit_and_pointer_mapping_share_the_same_picture_bounds() {
     assert_eq!(FrameView::from_window(1000.0, 720.0, 500.0, 9.9).mouse, None);
     assert_eq!(FrameView::from_window(1.0, 1.0, 0.5, 0.5).mouse, Some((160, 112)));
     assert_eq!(FrameView::from_window(0.0, 0.0, 0.0, 0.0).mouse, None);
+}
+
+#[test]
+fn only_a_right_click_inside_the_picture_queues_selection_restore() {
+    use openburseg::world::control::Selection;
+
+    let mut host = authored_mission();
+    let world = host.simulation.world();
+    let unit = world
+        .units()
+        .iter()
+        .find(|unit| unit.owner == House::Atreides && unit.position().is_some())
+        .unwrap();
+    let yard = world
+        .buildings()
+        .iter()
+        .find(|building| building.owner == House::Atreides && building.kind.id() == 8)
+        .unwrap();
+    let selected = Some(Selection::Unit(unit.id));
+    let restored = Some(Selection::Building(yard.id));
+    host.control.selection = selected;
+    host.control.retained_building = Some(yard.id);
+    host.control.previous_building = Some(yard.id);
+    host.clock.clear();
+    let tick = host.simulation.tick();
+    let inside = graphics::Frame {
+        elapsed: 0.0,
+        mouse: (450.0, 275.0),
+        ..Default::default()
+    };
+    let outside = graphics::Frame { mouse: (-30.0, 19.0), ..inside };
+    for buttons in [&[MouseButton::Left][..], &[MouseButton::Right][..]] {
+        observe(&mut host, inside);
+        observe(&mut host, graphics::Frame { buttons, ..outside });
+        assert!(host.pending_mouse.is_none());
+    }
+    observe(&mut host, inside);
+    observe(
+        &mut host,
+        graphics::Frame {
+            buttons: &[MouseButton::Right],
+            ..inside
+        },
+    );
+    assert_eq!(host.pending_mouse, Some(Input::B));
+    assert_eq!(host.control.selection, selected);
+    assert_eq!(host.simulation.tick(), tick);
+
+    let idle = graphics::Frame {
+        elapsed: 0.080,
+        ..outside
+    };
+    let mut frames = 0;
+    while frames < 4 && host.control.selection != restored {
+        observe(&mut host, idle);
+        frames += 1;
+    }
+    assert_eq!(host.control.selection, restored);
+    assert!(host.pending_mouse.is_none());
+    assert_eq!(host.simulation.tick(), tick + 4);
+    let after = host.control.selection;
+    observe(&mut host, idle);
+    assert_eq!(host.control.selection, after);
+    assert!(host.pending_mouse.is_none());
 }

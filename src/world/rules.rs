@@ -574,8 +574,11 @@ impl WorldRules {
 #[cfg(test)]
 pub(crate) mod tests;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl WorldRules {
+    /// Construct synthetic world rules.
+    ///
+    /// Returns the rules used by the authored scenarios.
     pub(crate) fn synthetic() -> Self {
         let field = FieldRules {
             sight: 3,

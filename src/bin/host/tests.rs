@@ -20,6 +20,17 @@ fn direct_mission() -> Host {
     enter_directly(assets, simulation, audio)
 }
 
+/// Start the host with authored graphics and a queue backed only by the test.
+fn authored_mission() -> Host {
+    let assets = openburseg::authored_host_assets();
+    let audio = HostAudio::without_device(&assets.audio.game, &assets.audio.tuning);
+    let mut simulation =
+        MissionSimulation::load_scenario(&assets, House::Atreides, 1, GameRandom::cold_start())
+            .unwrap();
+    simulation.world_mut().unwrap().mission.conditions.ending_flags = 0;
+    enter_directly(assets, simulation, audio)
+}
+
 fn enter_directly(assets: GameAssets, mut simulation: MissionSimulation, audio: HostAudio) -> Host {
     simulation.enable_sound(Preferences::default());
     let mut startup = pin!(start(assets, simulation, audio, true));
@@ -855,7 +866,7 @@ fn bad_battlefield_patterns_stop_rendering_and_abort_a_settings_fade() {
     let mut host = direct_mission();
     host.assets.battlefield.metatiles.clear();
     // The injected asset change needs a fresh raster to reach validation.
-    host.battlefield_texture_current = false;
+    host.gameplay_texture = GameplayTexture::Unavailable;
     {
         let render_only = graphics::Frame {
             elapsed: 0.0,

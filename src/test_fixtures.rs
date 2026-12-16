@@ -6,17 +6,23 @@ use crate::{
         Atlas, BattlefieldAssets, BuildingMarkerFrames, MapTemplate, TileChunk, TileRef,
     },
     catalog::FIELD_COUNT,
-    mission::{Cell, House, MissionConditions, MissionDefinition, Region, Setup},
+    mission::House,
 };
 
+#[cfg(test)]
+use crate::{assets::AssetSource, mission::{Cell, MissionConditions, MissionDefinition, Region, Setup}};
+
 mod presentation;
+#[cfg(test)]
 pub(crate) use presentation::tutorial_compositor_assets;
 
+/// Invented action tags accepted by the fixture scenarios.
 const TEAM_ACTIONS: &[u8] = b"JQLPV";
+/// Invented movement tags accepted by the fixture scenarios.
 const TEAM_MOVEMENTS: &[u8] = b"MZRAAB";
 
 use crate::{
-    assets::{scenario_name, AssetSource, GameAssets, MemoryAssets, SCRIPT_NAMES},
+    assets::{scenario_name, GameAssets, MemoryAssets, SCRIPT_NAMES},
     audio::{AudioAssets, Delivery, MusicChoice, Preview, SoundMaps},
     campaign::CampaignAssets,
     catalog::{
@@ -29,12 +35,14 @@ use crate::{
     world::{geometry::Geometry, radar::RadarAssets, rules::WorldRules},
 };
 
+#[cfg(test)]
 pub(crate) struct ReplacedResource<'a> {
     pub(crate) base: &'a dyn AssetSource,
     pub(crate) path: &'a str,
     pub(crate) bytes: &'a [u8],
 }
 
+#[cfg(test)]
 impl AssetSource for ReplacedResource<'_> {
     fn resource(&self, path: &str) -> crate::assets::Result<Vec<u8>> {
         if path == self.path {
@@ -46,6 +54,11 @@ impl AssetSource for ReplacedResource<'_> {
 }
 use std::collections::BTreeMap;
 
+/// Make a frame containing one eight-pixel sprite piece.
+///
+/// - `tile` The first tile of the piece.
+///
+/// Returns the authored sprite descriptor.
 pub(crate) fn sprite_frame(tile: u16) -> SpriteFrame {
     SpriteFrame {
         source_header: 0,
@@ -60,13 +73,25 @@ pub(crate) fn sprite_frame(tile: u16) -> SpriteFrame {
     }
 }
 
+/// Durations and images for the authored radar reveal.
 pub(crate) const RADAR_ON: [(u16, usize); 2] = [(3, 0), (5, 1)];
+/// Durations and images for the authored radar shutdown.
 pub(crate) const RADAR_OFF: [(u16, usize); 2] = [(4, 2), (2, 3)];
 
+/// Generate a nonzero radar color index.
+///
+/// - `frame` The fixture animation frame.
+/// - `x` The column within the image.
+/// - `y` The row within the image.
+///
+/// Returns the generated palette index.
 pub(crate) fn radar_pixel(frame: usize, x: usize, y: usize) -> u8 {
     (1 + (frame + x * 3 + y * 7) % 15) as u8
 }
 
+/// Generate a composite palette with visible channel variation.
+///
+/// Returns 64 authored colors.
 pub(crate) fn palette() -> [u16; 64] {
     std::array::from_fn(|i| {
         let i = i as u16;
@@ -74,6 +99,12 @@ pub(crate) fn palette() -> [u16; 64] {
     })
 }
 
+/// Build column-independent test tile patterns.
+///
+/// - `first` The first tile index.
+/// - `count` The number of tiles to generate.
+///
+/// Returns the patterned tile range.
 pub(crate) fn tiles(first: u16, count: usize) -> TileChunk {
     let bytes = (0..count * 32)
         .map(|i| {
@@ -85,6 +116,9 @@ pub(crate) fn tiles(first: u16, count: usize) -> TileChunk {
     TileChunk { first, bytes }
 }
 
+/// Assemble the authored battlefield art and animation rules.
+///
+/// Returns the fixtures for map, terrain, and actor rendering.
 pub(crate) fn battlefield() -> BattlefieldAssets {
     let ground_clip = Clip {
         frames: vec![
@@ -207,6 +241,7 @@ pub(crate) fn battlefield() -> BattlefieldAssets {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn mission(house: House, stage: u8, setup: Vec<Setup>) -> MissionDefinition {
     MissionDefinition {
         house,
@@ -228,6 +263,9 @@ pub(crate) fn mission(house: House, stage: u8, setup: Vec<Setup>) -> MissionDefi
     }
 }
 
+/// Define the authored actor and building types.
+///
+/// Returns the fixture catalog with invented cost and health values.
 fn catalog() -> TypeCatalog {
     let stats = |id, family| TypeStats {
         id: id as u16,
@@ -309,6 +347,12 @@ fn catalog() -> TypeCatalog {
     }
 }
 
+/// Assemble one authored mission setup.
+///
+/// - `house` The house selected by the player.
+/// - `stage` The mission number used to vary the setup.
+///
+/// Returns the scenario records and starting conditions.
 fn scenario(house: House, stage: u8) -> Scenario {
     let mut records = Vec::new();
     let mut add = |key, values: &[u16]| {
@@ -397,6 +441,9 @@ fn scenario(house: House, stage: u8) -> Scenario {
     }
 }
 
+/// Parse the invented tags shared by the scenario records.
+///
+/// Returns the fixture's team tag table.
 fn team_tags() -> TeamTags {
     let mut source = MemoryAssets::default();
     source
@@ -411,19 +458,29 @@ fn team_tags() -> TeamTags {
     TeamTags::load(&source).unwrap()
 }
 
+/// Authored password for the reveal trial.
 pub(crate) const REVEAL_TRIAL_CODE: [u8; 10] = *b"LITTRIALXY";
+/// Authored password for the credits trial.
 pub(crate) const CREDITS_TRIAL_CODE: [u8; 10] = *b"PAYTRIALXY";
+/// Authored password for the version trial.
 pub(crate) const VERSION_TRIAL_CODE: [u8; 10] = *b"VERTRIALXY";
+/// Authored password for the debug trial.
 pub(crate) const DEBUG_TRIAL_CODE: [u8; 10] = *b"DBGTRIALXY";
+/// Authored password for the finale trial.
 pub(crate) const END_TRIAL_CODE: [u8; 10] = *b"ENDTRIALZZ";
 
 // provenance: Authored score covers control operand widths and the range boundary.
+#[cfg(test)]
 pub(crate) const SCORE_CONTROLS: &[u8] = &[
     0x81, 0x85, 0xc7, 0x61, 3, 0x62, 4, 0x66, 1, 0x68, 232, 0x6a, 23, 0x6c, 71, 254,
     0x6d, 0x6e, 6, 0x72, 4, 13, 0x72, 5, 19, 0x64, 2, 49, 0x63, 0x65, 0x60,
 ];
+#[cfg(test)]
 pub(crate) const SCORE_LOOP: &[u8] = &[0xcb, 0x64, 127, 42, 0x65, 0x60];
 
+/// Compose the fixture's sounds and selector maps.
+///
+/// Returns synthetic title and mission audio.
 fn audio() -> AudioAssets {
     let (mut game, tuning) = crate::audio::synth::audio_fixture();
     let tracks = game.sequences[0].clone();
@@ -455,6 +512,9 @@ fn audio() -> AudioAssets {
     }
 }
 
+/// Assemble an authored asset set without filesystem reads.
+///
+/// Returns all assets needed to run the synthetic scenarios.
 pub(crate) fn assets() -> GameAssets {
     let mut scripts = BTreeMap::new();
     let mut programs = BTreeMap::new();
@@ -503,6 +563,7 @@ pub(crate) fn assets() -> GameAssets {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn campaign_retry_assets() -> GameAssets {
     let mut assets = assets();
     for (code, house) in [
@@ -522,6 +583,7 @@ pub(crate) fn campaign_retry_assets() -> GameAssets {
     assets
 }
 
+#[cfg(test)]
 pub(crate) fn harvest_wait_assets() -> GameAssets {
     let mut assets = assets();
     for tile in &mut assets.battlefield.maps[0].cells {
@@ -532,6 +594,9 @@ pub(crate) fn harvest_wait_assets() -> GameAssets {
     assets
 }
 
+/// Add patterned tile banks used during the return to gameplay.
+///
+/// Returns authored assets with enough art for both gameplay and its transitions.
 pub(crate) fn mission_return_assets() -> GameAssets {
     use crate::screens::ChunkLength;
 
@@ -560,6 +625,7 @@ pub(crate) fn mission_return_assets() -> GameAssets {
     assets
 }
 
+#[cfg(test)]
 pub(crate) fn tutorial_resources() -> BTreeMap<String, Vec<u8>> {
     use crate::{
         battlefield::{
@@ -654,10 +720,12 @@ pub(crate) fn tutorial_resources() -> BTreeMap<String, Vec<u8>> {
     files
 }
 
+#[cfg(test)]
 pub(crate) fn oversized_tutorial_tiles() -> Vec<u8> {
     (0..716 * 32).map(|i| ((i * 29 + i / 41 + 97) % 251) as u8).collect()
 }
 
+#[cfg(test)]
 pub(crate) fn bad_tutorial_resources(
     files: &BTreeMap<String, Vec<u8>>,
 ) -> Vec<(&'static str, Vec<u8>, &'static str)> {
@@ -748,4 +816,5 @@ pub(crate) fn bad_tutorial_resources(
     ]
 }
 
+#[cfg(test)]
 mod provenance;

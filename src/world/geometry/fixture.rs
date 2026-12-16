@@ -1,6 +1,11 @@
+//! Authored coordinates and movement rules for synthetic gameplay fixtures.
+
 use super::{validation::yard_offset, *};
 
 impl Geometry {
+    /// Construct integer geometry tables from authored formulas.
+    ///
+    /// Returns the fixture geometry tables.
     pub(crate) fn synthetic() -> Self {
         let directions = Direction::ALL.map(Direction::axis_steps);
         let quadrants: [(u16, u8); 4] = std::array::from_fn(|index| {
@@ -132,6 +137,7 @@ impl Geometry {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn visit_fixture_bytes(&self, mut visit: impl FnMut(&str, &[u8])) {
         macro_rules! words {
             ($label:expr, $values:expr) => {{

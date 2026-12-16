@@ -89,3 +89,40 @@ fn briefing_aborts_if_the_territory_destination_cannot_be_loaded() {
     assert_eq!(host.simulation.tick(), tick);
     assert_eq!(host.simulation.world().mission.house, House::Atreides);
 }
+
+#[test]
+fn gameplay_restart_discards_the_old_texture_before_starting_a_new_frame() {
+    use openburseg::world::geometry::Position;
+
+    let mut host = authored_mission();
+    assert_eq!(host.gameplay_texture, GameplayTexture::Battlefield);
+    let world = host.simulation.world_mut().unwrap();
+    let owner = world.mission.house.id();
+    world.houses[owner].technology |= 1 << 18;
+    world.houses[owner].power_produced = world.houses[owner].power_used;
+    assert!(world.update_radar());
+    for _ in 0..3 {
+        assert!(!world.advance_radar(&host.assets.radar, 20));
+    }
+    world.impact(
+        &host.assets,
+        1,
+        Position { x: 53 * 256 + 128, y: 65 * 256 + 128 },
+        host.assets.catalog.buildings[14].stats.max_health,
+        None,
+        &mut GameRandom::new([61, 89, 177]),
+    ).unwrap();
+    let tick = host.simulation.tick();
+    let uploads = host.texture.upload_count();
+    let idle = graphics::Frame { elapsed: 0.080, ..Default::default() };
+    {
+        let mut frame = pin!(host.step_frame());
+        let (flow, draw) = graphics::step(frame.as_mut(), idle);
+        assert!(matches!(flow, Poll::Ready(FrameFlow::Next)));
+        assert!(draw.is_none());
+    }
+    assert!(host.simulation.restart_requested());
+    assert_eq!(host.gameplay_texture, GameplayTexture::Unavailable);
+    assert_eq!(host.simulation.tick(), tick);
+    assert_eq!(host.texture.upload_count(), uploads);
+}

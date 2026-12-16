@@ -10,6 +10,9 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+/// Build graphical menus and title art from generated tiles.
+///
+/// Returns a complete fixture screen set.
 pub(super) fn screens() -> ScreenAssets {
     let colors = palette();
     let bank = |seed| TileBank {
@@ -108,6 +111,9 @@ pub(super) fn screens() -> ScreenAssets {
     }
 }
 
+/// Build an authored tutorial with one scene and a short caption.
+///
+/// Returns the scene, cursor art, and text assets.
 pub(super) fn tutorial() -> TutorialAssets {
     TutorialAssets {
         scenes: vec![Scene {
@@ -141,6 +147,7 @@ pub(super) fn tutorial() -> TutorialAssets {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn tutorial_compositor_assets() -> TutorialAssets {
     use crate::{
         battlefield::{

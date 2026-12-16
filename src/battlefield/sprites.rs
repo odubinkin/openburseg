@@ -968,7 +968,7 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) mod fixture;
 #[cfg(test)]
 mod format_tests;

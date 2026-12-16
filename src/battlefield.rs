@@ -677,8 +677,11 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl BuildingMarkerFrames {
+    /// Construct patterned marker frames.
+    ///
+    /// Returns the marker table used by the fixture atlas.
     pub(crate) fn synthetic() -> Self {
         Self {
             frames: std::array::from_fn(|frame| {

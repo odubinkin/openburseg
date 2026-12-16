@@ -98,3 +98,8 @@ Separate panel input and one gameplay tick from async presentation, then test th
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+- The frame coordinator preserves panel-transition short circuits. Ordinary frame reconciliation, product-panel polling, one 20 ms mission observation, and final presentation have explicit entry points. The existing presentation path still drains audio and selects outgoing fades in the same order.
+- The former texture flags started and reset together. Ordinary presentation was their only producer and set exactly one. The shared texture now has an explicit unavailable, battlefield, or panel state and is invalidated before asynchronous exits.
+- The in-memory presenter and authored asset fixtures cover a zero-time pointer edge, four catch-up ticks, neutral input, a click during an opening fade, resize, suspended actor halt, restart, and returning from a production panel. These cases use no device audio or extracted graphics. Existing local device and browser exercises passed as well.
+- The full run passed 713 library and 82 graphical host tests. Public graphical coverage ran 21 device-independent tests.

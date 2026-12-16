@@ -15,5 +15,16 @@ pub mod startup;
 pub mod tutorial;
 pub mod world;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 mod test_fixtures;
+
+/// Construct authored assets for the graphical host's device-independent tests.
+///
+/// Returns an entire in-memory asset set created from fixture definitions.
+#[doc(hidden)]
+#[cfg(feature = "test-support")]
+pub fn authored_host_assets() -> assets::GameAssets {
+    let mut assets = test_fixtures::mission_return_assets();
+    assets.radar.extend_authored_reveal();
+    assets
+}
