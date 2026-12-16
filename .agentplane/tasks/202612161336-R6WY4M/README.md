@@ -1,10 +1,11 @@
 ---
 id: "202612161336-R6WY4M"
 title: "Audition three Enhanced mixes in place of Classic"
-status: "DOING"
+result_summary: "Removed Classic and delivered three Enhanced mixes with local audition WAVs."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "target/audio-audition"
   findings:
     - "Mode changes preserve score, filter history and sample position. Clear retains the prior Enhanced signal."
-commit: null
+commit:
+  hash: "1a6e69e7b154d952e37fe2270201599f17b1fe0a"
+  message: "🧩 R6WY4M code: replace Classic with three live Enhanced listening profiles"
 comments:
   -
     author: "CODER"
     body: "Start: Retire Classic and implement the three listening profiles."
+  -
+    author: "CODER"
+    body: "Verified: Clear, Balanced and Warm live audio profiles, settings navigation and stock audio comparisons."
 events:
   -
     type: "status"
@@ -58,8 +64,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "723 tests passed. Visual checks, reference render identity, relative levels, clipping checks and diff checks passed."
+  -
+    type: "status"
+    at: "2026-12-16T13:40:04.651Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Clear, Balanced and Warm live audio profiles, settings navigation and stock audio comparisons."
 doc_version: 3
-doc_updated_at: "2026-12-16T13:40:01.808Z"
+doc_updated_at: "2026-12-16T13:40:04.652Z"
 doc_updated_by: "CODER"
 description: "Retire Classic, preserve a reference, and tune two smoother Enhanced profiles with live audition in the settings menu."
 sections:
