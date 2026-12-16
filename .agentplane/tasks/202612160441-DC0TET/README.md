@@ -1,10 +1,11 @@
 ---
 id: "202612160441-DC0TET"
 title: "Remove mission and modal descriptor capacity"
-status: "DOING"
+result_summary: "remove visual descriptor capacities"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "789bfded7541b69511eba5b54cc9dc923cb51576"
   findings:
     - "All 807 release workspace tests, including ignored cases, passed. Targeted tests cover more than 208 mission and 32 modal descriptors, complete sprite lifetimes, and the previous admission rule for terrain edits. Offline WASM packaging, the Node audio suite, and Chromium smoke passed. git diff --check passed."
-commit: null
+commit:
+  hash: "789bfded7541b69511eba5b54cc9dc923cb51576"
+  message: "🧩 DC0TET code: remove visual descriptor capacities"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: All 807 release workspace tests, including ignored cases, passed. Targeted tests cover more than 208 mission and 32 modal descriptors, complete sprite lifetimes, and the previous admission rule for terrain edits. Offline WASM packaging, the Node audio suite, and Chromium smoke passed. git diff --check passed."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "All 807 release workspace tests, including ignored cases, passed. Targeted tests cover more than 208 mission and 32 modal descriptors, complete sprite lifetimes, and the previous admission rule for terrain edits. Offline WASM packaging, the Node audio suite, and Chromium smoke passed. git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T05:16:30.979Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: All 807 release workspace tests, including ignored cases, passed. Targeted tests cover more than 208 mission and 32 modal descriptors, complete sprite lifetimes, and the previous admission rule for terrain edits. Offline WASM packaging, the Node audio suite, and Chromium smoke passed. git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:16:26.417Z"
+doc_updated_at: "2026-12-16T05:16:30.980Z"
 doc_updated_by: "CODER"
 description: "Allow every eligible logical object to render, preserve order and gameplay while exercising overflow and effects."
 sections:
