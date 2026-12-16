@@ -48,8 +48,20 @@ fn world_sprite_opaque_precedence_before_plane_priority() {
     assert_eq!(out.rgba, [0, 0, 0, 255, 200, 10, 10, 255, 10, 200, 10, 255]);
 }
 
-// Projection uses logical 8-subunit pixels and the original piece attributes.
-/// The painter used by the render module.
+#[cfg(test)]
+#[test]
+fn clipped_world_piece_samples_the_surviving_pixel_and_mask_entry() {
+    let mut out = Raster::new(2, 2);
+    let bytes: Vec<_> = (0..4u8)
+        .flat_map(|pixel| [47 + pixel, 91 - pixel, 233, 255])
+        .collect();
+    let mut occupied = [false; 4];
+    blit_world_piece(&mut out, (-1, -1), &bytes, 2, 2, &[false; 4], &mut occupied, false);
+    assert_eq!(&out.rgba[..4], &[50, 88, 233, 255]);
+    assert_eq!(&occupied, &[true, false, false, false]);
+}
+
+/// Projection using logical 8-subunit pixels and the original piece attributes.
 pub(super) struct Painter<'a> {
     /// The loaded game assets and tables used for this operation.
     pub(super) assets: &'a GameAssets,

@@ -89,6 +89,9 @@ pub struct SpritePiece {
 }
 
 impl SpritePiece {
+    /// Maximum RGBA bytes for the encoded 4 × 4 tile dimensions.
+    pub(crate) const MAX_RGBA_BYTES: usize = 32 * 32 * 4;
+
     /// Original per-piece world clipping and palette/flip composition.
     /// Explicit piece banks also retain their encoded reflection bits.
     ///
@@ -184,11 +187,29 @@ impl SpritePiece {
     /// Returns the RGBA with if it is available.
     pub(crate) fn rgba_with<'a>(
         self,
+        tile_at: impl FnMut(u16) -> Option<&'a [u8; 32]>,
+        color: impl FnMut(u8) -> [u8; 3],
+    ) -> Option<Vec<u8>> {
+        let mut out = vec![0; self.columns() * self.rows() * 8 * 8 * 4];
+        self.rgba_into(&mut out, tile_at, color)?;
+        Some(out)
+    }
+
+    /// Decode into reusable storage before publishing the piece.
+    ///
+    /// - `out` The caller's scratch buffer.
+    /// - `tile_at` Resolves a logical tile index.
+    /// - `color` Resolves an indexed color.
+    ///
+    /// Returns the completed RGBA slice if every tile was available.
+    pub(crate) fn rgba_into<'a, 'out>(
+        self,
+        out: &'out mut [u8],
         mut tile_at: impl FnMut(u16) -> Option<&'a [u8; 32]>,
         mut color: impl FnMut(u8) -> [u8; 3],
-    ) -> Option<Vec<u8>> {
+    ) -> Option<&'out [u8]> {
         let (w, h) = (self.columns() * 8, self.rows() * 8);
-        let mut out = vec![0; w * h * 4];
+        let out = out.get_mut(..w * h * 4)?;
         for y in 0..h {
             for x in 0..w {
                 let sx = if self.tile.flip_x() { w - 1 - x } else { x };

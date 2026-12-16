@@ -134,6 +134,7 @@ impl SpriteFrameSnapshot {
         let atlas = &assets.battlefield.atlas;
         occupied.resize(WIDTH * HEIGHT, false);
         occupied.fill(false);
+        let mut piece_pixels = [0; SpritePiece::MAX_RGBA_BYTES];
         for item in &self.pieces {
             let p = item.piece;
             let graphic = match &item.graphic {
@@ -147,7 +148,8 @@ impl SpriteFrameSnapshot {
             };
             // Static atlas references resolve at publication, not at
             // geometry preparation. Private descriptor graphics stay owned.
-            if let Some(rgba) = p.rgba_with(
+            if let Some(rgba) = p.rgba_into(
+                &mut piece_pixels,
                 |id| {
                     if matches!(item.id, DescriptorId::Ui(UiRole::Cursor | UiRole::Selection)) {
                         if let Some(banks) = &self.cursor_banks {
@@ -160,7 +162,7 @@ impl SpriteFrameSnapshot {
                 |color| crate::battlefield::color_rgb(atlas.palette[usize::from(p.tile.palette()) * 16 + usize::from(color)]),
             ) {
                 blit_world_piece(
-                    &mut painter.raster, item.position, &rgba, p.columns() * 8, p.rows() * 8,
+                    &mut painter.raster, item.position, rgba, p.columns() * 8, p.rows() * 8,
                     &painter.priority, occupied, p.tile.priority(),
                 );
             }
