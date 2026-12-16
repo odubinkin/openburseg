@@ -1,10 +1,11 @@
 ---
 id: "202612160441-WG6K56"
 title: "Share complete graphic updates across publications"
-status: "DOING"
+result_summary: "reuse immutable sources for repeated graphic updates"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "903cca182aff089d6c3ba4cbc65c7f06638c0192"
   findings:
     - "cargo test --offline --locked --lib presentation::live passed with a synthetic shared-buffer assertion and existing partial HUD and radar checks. Full release workspace tests passed all 807, including ignored cases. WASM packaging, three Node audio tests and the Chromium smoke passed. git diff --check passed and no game data was added."
-commit: null
+commit:
+  hash: "903cca182aff089d6c3ba4cbc65c7f06638c0192"
+  message: "🧩 WG6K56 code: reuse immutable sources for repeated graphic updates"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: cargo test --offline --locked --lib presentation::live passed with a synthetic shared-buffer assertion and existing partial HUD and radar checks. Full release workspace tests passed all 807, including ignored cases. WASM packaging, three Node audio tests and the Chromium smoke passed. git diff --check passed and no game data was added."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "cargo test --offline --locked --lib presentation::live passed with a synthetic shared-buffer assertion and existing partial HUD and radar checks. Full release workspace tests passed all 807, including ignored cases. WASM packaging, three Node audio tests and the Chromium smoke passed. git diff --check passed and no game data was added."
+  -
+    type: "status"
+    at: "2026-12-16T05:09:18.741Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: cargo test --offline --locked --lib presentation::live passed with a synthetic shared-buffer assertion and existing partial HUD and radar checks. Full release workspace tests passed all 807, including ignored cases. WASM packaging, three Node audio tests and the Chromium smoke passed. git diff --check passed and no game data was added."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:09:14.982Z"
+doc_updated_at: "2026-12-16T05:09:18.741Z"
 doc_updated_by: "CODER"
 description: "Share immutable replacements, preserve isolated patches and ensure all live animations, UI updates and effects can publish."
 sections:
