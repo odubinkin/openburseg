@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161209-GAM1PN",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T12:11:57.824Z",
+  "verdict": "pass",
+  "summary": "The game pointer stays visible on building panels while the native cursor stays hidden over the game window.",
+  "evaluated_sha": "7ac0b54b4695af8cca29e57bec10dc88caa91ed3",
+  "blueprint_digest": "0cb851bad755844ed33836e2537b5f6b38cf4b9adfcbb61144dd59d35a4b8560",
+  "findings": [
+    "The authored panel regression covers opening and closing fades and cached frames without extra texture uploads. All six pointer tests and the WASM compile check pass."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161209-GAM1PN/README.md",
+    "src/bin/host/tests/pointer.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

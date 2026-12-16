@@ -4,7 +4,7 @@ title: "Keep the game pointer in building menus"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -21,29 +21,26 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T12:11:19.775Z"
+  updated_at: "2026-12-16T12:12:03.394Z"
   updated_by: "CODER"
-  note: |-
-    Command: python3 tools/cargo_guard.py test --offline --locked -p openburseg --features graphical --bin openburseg
-    Result: pass
-    Evidence: 22 passed, 0 failed, 61 ignored by default.
-    Scope: graphical host, including the production regression for opening, cached and updated frames, closing, and battlefield return.
-
-    Command: python3 tools/cargo_guard.py test --offline --locked -p openburseg --features graphical --bin openburseg host::tests::pointer:: -- --include-ignored
-    Result: pass
-    Evidence: all 6 pointer tests passed.
-    Scope: authored production frames and stock cursor selection, window exit, and reentry.
-
-    Command: python3 tools/cargo_guard.py check --offline --locked -p openburseg --features graphical --bin openburseg --target wasm32-unknown-unknown
-    Result: pass
-    Evidence: the shared host compiled successfully.
-    Scope: browser target compilation.
-
-    Command: git diff --check
-    Result: pass
-    Evidence: no whitespace errors.
-    Scope: implementation and test diff.
+  note: "verified-202612161209-GAM1PN"
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T12:11:57.824Z"
+  updated_by: "EVALUATOR"
+  note: "The game pointer stays visible on building panels while the native cursor stays hidden over the game window."
+  evaluated_sha: "7ac0b54b4695af8cca29e57bec10dc88caa91ed3"
+  blueprint_digest: "0cb851bad755844ed33836e2537b5f6b38cf4b9adfcbb61144dd59d35a4b8560"
+  evidence_refs:
+    - ".agentplane/tasks/202612161209-GAM1PN/README.md"
+    - ".agentplane/tasks/202612161209-GAM1PN/quality/20261216-121157824-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612161209-GAM1PN/quality/20261216-121157824-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612161209-GAM1PN/quality/20261216-121157824-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612161209-GAM1PN/blueprint/resolved-snapshot.json"
+    - "src/bin/host/tests/pointer.rs"
+  findings:
+    - "The authored panel regression covers opening and closing fades and cached frames without extra texture uploads. All six pointer tests and the WASM compile check pass."
 commit: null
 comments:
   -
@@ -82,8 +79,14 @@ events:
       Result: pass
       Evidence: no whitespace errors.
       Scope: implementation and test diff.
+  -
+    type: "verify"
+    at: "2026-12-16T12:12:03.394Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612161209-GAM1PN"
 doc_version: 3
-doc_updated_at: "2026-12-16T12:11:19.834Z"
+doc_updated_at: "2026-12-16T12:12:03.458Z"
 doc_updated_by: "CODER"
 description: "Use the existing game pointer across production and Starport panel transitions and cached presentation frames."
 sections:
@@ -147,6 +150,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-16T12:12:03.394Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612161209-GAM1PN
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:11:19.834Z, excerpt_hash=sha256:269d80a6d31466e8431375fa95ef0fc579f65adb3e7be48b216a72a6861b8d75
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161209-GAM1PN/blueprint/resolved-snapshot.json
+    - old_digest: 0cb851bad755844ed33836e2537b5f6b38cf4b9adfcbb61144dd59d35a4b8560
+    - current_digest: 0cb851bad755844ed33836e2537b5f6b38cf4b9adfcbb61144dd59d35a4b8560
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161209-GAM1PN
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612161209-GAM1PN --result verified-202612161209-GAM1PN --commit 7ac0b54b4695af8cca29e57bec10dc88caa91ed3
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -224,6 +257,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-16T12:12:03.394Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612161209-GAM1PN
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:11:19.834Z, excerpt_hash=sha256:269d80a6d31466e8431375fa95ef0fc579f65adb3e7be48b216a72a6861b8d75
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161209-GAM1PN/blueprint/resolved-snapshot.json
+- old_digest: 0cb851bad755844ed33836e2537b5f6b38cf4b9adfcbb61144dd59d35a4b8560
+- current_digest: 0cb851bad755844ed33836e2537b5f6b38cf4b9adfcbb61144dd59d35a4b8560
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161209-GAM1PN
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612161209-GAM1PN --result verified-202612161209-GAM1PN --commit 7ac0b54b4695af8cca29e57bec10dc88caa91ed3
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
