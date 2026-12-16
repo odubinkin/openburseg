@@ -1,10 +1,11 @@
 ---
 id: "202612160441-5DBTZF"
 title: "Decouple runtime actor storage from game capacity"
-status: "DOING"
+result_summary: "store only issued admissions and keep gameplay quotas"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "7fb6fc9a461ddabfd904945a7805f9f1f768de65"
   findings:
     - "cargo test --offline --locked --lib world and the default workspace suite passed. The full release workspace passed 822 tests across all Cargo targets with ignored cases enabled. The WASM build, three Node audio tests and Chromium smoke passed. Synthetic and stock tests verify first-free issuance, stable operand resolution, resident-key ordering and unchanged production limits. Earlier aggregate counts in related task notes understated the printed Cargo totals by ten. git diff --check passed."
-commit: null
+commit:
+  hash: "7fb6fc9a461ddabfd904945a7805f9f1f768de65"
+  message: "🧩 5DBTZF code: store only issued admissions and keep gameplay quotas"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: cargo test --offline --locked --lib world and the default workspace suite passed. The full release workspace passed 822 tests across all Cargo targets with ignored cases enabled. The WASM build, three Node audio tests and Chromium smoke passed. Synthetic and stock tests verify first-free issuance, stable operand resolution, resident-key ordering and unchanged production limits. Earlier aggregate counts in related task notes understated the printed Cargo totals by ten. git diff --check passed."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "cargo test --offline --locked --lib world and the default workspace suite passed. The full release workspace passed 822 tests across all Cargo targets with ignored cases enabled. The WASM build, three Node audio tests and Chromium smoke passed. Synthetic and stock tests verify first-free issuance, stable operand resolution, resident-key ordering and unchanged production limits. Earlier aggregate counts in related task notes understated the printed Cargo totals by ten. git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T05:40:01.444Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: cargo test --offline --locked --lib world and the default workspace suite passed. The full release workspace passed 822 tests across all Cargo targets with ignored cases enabled. The WASM build, three Node audio tests and Chromium smoke passed. Synthetic and stock tests verify first-free issuance, stable operand resolution, resident-key ordering and unchanged production limits. Earlier aggregate counts in related task notes understated the printed Cargo totals by ten. git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:39:49.863Z"
+doc_updated_at: "2026-12-16T05:40:01.447Z"
 doc_updated_by: "CODER"
 description: "Represent gameplay capacity rules explicitly while separating backing storage from the original platform layout."
 sections:
