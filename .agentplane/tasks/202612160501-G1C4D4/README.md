@@ -1,10 +1,11 @@
 ---
 id: "202612160501-G1C4D4"
 title: "Keep the battlefield fault test effective with cached repaints"
-status: "DOING"
+result_summary: "Exercise raster validation after injecting invalid assets."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 12
+revision: 13
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "ef835c6b243572f882bfcf783aed8dabfb24561f"
   findings:
     - "The full native and Chromium checks passed after the test correction."
-commit: null
+commit:
+  hash: "d38b842cc83bd902cb1cd44191a1c4e042fc2f03"
+  message: "🧩 G1C4D4 task: record full test verification"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: All 806 native tests and the Chromium and Node audio suites pass with the test correction."
 events:
   -
     type: "status"
@@ -72,8 +78,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "The full release workspace run passed 806 tests including the previously failing host fault test. Packaged Chromium smoke and three Node audio tests passed. The diff modifies only test state when injecting invalid assets."
+  -
+    type: "status"
+    at: "2026-12-16T05:05:34.929Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: All 806 native tests and the Chromium and Node audio suites pass with the test correction."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:04:54.941Z"
+doc_updated_at: "2026-12-16T05:05:34.930Z"
 doc_updated_by: "CODER"
 description: "Invalidate the cached texture in the host test when injecting invalid live resources, then run all Rust and browser suites."
 sections:
