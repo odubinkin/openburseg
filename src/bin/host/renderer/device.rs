@@ -1,0 +1,335 @@
+//! Context-local indexed tile storage and explicit single-sample passes.
+use macroquad::prelude::*;
+use openburseg::{
+    battlefield::{color_rgb, TileRef},
+    presentation::live::scene::Tile,
+};
+use std::{collections::HashMap, rc::Rc};
+
+/// One-pixel gutter on each side of an eight-pixel tile.
+const PITCH: usize = 10;
+/// Portable power-of-two page extent.
+const SIDE: usize = 512;
+/// Number of whole tile slots along either axis.
+const ROW: usize = SIDE / PITCH;
+/// Maximum resident tile pages per pack.
+const PAGES: usize = 8;
+/// Upper bound for simultaneously live color surfaces.
+const BUDGET: u64 = 128 * 1024 * 1024;
+
+/// Validate dimensions before making any graphics calls.
+///
+/// - `size` Drawable pixel dimensions.
+/// - `count` Number of simultaneous RGBA8 surfaces.
+/// - `limit` Maximum supported side.
+///
+/// Returns the total allocation size or a recovery reason.
+pub fn footprint(size: (u32, u32), count: u32, limit: u32) -> Result<u64, &'static str> {
+    let (w, h) = size;
+    if w == 0 || h == 0 || w.max(h) > limit || count == 0 {
+        return Err("unsupported target extent");
+    }
+    u64::from(w)
+        .checked_mul(h.into())
+        .and_then(|n| n.checked_mul(4 * count as u64))
+        .filter(|&bytes| bytes <= BUDGET)
+        .ok_or("target budget exceeded")
+}
+
+/// A texture allocation and its matching camera.
+pub struct Surface {
+    /// Destination of this pass.
+    pub target: RenderTarget,
+    /// Projection with top row stored at texture coordinate zero.
+    camera: Camera2D,
+}
+
+impl Surface {
+    /// Allocate a checked nearest-sampled RGBA target.
+    ///
+    /// - `size` Pixel size after layout.
+    ///
+    /// Returns an initialized destination or the reason it cannot be created.
+    pub fn new(size: (u32, u32)) -> Result<Self, &'static str> {
+        footprint(size, 1, 4096)?;
+        let (w, h) = size;
+        let target = render_target(w, h);
+        target.texture.set_filter(FilterMode::Nearest);
+        let camera = Camera2D {
+            target: vec2(w as f32, h as f32) * 0.5,
+            zoom: vec2(2. / w as f32, 2. / h as f32),
+            render_target: Some(target.clone()),
+            ..Default::default()
+        };
+        let surface = Self { target, camera };
+        surface.pass(None, || {});
+        Ok(surface)
+    }
+    /// Bind, clear, submit and restore window state.
+    ///
+    /// - `shader` Optional replacement shader with blending disabled.
+    /// - `draw` Commands sampling other textures only.
+    pub fn pass(&self, shader: Option<&Material>, draw: impl FnOnce()) {
+        set_camera(&self.camera);
+        clear_background(BLANK);
+        if let Some(shader) = shader {
+            gl_use_material(shader);
+        }
+        draw();
+        gl_use_default_material();
+        set_default_camera();
+    }
+}
+
+/// Vertex attributes carry palette bank and priority as unnormalized bytes.
+const VERTEX: &str = r#"#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+attribute vec4 color0;
+uniform mat4 Projection;
+uniform mat4 Model;
+varying highp vec2 uv;
+varying lowp vec4 flags;
+void main() {
+ gl_Position=Projection*Model*vec4(position,1.0);
+ uv=texcoord;
+ flags=color0;
+}"#;
+
+/// Compile a portable replacement pipeline.
+///
+/// - `fragment` GLSL source for the pass.
+/// - `textures` Additional sampler names.
+///
+/// Returns a material or an initialization failure.
+pub fn shader(fragment: &str, textures: &[&str]) -> Result<Material, &'static str> {
+    load_material(
+        ShaderSource::Glsl {
+            vertex: VERTEX,
+            fragment,
+        },
+        MaterialParams {
+            textures: textures.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        },
+    )
+    .map_err(|_| "render shader unavailable")
+}
+
+/// Store index, priority and occupancy separately. Mode one paints the opaque
+/// backdrop of a covered cell even when both tile layers contain holes.
+pub const INDEX: &str = r#"#version 100
+precision highp float;
+varying highp vec2 uv;
+varying lowp vec4 flags;
+uniform sampler2D Texture;
+void main(){
+ float ink=floor(texture2D(Texture,uv).r*255.0+0.5);
+ if(flags.b>0.5){gl_FragColor=vec4(0.,0.,1.,1.);return;}
+ if(ink<0.5) discard;
+ gl_FragColor=vec4((flags.r*16.0+ink)/255.0,flags.g,1.,1.);
+}"#;
+
+/// Resolve first-opaque sprite priority before fetching the final palette color.
+pub const RESOLVE: &str = r#"#version 100
+precision highp float;
+varying highp vec2 uv;
+uniform sampler2D Texture;
+uniform sampler2D Sprites;
+uniform sampler2D Palette;
+void main(){
+ vec4 land=texture2D(Texture,uv);
+ vec4 piece=texture2D(Sprites,uv);
+ vec4 winner=(piece.b>0.5 && piece.g>=land.g)?piece:land;
+ float index=floor(winner.r*255.0+0.5);
+ gl_FragColor=winner.b<0.5?vec4(0.,0.,0.,1.):texture2D(Palette,vec2((index+0.5)/64.0,0.5));
+}"#;
+
+/// A stable region in the current pack's indexed pages.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Region {
+    /// Flat slot number across pages.
+    slot: Rc<usize>,
+    /// Palette and sampling flags for this instance.
+    pub attributes: TileRef,
+}
+
+impl Region {
+    /// Returns the unpadded texel rectangle for this tile.
+    fn rect(&self) -> Rect {
+        let slot = *self.slot % (ROW * ROW);
+        Rect::new(
+            (slot % ROW * PITCH + 1) as f32,
+            (slot / ROW * PITCH + 1) as f32,
+            8.,
+            8.,
+        )
+    }
+}
+
+/// Cumulative transfer counts, independent of window refresh.
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Transfers {
+    /// Upload operations including initial storage.
+    pub updates: usize,
+    /// Total bytes sent by the renderer.
+    pub bytes: usize,
+}
+
+/// One pack and context. Exact packed content identifies a tile revision.
+/// No slot is overwritten while a retained draw can reference it.
+pub struct Atlas {
+    /// Resident nearest-sampled pages.
+    pages: Vec<Texture2D>,
+    /// Runtime-only deduplication of packed source tiles.
+    slots: HashMap<[u8; 32], Rc<usize>>,
+    /// Slots released by the last retained draw under cache pressure.
+    free: Vec<usize>,
+    /// Palette lookup texture.
+    palette: Texture2D,
+    /// Last observed palette.
+    colors: [u16; 64],
+    /// Actual uploads, including initial allocations.
+    pub transfers: Transfers,
+}
+
+/// Expand source colors only on palette changes.
+///
+/// - `colors` Runtime palette banks.
+///
+/// Returns a packed row of opaque RGBA texels.
+fn palette_bytes(colors: &[u16; 64]) -> [u8; 256] {
+    let mut bytes = [255; 256];
+    for (pixel, &word) in bytes.chunks_exact_mut(4).zip(colors) {
+        pixel[..3].copy_from_slice(&color_rgb(word));
+    }
+    bytes
+}
+
+impl Atlas {
+    /// Create a new pack generation with no tile pages.
+    ///
+    /// - `colors` Initial palette.
+    ///
+    /// Returns a context-local resource owner.
+    pub fn new(colors: [u16; 64]) -> Self {
+        let palette = Texture2D::from_rgba8(64, 1, &palette_bytes(&colors));
+        palette.set_filter(FilterMode::Nearest);
+        Self {
+            pages: Vec::new(),
+            slots: HashMap::new(),
+            free: Vec::new(),
+            palette,
+            colors,
+            transfers: Transfers {
+                updates: 1,
+                bytes: 256,
+            },
+        }
+    }
+    /// Upload only a changed color row.
+    ///
+    /// - `colors` Current presentation palette.
+    pub fn recolor(&mut self, colors: [u16; 64]) {
+        if colors != self.colors {
+            self.palette
+                .update_from_bytes(64, 1, &palette_bytes(&colors));
+            self.colors = colors;
+            self.transfers.updates += 1;
+            self.transfers.bytes += 256;
+        }
+    }
+    /// Resolve packed source content, decoding only on first use.
+    ///
+    /// - `tile` Borrowed published image.
+    ///
+    /// Returns a stable tile handle or a capacity error.
+    pub fn region(&mut self, tile: Tile<'_>) -> Result<Region, &'static str> {
+        let attributes = tile.attributes;
+        if let Some(slot) = self.slots.get(tile.pixels) {
+            return Ok(Region {
+                slot: slot.clone(),
+                attributes,
+            });
+        }
+        if self.free.is_empty() && self.slots.len() == PAGES * ROW * ROW {
+            self.slots.retain(|_, slot| {
+                if Rc::strong_count(slot) > 1 {
+                    return true;
+                }
+                self.free.push(**slot);
+                false
+            });
+        }
+        let slot = self.free.pop().unwrap_or(self.slots.len());
+        let page = slot / (ROW * ROW);
+        if page >= PAGES {
+            return Err("atlas budget exceeded");
+        }
+        if page == self.pages.len() {
+            let bytes = SIDE * SIDE * 4;
+            let texture = Texture2D::from_rgba8(SIDE as u16, SIDE as u16, &vec![0; bytes]);
+            texture.set_filter(FilterMode::Nearest);
+            self.pages.push(texture);
+            self.transfers.bytes += bytes;
+            self.transfers.updates += 1;
+        }
+        let region = Region {
+            slot: Rc::new(slot),
+            attributes,
+        };
+        let rect = region.rect();
+        let mut image = Image::gen_image_color(8, 8, BLACK);
+        for (pixel, byte) in image.bytes.chunks_exact_mut(8).zip(tile.pixels) {
+            pixel[0] = byte >> 4;
+            pixel[4] = byte & 15;
+        }
+        self.pages[page].update_part(&image, rect.x as i32, rect.y as i32, 8, 8);
+        self.transfers.bytes += image.bytes.len();
+        self.transfers.updates += 1;
+        self.slots.insert(*tile.pixels, region.slot.clone());
+        Ok(region)
+    }
+
+    /// Submit one indexed quad with no reordering.
+    ///
+    /// - `region` Resident source and attributes.
+    /// - `at` Upper left destination in logical space.
+    /// - `backdrop` Paint the opaque background of covered terrain.
+    pub fn draw(&self, region: &Region, at: (i32, i32), backdrop: bool) {
+        let tile = region.attributes;
+        let flags = Color::from_rgba(tile.palette(), tile.priority() as u8, backdrop as u8, 255);
+        draw_texture_ex(
+            &self.pages[*region.slot / (ROW * ROW)],
+            at.0 as f32,
+            at.1 as f32,
+            flags,
+            DrawTextureParams {
+                source: Some(region.rect()),
+                flip_x: tile.flip_x(),
+                flip_y: tile.flip_y(),
+                ..Default::default()
+            },
+        );
+    }
+
+    /// Resolve two indexed layers into an opaque color target.
+    ///
+    /// - `material` Priority and palette shader.
+    /// - `ground` Terrain index surface.
+    /// - `sprites` Sprite index surface.
+    /// - `output` Distinct destination.
+    pub fn resolve(
+        &self,
+        material: &Material,
+        ground: &Surface,
+        sprites: &Surface,
+        output: &Surface,
+    ) {
+        material.set_texture("Sprites", sprites.target.texture.clone());
+        material.set_texture("Palette", self.palette.clone());
+        output.pass(Some(material), || {
+            draw_texture(&ground.target.texture, 0., 0., WHITE)
+        });
+    }
+}

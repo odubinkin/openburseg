@@ -1,4 +1,6 @@
 //! In-memory, synthetic release workload. No game files or capture output.
+#[path = "../src/bin/host/renderer/device.rs"]
+mod device;
 use macroquad::prelude::*;
 use openburseg::{
     presentation::live::{BattlefieldPaint, HEIGHT, WIDTH},
@@ -102,6 +104,7 @@ fn config() -> Conf {
 /// Check the actual offscreen transfer before measuring presentation.
 #[macroquad::main(config)]
 async fn main() {
+    sampling();
     let start = get_time();
     let assets = openburseg::authored_host_assets();
     let (w, h) = (WIDTH as f32, HEIGHT as f32);
@@ -220,4 +223,91 @@ async fn main() {
         info!("audit software run={} requested=vsync hz={:.2} prep_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} draws=120 updates={} bytes={} retained_texture_bytes={} gpu_time=unavailable",run,120000./intervals.iter().sum::<f64>(),prep*1000./120.,submit*1000./120.,intervals[59],intervals[113],intervals[118],updates,updates*WIDTH*HEIGHT*4,WIDTH*HEIGHT*4);
     }
     info!("audit complete");
+}
+
+/// Exercise all banks and reflections against independent coordinate formulas.
+fn sampling() {
+    use device::*;
+    use openburseg::{
+        battlefield::{color_rgb, TileRef},
+        presentation::live::scene::Tile,
+    };
+    assert!(footprint((0, 224), 1, 4096).is_err());
+    assert!(footprint((4096, 4096), 3, 4096).is_err());
+    assert!(footprint((u32::MAX, u32::MAX), 3, u32::MAX).is_err());
+    let index = shader(INDEX, &[]).unwrap();
+    let resolve = shader(RESOLVE, &["Sprites", "Palette"]).unwrap();
+    let base = Surface::new((32, 32)).unwrap();
+    let empty = Surface::new((32, 32)).unwrap();
+    let output = Surface::new((32, 32)).unwrap();
+    let ink = |x: usize, y: usize| ((x + 3 * y) % 16) as u8;
+    let pixels =
+        std::array::from_fn(|i| ink(2 * (i % 4), i / 4) * 16 + ink(2 * (i % 4) + 1, i / 4));
+    let palette = |phase: usize| {
+        std::array::from_fn(|i| {
+            let c = (i + phase) as u16;
+            (c % 8) << 1 | (c / 8 % 8) << 5 | (c * 3 % 8) << 9
+        })
+    };
+    let mut atlas = Atlas::new(palette(0));
+    let mut replacement = Atlas::new(palette(1));
+    // Place the tested region at the start of page two. Distinct coordinates
+    // in the first two bytes make every filler tile unique.
+    for n in 0..51u16 * 51 {
+        let mut filler = [0; 32];
+        filler[..2].copy_from_slice(&n.to_le_bytes());
+        replacement
+            .region(Tile {
+                attributes: TileRef(0),
+                pixels: &filler,
+            })
+            .unwrap();
+    }
+    for generation in 0..3 {
+        let current = if generation == 1 {
+            &mut replacement
+        } else {
+            &mut atlas
+        };
+        for phase in 0..2 {
+            let colors = palette(phase);
+            current.recolor(colors);
+            let before = current.transfers;
+            base.pass(Some(&index), || {
+                for bank in 0..4 {
+                    for flip in 0..4 {
+                        let attributes = TileRef((bank << 13) | (flip << 11));
+                        let region = current
+                            .region(Tile {
+                                attributes,
+                                pixels: &pixels,
+                            })
+                            .unwrap();
+                        let at = (flip as i32 * 8, bank as i32 * 8);
+                        current.draw(&region, at, true);
+                        current.draw(&region, at, false);
+                    }
+                }
+            });
+            if phase == 1 || generation == 2 {
+                assert_eq!(current.transfers, before);
+            }
+            current.resolve(&resolve, &base, &empty, &output);
+            let result = output.target.texture.get_texture_data();
+            for y in 0..32 {
+                for x in 0..32 {
+                    let sx = if x & 8 == 0 { x % 8 } else { 7 - x % 8 };
+                    let sy = if x & 16 == 0 { y % 8 } else { 7 - y % 8 };
+                    let n = ink(sx, sy) as usize;
+                    let rgb = color_rgb(colors[if n == 0 { 0 } else { 16 * (y / 8) + n }]);
+                    let start = (y * 32 + x) * 4;
+                    assert!(
+                        result.bytes[start..start + 4] == [rgb[0], rgb[1], rgb[2], 255],
+                        "sampling mismatch at {x},{y} phase {phase}"
+                    );
+                }
+            }
+        }
+    }
+    info!("audit indexed sampling passed");
 }
