@@ -1,10 +1,11 @@
 ---
 id: "202612161212-Q1WDZA"
 title: "Fix initial deployment zoom coverage classification"
-status: "DOING"
+result_summary: "Count initial deployment zoom in public coverage on Linux and macOS"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -55,11 +56,16 @@ quality_review:
     - "target/deployment-coverage-Q1WDZA-linux.log"
   findings:
     - "macOS and Linux LCOV each record three hits on the initial scaling call and zero on the explicit excluded return. The propagated error value and coverage checker are unchanged."
-commit: null
+commit:
+  hash: "d3aa4c1fad494275849a1823a84558bf79daee7b"
+  message: "🧩 Q1WDZA code: isolate the initial zoom coverage exclusion"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Public coverage and browser smoke passed locally; Linux and macOS both count the scale call and exclude only the unreachable return."
 events:
   -
     type: "status"
@@ -88,8 +94,15 @@ events:
       Result: pass
       Evidence: no whitespace errors.
       Scope: deployment zoom patch.
+  -
+    type: "status"
+    at: "2026-12-16T12:15:18.700Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Public coverage and browser smoke passed locally; Linux and macOS both count the scale call and exclude only the unreachable return."
 doc_version: 3
-doc_updated_at: "2026-12-16T12:15:00.498Z"
+doc_updated_at: "2026-12-16T12:15:18.701Z"
 doc_updated_by: "CODER"
 description: "Move the coverage exclusion from the initial scale call to its unreachable error return so the public coverage report counts successful zoom initialization."
 sections:
