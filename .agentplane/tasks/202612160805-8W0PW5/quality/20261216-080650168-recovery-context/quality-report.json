@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160805-8W0PW5",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T08:06:50.168Z",
+  "verdict": "pass",
+  "summary": "The plan and method documentation agree on preserving range semantics across generator migration.",
+  "evaluated_sha": "1f9fb27ef973a1c58169b5617db9f01b16e1c500",
+  "blueprint_digest": "3c2ba46c012a10a724158d177fb0e0e417dd727a19a593fd7008309d9d61be4d",
+  "findings": [
+    "The linked explanation quantifies gameplay impact and covers the full-span case. No runtime changes."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160805-8W0PW5/README.md",
+    "src/world/scripts.rs",
+    "docs/specs/refactoring-02.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
