@@ -1,10 +1,11 @@
 ---
 id: "202612160839-2JW2YA"
 title: "Extract explicit host frame phases"
-status: "DOING"
+result_summary: "Explicit host input, gameplay observation and presentation phases with one retained texture state"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "target/refactoring-02-host/full.log"
   findings:
     - "Texture states remain exclusive. Authored input and a fake presenter verify the same public host loop with an inactive audio queue; full local and existing browser checks pass."
-commit: null
+commit:
+  hash: "4d9c73365f8586c76562944ed284784d4ffdbec4"
+  message: "🧩 2JW2YA code: separate host input, observation and presentation phases"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: native reference, device-independent host scenarios and full native and browser suites passed."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Source checker, native replay, locked workspace, graphical suite, ignored extractor, public packaging, and full native and Chromium suites passed (713 library, 82 graphical host). Authored no-device cases prove pointer, resize, fade, halt, restart and panel return."
+  -
+    type: "status"
+    at: "2026-12-16T11:25:17.638Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: native reference, device-independent host scenarios and full native and browser suites passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T11:25:13.812Z"
+doc_updated_at: "2026-12-16T11:25:17.638Z"
 doc_updated_by: "CODER"
 description: "Separate panel input, one game tick and presentation decisions. Cover pointer edges and texture ownership through pauses, fades, restart and resize with authored device-independent tests."
 sections:
