@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160827-P63MG1",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T08:41:09.552Z",
+  "verdict": "pass",
+  "summary": "Browser distribution and local pack separation passed public and local verification.",
+  "evaluated_sha": "cbb2c78b7dbcf9a91fc2157e35b25752b63189e5",
+  "blueprint_digest": "4d275c0ace93274d3ed90745be8b751201a39b676f36a2c26e683a76dd301485",
+  "findings": [
+    "The clean checkout passed native and WASM builds and served only the allowlisted application inventory. The browser refused invalid input before opening audio and accepted the local pack through retry without an HTTP pack request."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160827-P63MG1/README.md",
+    "python3 tools/test_coverage.py public --offline --browser",
+    "python3 tools/test_coverage.py full --offline"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
