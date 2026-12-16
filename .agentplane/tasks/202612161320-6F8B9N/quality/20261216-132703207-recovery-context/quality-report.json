@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161320-6F8B9N",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T13:27:03.207Z",
+  "verdict": "pass",
+  "summary": "Both mode paths and application version verified locally.",
+  "evaluated_sha": "101e05ec7e1f67e562952fd4a010c909aebc1c10",
+  "blueprint_digest": "85e3a7a79435badbc18ae7198813f353e7d83e0264501acf1209305a099da810",
+  "findings": [
+    "Live switching preserves score timing and selection across bank switches."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161320-6F8B9N/README.md",
+    "cargo test --offline -p openburseg --features graphical",
+    "101e05e"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Classic approximates the console, without board-specific calibration."
+  ]
+}
