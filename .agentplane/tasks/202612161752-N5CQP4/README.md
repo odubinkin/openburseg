@@ -1,10 +1,11 @@
 ---
 id: "202612161752-N5CQP4"
 title: "Rendering 04 - Draw terrain and opaque priority on GPU"
-status: "DOING"
+result_summary: "Desktop and WebGL matched 70 terrain pictures and priority masks each, including cell edits and edges."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "src/bin/host/renderer/land.rs"
   findings:
     - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 4."
-commit: null
+commit:
+  hash: "16eb75f91f9142206a8587e3d8f320f2ed284291"
+  message: "🧩 N5CQP4 code: draw retained terrain with indexed priority and clipping"
 comments:
   -
     author: "CODER"
     body: "Start: Implement and validate Draw terrain and opaque priority on GPU with synthetic resources."
+  -
+    author: "CODER"
+    body: "Verified: Desktop and WebGL matched 70 terrain pictures and priority masks each, including cell edits and edges."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Desktop and WebGL matched 70 terrain pictures and priority masks each, including cell edits and edges."
+  -
+    type: "status"
+    at: "2026-12-16T18:07:26.289Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Desktop and WebGL matched 70 terrain pictures and priority masks each, including cell edits and edges."
 doc_version: 3
-doc_updated_at: "2026-12-16T18:07:22.475Z"
+doc_updated_at: "2026-12-16T18:07:26.290Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 04. Compare both layers at offsets, edges, shroud changes and incremental updates. Preserve data-free distribution."
 sections:
