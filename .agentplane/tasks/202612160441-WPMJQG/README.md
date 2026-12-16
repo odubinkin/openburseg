@@ -1,10 +1,11 @@
 ---
 id: "202612160441-WPMJQG"
 title: "Decouple display cadence from host frame stalls"
-status: "DOING"
+result_summary: "carry bounded tick backlog across host frames"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "088d1808d71c5d4a01c5d5000ecd66be609e2c8b"
   findings:
     - "All 808 release workspace tests including ignored cases passed. Fixed 20 ms ticks keep bounded backlog with a five-tick presentation budget. Synthetic tests cover fractional input time and recovery after a stall. The WASM release, Node audio tests and full Chromium smoke passed. git diff --check passed."
-commit: null
+commit:
+  hash: "088d1808d71c5d4a01c5d5000ecd66be609e2c8b"
+  message: "🧩 WPMJQG code: carry bounded tick backlog across host frames"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: All 808 release workspace tests including ignored cases passed. Fixed 20 ms ticks keep bounded backlog with a five-tick presentation budget. Synthetic tests cover fractional input time and recovery after a stall. The WASM release, Node audio tests and full Chromium smoke passed. git diff --check passed."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "All 808 release workspace tests including ignored cases passed. Fixed 20 ms ticks keep bounded backlog with a five-tick presentation budget. Synthetic tests cover fractional input time and recovery after a stall. The WASM release, Node audio tests and full Chromium smoke passed. git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T05:18:49.243Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: All 808 release workspace tests including ignored cases passed. Fixed 20 ms ticks keep bounded backlog with a five-tick presentation budget. Synthetic tests cover fractional input time and recovery after a stall. The WASM release, Node audio tests and full Chromium smoke passed. git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:18:45.478Z"
+doc_updated_at: "2026-12-16T05:18:49.243Z"
 doc_updated_by: "CODER"
 description: "Preserve the deterministic simulation step and handle bounded catch-up without dropping effects or edge input."
 sections:
