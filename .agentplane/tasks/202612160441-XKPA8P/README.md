@@ -1,10 +1,11 @@
 ---
 id: "202612160441-XKPA8P"
 title: "Avoid copying in-memory assets at startup"
-status: "DOING"
+result_summary: "borrow asset payloads during decoding"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "1295c5612248e30b7b7dee931d01722aae50fcc1"
   findings:
     - "cargo test --offline --locked --lib assets and cargo test --offline --locked --workspace passed. A synthetic test verifies the decoded view points to the original allocation, owned reads remain independent, and path and size validation remain active. Eager startup validation remains in place. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
-commit: null
+commit:
+  hash: "1295c5612248e30b7b7dee931d01722aae50fcc1"
+  message: "🧩 XKPA8P code: borrow asset payloads during decoding"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: cargo test --offline --locked --lib assets and cargo test --offline --locked --workspace passed. A synthetic test verifies the decoded view points to the original allocation, owned reads remain independent, and path and size validation remain active. Eager startup validation remains in place. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "cargo test --offline --locked --lib assets and cargo test --offline --locked --workspace passed. A synthetic test verifies the decoded view points to the original allocation, owned reads remain independent, and path and size validation remain active. Eager startup validation remains in place. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T04:54:52.662Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: cargo test --offline --locked --lib assets and cargo test --offline --locked --workspace passed. A synthetic test verifies the decoded view points to the original allocation, owned reads remain independent, and path and size validation remain active. Eager startup validation remains in place. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T04:54:48.935Z"
+doc_updated_at: "2026-12-16T04:54:52.662Z"
 doc_updated_by: "CODER"
 description: "Borrow memory pack payloads and keep eager validation and diagnostics."
 sections:
