@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160441-804MC9",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T05:12:37.833Z",
+  "verdict": "pass",
+  "summary": "make production panel phases explicit",
+  "evaluated_sha": "3634c1af0ee075b5007586c361e8c9c777a14f51",
+  "blueprint_digest": "f9825d269ae509c69d5dd2dcc9875a4e073a1f070f31253bbb37875952f1fea5",
+  "findings": [
+    "The full release workspace passed all 807 tests after correcting a test file line budget. Panel openings, returns, selection, fault recovery and frozen simulation checks ran with local assets. The WASM release, Chromium gameplay/audio smoke and Node audio tests passed. The source checker and git diff --check passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160441-804MC9/README.md",
+    "src/bin/host/entry.rs",
+    "3634c1af0ee075b5007586c361e8c9c777a14f51"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
