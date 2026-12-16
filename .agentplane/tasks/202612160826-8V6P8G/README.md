@@ -1,10 +1,11 @@
 ---
 id: "202612160826-8V6P8G"
 title: "Replace data-shaped fixtures and audit source provenance"
-status: "DOING"
+result_summary: "Replaced data-shaped fixtures and verified source, generated data and application provenance"
+status: "DONE"
 priority: "high"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -47,11 +48,16 @@ quality_review:
     - "python3 tools/test_coverage.py full --offline"
   findings:
     - "Authored geometry is validated through the same boundaries as local assets. The clean release and test inventory has no confirmed copied game fragment, with matching geometry, format headers, independently generated fixtures and linked third-party constants reviewed in context."
-commit: null
+commit:
+  hash: "8defa9c607f1a2cf804abf3bdf5e0c666a50c174"
+  message: "🧩 8V6P8G code: validate authored geometry and audit data provenance"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: authored geometry, the provenance checks and the separate local audit passed with clean native and browser builds."
 events:
   -
     type: "status"
@@ -66,8 +72,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Passed the locked source checker, Rust workspace, graphical host and extractor including ignored tests. Public --browser passed from a clean Git snapshot without assets or ROM alongside a native release build and the data-free WASM build. The local source audit compared 5586 literals, the separate generated fixture audit compared 1292 buffers, and the release and test inventory audit compared 19 files. Reviewed the material location groups against independent geometry, authenticated local inputs, source format schemas and exact constants found in dependency archives. Full offline coverage passed on the stable revision with 684 library tests, 81 native host tests, Chromium file retry, live camera input and FM/PCM playback. Five data-free provenance regression tests and git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T09:13:34.685Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: authored geometry, the provenance checks and the separate local audit passed with clean native and browser builds."
 doc_version: 3
-doc_updated_at: "2026-12-16T09:13:31.069Z"
+doc_updated_at: "2026-12-16T09:13:34.685Z"
 doc_updated_by: "CODER"
 description: "Implement the fixture and provenance requirements in P0 of docs/specs/refactoring-02.md. Derive fixed geometry from grid semantics, validate authored configurable inputs, add data-independent source checks and a transient local comparison audit with synthetic regression cases."
 sections:
