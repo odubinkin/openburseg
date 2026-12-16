@@ -1,10 +1,11 @@
 ---
 id: "202612160839-VRRQRF"
 title: "Bound transport and Fremen searches on the old RNG"
-status: "DOING"
+result_summary: "Bounded transport and nested Fremen searches while preserving transactional failure and normal draws."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "47e8d4e2f59f; controlled draw and 18,432 feasibility cases; native replay; comprehensive local and public verification"
   findings:
     - "Normal coordinate draws and candidate checks remain identical. Sparse row-major fallback bias is measured. Genuine failure preserves the RNG and Palace charge, and the music redraw cap is unchanged."
-commit: null
+commit:
+  hash: "47e8d4e2f59f18b22a9b4c9040b087bf35987e17"
+  message: "🧩 VRRQRF code: bound transport and Fremen coordinate searches"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Bounded search, controlled music, old-stream native replay and full checks passed."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Controlled tests verify coordinate modes 0–5, five-pass modes 6/7, true empty and visible-only outcomes, scan order, 18,432 rectangle cases, the nested budget, rollback and music redraw 4,096. Sparse/saturated counts and the unchanged native old-stream replay passed. Source checker, workspace, graphical host, ignored extractor, public browser and full local suite passed with 709 library and 81 host tests."
+  -
+    type: "status"
+    at: "2026-12-16T10:55:34.750Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Bounded search, controlled music, old-stream native replay and full checks passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T10:55:24.948Z"
+doc_updated_at: "2026-12-16T10:55:34.752Z"
 doc_updated_by: "CODER"
 description: "Preserve candidate predicates, coordinate draw order and rollback. Bound random probes and use deterministic single scans for transport and group origin. Establish feasibility and observe fallback distribution before the generator switch."
 sections:
