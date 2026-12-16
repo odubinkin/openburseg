@@ -255,87 +255,69 @@ impl MissionEntry {
     }
 }
 
-/// The loaded mission remains black until the common art, terrain and
-/// palette observations finish. This state advances the display callback
-/// without running the suspended input tail or actor pass.
+/// Ordered work needed to restore the already decoded battlefield art.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReturnPhase {
+    /// Restore the battlefield banks and prepare geometry.
+    Restore,
+    /// Restore marker art before observing its periodic update.
+    Marker,
+    /// Publish the prepared battlefield.
+    Publish,
+    /// The next observation can resume the caller.
+    Complete,
+}
+
+/// Battlefield publication while the actor and input pass are suspended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissionReturnLoading {
-    /// The remaining stored for this mission return loading.
-    remaining: usize,
-    /// The mission observations stored for this mission return loading.
-    mission_observations: usize,
-    /// The marker observation stored for this mission return loading.
-    marker_observation: usize,
-    /// Whether settings applies to this mission return loading.
+    /// The next restoration phase to observe.
+    phase: ReturnPhase,
+    /// Whether the suspended caller is the Settings menu.
     settings: bool,
 }
 
 impl MissionReturnLoading {
-    /// Construct the mission return loading with the supplied initial state.
+    /// Start the return to a battlefield already loaded in memory.
     ///
-    /// - `assets` The loaded game assets and tables used for this operation.
-    /// - `refresh_frigate` Whether to refresh frigate.
-    /// - `settings` Whether settings applies to this operation.
+    /// - `settings` Whether to restore the Settings-specific cursor.
     ///
-    /// Returns the constructed mission return loading.
-    pub(crate) fn new(assets: &crate::assets::GameAssets, refresh_frigate: bool, settings: bool) -> Self {
-        use crate::battlefield::{BuildingMarkerFrames, TILE_BYTES};
-        let terrain = &assets.screens.tiles[&4].chunks;
-        let mut loaded_tiles = 0;
-        let marker_batch = terrain
-            .iter()
-            .position(|chunk| {
-                loaded_tiles += usize::from(chunk.declared) / TILE_BYTES;
-                loaded_tiles > usize::from(BuildingMarkerFrames::FIRST)
-            })
-            .expect("stock selector four includes the owner marker tiles");
-        let mission_observations = usize::from(refresh_frigate) + terrain.len() + 1;
-        Self {
-            remaining: assets.battlefield.atlas.common.len() + mission_observations,
-            mission_observations,
-            marker_observation: terrain.len() + 1 - marker_batch,
-            settings,
-        }
+    /// Returns a pending battlefield publication.
+    pub(crate) fn new(settings: bool) -> Self {
+        Self { phase: ReturnPhase::Restore, settings }
     }
 
-    /// Check the mission assets starting condition for the mission return loading.
+    /// Check whether this observation restores the battlefield banks.
     ///
-    /// Returns whether the mission assets starting test or action succeeded.
+    /// Returns whether bank restoration is due.
     pub fn mission_assets_starting(&self) -> bool {
-        self.remaining == self.mission_observations
+        self.phase == ReturnPhase::Restore
     }
 
-    /// Check the settings condition for the mission return loading.
+    /// Check whether the return came from Settings.
     ///
-    /// Returns whether the settings test or action succeeded.
+    /// Returns whether to restore the Settings-specific cursor.
     pub(crate) fn settings(&self) -> bool {
         self.settings
     }
 
-    /// Check the loading mission assets condition for the mission return loading.
+    /// Advance one restoration phase in presentation order.
     ///
-    /// Returns whether the loading mission assets test or action succeeded.
-    pub(crate) fn loading_mission_assets(&self) -> bool {
-        self.remaining <= self.mission_observations
-    }
-
-    /// Check the observe condition for the mission return loading.
+    /// - `simulation` The suspended mission.
     ///
-    /// - `simulation` The simulation to update.
-    ///
-    /// Returns whether the observe test or action succeeded.
+    /// Returns whether the battlefield is ready to present.
     pub fn observe(&mut self, simulation: &mut crate::world::scheduler::MissionSimulation) -> bool {
-        if self.remaining == 0 {
-            return true;
-        }
-        if self.remaining == self.marker_observation {
-            // Queue service restores the base image before the periodic
-            // callback, which may replace it on this same observation.
-            simulation.restore_loaded_marker();
-        }
+        self.phase = match self.phase {
+            ReturnPhase::Restore => ReturnPhase::Marker,
+            ReturnPhase::Marker => {
+                simulation.restore_loaded_marker();
+                ReturnPhase::Publish
+            }
+            ReturnPhase::Publish => ReturnPhase::Complete,
+            ReturnPhase::Complete => return true,
+        };
         simulation.modal_gameplay_display_tick();
-        self.remaining -= 1;
-        self.remaining == 0
+        self.phase == ReturnPhase::Complete
     }
 }
 
@@ -655,25 +637,18 @@ mod tests {
     }
 
     #[test]
-    fn returning_to_the_battlefield_loads_common_art_before_mission_assets() {
+    fn returning_to_the_battlefield_restores_and_publishes_in_three_observations() {
         let assets = test_fixtures::mission_return_assets();
-        for refresh_frigate in [false, true] {
+        for settings in [false, true] {
             let mut sim = simulation(&assets);
-            let mut loading = MissionReturnLoading::new(&assets, refresh_frigate, !refresh_frigate);
-            let mission_observations = 8 + usize::from(refresh_frigate);
-            assert_eq!(loading.settings(), !refresh_frigate);
-            assert!(!loading.loading_mission_assets());
-            assert!(!loading.mission_assets_starting());
-            assert!(!loading.observe(&mut sim));
-            assert!(loading.loading_mission_assets());
+            let mut loading = MissionReturnLoading::new(settings);
+            assert_eq!(loading.settings(), settings);
             assert!(loading.mission_assets_starting());
-            for observation in 1..=mission_observations {
-                assert_eq!(
-                    loading.observe(&mut sim),
-                    observation == mission_observations
-                );
-                assert!(!loading.mission_assets_starting());
-            }
+            assert!(!loading.observe(&mut sim));
+            assert_eq!(loading.phase, ReturnPhase::Marker);
+            assert!(!loading.observe(&mut sim));
+            assert_eq!(loading.phase, ReturnPhase::Publish);
+            assert!(loading.observe(&mut sim));
             assert!(loading.observe(&mut sim));
             assert_eq!(sim.game_tick(), 17);
         }

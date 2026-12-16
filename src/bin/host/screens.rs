@@ -128,31 +128,6 @@ impl Host {
             let mut resumed = false;
             // A screen transition discards ticks left in this render frame.
             while self.pause_clock.take_tick() {
-                if let Some(load) = self.return_loading.as_mut() {
-                    if self.sprite_frames.observe_return_loading(
-                        load,
-                        &self.assets,
-                        &mut self.simulation,
-                        &self.control,
-                        &mut self.camera,
-                        &mut self.navigation,
-                        Some([
-                            gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D]),
-                            gameplay_directions([
-                                KeyCode::Up,
-                                KeyCode::Down,
-                                KeyCode::Left,
-                                KeyCode::Right,
-                            ]),
-                        ]),
-                    ) {
-                        self.return_loading = None;
-                        self.pause_clock.clear();
-                        self.pause_edges = 0;
-                        break;
-                    }
-                    continue;
-                }
                 let buttons = held | std::mem::take(&mut self.pause_edges);
                 if let Some(menu) = self.pause_menu.as_mut() {
                     let revealing = menu.revealing_mission();
@@ -206,8 +181,7 @@ impl Host {
                                 }
                             }
                             if !revealing && menu.revealing_mission() {
-                                self.return_loading =
-                                    Some(self.simulation.return_loading(&self.assets));
+                                self.restore_battlefield(panel_transition::MenuReturn::Settings);
                                 self.pause_clock.clear();
                                 self.pause_edges = 0;
                                 break;
@@ -372,11 +346,6 @@ impl Host {
             }
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
-            }
-            if self.return_loading.is_some() {
-                clear_background(BLACK);
-                view.finish_frame(false).await;
-                return FrameFlow::Next;
             }
             if self.finale.is_some() {
                 self.finale_clock.clear();

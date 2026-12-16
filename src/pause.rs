@@ -535,7 +535,12 @@ impl PauseMenu {
         };
         // The black wrapper reads only the first 33 displayed colors.
         shadow[..33].copy_from_slice(&self.colors[..33]);
-        let fade = PaletteFade::new(shadow, [0; 64], self.fade_delay());
+        let delay = if self.screen == Screen::Options && outcome == Outcome::Resume {
+            1
+        } else {
+            self.fade_delay()
+        };
+        let fade = PaletteFade::new(shadow, [0; 64], delay);
         self.exit_fade = Some((fade, outcome));
     }
     /// Apply the feedback operation to the pause menu.
@@ -842,7 +847,7 @@ impl PauseMenu {
             if outcome == Outcome::Resume && !self.startup {
                 simulation.prepare_pause_reveal(assets);
                 let palette = assets.battlefield.atlas.palette;
-                self.mission_reveal = Some(PaletteFade::new(palette, palette, MISSION_FADE_DELAY));
+                self.mission_reveal = Some(PaletteFade::new(palette, palette, 1));
                 return Ok(Outcome::Active);
             }
             return Ok(outcome);

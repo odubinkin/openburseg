@@ -57,7 +57,7 @@ fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
     assert_eq!(sim.game_tick(), 17);
 
     let still_visible = frames.published().unwrap().clone();
-    let mut loading = sim.return_loading(&assets);
+    let mut loading = sim.return_loading();
     let mut completed = false;
     for _ in 0..16 {
         let previous = frames.prepared().unwrap().clone();

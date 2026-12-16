@@ -44,6 +44,25 @@ fn observe(host: &mut Host, input: graphics::Frame) {
     ));
 }
 
+fn assert_prompt_visible_return(host: &mut Host, frozen: u64) {
+    let mut blank = 0;
+    let frame = graphics::Frame::default();
+    for _ in 0..12 {
+        if host.simulation.tick() > frozen {
+            break;
+        }
+        let mut task = pin!(host.step_frame());
+        let (result, draw) = graphics::step(task.as_mut(), frame);
+        assert!(result.is_pending());
+        if draw.is_none_or(|picture| !picture.pixels.chunks_exact(4).any(|px| px[..3] != [0; 3])) {
+            blank += 1;
+        }
+        assert!(matches!(graphics::step(task.as_mut(), frame).0, Poll::Ready(FrameFlow::Next)));
+    }
+    assert!(host.simulation.tick() > frozen, "menu return took longer than 12 frames");
+    assert!(blank <= 2, "menu return presented {blank} black frames");
+}
+
 #[test]
 #[ignore = "requires locally extracted settings and battlefield graphics and a native audio device"]
 fn gameplay_settings_pause_the_actor_pass_and_resume_after_loading() {
@@ -75,17 +94,8 @@ fn gameplay_settings_pause_the_actor_pass_and_resume_after_loading() {
     assert_eq!(host.simulation.tick(), frozen);
 
     observe(&mut host, pause);
-    let mut saw_loading = false;
-    for _ in 0..100 {
-        saw_loading |= host.return_loading.is_some();
-        if host.simulation.tick() > frozen {
-            break;
-        }
-        observe(&mut host, idle);
-    }
-    assert!(saw_loading);
+    assert_prompt_visible_return(&mut host, frozen);
     assert!(host.pause_menu.is_none());
-    assert!(host.return_loading.is_none());
     assert!(host.simulation.tick() > frozen);
     assert!(!host.simulation.sound_preferences().music);
 }
@@ -121,15 +131,7 @@ fn mouse_opens_the_yard_and_the_exit_card_returns_through_the_mission_reveal() {
     assert!(host.control.panel.is_none());
     assert_eq!(host.simulation.tick(), frozen);
 
-    let mut saw_loading = false;
-    for _ in 0..100 {
-        saw_loading |= host.return_loading.is_some();
-        if host.simulation.tick() > frozen {
-            break;
-        }
-        observe(&mut host, idle);
-    }
-    assert!(saw_loading);
+    assert_prompt_visible_return(&mut host, frozen);
     assert!(host.simulation.tick() > frozen);
     assert!(host.shown_panel.is_none());
     assert!(host.modal_projection.is_none());
@@ -258,16 +260,7 @@ fn mouse_market_purchase_closes_starport_and_keeps_the_debit_after_the_reveal() 
     assert_eq!(host.simulation.world().starport_stock[9], Some(2));
     assert_eq!(host.simulation.tick(), frozen);
 
-    let idle = graphics::Frame::default();
-    let mut saw_loading = false;
-    for _ in 0..100 {
-        saw_loading |= host.return_loading.is_some();
-        if host.simulation.tick() > frozen {
-            break;
-        }
-        observe(&mut host, idle);
-    }
-    assert!(saw_loading);
+    assert_prompt_visible_return(&mut host, frozen);
     assert!(host.simulation.tick() > frozen);
     assert!(host.shown_panel.is_none());
     assert_eq!(

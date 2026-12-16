@@ -308,21 +308,11 @@ impl MissionSimulation {
         self.session_display_tick = self.session_display_tick.wrapping_add(elapsed);
     }
 
-    /// Return the loading.
+    /// Restore the battlefield after a paused menu.
     ///
-    /// - `assets` The loaded game assets and tables used for this operation.
-    ///
-    /// Returns the loading.
-    pub fn return_loading(&self, assets: &GameAssets) -> crate::presentation::palette::MissionReturnLoading {
-        use super::super::map::MissionSprite;
-        let refresh_frigate = self.suspended_panel.is_none_or(|panel| {
-            panel.continuation == PanelContinuation::Starport
-        }) && self.world.starport.frigate.is_some_and(|ship| {
-            self.world.map.sprite_publication(MissionSprite::Body(ship)).is_some()
-        });
-        crate::presentation::palette::MissionReturnLoading::new(
-            assets, refresh_frigate, self.suspended_panel.is_none(),
-        )
+    /// Returns the pending publication for the suspended caller.
+    pub fn return_loading(&self) -> crate::presentation::palette::MissionReturnLoading {
+        crate::presentation::palette::MissionReturnLoading::new(self.suspended_panel.is_none())
     }
 
     /// Restore the loaded marker.
@@ -823,10 +813,7 @@ mod tests {
         assert!(control.panel.is_none());
         sim.world.map.restore_common_frigate_graphics();
         assert_eq!(sim.world.map.frigate_variant(), Some(3));
-        assert_eq!(
-            sim.return_loading(&assets),
-            crate::presentation::palette::MissionReturnLoading::new(&assets, true, false)
-        );
+        assert!(!sim.return_loading().settings());
         assert!(!sim.prepare_panel_reveal(&assets, &mut control));
         assert_eq!(sim.world.map.frigate_variant(), Some(variant));
         assert_eq!(sim.restore_panel_input(&assets, &mut control), Ok(true));

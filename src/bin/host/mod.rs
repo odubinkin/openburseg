@@ -15,7 +15,7 @@ use openburseg::{
             navigation::{Button, Navigation},
             Camera, HEIGHT, WIDTH,
         },
-        palette::{FadeDirection, MissionEntry, MissionReturnLoading, ModalWindow, RasterFade},
+        palette::{FadeDirection, MissionEntry, ModalWindow, RasterFade},
         Raster,
     },
     world::{
@@ -41,8 +41,6 @@ mod screens;
 struct Host {
     /// Accumulator for palette fades and return loading.
     fade_clock: FrameClock,
-    /// Pending restoration of mission graphics and retained input.
-    return_loading: Option<MissionReturnLoading>,
     /// Whether the first panel observation still needs to show its palette.
     panel_palette_pending: bool,
     /// Active palette transition between the battlefield and structure panel.
@@ -292,7 +290,6 @@ async fn start(
     let shown_panel = None;
     let panel_fade = None;
     let panel_palette_pending = false;
-    let return_loading: Option<MissionReturnLoading> = None;
     let fade_clock = FrameClock::default();
     if !direct {
         match startup_host::run(&assets, &mut simulation, &mut audio, &texture).await {
@@ -362,7 +359,6 @@ async fn start(
         shown_panel,
         panel_fade,
         panel_palette_pending,
-        return_loading,
         fade_clock,
     })
 }

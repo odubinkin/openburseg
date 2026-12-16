@@ -29,6 +29,15 @@ pub(super) struct PanelFade {
     pub(super) fade: RasterFade,
 }
 
+/// Caller whose battlefield state needs restoring.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum MenuReturn {
+    /// Settings and its retained cursor state.
+    Settings,
+    /// A product or Starport panel with a suspended input pass.
+    Production,
+}
+
 /// Input and rendering work permitted after observing the transition.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PanelFrameState {
@@ -85,6 +94,48 @@ impl Host {
         )
     }
 
+    /// Prepare and publish the restored battlefield within this host frame.
+    ///
+    /// - `caller` Which menu suspended the battlefield.
+    pub(super) fn restore_battlefield(&mut self, caller: MenuReturn) {
+        if caller == MenuReturn::Production {
+            if self
+                .simulation
+                .prepare_loaded_panel_reveal(&self.assets, &mut self.control)
+            {
+                self.sprite_frames.hide_panel_restriction();
+            }
+            if self
+                .shown_panel
+                .is_some_and(|id| self.panel_window(id) == ModalWindow::Starport)
+            {
+                self.sprite_frames.refresh_cursor(
+                    &self.assets,
+                    self.simulation.world(),
+                    self.camera,
+                    &self.control,
+                    &self.navigation,
+                );
+            }
+        }
+        let mut loading = self.simulation.return_loading();
+        let directions = Some([
+            gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D]),
+            gameplay_directions([KeyCode::Up, KeyCode::Down, KeyCode::Left, KeyCode::Right]),
+        ]);
+        // Restore the banks, marker and picture in order without waiting
+        // between observations for resources that are already in memory.
+        while !self.sprite_frames.observe_return_loading(
+            &mut loading,
+            &self.assets,
+            &mut self.simulation,
+            &self.control,
+            &mut self.camera,
+            &mut self.navigation,
+            directions,
+        ) {}
+    }
+
     /// Advance panel fades and battlefield loading before gameplay input.
     ///
     /// - `frame_time` Wall-clock seconds reported by the graphical host.
@@ -104,64 +155,6 @@ impl Host {
         // credit and idle RNG work while still observing display interrupts.
         let mut switch_ready = false;
         let mut transition_only = false;
-        if let Some(load) = self.return_loading.as_mut() {
-            self.fade_clock.add_frame(frame_time);
-            while self.fade_clock.take_tick() {
-                if load.mission_assets_starting() {
-                    if self
-                        .simulation
-                        .prepare_loaded_panel_reveal(&self.assets, &mut self.control)
-                    {
-                        self.sprite_frames.hide_panel_restriction();
-                    }
-                    if self.shown_panel.is_some_and(|id| {
-                        panel_window_for(self.simulation.world(), id) == ModalWindow::Starport
-                    }) {
-                        self.sprite_frames.refresh_cursor(
-                            &self.assets,
-                            self.simulation.world(),
-                            self.camera,
-                            &self.control,
-                            &self.navigation,
-                        );
-                    }
-                }
-                if self.sprite_frames.observe_return_loading(
-                    load,
-                    &self.assets,
-                    &mut self.simulation,
-                    &self.control,
-                    &mut self.camera,
-                    &mut self.navigation,
-                    Some([
-                        gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D]),
-                        gameplay_directions([
-                            KeyCode::Up,
-                            KeyCode::Down,
-                            KeyCode::Left,
-                            KeyCode::Right,
-                        ]),
-                    ]),
-                ) {
-                    switch_ready = true;
-                    break;
-                }
-            }
-            for command in self.simulation.take_sound_commands() {
-                // coverage-exclude-start: The closing fade interrupts and drains audio before loading starts. Loading only advances display interrupts and never queues a cue.
-                self.audio.accept(command);
-            }
-            // coverage-exclude-end
-            if !switch_ready {
-                clear_background(BLACK);
-                view.finish_frame(false).await;
-                return Err(FrameFlow::Next);
-            }
-            self.return_loading = None;
-            self.modal_projection = None;
-            self.fade_clock.clear();
-            transition_only = true;
-        }
         if let Some(PanelFade { phase, fade }) = self.panel_fade.as_mut() {
             self.fade_clock.add_frame(frame_time);
             let mut finished = false;
@@ -262,10 +255,8 @@ impl Host {
             self.ordinary_mouse = view.mouse;
             self.navigation.reset_buttons(gameplay_actions(false));
             if switch_ready && self.control.panel.is_none() {
-                self.return_loading = Some(self.simulation.return_loading(&self.assets));
-                clear_background(BLACK);
-                view.finish_frame(false).await;
-                return Err(FrameFlow::Next);
+                self.restore_battlefield(MenuReturn::Production);
+                self.modal_projection = None;
             }
             if !switch_ready {
                 // The reveal is finished. Ordinary product effects belong

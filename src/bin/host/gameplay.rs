@@ -555,11 +555,16 @@ impl Host {
             } else {
                 PanelFadePhase::Closing
             };
-            let fade = RasterFade::new(
-                self.last_live.clone(),
-                self.last_palette,
-                FadeDirection::Black,
-            );
+            let fade = if phase == PanelFadePhase::Closing {
+                RasterFade::with_delay(
+                    self.last_live.clone(),
+                    self.last_palette,
+                    FadeDirection::Black,
+                    1,
+                )
+            } else {
+                RasterFade::new(self.last_live.clone(), self.last_palette, FadeDirection::Black)
+            };
             present_live(&self.texture, &fade.raster(), left, top, scale);
             self.panel_fade = Some(PanelFade { phase, fade });
             self.fade_clock.clear();
@@ -670,10 +675,11 @@ impl Host {
         if switch_ready && self.shown_panel.is_none() {
             // Selector four has already published the mission palette.
             // Keep it visible while the source's equal pass waits.
-            let fade = RasterFade::new(
+            let fade = RasterFade::with_delay(
                 self.last_live.clone(),
                 self.last_palette,
                 FadeDirection::Reveal,
+                1,
             );
             present_live(&self.texture, &fade.raster(), left, top, scale);
             self.panel_fade = Some(PanelFade { phase: PanelFadePhase::Revealing, fade });

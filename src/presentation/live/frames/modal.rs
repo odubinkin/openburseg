@@ -72,9 +72,9 @@ impl MissionFrames {
         world.advance_visited_field_effects(&visited);
     }
 
-    /// Mission art reloads with the display blank and the gameplay callback
-    /// installed. Its projection still visits FIELD pulses, while the actor
-    /// pass and the last visible raster remain suspended.
+    /// Restore the battlefield while its gameplay callback continues to
+    /// visit FIELD pulses and the actor pass stays suspended. Keep the last
+    /// published raster until the final restoration observation.
     ///
     /// - `loading` The loading to update.
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -95,8 +95,7 @@ impl MissionFrames {
         navigation: &mut Navigation,
         controller_directions: Option<[u8; 2]>,
     ) -> bool {
-        let directions = controller_directions.filter(|_| loading.loading_mission_assets());
-        let restore_images = directions.is_some() && loading.mission_assets_starting();
+        let restore_images = controller_directions.is_some() && loading.mission_assets_starting();
         let before = simulation.display_tick();
         let done = loading.observe(simulation);
         if simulation.display_tick() != before && !simulation.first_callback_pending() {
@@ -106,15 +105,14 @@ impl MissionFrames {
                 }
                 self.images = None;
             }
-            // The blank gameplay callback still services the two direct
-            // cursor transfers before projecting the next sprite list.
+            // Service both pending cursor transfers before preparing the next list.
             let secondary_accepted = self.cursor_state.advance();
             let mode = self.navigation_mode(assets, simulation.world(), control, *camera, navigation);
             let displacement = simulation.world().camera_effects.remaining()
                 .and_then(|_| simulation.camera_displacement(
-                    (camera.x, camera.y), directions.is_some_and(|held| held[1] != 0),
+                    (camera.x, camera.y), controller_directions.is_some_and(|held| held[1] != 0),
                 ));
-            if let Some(directions) = directions.filter(|_| displacement.is_none()) {
+            if let Some(directions) = controller_directions.filter(|_| displacement.is_none()) {
                 navigation.step_reveal(camera, simulation.world().map.region, mode, directions);
             } else {
                 navigation.move_without_poll(camera, mode, displacement);

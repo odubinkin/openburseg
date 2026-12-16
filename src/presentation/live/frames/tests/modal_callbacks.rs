@@ -175,7 +175,7 @@ fn hidden_return_loading_defers_projection_until_the_first_gameplay_callback() {
     let mut nav = Navigation::new(camera.initial_cursor(simulation.world()));
     let before = nav.point();
     let mut frames = MissionFrames::default();
-    let mut loading = simulation.return_loading(&assets);
+    let mut loading = simulation.return_loading();
     let mut completed = false;
     for _ in 0..32 {
         if frames.observe_return_loading(
@@ -250,7 +250,7 @@ fn a_camera_shake_moves_the_hidden_projection_without_consuming_controller_edges
     assert_eq!(nav.queued_controller_button(), None);
 
     let published = frames.published().unwrap().clone();
-    let mut loading = simulation.return_loading(&assets);
+    let mut loading = simulation.return_loading();
     let mut observed = 0;
     let mut completed = false;
     for _ in 0..32 {
