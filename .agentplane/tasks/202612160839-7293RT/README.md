@@ -1,10 +1,11 @@
 ---
 id: "202612160839-7293RT"
 title: "Extend the native mission replay reference"
-status: "DOING"
+result_summary: "Pinned native replay checkpoints and removed direct native-to-WASM state comparison from the specification"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 13
+revision: 14
 origin:
   system: "manual"
 depends_on:
@@ -45,11 +46,16 @@ quality_review:
     - "python3 tools/test_coverage.py full --offline"
   findings:
     - "The reference is implemented in the existing scheduler tests, with deliberate divergence and stream length cases. The existing browser build and smoke checks passed without a separate comparison driver."
-commit: null
+commit:
+  hash: "6e4bbdc2c08c2304cd9ece0c7075549e3e16f371"
+  message: "🧩 7293RT code: pin native replay checkpoints and retain existing WASM checks"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: native checkpoint comparison detects an extra draw and length mismatches; the existing browser and full test suite passed."
 events:
   -
     type: "status"
@@ -64,8 +70,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Both focused replay tests passed in debug and release. Native checkpoints bracket a scenario reload, the test detects an injected RNG draw at observation 13, and truncated and extended streams are rejected. Source check, workspace, graphical host, ignored extractor, public --browser and full offline suite passed. The full run included 685 library tests and 81 graphical host tests; Chromium completed pack retry, live mission, camera, Settings and FM/PCM checks. Policy routing, doctor and git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T09:36:26.963Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: native checkpoint comparison detects an extra draw and length mismatches; the existing browser and full test suite passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T09:36:23.502Z"
+doc_updated_at: "2026-12-16T09:36:26.964Z"
 doc_updated_by: "CODER"
 description: "Use the existing synthetic Rust replay tests to detect regressions between native revisions. Update the specification to keep the existing WASM build and browser checks and remove direct cross-target state comparison."
 sections:
