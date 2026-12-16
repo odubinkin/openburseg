@@ -1,10 +1,11 @@
 ---
 id: "202612160717-B66B2K"
 title: "Plan the second Rust engine refactoring"
-status: "DOING"
+result_summary: "verified-202612160717-B66B2K"
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 14
+revision: 16
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T07:25:46.097Z"
+  updated_at: "2026-12-16T07:25:57.469Z"
   updated_by: "CODER"
   note: "verified-202612160717-B66B2K"
   attempts: 0
@@ -39,11 +40,16 @@ quality_review:
     - "git diff --check 146df02..HEAD -- docs/specs/refactoring-02.md"
   findings:
     - "The review distinguishes historical benchmarks from hypotheses and independent arithmetic comparisons. The web package and short test fixture matches have explicit follow-up gates. Only the requested plan and task records changed."
-commit: null
+commit:
+  hash: "7f57dbafa66894e54fc4d43c7efdf2f6f13bc394"
+  message: "🧩 B66B2K task: record verification and quality review"
 comments:
   -
     author: "DOCS"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612160717-B66B2K. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -82,9 +88,22 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612160717-B66B2K"
+  -
+    type: "verify"
+    at: "2026-12-16T07:25:57.469Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612160717-B66B2K"
+  -
+    type: "status"
+    at: "2026-12-16T07:25:57.613Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612160717-B66B2K. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-16T07:25:46.149Z"
-doc_updated_by: "DOCS"
+doc_updated_at: "2026-12-16T07:25:57.613Z"
+doc_updated_by: "CODER"
 description: "Audit the current code and tests, identify performance and legacy platform constraints, and document a prioritized Rust refactoring plan with a strict no-embedded-game-data boundary in docs/specs/refactoring-02.md."
 sections:
   Summary: |-
@@ -246,6 +265,36 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-16T07:25:57.469Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612160717-B66B2K
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T07:25:46.149Z, excerpt_hash=sha256:56d4be4888527761fc6344ad15c998fc43c09e9bdc13761713771512867105d8
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160717-B66B2K/blueprint/resolved-snapshot.json
+    - old_digest: dea2036024ba82c25f775862f06b0b377469d996f67286dfb6c9ee159b9cb532
+    - current_digest: dea2036024ba82c25f775862f06b0b377469d996f67286dfb6c9ee159b9cb532
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160717-B66B2K
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612160717-B66B2K --result verified-202612160717-B66B2K --commit 7f57dbafa66894e54fc4d43c7efdf2f6f13bc394
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -270,6 +319,10 @@ sections:
     Evidence — clean after the documentation commit.
 
     Local arithmetic models and a limited source comparison located exact short table matches. These require review and do not prove provenance. The web builder currently includes a game pack in its local output. No proprietary data was reproduced. Application changes, profiling and gameplay test runs remain outside this documentation task. A piped task read was repeated without early output termination.
+extensions:
+  implementation_commit:
+    hash: "8e8634471fd7ac02e8f587e901427312a1040ec2"
+    message: "🧩 B66B2K docs: plan data isolation and Rust engine refactoring"
 id_source: "generated"
 ---
 ## Summary
@@ -436,6 +489,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612160717-B66B2K --result verified-202612160717-B66B2K --commit 8e8634471fd7ac02e8f587e901427312a1040ec2
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-16T07:25:57.469Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612160717-B66B2K
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T07:25:46.149Z, excerpt_hash=sha256:56d4be4888527761fc6344ad15c998fc43c09e9bdc13761713771512867105d8
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160717-B66B2K/blueprint/resolved-snapshot.json
+- old_digest: dea2036024ba82c25f775862f06b0b377469d996f67286dfb6c9ee159b9cb532
+- current_digest: dea2036024ba82c25f775862f06b0b377469d996f67286dfb6c9ee159b9cb532
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160717-B66B2K
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612160717-B66B2K --result verified-202612160717-B66B2K --commit 7f57dbafa66894e54fc4d43c7efdf2f6f13bc394
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
