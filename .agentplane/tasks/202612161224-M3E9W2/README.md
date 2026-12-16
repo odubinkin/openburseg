@@ -4,7 +4,7 @@ title: "Use the pixel dune artwork as the desktop application icon"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 12
+revision: 14
 origin:
   system: "manual"
 depends_on: []
@@ -21,31 +21,28 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T12:29:01.081Z"
+  updated_at: "2026-12-16T12:30:41.451Z"
   updated_by: "CODER"
-  note: |-
-    Command: git diff --check
-    Result: pass
-    Evidence: no whitespace errors in the implementation or documentation diff.
-    Scope: native configuration, PNG loader, and source archive documentation.
-
-    Command: cargo run --locked --offline -p openburseg-source-check
-    Result: pass
-    Evidence: checked 651 project paths and 239 production Rust files.
-    Scope: source inventory and Rustdoc requirements.
-
-    Command: python3 tools/test_coverage.py public --offline --browser
-    Result: pass
-    Evidence: native application icon and optional-file tests passed, along with public provenance, Rust tests, and Chromium package smoke checks. The log is target/app-icon-M3E9W2-public.log.
-    Scope: native configuration and browser build compatibility.
-
-    Command: cargo test --locked --offline -p openburseg --features graphical --test check_cli native_graphical_entry_reports_missing_assets_and_returns -- --ignored --exact
-    Result: pass
-    Evidence: the macOS graphical process launched and handled the deliberately missing game data normally.
-    Scope: native application entry point.
-
-    Visual check: reviewed 16, 32, and 64 pixel center-sampled previews. All three preserve the amber sun, orange dune silhouettes, and dark backdrop. The standalone PNG is 64 by 64 RGB.
+  note: "Load the standalone OpenBurseg desktop icon PNG"
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T12:29:36.593Z"
+  updated_by: "EVALUATOR"
+  note: "The approved original icon is a standalone PNG and loads in the native window configuration."
+  evaluated_sha: "98b2961275f5612eb76cd812f4cb43a84bbc52bd"
+  blueprint_digest: "2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc"
+  evidence_refs:
+    - ".agentplane/tasks/202612161224-M3E9W2/README.md"
+    - ".agentplane/tasks/202612161224-M3E9W2/quality/20261216-122936593-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612161224-M3E9W2/quality/20261216-122936593-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612161224-M3E9W2/quality/20261216-122936593-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612161224-M3E9W2/blueprint/resolved-snapshot.json"
+    - "branding/openburseg-icon.png"
+    - "target/app-icon-M3E9W2-public.log"
+    - "98b2961 and passing native macOS launch smoke"
+  findings:
+    - "Reviewed the committed PNG, archive inclusion, loader, and tests for all three sizes and optional files."
 commit: null
 comments:
   -
@@ -86,8 +83,14 @@ events:
       Scope: native application entry point.
 
       Visual check: reviewed 16, 32, and 64 pixel center-sampled previews. All three preserve the amber sun, orange dune silhouettes, and dark backdrop. The standalone PNG is 64 by 64 RGB.
+  -
+    type: "verify"
+    at: "2026-12-16T12:30:41.451Z"
+    author: "CODER"
+    state: "ok"
+    note: "Load the standalone OpenBurseg desktop icon PNG"
 doc_version: 3
-doc_updated_at: "2026-12-16T12:29:01.132Z"
+doc_updated_at: "2026-12-16T12:30:41.515Z"
 doc_updated_by: "CODER"
 description: "Convert the approved Sand Horizon ImageGen artwork to a small source-form pixel asset and use it in the native graphics configuration without game data or new dependencies."
 sections:
@@ -155,6 +158,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-16T12:30:41.451Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Load the standalone OpenBurseg desktop icon PNG
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:29:01.132Z, excerpt_hash=sha256:b6484a20020830ee42025b4ee785feb51d82dde169ba72acd9e7ca1ce41f06f9
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161224-M3E9W2/blueprint/resolved-snapshot.json
+    - old_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+    - current_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161224-M3E9W2
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612161224-M3E9W2 --result verified-202612161224-M3E9W2 --commit 98b2961275f5612eb76cd812f4cb43a84bbc52bd
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -239,6 +272,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-16T12:30:41.451Z — VERIFY — ok
+
+By: CODER
+
+Note: Load the standalone OpenBurseg desktop icon PNG
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:29:01.132Z, excerpt_hash=sha256:b6484a20020830ee42025b4ee785feb51d82dde169ba72acd9e7ca1ce41f06f9
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161224-M3E9W2/blueprint/resolved-snapshot.json
+- old_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+- current_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161224-M3E9W2
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612161224-M3E9W2 --result verified-202612161224-M3E9W2 --commit 98b2961275f5612eb76cd812f4cb43a84bbc52bd
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->

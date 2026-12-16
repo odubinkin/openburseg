@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161224-M3E9W2",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T12:29:36.593Z",
+  "verdict": "pass",
+  "summary": "The approved original icon is a standalone PNG and loads in the native window configuration.",
+  "evaluated_sha": "98b2961275f5612eb76cd812f4cb43a84bbc52bd",
+  "blueprint_digest": "2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc",
+  "findings": [
+    "Reviewed the committed PNG, archive inclusion, loader, and tests for all three sizes and optional files."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161224-M3E9W2/README.md",
+    "branding/openburseg-icon.png",
+    "target/app-icon-M3E9W2-public.log",
+    "98b2961 and passing native macOS launch smoke"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
