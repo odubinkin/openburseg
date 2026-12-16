@@ -1,10 +1,11 @@
 ---
 id: "202612160839-P37D1K"
 title: "Isolate remaining world and campaign constraints"
-status: "DOING"
+result_summary: "Allocation-free field probe iteration, reused route storage and exact territory and marker publication boundaries"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "target/refactoring-02-legacy/full.log"
   findings:
     - "Authored tests preserve marker rules, map and zoom observations, world footprint order, animation admission, and the native reference. The existing WASM build and browser smoke pass."
-commit: null
+commit:
+  hash: "aeab75ab7ac06fea23f369831fa584c3611285b2"
+  message: "🧩 P37D1K code: isolate redraw timing and retain world legacy rules"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: authored boundaries, native reference and the full native and browser suites passed."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Source checker, locked workspace, graphical host, ignored extractor, public packaging and full native and Chromium suites passed (713 library and 81 graphical host tests). Authored deployment, marker reuse, ordered cell probes and animation thresholds passed."
+  -
+    type: "status"
+    at: "2026-12-16T11:15:09.391Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: authored boundaries, native reference and the full native and browser suites passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T11:14:58.782Z"
+doc_updated_at: "2026-12-16T11:15:09.391Z"
 doc_updated_by: "CODER"
 description: "Extract marker refresh and transition rules, preserve animation admission and route limits, reuse route storage, profile detour alternatives, and remove temporary field registration snapshots where order remains exact. Keep visible choices subject to separate approval."
 sections:
