@@ -1,10 +1,11 @@
 ---
 id: "202612160839-P9S3JS"
 title: "Evaluate remaining startup and audio costs"
-status: "DOING"
+result_summary: "Borrowed package indexing with lower measured WASM memory and verified data-free distribution"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -48,11 +49,16 @@ quality_review:
     - "target/refactoring-02-profile/final-full.log"
   findings:
     - "The borrowed index kept error order and local file handling. The release profiles document actual frame cadence and mixer refill budget. Native, Chromium, clean packaging and provenance gates passed."
-commit: null
+commit:
+  hash: "71eae0e6bf61b3f95a73440a5549f2bd0a66b525"
+  message: "🧩 P9S3JS code: load validated pack entries from one backing buffer"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: final full tests, clean builds, local audit and paired startup measurements passed."
 events:
   -
     type: "status"
@@ -67,8 +73,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Final default-profile source checker, locked workspace, graphical host, ignored extractor, public packaging and full native and Chromium runs passed (716 library, 83 host). A clean ROM-free and resource-free snapshot built and passed its public checks. Local source and artifact audit resolved the material matches. Five alternating release pairs reproduced the 21-page startup saving."
+  -
+    type: "status"
+    at: "2026-12-16T11:53:10.218Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: final full tests, clean builds, local audit and paired startup measurements passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T11:53:07.137Z"
+doc_updated_at: "2026-12-16T11:53:10.219Z"
 doc_updated_by: "CODER"
 description: "Measure browser startup, PCM refill and frame request costs on both targets and at required request rates. Apply conditional bundle indexing or mixer changes only when profiles justify them and validate outputs and latency."
 sections:
