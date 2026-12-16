@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160521-1FN8CF",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T05:29:25.251Z",
+  "verdict": "pass",
+  "summary": "paint terrain by tile and speed up the Settings fade",
+  "evaluated_sha": "d66c39a62cc6b263348a00e89ddfaf952d489496",
+  "blueprint_digest": "f3eabb9fc73ab97f4575902f586bc159f70957843a5f2db9e826ad21e6b7cdeb",
+  "findings": [
+    "The median total for twelve synthetic release rasterizations went from 12.21 ms to 3.81 ms over three interleaved runs. The pixel-by-pixel reference and sprite priority test passed. The full release workspace passed 810 tests including ignored cases. Chromium measured FM and PCM on the audio thread and passed the settings smoke after the test probe correction. Three Node audio tests, WASM checks, and git diff --check passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160521-1FN8CF/README.md",
+    "src/bin/host/gameplay.rs",
+    "d66c39a62cc6b263348a00e89ddfaf952d489496"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
