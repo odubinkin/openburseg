@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161428-MH8MFH",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T14:44:53.996Z",
+  "verdict": "pass",
+  "summary": "set OpenBurseg application version to 0.2.4",
+  "evaluated_sha": "8d169db85bba9a260801bfb844215431a252ac41",
+  "blueprint_digest": "7ff96440cc5cb201e431071a00981e10970d47e1685601ff5b880e59a7450313",
+  "findings": [
+    "731 passed, 100 ignored by default. Locked native and WASM builds passed. Cargo metadata 0.2.4 matches the manifest and lockfile. Disk round trips for three houses matched after 30 more ticks. Source and public provenance checks passed. No embedded game resources in the scoped diff."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161428-MH8MFH/README.md",
+    "8d169db85bba9a260801bfb844215431a252ac41",
+    "cargo test --offline --locked -p openburseg --features graphical"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
