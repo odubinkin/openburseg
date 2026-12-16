@@ -182,16 +182,15 @@ impl FrameView {
     ///
     /// Returns the letterboxed viewport and its pointer coordinates.
     fn from_window(width: f32, height: f32, mx: f32, my: f32) -> Self {
-        let scale = (width / WIDTH as f32).min(height / HEIGHT as f32).max(0.0);
-        let left = (width - WIDTH as f32 * scale) * 0.5;
-        let top = (height - HEIGHT as f32 * scale) * 0.5;
+        let fit = live::view::View::classic((width.into(), height.into()), 1., false);
+        let (left, top, scale) = fit.map_or((0., 0., 0.), |v| {
+            (v.offset.0 as f32, v.offset.1 as f32, v.scale as f32)
+        });
         let window_mouse =
             ((0.0..width).contains(&mx) && (0.0..height).contains(&my)).then_some(vec2(mx, my));
         let mouse = window_mouse.and_then(|position| {
-            live::screen_cursor(
-                ((position.x - left) / scale).floor() as i32,
-                ((position.y - top) / scale).floor() as i32,
-            )
+            let (x, y) = fit?.world((position.x.into(), position.y.into()))?;
+            live::screen_cursor(x.floor() as i32, y.floor() as i32)
         });
         Self {
             left,

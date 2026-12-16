@@ -1,0 +1,246 @@
+//! Pure host layout. No transform writes to the simulation or its saved camera.
+use super::{Camera, HEIGHT, WIDTH};
+use crate::mission::{Cell, Region};
+
+/// Presentation choices independent of camera navigation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mode {
+    /// Original fixed coverage.
+    Classic,
+    /// Drawable pixels per world pixel.
+    Extended(f64),
+}
+
+/// Window point coordinates or world pixels, according to the operation.
+pub type Pair = (f64, f64);
+
+/// One immutable projection shared by drawing, pointer inversion and clipping.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    /// Top-left content edge in window points.
+    pub offset: Pair,
+    /// Projected map area in window points, excluding margins.
+    pub size: Pair,
+    /// First visible world pixel, before integral picking.
+    pub origin: Pair,
+    /// Window points per world pixel.
+    pub scale: f64,
+    /// Drawable pixels per window point.
+    pub dpi: f64,
+    /// Independent UI scale in window points per authored pixel.
+    pub ui: f64,
+}
+
+impl View {
+    /// Fit Classic without cropping and keep tiny windows operable.
+    ///
+    /// - `window` Window size in points.
+    /// - `dpi` Device pixel ratio.
+    /// - `integer` Snap to a whole multiple when possible.
+    ///
+    /// Returns the centered projection or no view for a detached window.
+    pub fn classic(window: Pair, dpi: f64, integer: bool) -> Option<Self> {
+        if ![window.0, window.1, dpi]
+            .iter()
+            .all(|v| v.is_finite() && *v > 0.)
+        {
+            return None;
+        }
+        let fit = (window.0 / WIDTH as f64).min(window.1 / HEIGHT as f64) * dpi;
+        let scale = if integer && fit >= 1. {
+            fit.floor()
+        } else {
+            fit
+        } / dpi;
+        let size = (WIDTH as f64 * scale, HEIGHT as f64 * scale);
+        Some(Self {
+            offset: ((window.0 - size.0) * 0.5, (window.1 - size.1) * 0.5),
+            size,
+            origin: (0., 0.),
+            scale,
+            dpi,
+            ui: scale,
+        })
+    }
+
+    /// Derive the displayed rectangle from the untouched logical camera.
+    ///
+    /// - `window` Window point dimensions.
+    /// - `dpi` Drawable pixels per point.
+    /// - `camera` Published logical origin.
+    /// - `region` Playable region.
+    /// - `mode` Display coverage and zoom.
+    /// - `integer` Snap projection to the drawable grid.
+    /// - `ui` Requested drawable pixels per UI pixel.
+    ///
+    /// Returns a bounded transform or no view when the surface is unavailable.
+    pub fn new(
+        window: Pair,
+        dpi: f64,
+        camera: Camera,
+        region: Region,
+        mode: Mode,
+        integer: bool,
+        ui: f64,
+    ) -> Option<Self> {
+        let mut classic = Self::classic(window, dpi, integer)?;
+        classic.origin = (camera.x as f64, camera.y as f64);
+        let Mode::Extended(zoom) = mode else {
+            return Some(classic);
+        };
+        if !zoom.is_finite() || !ui.is_finite() {
+            return None;
+        }
+        let zoom = zoom.clamp(1., 8.);
+        let scale = zoom / dpi;
+        let (start, end) = match region {
+            Region::Full => (32., 2016.),
+            Region::Centered => (512., 1536.),
+        };
+        let axis = |points: f64, center: f64| {
+            let size = points.min((end - start) * scale);
+            let edge = (center - size / scale * 0.5).clamp(start, (end - size / scale).max(start));
+            let origin = if integer {
+                (edge * zoom).round() / zoom
+            } else {
+                edge
+            };
+            ((points - size) * 0.5, size, origin)
+        };
+        let x = axis(window.0, classic.origin.0 + WIDTH as f64 / 2.);
+        let y = axis(window.1, classic.origin.1 + HEIGHT as f64 / 2.);
+        Some(Self {
+            offset: (x.0, y.0),
+            size: (x.1, y.1),
+            origin: (x.2, y.2),
+            scale,
+            dpi,
+            ui: (ui.clamp(1., 8.) / dpi)
+                .min(window.0 / WIDTH as f64)
+                .min(window.1 / HEIGHT as f64),
+        })
+    }
+
+    /// Project a world anchor into window points.
+    ///
+    /// - `world` Unrounded world coordinates.
+    ///
+    /// Returns the forward projection, including off-screen points.
+    pub fn project(self, world: Pair) -> Pair {
+        (
+            self.offset.0 + (world.0 - self.origin.0) * self.scale,
+            self.offset.1 + (world.1 - self.origin.1) * self.scale,
+        )
+    }
+
+    /// Reject margins and invert without early pixel rounding.
+    ///
+    /// - `point` Pointer in window points.
+    ///
+    /// Returns fractional coordinates inside the half-open world rectangle.
+    pub fn world(self, point: Pair) -> Option<Pair> {
+        let axis = |p: f64, offset: f64, size: f64, origin: f64| {
+            (offset..offset + size)
+                .contains(&p)
+                .then(|| origin + (p - offset) / self.scale)
+        };
+        Some((
+            axis(point.0, self.offset.0, self.size.0, self.origin.0)?,
+            axis(point.1, self.offset.1, self.size.1, self.origin.1)?,
+        ))
+    }
+
+    /// Pick an absolute cell without clamping to the logical viewport.
+    ///
+    /// - `point` Pointer in window points.
+    ///
+    /// Returns the selected cell or no hit.
+    pub fn cell(self, point: Pair) -> Option<Cell> {
+        let (x, y) = self.world(point)?;
+        if !(0.0..2048.).contains(&x) || !(0.0..2048.).contains(&y) {
+            return None;
+        }
+        Cell::new((x / 32.).floor() as u8, (y / 32.).floor() as u8).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fits_and_half_open_margins() {
+        assert_eq!(View::classic((0., 1.), 1., false), None);
+        assert_eq!(View::classic((1., 0.), 1., true), None);
+        let fit = View::classic((1000., 750.), 1.5, true).unwrap();
+        assert_eq!(fit.scale * fit.dpi, 4.);
+        assert!(fit.world((0., 0.)).is_none());
+        assert!(fit
+            .world((fit.offset.0 + fit.size.0, fit.offset.1))
+            .is_none());
+        assert_eq!(View::classic((160., 112.), 1., true).unwrap().scale, 0.5);
+    }
+    #[test]
+    fn resize_and_zoom_do_not_change_logical_coverage() {
+        let camera = Camera { x: 800, y: 760 };
+        let saved = camera.viewport();
+        for region in [Region::Full, Region::Centered] {
+            for dpi in [1., 1.25, 1.5, 2.] {
+                for window in [
+                    (1., 1.),
+                    (320., 224.),
+                    (960., 672.),
+                    (1280., 720.),
+                    (1920., 1080.),
+                    (3440., 900.),
+                    (900., 1600.),
+                ] {
+                    for zoom in [1., 2.5, 3., 8.] {
+                        let view =
+                            View::new(window, dpi, camera, region, Mode::Extended(zoom), false, 2.)
+                                .unwrap();
+                        let p = (
+                            view.origin.0 + view.size.0 / view.scale * 0.4,
+                            view.origin.1 + view.size.1 / view.scale * 0.6,
+                        );
+                        let q = view.world(view.project(p)).unwrap();
+                        assert!((p.0 - q.0).abs() < 1e-8 && (p.1 - q.1).abs() < 1e-8);
+                        assert!(view
+                            .cell((view.offset.0, view.offset.1 + view.size.1))
+                            .is_none());
+                        assert_eq!(camera.viewport(), saved);
+                    }
+                }
+            }
+        }
+        let wide = View::new(
+            (1920., 1080.),
+            1.,
+            camera,
+            Region::Full,
+            Mode::Extended(3.),
+            true,
+            2.,
+        )
+        .unwrap();
+        assert_eq!(
+            (wide.size.0 / wide.scale, wide.size.1 / wide.scale),
+            (640., 360.)
+        );
+        assert_eq!(
+            wide.cell(wide.project((960., 896.))),
+            Some(Cell { x: 30, y: 28 })
+        );
+        let small = View::new(
+            (1920., 1080.),
+            1.,
+            camera,
+            Region::Centered,
+            Mode::Extended(1.),
+            false,
+            2.,
+        )
+        .unwrap();
+        assert_eq!(small.origin, (512., 512.));
+        assert!(small.cell((0., 540.)).is_none());
+    }
+}

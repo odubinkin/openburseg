@@ -400,3 +400,36 @@ fn retained_scene_never_observes_future_banks() {
     let final_frame = paint.paint(&assets, &scene, true).unwrap().unwrap();
     assert!(expected.rgba == final_frame.rgba);
 }
+
+#[test]
+fn resized_views_keep_semantic_replay_and_script_budgets() {
+    use crate::{presentation::live::view::{Mode, View}, world::scripts::PassPolicy};
+    let assets = crate::test_fixtures::mission_return_assets();
+    let sample = |resize: bool| {
+        let mut samples = Vec::new();
+        run_replay(true, None, None, |step| {
+            let world = step.simulation.world();
+            let logical = step.camera.viewport();
+            let n = samples.len();
+            let (window, mode) = if resize {
+                ([(1280.,720.), (480.,900.), (1920.,1080.)][n%3],
+                    Mode::Extended(1. + (n%6) as f64))
+            } else {
+                ((960.,672.), Mode::Classic)
+            };
+            let view = View::new(window, 1.25, step.camera, world.map.region, mode, true, 2.).unwrap();
+            let center = (step.camera.x as f64 + 160., step.camera.y as f64 + 112.);
+            assert_eq!(view.cell(view.project(center)), step.camera.cell(160,112));
+            let origin = logical.origin;
+            assert!(logical.contains(Cell { x: origin.x+10, y: origin.y+7 }));
+            assert!(!logical.contains(Cell { x: origin.x+11, y: origin.y }));
+            assert!(!logical.contains(Cell { x: origin.x, y: origin.y+8 }));
+            let budgets: Vec<_> = world.units().iter().map(|u|
+                PassPolicy::unit(u, &assets.catalog, House::Atreides, logical).budget()).collect();
+            samples.push((step.report, step.input, step.simulation.random(), step.actor_order,
+                step.sound, step.camera, budgets, world.units().to_vec(), world.buildings().to_vec()));
+        });
+        samples
+    };
+    assert!(sample(false) == sample(true));
+}

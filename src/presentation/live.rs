@@ -6,6 +6,7 @@ mod assets;
 pub(crate) use assets::tests::malformed_hud_resources;
 pub use assets::LiveAssets;
 mod camera;
+pub mod view;
 pub use camera::{screen_cursor, ScrollPolicy, Camera};
 pub(crate) mod render;
 use render::{blit_world_piece, terrain_snapshot_projection};
