@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160336-6EXW0Y",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T03:38:59.989Z",
+  "verdict": "pass",
+  "summary": "The capture coverage exclusion is restricted to the unreachable error return, and public coverage reports completed on Linux and macOS.",
+  "evaluated_sha": "6769e5dda315dfd1b560819a3d4a9823dfbc6144",
+  "blueprint_digest": "1567d9e14dd9ed420cf9832495ee0a895b969ae1e21b4aa2f621e5e5c116ab41",
+  "findings": [
+    "Reviewed the capture diff. The explicit error return preserves propagation, and both LCOV reports count the call while recording zero hits on the excluded return."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160336-6EXW0Y/README.md",
+    "src/world/construction/lifecycle.rs:699",
+    "target/coverage/capture-linux-public.log",
+    "target/coverage/capture-public.log",
+    "Source layout and Rustdoc checks and git diff --check passed."
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "The hosted ubuntu-latest job has not run against this local commit. The offline Linux test used the cached ARM64 image with Rust 1.91.0."
+  ]
+}

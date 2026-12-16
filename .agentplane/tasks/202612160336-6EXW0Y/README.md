@@ -4,7 +4,7 @@ title: "Fix the capture coverage exclusion in public CI"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -25,6 +25,25 @@ verification:
   updated_by: "CODER"
   note: "Public offline coverage completed on Linux and macOS. Both LCOV reports count 11 hits on the capture call and zero on the excluded error return. Source check and git diff --check passed."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T03:38:59.989Z"
+  updated_by: "EVALUATOR"
+  note: "The capture coverage exclusion is restricted to the unreachable error return, and public coverage reports completed on Linux and macOS."
+  evaluated_sha: "6769e5dda315dfd1b560819a3d4a9823dfbc6144"
+  blueprint_digest: "1567d9e14dd9ed420cf9832495ee0a895b969ae1e21b4aa2f621e5e5c116ab41"
+  evidence_refs:
+    - ".agentplane/tasks/202612160336-6EXW0Y/README.md"
+    - ".agentplane/tasks/202612160336-6EXW0Y/quality/20261216-033859989-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612160336-6EXW0Y/quality/20261216-033859989-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612160336-6EXW0Y/quality/20261216-033859989-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612160336-6EXW0Y/blueprint/resolved-snapshot.json"
+    - "src/world/construction/lifecycle.rs:699"
+    - "target/coverage/capture-linux-public.log"
+    - "target/coverage/capture-public.log"
+    - "Source layout and Rustdoc checks and git diff --check passed."
+  findings:
+    - "Reviewed the capture diff. The explicit error return preserves propagation, and both LCOV reports count the call while recording zero hits on the excluded return."
 commit: null
 comments:
   -
