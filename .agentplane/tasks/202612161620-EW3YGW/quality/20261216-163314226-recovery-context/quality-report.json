@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161620-EW3YGW",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T16:33:14.226Z",
+  "verdict": "pass",
+  "summary": "Campaign checkpoints open the next briefing and preserve the manual save format.",
+  "evaluated_sha": "b0980a31d95a046fc9f05cf223f810d94b225708",
+  "blueprint_digest": "ec0d729ba10539cbcc48004cbcbeff5e45879e1ff6079d3a7e7fb39d266b02d7",
+  "findings": [
+    "A checkpoint was stored on victory, defeat and finale left storage unchanged, and loading a checkpoint deployed the next mission."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161620-EW3YGW/README.md",
+    "2c271b4e12f2216df92a3213b0a6b515706ff24c",
+    "target/EW3YGW-host.log",
+    "target/EW3YGW-deploy.log",
+    "target/EW3YGW-codec.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

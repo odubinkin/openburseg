@@ -1,10 +1,11 @@
 ---
 id: "202612161620-EW3YGW"
 title: "Autosave the start of the next campaign mission after victory"
-status: "DOING"
+result_summary: "Autosaved and restored the next campaign mission after victory"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -26,11 +27,35 @@ verification:
   updated_by: "CODER"
   note: "Passed 32 host tests, two codec tests, the opt-in deployment test, WASM compilation and source check."
   attempts: 0
-commit: null
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T16:33:14.226Z"
+  updated_by: "EVALUATOR"
+  note: "Campaign checkpoints open the next briefing and preserve the manual save format."
+  evaluated_sha: "b0980a31d95a046fc9f05cf223f810d94b225708"
+  blueprint_digest: "ec0d729ba10539cbcc48004cbcbeff5e45879e1ff6079d3a7e7fb39d266b02d7"
+  evidence_refs:
+    - ".agentplane/tasks/202612161620-EW3YGW/README.md"
+    - ".agentplane/tasks/202612161620-EW3YGW/quality/20261216-163314226-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612161620-EW3YGW/quality/20261216-163314226-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612161620-EW3YGW/quality/20261216-163314226-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612161620-EW3YGW/blueprint/resolved-snapshot.json"
+    - "2c271b4e12f2216df92a3213b0a6b515706ff24c"
+    - "target/EW3YGW-host.log"
+    - "target/EW3YGW-deploy.log"
+    - "target/EW3YGW-codec.log"
+  findings:
+    - "A checkpoint was stored on victory, defeat and finale left storage unchanged, and loading a checkpoint deployed the next mission."
+commit:
+  hash: "b0980a31d95a046fc9f05cf223f810d94b225708"
+  message: "🧩 EW3YGW task: record campaign autosave verification"
 comments:
   -
     author: "CODER"
     body: "Start: Record the next mission after a campaign victory and restore its briefing through normal load flows."
+  -
+    author: "CODER"
+    body: "Verified: Next mission checkpoints were saved on victory and loaded through briefing into stage 2. Scoped implementation commit 2c271b4e12f2."
 events:
   -
     type: "status"
@@ -45,8 +70,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Passed 32 host tests, two codec tests, the opt-in deployment test, WASM compilation and source check."
+  -
+    type: "status"
+    at: "2026-12-16T16:33:23.702Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Next mission checkpoints were saved on victory and loaded through briefing into stage 2. Scoped implementation commit 2c271b4e12f2."
 doc_version: 3
-doc_updated_at: "2026-12-16T16:31:56.183Z"
+doc_updated_at: "2026-12-16T16:33:23.702Z"
 doc_updated_by: "CODER"
 description: "Save the next campaign mission at its starting state after each victory that advances to another mission, and verify that the normal load flow restores that state."
 sections:
