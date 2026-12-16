@@ -1,10 +1,11 @@
 ---
 id: "202612160441-ZWA5ZE"
 title: "Reduce storage retained by retired mission actors"
-status: "DOING"
+result_summary: "share stable actor records across world snapshots"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "0694e6428924ccf7165e8402c96f0c8aa2e2d4d8"
   findings:
     - "The synthetic test shares 130 record pages across a trial and copies only two pages that change. Retired IDs and their records remain addressable. All 811 release workspace tests, including stock gameplay and long field issuance, passed. The offline WASM build, Node audio tests and Chromium smoke passed. The source checker and git diff --check passed."
-commit: null
+commit:
+  hash: "0694e6428924ccf7165e8402c96f0c8aa2e2d4d8"
+  message: "🧩 ZWA5ZE code: share stable actor records across world snapshots"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: The synthetic test shares 130 record pages across a trial and copies only two pages that change. Retired IDs and their records remain addressable. All 811 release workspace tests, including stock gameplay and long field issuance, passed. The offline WASM build, Node audio tests and Chromium smoke passed. The source checker and git diff --check passed."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "The synthetic test shares 130 record pages across a trial and copies only two pages that change. Retired IDs and their records remain addressable. All 811 release workspace tests, including stock gameplay and long field issuance, passed. The offline WASM build, Node audio tests and Chromium smoke passed. The source checker and git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T05:34:35.530Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: The synthetic test shares 130 record pages across a trial and copies only two pages that change. Retired IDs and their records remain addressable. All 811 release workspace tests, including stock gameplay and long field issuance, passed. The offline WASM build, Node audio tests and Chromium smoke passed. The source checker and git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:34:31.760Z"
+doc_updated_at: "2026-12-16T05:34:35.531Z"
 doc_updated_by: "CODER"
 description: "Inventory retained reads, compact payload storage and preserve identity resolution, active order and callback behavior."
 sections:
