@@ -493,8 +493,10 @@ mod tests {
             for _ in 0..80 {
                 assert!(graphics::step(task.as_mut(), frame).0.is_pending());
             }
-            assert!(graphics::step(task.as_mut(), graphics::Frame { keys: &[KeyCode::Enter], ..frame }).0.is_pending());
-            let effects = graphics::Frame { mouse: (85.0, 56.0), ..frame };
+            let sound = graphics::Frame { mouse: (85.0, 72.0), ..frame };
+            assert!(graphics::step(task.as_mut(), sound).0.is_pending());
+            assert!(graphics::step(task.as_mut(), graphics::Frame { keys: &[KeyCode::Enter], ..sound }).0.is_pending());
+            let effects = graphics::Frame { mouse: (115.0, 72.0), ..frame };
             assert!(graphics::step(task.as_mut(), effects).0.is_pending());
             let confirm = graphics::Frame { keys: &[KeyCode::Enter], ..effects };
             assert!(graphics::step(task.as_mut(), confirm).0.is_pending());
@@ -539,6 +541,11 @@ mod tests {
                 ..Default::default()
             };
             for _ in 0..80 {
+                assert!(graphics::step(task.as_mut(), frame).0.is_pending());
+            }
+            let sound = graphics::Frame { keys: &[KeyCode::Down], ..frame };
+            assert!(graphics::step(task.as_mut(), sound).0.is_pending());
+            for _ in 0..4 {
                 assert!(graphics::step(task.as_mut(), frame).0.is_pending());
             }
             let settings = graphics::Frame {
@@ -706,7 +713,10 @@ mod tests {
             for _ in 0..100 {
                 assert!(graphics::step(task.as_mut(), fast).0.is_pending());
             }
-            for keys in [&[KeyCode::Enter][..], &[][..], &[KeyCode::Enter][..], &[], &[KeyCode::P][..], &[], &[KeyCode::P][..]] {
+            for keys in [
+                &[KeyCode::Down][..], &[], &[KeyCode::Enter], &[], &[KeyCode::Enter],
+                &[], &[KeyCode::P], &[], &[KeyCode::P],
+            ] {
                 let input = graphics::Frame { keys, ..fast };
                 assert!(graphics::step(task.as_mut(), input).0.is_pending());
             }

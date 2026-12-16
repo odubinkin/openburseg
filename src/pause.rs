@@ -247,7 +247,7 @@ pub(crate) enum Item {
     EffectTest,
     /// Cycle the output voicing.
     Mix,
-    /// Return to settings.
+    /// Return to settings or close the main settings page.
     Back,
     /// Select the corresponding save on this page.
     Slot,
@@ -520,10 +520,10 @@ impl PauseMenu {
             load_page: None,
             saves: Vec::new(),
             message: None,
-            option: 0,
-            cursor_y: 36,
+            option: Self::DEFAULT_OPTION,
+            cursor_y: Self::option_rows(assets)[usize::from(Self::DEFAULT_OPTION)],
             option_motion: 0,
-            highlighted: 0,
+            highlighted: Self::DEFAULT_OPTION,
             confirmation_x: 112,
             confirmation_motion: 0,
             confirmation_wait: None,

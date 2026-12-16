@@ -75,12 +75,16 @@ fn settings_toggle_effects_and_radar_and_wrap_the_two_preview_lists_independentl
         }
         assert!(!menu.moving());
     };
-    press(&mut menu, &mut sim, 2);
+    for _ in 0..3 {
+        press(&mut menu, &mut sim, 2);
+    }
     press(&mut menu, &mut sim, 4);
     assert_eq!(sim.world().radar_enabled, !radar);
     press(&mut menu, &mut sim, 1);
     press(&mut menu, &mut sim, 64);
     assert!(menu.sound_menu);
+    assert_eq!(menu.items().next(), Some(Item::Back));
+    assert_eq!(menu.option, 1);
     press(&mut menu, &mut sim, 2);
     press(&mut menu, &mut sim, 8);
     assert_eq!(sim.sound_preferences().effects, !effects);
@@ -104,15 +108,15 @@ fn settings_toggle_effects_and_radar_and_wrap_the_two_preview_lists_independentl
     use crate::audio::dispatch::{Command, SoundMode};
     assert_eq!(sim.sound_preferences().mode, SoundMode::Balanced);
     press(&mut menu, &mut sim, 2);
-    assert_eq!(menu.option, 4);
+    assert_eq!(menu.option, 5);
     press(&mut menu, &mut sim, 4);
     assert_eq!(sim.sound_preferences().mode, SoundMode::Clear);
     assert!(sim.take_sound_commands().contains(&Command::SetMode(SoundMode::Clear)));
     press(&mut menu, &mut sim, 2);
-    assert_eq!(menu.option, 5);
-    let y = i32::from(PauseMenu::option_rows(&assets)[4]);
+    assert_eq!(menu.option, 0);
+    let y = i32::from(PauseMenu::option_rows(&assets)[5]);
     menu.step_with_pointer(&assets, &mut sim, 64, Some((180, y))).unwrap();
-    assert_eq!(menu.option, 4);
+    assert_eq!(menu.option, 5);
     assert_eq!(sim.sound_preferences().mode, SoundMode::Balanced);
     assert!(sim.take_sound_commands().contains(&Command::SetMode(SoundMode::Balanced)));
     for mode in [SoundMode::Warm, SoundMode::Clear, SoundMode::Balanced] {
@@ -161,12 +165,14 @@ fn confirmations_wait_to_open_release_and_restore_the_palette() {
     let step = |menu: &mut PauseMenu, sim: &mut MissionSimulation, held| {
         assert_eq!(menu.step(&assets, sim, held).unwrap(), Outcome::Active);
     };
-    step(&mut menu, &mut sim, 1);
+    for _ in 0..3 {
+        step(&mut menu, &mut sim, 1);
+        step(&mut menu, &mut sim, 0);
+        while menu.moving() {
+            step(&mut menu, &mut sim, 0);
+        }
+    }
     assert_eq!((menu.option, menu.cursor_y), (7, 148));
-    step(&mut menu, &mut sim, 0);
-    step(&mut menu, &mut sim, 1);
-    while menu.moving() { step(&mut menu, &mut sim, 0); }
-    assert_eq!((menu.option, menu.cursor_y), (6, 132));
     step(&mut menu, &mut sim, 64);
     assert_eq!(menu.screen, Screen::Options);
     step(&mut menu, &mut sim, 0);
@@ -204,7 +210,7 @@ fn confirmations_wait_to_open_release_and_restore_the_palette() {
         }
         step(&mut menu, &mut sim, 0);
     }
-    assert_eq!(menu.option, 5);
+    assert_eq!(menu.option, 6);
     step(&mut menu, &mut sim, 64);
     step(&mut menu, &mut sim, 0);
     assert_eq!(menu.screen, Screen::Confirmation(Confirmation::Restart));
@@ -273,11 +279,14 @@ fn pause_preserves_mission_and_reloads() {
         assert_eq!(menu.step(&assets, sim, buttons).unwrap(), Outcome::Active);
         assert!((0..18).all(|_| menu.step(&assets, sim, 0).unwrap() == Outcome::Active));
     };
+    for _ in 0..2 {
+        press(&mut menu, &mut simulation, 2);
+    }
     press(&mut menu, &mut simulation, 64);
     for _ in 0..2 {
         press(&mut menu, &mut simulation, 2);
     }
-    assert_eq!(menu.option, 2);
+    assert_eq!(menu.option, 3);
     simulation.take_sound_commands();
     press(&mut menu, &mut simulation, 64);
     assert!(simulation.take_sound_commands().contains(&Command::Start(
@@ -374,7 +383,7 @@ fn native_startup_settings_wrap_and_password_without_owner() {
     simulation.enable_sound(Preferences::default());
     let mut menu = PauseMenu::open_startup(&assets, &mut simulation, 0);
     assert_eq!(
-        menu.step(&assets, &mut simulation, 64).unwrap(),
+        menu.step_with_pointer(&assets, &mut simulation, 64, Some((40, 72))).unwrap(),
         Outcome::Active
     );
     assert!(menu.sound_menu);
@@ -383,8 +392,10 @@ fn native_startup_settings_wrap_and_password_without_owner() {
     assert!(!simulation.sound_preferences().music);
     menu.step(&assets, &mut simulation, 128).unwrap();
     assert!(!menu.sound_menu);
+    assert_eq!((menu.option, menu.cursor_y), (1, 52));
+    menu.step_with_pointer(&assets, &mut simulation, 0, Some((40, 40))).unwrap();
     menu.step(&assets, &mut simulation, 1).unwrap();
-    assert_eq!((menu.option, menu.cursor_y), (3, 84));
+    assert_eq!((menu.option, menu.cursor_y), (4, 100));
     menu.step(&assets, &mut simulation, 2).unwrap();
     assert_eq!((menu.option, menu.cursor_y), (0, 36));
     menu.step(&assets, &mut simulation, 1).unwrap();
@@ -408,10 +419,9 @@ fn native_startup_settings_wrap_and_password_without_owner() {
         Outcome::Active
     );
     assert!(menu.startup);
-    assert_eq!((menu.screen, menu.option), (Screen::Options, 0));
+    assert_eq!((menu.screen, menu.option), (Screen::Options, 1));
     menu.step(&assets, &mut simulation, 0).unwrap();
-    menu.step(&assets, &mut simulation, 1).unwrap();
-    menu.step(&assets, &mut simulation, 64).unwrap();
+    menu.step_with_pointer(&assets, &mut simulation, 64, Some((40, 104))).unwrap();
     while menu.moving() {
         menu.step(&assets, &mut simulation, 0).unwrap();
     }
@@ -514,25 +524,31 @@ fn native_finale_password_uses_accepted_wait_and_never_loads_mission_ten() {
 }
 
 #[test]
-fn only_running_missions_can_save_and_both_menus_can_load() {
+fn saving_and_loading_are_the_first_available_actions() {
     use crate::world::{scripts::GameRandom, World};
     let assets = crate::test_fixtures::assets();
     let world = World::from_assets(&assets, House::Ordos, 3).unwrap();
     let mut sim = MissionSimulation::new(world, GameRandom::cold_start(), 0, u64::MAX);
     for startup in [false, true] {
         let mut menu = PauseMenu::options(&assets, Controller::new(0), startup);
-        assert_eq!(menu.items().contains(&Item::Save), !startup);
+        let items: Vec<_> = menu.items().collect();
+        assert_eq!(items.contains(&Item::Save), !startup);
         if !startup {
-            assert_eq!(menu.step_with_pointer(&assets, &mut sim, 64, Some((40, 72))).unwrap(), Outcome::Save);
+            assert_eq!(&items[..3], &[Item::Back, Item::Save, Item::Load]);
+            assert_eq!(menu.step(&assets, &mut sim, 64).unwrap(), Outcome::Save);
             menu.step(&assets, &mut sim, 0).unwrap();
+        } else {
+            assert_eq!(&items[..2], &[Item::Back, Item::Load]);
         }
-        let point = Some((40, if startup { 72 } else { 88 }));
+        let point = Some((40, if startup { 56 } else { 72 }));
         assert_eq!(menu.step_with_pointer(&assets, &mut sim, 64, point).unwrap(), Outcome::Active);
         assert_eq!(menu.message, Some("NO SAVED GAMES"));
         menu.saves.push(crate::save::Entry { millis: 123, house: House::Ordos, stage: 3 });
         menu.step(&assets, &mut sim, 0).unwrap();
         assert_eq!(menu.step(&assets, &mut sim, 64).unwrap(), Outcome::Active);
         assert_eq!(menu.load_page, Some(0));
+        assert_eq!(menu.items().next(), Some(Item::Back));
+        assert_eq!(menu.option, 1);
         menu.step(&assets, &mut sim, 0).unwrap();
         assert_eq!(menu.step(&assets, &mut sim, 64).unwrap(), Outcome::Load(123));
     }
@@ -552,14 +568,30 @@ fn save_picker_pages_by_mouse_and_keyboard_and_loads_the_selected_record() {
         menu.step(&assets, &mut sim, 0).unwrap();
         menu.step_with_pointer(&assets, &mut sim, key, Some((60, y))).unwrap()
     };
-    assert_eq!(press(&mut menu, 64, 88), Outcome::Active);
+    assert_eq!(press(&mut menu, 64, 72), Outcome::Active);
     assert_eq!(menu.load_page, Some(0));
-    assert_eq!(press(&mut menu, 64, 136), Outcome::Active);
+    assert_eq!(press(&mut menu, 64, 152), Outcome::Active);
     assert_eq!(menu.load_page, Some(1));
-    assert_eq!(press(&mut menu, 64, 56), Outcome::Load(1));
-    assert_eq!(press(&mut menu, 4, 40), Outcome::Active);
+    assert_eq!(press(&mut menu, 64, 72), Outcome::Load(1));
+    assert_eq!(press(&mut menu, 4, 56), Outcome::Active);
     assert_eq!(menu.load_page, Some(0));
-    assert_eq!(press(&mut menu, 64, 40), Outcome::Load(8));
-    assert_eq!(press(&mut menu, 128, 40), Outcome::Active);
+    assert_eq!(press(&mut menu, 64, 56), Outcome::Load(8));
+    assert_eq!(press(&mut menu, 64, 40), Outcome::Active);
     assert_eq!(menu.load_page, None);
+}
+
+#[test]
+fn back_and_escape_close_both_main_settings_pages() {
+    use crate::world::{scripts::GameRandom, World};
+    let assets = crate::test_fixtures::assets();
+    let world = World::from_assets(&assets, House::Ordos, 3).unwrap();
+    let mut sim = MissionSimulation::new(world, GameRandom::cold_start(), 0, u64::MAX);
+    for startup in [false, true] {
+        for (button, pointer) in [(64, Some((40, 40))), (128, None)] {
+            let mut menu = PauseMenu::options(&assets, Controller::new(0), startup);
+            assert_eq!(menu.option, 1);
+            assert_eq!(menu.step_with_pointer(&assets, &mut sim, button, pointer).unwrap(), Outcome::Active);
+            assert_eq!(finish_exit_fade(&assets, &mut menu, &mut sim), Outcome::Resume);
+        }
+    }
 }

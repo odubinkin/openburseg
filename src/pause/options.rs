@@ -2,6 +2,9 @@
 use super::*;
 
 impl PauseMenu {
+    /// Default settings item, skipping Back.
+    pub(super) const DEFAULT_OPTION: u8 = 1;
+
     /// Returns the shared cursor and label positions for settings pages.
     /// - `_assets` Settings resource context.
     pub(crate) fn option_rows(_assets: &GameAssets) -> [i16; 9] {
@@ -17,44 +20,42 @@ impl PauseMenu {
     }
 
     /// Returns the selectable rows in cursor order.
-    pub(crate) fn items(&self) -> &'static [Item] {
+    pub(crate) fn items(&self) -> impl Iterator<Item = Item> {
         use Item::*;
-        if let Some(page) = self.load_page {
+        let (items, controls): (&[Item], &[Item]) = if let Some(page) = self.load_page {
             let count = (self.saves.len() - page * Self::PAGE_SIZE).min(Self::PAGE_SIZE);
-            let rows: &'static [Item] = if self.pages() > 1 {
-                &[
-                    Slot,
-                    Slot,
-                    Slot,
-                    Slot,
-                    Slot,
-                    Slot,
-                    NextPage,
-                    PreviousPage,
-                    Back,
-                ]
+            let slots = &[Back, Slot, Slot, Slot, Slot, Slot, Slot];
+            let controls: &[Item] = if self.pages() > 1 {
+                &[NextPage, PreviousPage]
             } else {
-                &[Slot, Slot, Slot, Slot, Slot, Slot, Back]
+                &[]
             };
-            &rows[Self::PAGE_SIZE - count..]
+            (&slots[..=count], controls)
         } else if self.sound_menu {
-            &[Music, Effects, MusicTest, EffectTest, Mix, Back]
+            (&[Back, Music, Effects, MusicTest, EffectTest, Mix], &[])
         } else if self.startup {
-            &[Sound, Radar, Load, Password]
+            (&[Back, Load, Sound, Radar, Password], &[])
         } else {
-            &[Sound, Radar, Save, Load, Password, Restart, House, Exit]
-        }
+            (
+                &[
+                    Back, Save, Load, Sound, Radar, Password, Restart, House, Exit,
+                ],
+                &[],
+            )
+        };
+        items.iter().chain(controls).copied()
     }
 
     /// Open a settings page and reset the cursor.
+    /// - `assets` Settings resource context.
     /// - `load` Save list page or none.
     /// - `sound` Show audio controls.
-    fn switch_page(&mut self, sound: bool, load: Option<usize>) {
+    fn switch_page(&mut self, assets: &GameAssets, sound: bool, load: Option<usize>) {
         self.load_page = load;
         self.sound_menu = sound;
-        self.option = 0;
-        self.highlighted = 0;
-        self.cursor_y = 36;
+        self.option = Self::DEFAULT_OPTION;
+        self.highlighted = self.option;
+        self.cursor_y = Self::option_rows(assets)[usize::from(self.option)];
         self.option_motion = 0;
         self.message = None;
     }
@@ -69,7 +70,7 @@ impl PauseMenu {
         if self.option_motion != 0 {
             return None;
         }
-        let last = self.items().len() as u8 - 1;
+        let last = self.items().count() as u8 - 1;
         let rows = Self::option_rows(assets);
         match key {
             Key::Up if self.option == 0 => {
@@ -78,7 +79,7 @@ impl PauseMenu {
             }
             Key::Down if self.option == last => {
                 self.option = 0;
-                self.cursor_y = 36;
+                self.cursor_y = rows[0];
             }
             Key::Up => {
                 self.option -= 1;
@@ -92,6 +93,22 @@ impl PauseMenu {
         }
         None
     }
+    /// Return from a subpage or close the settings overlay.
+    ///
+    /// - `assets` Loaded settings resources.
+    /// - `simulation` Paused mission receiving the preview stop command.
+    ///
+    /// Returns the menu action shared by Back and Escape.
+    fn back(&mut self, assets: &GameAssets, simulation: &mut MissionSimulation) -> Outcome {
+        if self.sound_menu || self.load_page.is_some() {
+            self.stop_preview(assets, simulation);
+            self.switch_page(assets, false, None);
+            Outcome::Active
+        } else {
+            Outcome::Resume
+        }
+    }
+
     /// Step the options.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -105,6 +122,9 @@ impl PauseMenu {
         simulation: &mut MissionSimulation,
         key: Key,
     ) -> Outcome {
+        if key == Key::Start {
+            return self.back(assets, simulation);
+        }
         if let Some(index) = self.choose_option(assets, key) {
             if index != self.highlighted {
                 self.feedback(assets, simulation, 25);
@@ -114,16 +134,12 @@ impl PauseMenu {
             let toggle = confirm || matches!(key, Key::Left | Key::Right);
             let mut preferences = simulation.sound_preferences();
             use Item::*;
-            let item = self.items()[usize::from(index)];
+            let item = self
+                .items()
+                .nth(usize::from(index))
+                .expect("selected settings row");
             if key != Key::Idle {
                 self.message = None;
-            }
-            if (self.sound_menu || self.load_page.is_some())
-                && (key == Key::Start || (item == Back && confirm))
-            {
-                self.stop_preview(assets, simulation);
-                self.switch_page(false, None);
-                return Outcome::Active;
             }
             if let Some(page) = self.load_page {
                 if matches!(key, Key::Left | Key::Right)
@@ -132,24 +148,25 @@ impl PauseMenu {
                     let pages = self.pages();
                     let forward = key == Key::Right || (confirm && item == NextPage);
                     let next = if forward { page + 1 } else { page + pages - 1 };
-                    self.switch_page(false, Some(next % pages));
+                    self.switch_page(assets, false, Some(next % pages));
                     return Outcome::Active;
                 }
                 if confirm && item == Slot {
                     return Outcome::Load(
-                        self.saves[page * Self::PAGE_SIZE + usize::from(index)].millis,
+                        self.saves[page * Self::PAGE_SIZE + usize::from(index) - 1].millis,
                     );
                 }
             }
             match item {
-                Sound if confirm => self.switch_page(true, None),
+                Back if confirm => return self.back(assets, simulation),
+                Sound if confirm => self.switch_page(assets, true, None),
                 Exit if confirm => return Outcome::Exit,
                 Save if confirm => return Outcome::Save,
                 Load if confirm => {
                     if self.saves.is_empty() {
                         self.message = Some("NO SAVED GAMES");
                     } else {
-                        self.switch_page(false, Some(0));
+                        self.switch_page(assets, false, Some(0));
                     }
                 }
                 Music if toggle => {
@@ -238,10 +255,6 @@ impl PauseMenu {
         }
         self.scroll_tick();
         self.options_tick();
-        if key == Key::Start {
-            Outcome::Resume
-        } else {
-            Outcome::Active
-        }
+        Outcome::Active
     }
 }

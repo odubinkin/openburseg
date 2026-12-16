@@ -306,17 +306,13 @@ fn choosing_another_house_defers_mission_load_until_after_the_briefing() {
     }
     assert!(host.pause_menu.is_some());
     let frozen = host.simulation.tick();
-    observe(
-        &mut host,
-        graphics::Frame {
-            keys: &[KeyCode::Up],
-            ..idle
-        },
-    );
-    observe(&mut host, idle);
-    observe(&mut host, graphics::Frame { keys: &[KeyCode::Up], ..idle });
-    for _ in 0..8 { observe(&mut host, idle); }
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 6);
+    for _ in 0..3 {
+        observe(&mut host, graphics::Frame { keys: &[KeyCode::Up], ..idle });
+        for _ in 0..8 {
+            observe(&mut host, idle);
+        }
+    }
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 7);
     observe(&mut host, accept);
     observe(&mut host, idle);
     assert_eq!(
@@ -468,8 +464,8 @@ fn password_cancel_returns_to_settings_and_an_accepted_password_opens_its_briefi
     }
     let frozen = host.simulation.tick();
     let open_password = |host: &mut Host| {
-        assert_eq!(host.pause_menu.as_ref().unwrap().option, 0);
-        for option in 1..=4 {
+        assert_eq!(host.pause_menu.as_ref().unwrap().option, 1);
+        for option in 2..=5 {
             observe(host, down);
             observe(host, idle);
             for _ in 0..32 {
@@ -983,7 +979,7 @@ fn pause_exit_stops_the_frame_loop() {
     let mut task = pin!(host.step_frame());
     let input = graphics::Frame {
         keys: &[KeyCode::Enter],
-        mouse: (90.0, 152.0),
+        mouse: (90.0, 168.0),
         window: (320.0, 224.0),
         ..Default::default()
     };

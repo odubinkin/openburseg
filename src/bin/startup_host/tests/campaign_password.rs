@@ -36,8 +36,10 @@ fn the_startup_password_opens_a_briefing_for_the_requested_house_and_stage() {
             observe(keys, 5);
         }
         observe(&[], 100);
-        observe(&[KeyCode::Up], 1);
-        observe(&[], 10);
+        for _ in 0..2 {
+            observe(&[KeyCode::Up], 1);
+            observe(&[], 10);
+        }
         observe(&[KeyCode::Enter], 1);
         observe(&[], 100);
 

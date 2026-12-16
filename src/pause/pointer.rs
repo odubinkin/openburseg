@@ -16,7 +16,7 @@ impl PauseMenu {
         let (x, y) = point;
         match self.screen {
             Screen::Options if (12..308).contains(&x) => {
-                let count = self.items().len();
+                let count = self.items().count();
                 if let Some((index, row)) = Self::option_rows(assets)
                     .into_iter()
                     .take(count)
@@ -34,6 +34,12 @@ impl PauseMenu {
                 if self.confirmation_x != target {
                     self.confirmation_x = target;
                     self.confirmation_motion = 0;
+                    simulation.pause_cue(assets, Cue::Direct(25));
+                }
+            }
+            Screen::Password if (12..68).contains(&x) && (36..48).contains(&y) => {
+                if !self.password.back_selected {
+                    self.password.back_selected = true;
                     simulation.pause_cue(assets, Cue::Direct(25));
                 }
             }

@@ -5,6 +5,8 @@ use super::*;
 /// The password editor used by the password module.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PasswordEditor {
+    /// Whether Back has focus instead of a keyboard key.
+    pub(crate) back_selected: bool,
     /// The buffer stored for this password editor.
     pub buffer: [u8; 10],
     /// The current pointer position or cursor state.
@@ -37,7 +39,7 @@ impl PasswordEditor {
     ///
     /// Returns whether the selected test or action succeeded.
     pub fn submit_selected(&self) -> bool {
-        self.row == 2 && self.column >= 8
+        !self.back_selected && self.row == 2 && self.column >= 8
     }
     /// Apply the normalize operation to the password editor.
     fn normalize(&mut self) {
@@ -50,11 +52,12 @@ impl PasswordEditor {
     /// - `column` The logical keyboard column.
     /// Returns whether the selected key changed.
     pub(super) fn point_at(&mut self, row: u8, column: u8) -> bool {
-        let previous = (self.row, self.column);
+        let previous = (self.back_selected, self.row, self.column);
+        self.back_selected = false;
         (self.row, self.column) = (row, column);
         self.normalize();
         self.repeat = 0;
-        previous != (self.row, self.column)
+        previous != (self.back_selected, self.row, self.column)
     }
     /// Move the cursor.
     ///
@@ -63,7 +66,10 @@ impl PasswordEditor {
     /// Returns whether the cursor test or action succeeded.
     pub fn move_cursor(&mut self, key: Key) -> bool {
         match key {
-            Key::Up if self.row > 0 => self.row -= 1,
+            Key::Down if self.back_selected => self.back_selected = false,
+            _ if self.back_selected => return false,
+            Key::Up if self.row == 0 => self.back_selected = true,
+            Key::Up => self.row -= 1,
             Key::Down if self.row < 2 => self.row += 1,
             Key::Left if self.column == 0 => {
                 self.column = 9;
@@ -184,6 +190,7 @@ impl PasswordEditor {
             return Outcome::Active;
         }
         match key {
+            Key::Accept if self.back_selected => return Outcome::Resume,
             Key::Accept => {
                 let character = self.character(assets);
                 if character == b'!' {
@@ -261,7 +268,11 @@ mod tests {
         let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
         let mut sim = MissionSimulation::new(world, GameRandom::new([71, 49, 182]), 0, u64::MAX);
         let mut editor = PasswordEditor::default();
-        assert!(!editor.move_cursor(Key::Up));
+        assert!(!editor.back_selected);
+        assert!(editor.move_cursor(Key::Up));
+        assert!(editor.back_selected);
+        assert_eq!(editor.step(&assets, &mut sim, Key::Accept, false), Outcome::Resume);
+        assert!(editor.move_cursor(Key::Down));
         assert!(editor.move_cursor(Key::Left));
         assert_eq!((editor.column, editor.row), (8, 2));
         assert!(editor.submit_selected());
@@ -290,7 +301,10 @@ mod tests {
         assert_eq!(editor.column, 1);
         editor.repeat = 0;
         editor.step(&assets, &mut sim, Key::Up, false);
-        assert_eq!((editor.row, editor.repeat), (0, 0));
+        assert!(editor.back_selected);
+        assert_eq!((editor.row, editor.repeat), (0, 25));
+        editor.point_at(0, 1);
+        assert!(!editor.back_selected);
         let before = editor.buffer;
         assets.screens.menu.keyboard[1] = 0;
         assert_eq!(editor.step(&assets, &mut sim, Key::Accept, false), Outcome::Active);

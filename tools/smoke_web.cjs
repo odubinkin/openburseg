@@ -264,14 +264,22 @@ const types = {
       }
       await waitForQuiet(label);
     }
+    async function hoverSettingsRow(y) {
+      const {width, height} = await canvas.boundingBox();
+      const scale = Math.min(width / 320, height / 224);
+      await canvas.hover({position: {
+        x: (width - 320 * scale) / 2 + 56 * scale,
+        y: (height - 224 * scale) / 2 + y * scale,
+      }});
+      await page.waitForTimeout(150);
+    }
     await hear("p", "Settings opening");
-    await hear("ArrowUp", "Exit Game");
-    await hear("ArrowUp", "Another House option (FM)");
+    await hoverSettingsRow(152); // Choose House
+    await waitForQuiet("selecting Choose House");
     await hear("Enter", "opening the confirmation (FM)");
     await hear("ArrowRight", "confirmation cursor arrival (FM)");
     await hear("Enter", "declining the confirmation (FM)");
-    await hear("ArrowDown", "Exit Game");
-    await hear("ArrowDown", "Sound");
+    await hoverSettingsRow(88); // Sound
     await page.keyboard.press("Enter", {delay: 80});
     for (const label of ["Effects", "Music preview", "Effect preview"]) {
       await hear("ArrowDown", label);
@@ -280,10 +288,9 @@ const types = {
     await hear("ArrowLeft", "selecting Reporting");
     await hear("Enter", "Reporting preview (PCM)");
 
-    await page.keyboard.press("p", {delay: 80});
-    for (const label of ["Radar", "Save", "Load", "Password"]) {
-      await hear("ArrowDown", label);
-    }
+    await hoverSettingsRow(40); // Back
+    await page.keyboard.press("Enter", {delay: 80});
+    await hoverSettingsRow(120); // Password
     await page.keyboard.press("Enter", {delay: 80});
     const password = await capture();
     await hear("p", "Settings reopening after password cancel");

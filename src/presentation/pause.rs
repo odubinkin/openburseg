@@ -1,6 +1,6 @@
 //! Source-sized settings, confirmation, password and house selection screens.
 //! Dynamic glyph slots and sprite pieces are composed from named exported art.
-use super::{bad, sample, Raster};
+use super::{bad, index, sample, Raster};
 use crate::{
     assets::{GameAssets, Result},
     battlefield::{color_rgb, sprites::SpriteFrame, TileRef},
@@ -115,23 +115,143 @@ pub fn dynamic_tiles(
     Ok(tiles)
 }
 
+/// Bright ink in the settings artwork and its matching font.
+const LABEL_INK: u8 = 8;
+/// Accent ink used in the original settings exit hint.
+const HINT_INK: u8 = 13;
+/// Shadow in the settings artwork; this palette entry also occurs in the picture.
+const LABEL_SHADOW: u8 = 9;
+/// Shadow in the separate settings font.
+const FONT_SHADOW: u8 = 15;
+/// First column available to the settings labels.
+const LABEL_LEFT: usize = 32;
+
+/// Find the pixels occupied by baked lettering in one row of background tiles.
+///
+/// - `font_masks` Font glyphs indexed by their bright pixels.
+/// - `tiles` Tile graphics backing the settings map.
+/// - `row` Map tile descriptors for the row being drawn.
+/// - `accent_ink` Whether to recognize the exit hint accent.
+///
+/// Returns one removal mask per tile. The shadow is removed only where it
+/// matches a font glyph, since the picture uses that color as well.
+fn label_masks(
+    font_masks: &std::collections::BTreeMap<u64, u64>,
+    tiles: &[u8],
+    row: &[u16],
+    accent_ink: bool,
+) -> [u64; 40] {
+    let mut masks = [0; 40];
+    for (column, &word) in row.iter().enumerate().skip(LABEL_LEFT / 8) {
+        let mut ink = 0;
+        let mut shadow = 0;
+        for bit in 0..64 {
+            match index(tiles, TileRef(word), bit % 8, bit / 8) {
+                Some(LABEL_INK) => ink |= 1 << bit,
+                Some(HINT_INK) if accent_ink => ink |= 1 << bit,
+                Some(LABEL_SHADOW) => shadow |= 1 << bit,
+                _ => {}
+            }
+        }
+        if let Some(&expected_shadow) = font_masks.get(&ink) {
+            masks[column] = ink | (shadow & expected_shadow);
+        }
+    }
+    masks
+}
+
+/// Build masks from the loaded font, including the glyphs' drop shadows.
+///
+/// - `font` Packed tile graphics for the settings font.
+///
+/// Returns the shadow mask for each distinct shape of bright ink.
+fn settings_font_masks(font: &[u8]) -> std::collections::BTreeMap<u64, u64> {
+    font.chunks_exact(32)
+        .filter_map(|tile| {
+            let mut ink = 0;
+            let mut shadow = 0;
+            for bit in 0..64 {
+                match index(tile, TileRef(0), bit % 8, bit / 8) {
+                    Some(LABEL_INK) => ink |= 1 << bit,
+                    Some(FONT_SHADOW) => shadow |= 1 << bit,
+                    _ => {}
+                }
+            }
+            (ink != 0).then_some((ink, shadow))
+        })
+        .collect()
+}
+
+/// Sample the nearest unlettered pixel above or below a masked pixel.
+///
+/// - `mask` Baked text pixels within the tile.
+/// - `x` Column within the tile.
+/// - `y` Row within the tile.
+///
+/// Returns a vertical offset from the top of the tile. The adjacent
+/// scanlines are clear because the original labels have space between rows.
+fn backdrop_row(mask: u64, x: usize, y: usize) -> isize {
+    let clear = |row: usize| mask & (1 << (row * 8 + x)) == 0;
+    let above = (0..y)
+        .rev()
+        .find(|&row| clear(row))
+        .map_or(-1, |row| row as isize);
+    let below = (y + 1..8)
+        .find(|&row| clear(row))
+        .map_or(8, |row| row as isize);
+    let y = y as isize;
+    if y - above <= below - y {
+        above
+    } else {
+        below
+    }
+}
+
 /// Obtain the background for the pause.
 ///
 /// - `assets` The loaded game assets and tables used for this operation.
 /// - `selector` The selector used by this operation.
 /// - `colors` The colors used by this operation.
+/// - `replace_heading` Whether a submenu replaces the baked settings heading.
 ///
 /// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
-fn background(assets: &GameAssets, selector: usize, colors: &[u16]) -> Result<Raster> {
+fn background(
+    assets: &GameAssets,
+    selector: usize,
+    colors: &[u16],
+    replace_heading: bool,
+) -> Result<Raster> {
     let screen = &assets.screens.screens[selector];
     let tiles = &assets.screens.tiles[&screen.tile_bank].bytes;
     let map = &assets.screens.maps[&screen.map.ok_or_else(|| bad("menu map"))?.0].words;
     let mut image = Raster::new(320, 224);
-    for y in 0..224 {
-        for x in 0..320 {
-            let tile = TileRef(map[y / 8 * 64 + x / 8]);
-            let index = sample(tiles, tile, x % 8, y % 8)?.map_or(0, |(_, index)| index);
-            image.put(x, y, color_rgb(colors[index]));
+    let font_masks = matches!(selector, 10 | 14)
+        .then(|| settings_font_masks(&assets.screens.menu.settings_font));
+    for row in 0..28 {
+        let map_row = &map[row * 64..row * 64 + 40];
+        // Keep the original heading on the main page and replace it on subpages.
+        let masks = font_masks
+            .as_ref()
+            .filter(|_| {
+                row == 24
+                    || (selector == 14 && ((5..18).contains(&row) || (row == 2 && replace_heading)))
+            })
+            .map_or([0; 40], |font_masks| {
+                label_masks(font_masks, tiles, map_row, row == 24)
+            });
+        for (column, &mask) in masks.iter().enumerate() {
+            for y in 0..8 {
+                for x in 0..8 {
+                    let sample_y = if mask & (1 << (y * 8 + x)) == 0 {
+                        row * 8 + y
+                    } else {
+                        (row * 8).saturating_add_signed(backdrop_row(mask, x, y))
+                    };
+                    let tile = TileRef(map[sample_y / 8 * 64 + column]);
+                    let color = sample(tiles, tile, x, sample_y % 8)?.map_or(0, |(_, color)| color);
+                    image.put(column * 8 + x, row * 8 + y, color_rgb(colors[color]));
+                }
+            }
         }
     }
     Ok(image)
@@ -195,6 +315,38 @@ fn sprite(
     Ok(())
 }
 
+/// Draw transparent settings text using the loaded UI font.
+///
+/// - `image` Raster to draw on.
+/// - `font` Settings glyph tiles.
+/// - `colors` Current screen palette.
+/// - `origin` Top-left location of the label.
+/// - `text` Label to draw.
+/// - `palette` Tile palette selector.
+///
+/// Returns success or a missing glyph error.
+fn settings_text(
+    image: &mut Raster,
+    font: &[u8],
+    colors: &[u16],
+    origin: (usize, usize),
+    text: &str,
+    palette: u16,
+) -> Result<()> {
+    let (left, top) = origin;
+    for (i, ch) in text.bytes().take((320 - left) / 8).enumerate() {
+        let tile = TileRef(palette | u16::from(ch & 127));
+        for y in 0..8 {
+            for x in 0..8 {
+                if let Some((_, index)) = sample(font, tile, x, y)? {
+                    image.put(left + i * 8 + x, top + y, color_rgb(colors[index]));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Obtain the pause for the pause.
 ///
 /// - `assets` The loaded game assets and tables used for this operation.
@@ -219,6 +371,15 @@ pub fn pause(
         .as_ref()
         .ok_or_else(|| bad("password cursor"))?;
     let colors = &menu.colors;
+    let breadcrumb = if menu.screen == Screen::Password {
+        Some((8, "OPTIONS > PASSWORD"))
+    } else if menu.sound_menu {
+        Some((16, "OPTIONS > SOUND"))
+    } else if menu.load_page.is_some() {
+        Some((16, "OPTIONS > LOAD GAME"))
+    } else {
+        None
+    };
     let mut image = background(
         assets,
         if menu.screen == Screen::Password {
@@ -227,7 +388,19 @@ pub fn pause(
             14
         },
         colors,
+        breadcrumb.is_some(),
     )?;
+    if let Some((top, breadcrumb)) = breadcrumb {
+        let left = (320 - breadcrumb.len() * 8) / 2;
+        settings_text(
+            &mut image,
+            &art.settings_font,
+            colors,
+            (left, top),
+            breadcrumb,
+            0x6000,
+        )?;
+    }
     match menu.screen {
         Screen::Password => {
             sprite(
@@ -239,33 +412,29 @@ pub fn pause(
                 &large.bytes,
                 1980,
             )?;
-            let cursor = if menu.password.submit_selected() {
-                &art.password_cursor
-            } else {
-                &art.password_small_cursor
-            };
-            let origin = (
-                84 + i16::from(menu.password.column) * 16,
-                52 + i16::from(menu.password.row) * 16,
-            );
-            sprite(
-                &mut image,
-                cursor,
-                origin,
-                colors,
-                &glyphs,
-                &large.bytes,
-                1980,
+            settings_text(
+                &mut image, &art.settings_font, colors, (LABEL_LEFT, 40), "BACK", 0x6000,
             )?;
+            if menu.password.back_selected {
+                sprite(
+                    &mut image, &art.settings_cursor, (12, 36), colors, &glyphs, &small.bytes, 1980,
+                )?;
+            } else {
+                let cursor = if menu.password.submit_selected() {
+                    &art.password_cursor
+                } else {
+                    &art.password_small_cursor
+                };
+                let origin = (
+                    84 + i16::from(menu.password.column) * 16,
+                    52 + i16::from(menu.password.row) * 16,
+                );
+                sprite(
+                    &mut image, cursor, origin, colors, &glyphs, &large.bytes, 1980,
+                )?;
+            }
         }
         Screen::Options | Screen::Confirmation(_) => {
-            // The original backdrop includes fixed text. Cover the list area
-            // before composing the active page from the loaded font.
-            for y in 30..200 {
-                for x in 8..312 {
-                    image.put(x, y, color_rgb(colors[0]));
-                }
-            }
             use crate::pause::Item::*;
             let preferences = simulation.sound_preferences();
             let mode = match preferences.mode {
@@ -273,26 +442,13 @@ pub fn pause(
                 crate::audio::dispatch::SoundMode::Balanced => "BALANCED",
                 crate::audio::dispatch::SoundMode::Warm => "WARM",
             };
-            let mut draw = |left: usize, top: usize, text: &str, palette| -> Result<()> {
-                for (i, ch) in text.bytes().take((320-left)/8).enumerate() {
-                    let tile = TileRef(palette | u16::from(ch & 127));
-                    for y in 0..8 {
-                        for x in 0..8 {
-                            if let Some((_, index)) = sample(&art.settings_font, tile, x, y)? {
-                                image.put(left + i * 8 + x, top + y, color_rgb(colors[index]));
-                            }
-                        }
-                    }
-                }
-                Ok(())
-            };
             let toggle = |on| if on { "ON" } else { "OFF" };
-            for (i, item) in menu.items().iter().enumerate() {
+            for (i, item) in menu.items().enumerate() {
                 let entry;
                 let (label, value) = match item {
                     Slot => {
                         let offset = menu.load_page.unwrap() * PauseMenu::PAGE_SIZE;
-                        entry = menu.saves[offset + i].label();
+                        entry = menu.saves[offset + i - 1].label();
                         (entry.as_str(), "")
                     }
                     NextPage => ("NEXT PAGE", ""),
@@ -307,20 +463,58 @@ pub fn pause(
                     House => ("CHOOSE HOUSE", ""),
                     Music => ("MUSIC", toggle(preferences.music)),
                     Effects => ("SOUND EFFECTS", toggle(preferences.effects)),
-                    MusicTest => ("MUSIC TEST", assets.audio.maps.music_previews[menu.music_index].label.as_str()),
-                    EffectTest => ("EFFECT TEST", assets.audio.maps.effect_previews[menu.effect_index].label.as_str()),
+                    MusicTest => (
+                        "MUSIC TEST",
+                        assets.audio.maps.music_previews[menu.music_index]
+                            .label
+                            .as_str(),
+                    ),
+                    EffectTest => (
+                        "EFFECT TEST",
+                        assets.audio.maps.effect_previews[menu.effect_index]
+                            .label
+                            .as_str(),
+                    ),
                     Mix => ("SOUND MIX", mode),
                     Back => ("BACK", ""),
                 };
                 let y = PauseMenu::option_rows(assets)[i] as usize + 4;
-                draw(32, y, label, 0x6000)?;
-                draw(176, y, value, 0x4000)?;
+                settings_text(
+                    &mut image,
+                    &art.settings_font,
+                    colors,
+                    (LABEL_LEFT, y),
+                    label,
+                    0x6000,
+                )?;
+                settings_text(
+                    &mut image,
+                    &art.settings_font,
+                    colors,
+                    (176, y),
+                    value,
+                    0x4000,
+                )?;
             }
             if let Some(message) = menu.message {
-                draw(32, 184, message, 0x4000)?;
+                settings_text(
+                    &mut image,
+                    &art.settings_font,
+                    colors,
+                    (LABEL_LEFT, 184),
+                    message,
+                    0x4000,
+                )?;
             } else if let Some(page) = menu.load_page {
-                let footer = format!("LOAD GAME   {}/{}   UTC", page + 1, menu.pages());
-                draw(32, 184, &footer, 0x4000)?;
+                let footer = format!("{}/{}   UTC", page + 1, menu.pages());
+                settings_text(
+                    &mut image,
+                    &art.settings_font,
+                    colors,
+                    (LABEL_LEFT, 184),
+                    &footer,
+                    0x4000,
+                )?;
             }
             if matches!(menu.screen, Screen::Confirmation(_)) {
                 if !menu.closing() {
@@ -385,7 +579,7 @@ pub fn house_choice(assets: &GameAssets, chooser: &HouseChooser) -> Result<Raste
         _ => return Ok(Raster::new(320, 224)),
     }
     let colors = house_choice_palette(assets)?;
-    let mut image = background(assets, 0, colors)?;
+    let mut image = background(assets, 0, colors, false)?;
     if !chooser.cursor_visible() {
         // Selector zero clears the sprite publication after allocation.
         // The first chooser poll makes its resident cursor visible.
@@ -427,6 +621,44 @@ mod tests {
         test_fixtures,
         world::{scripts::GameRandom, World},
     };
+
+    #[test]
+    fn settings_backdrop_replaces_only_the_baked_glyph_and_its_shadow() {
+        let mut assets = test_fixtures::assets();
+        let screen = &assets.screens.screens[14];
+        let tile_bank = screen.tile_bank;
+        let map_bank = screen.map.unwrap().0;
+        let tiles = &mut assets.screens.tiles.get_mut(&tile_bank).unwrap().bytes;
+        let picture_tile = tiles.len() / 32;
+        tiles.extend([0x22; 32]);
+        let letter_tile = tiles.len() / 32;
+        let mut letter = [0x22; 32];
+        letter[8] = (LABEL_INK << 4) | LABEL_SHADOW;
+        letter[10] = (LABEL_SHADOW << 4) | 2; // The same shadow color, used for scenery.
+        tiles.extend(letter);
+        let hint_tile = tiles.len() / 32;
+        letter[8] = (HINT_INK << 4) | LABEL_SHADOW;
+        tiles.extend(letter);
+        let mut glyph = [0; 32];
+        glyph[8] = (LABEL_INK << 4) | FONT_SHADOW;
+        assets.screens.menu.settings_font[32..64].copy_from_slice(&glyph);
+        let map = &mut assets.screens.maps.get_mut(&map_bank).unwrap().words;
+        map.fill(picture_tile as u16);
+        map[5 * 64 + 4] = letter_tile as u16;
+        map[2 * 64 + 4] = letter_tile as u16;
+        map[24 * 64 + 4] = hint_tile as u16;
+
+        let colors = test_fixtures::palette();
+        let image = background(&assets, 14, &colors, false).unwrap();
+        let pixel = |x: usize, y: usize| &image.rgba[(y * 320 + x) * 4..][..3];
+        assert_eq!(pixel(32, 42), color_rgb(colors[2]));
+        assert_eq!(pixel(33, 42), color_rgb(colors[2]));
+        assert_eq!(pixel(36, 42), color_rgb(colors[9]));
+        assert_eq!(pixel(32, 18), color_rgb(colors[8]));
+        assert_eq!(pixel(32, 194), color_rgb(colors[2]));
+        let image = background(&assets, 14, &colors, true).unwrap();
+        assert_eq!(&image.rgba[(18 * 320 + 32) * 4..][..3], color_rgb(colors[2]));
+    }
 
     #[test]
     fn pause_reports_preview_text_errors_and_each_invalid_overlay() {
