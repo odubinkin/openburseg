@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160441-E1SESV",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T04:47:14.921Z",
+  "verdict": "pass",
+  "summary": "index descriptor membership during reconciliation",
+  "evaluated_sha": "c9eee44ab333998e30765b97ddcd892249ccadcd",
+  "blueprint_digest": "0280be53def40967cdb3a466c4f14546ff6086a8dee3a1019974529e4818d801",
+  "findings": [
+    "cargo test --offline --locked --lib presentation::live passed 75 tests with one local-asset test ignored. Modal admission, retained order, ties and pulse tests passed. The membership lookup uses the priority index and leaves the existing insertion steps unchanged. git diff --check passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160441-E1SESV/README.md",
+    "src/presentation/live/projection.rs",
+    "c9eee44ab333998e30765b97ddcd892249ccadcd"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
