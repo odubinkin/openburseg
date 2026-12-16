@@ -1,10 +1,11 @@
 ---
 id: "202612161320-6F8B9N"
 title: "Switch between Enhanced and Classic audio in pause settings"
-status: "DOING"
+result_summary: "Implemented Enhanced and Classic playback and pause selection in 0.2.2."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "101e05e"
   findings:
     - "Live switching preserves score timing and selection across bank switches."
-commit: null
+commit:
+  hash: "101e05ec7e1f67e562952fd4a010c909aebc1c10"
+  message: "🧩 6F8B9N code: add live Enhanced and Classic sound modes in OpenBurseg 0.2.2"
 comments:
   -
     author: "CODER"
     body: "Start: Implement the requested modes and live pause selection."
+  -
+    author: "CODER"
+    body: "Verified: OpenBurseg 0.2.2 defaults to Enhanced and supports live Classic selection with keyboard and pointer."
 events:
   -
     type: "status"
@@ -58,8 +64,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "722 default suite checks and one additional stock FM check passed. Confirmed menus and live mode output, locked application version 0.2.2 and clean diff."
+  -
+    type: "status"
+    at: "2026-12-16T13:27:11.161Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: OpenBurseg 0.2.2 defaults to Enhanced and supports live Classic selection with keyboard and pointer."
 doc_version: 3
-doc_updated_at: "2026-12-16T13:27:02.967Z"
+doc_updated_at: "2026-12-16T13:27:11.162Z"
 doc_updated_by: "CODER"
 description: "Implement both render modes with Enhanced default and live pause control, preserving game assets."
 sections:
