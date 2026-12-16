@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160441-WPMJQG",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T05:18:46.167Z",
+  "verdict": "pass",
+  "summary": "carry bounded tick backlog across host frames",
+  "evaluated_sha": "088d1808d71c5d4a01c5d5000ecd66be609e2c8b",
+  "blueprint_digest": "d90a823d7049353f0a28725655e6e6ab7fb8bda0017c6bbc559ee0693a25edcf",
+  "findings": [
+    "All 808 release workspace tests including ignored cases passed. Fixed 20 ms ticks keep bounded backlog with a five-tick presentation budget. Synthetic tests cover fractional input time and recovery after a stall. The WASM release, Node audio tests and full Chromium smoke passed. git diff --check passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160441-WPMJQG/README.md",
+    "src/bin/frame_clock/mod.rs",
+    "088d1808d71c5d4a01c5d5000ecd66be609e2c8b"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
