@@ -1,10 +1,11 @@
 ---
 id: "202612160441-804MC9"
 title: "Make gameplay panel transitions explicit"
-status: "DOING"
+result_summary: "make production panel phases explicit"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "3634c1af0ee075b5007586c361e8c9c777a14f51"
   findings:
     - "The full release workspace passed all 807 tests after correcting a test file line budget. Panel openings, returns, selection, fault recovery and frozen simulation checks ran with local assets. The WASM release, Chromium gameplay/audio smoke and Node audio tests passed. The source checker and git diff --check passed."
-commit: null
+commit:
+  hash: "3634c1af0ee075b5007586c361e8c9c777a14f51"
+  message: "🧩 804MC9 code: make production panel phases explicit"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: The full release workspace passed all 807 tests after correcting a test file line budget. Panel openings, returns, selection, fault recovery and frozen simulation checks ran with local assets. The WASM release, Chromium gameplay/audio smoke and Node audio tests passed. The source checker and git diff --check passed."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "The full release workspace passed all 807 tests after correcting a test file line budget. Panel openings, returns, selection, fault recovery and frozen simulation checks ran with local assets. The WASM release, Chromium gameplay/audio smoke and Node audio tests passed. The source checker and git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T05:12:40.888Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: The full release workspace passed all 807 tests after correcting a test file line budget. Panel openings, returns, selection, fault recovery and frozen simulation checks ran with local assets. The WASM release, Chromium gameplay/audio smoke and Node audio tests passed. The source checker and git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:12:37.143Z"
+doc_updated_at: "2026-12-16T05:12:40.889Z"
 doc_updated_by: "CODER"
 description: "Centralize modal classification and transitions while preserving input consumption, panel actions and error recovery."
 sections:
