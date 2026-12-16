@@ -1,10 +1,7 @@
 //! Mission frame input, production panels, simulation, and presentation.
 
 use super::*;
-use live::{
-    cursor::CursorImage,
-    projection::{DescriptorId, UiRole},
-};
+use pointer::battlefield_cursor_visible;
 
 impl Host {
     /// Observe battlefield input, advance the simulation, and publish the rendered frame.
@@ -26,6 +23,7 @@ impl Host {
             scale,
             mouse,
             mouse_inside: inside,
+            ..
         } = view;
         // Source modal transitions suspend all normal input, simulation,
         // credit and idle RNG work while still observing display interrupts.
@@ -82,9 +80,8 @@ impl Host {
             }
             // coverage-exclude-end
             if !switch_ready {
-                show_mouse(true);
                 clear_background(BLACK);
-                next_frame().await;
+                view.finish_frame(false).await;
                 return FrameFlow::Next;
             }
             self.return_loading = None;
@@ -167,9 +164,11 @@ impl Host {
                 } else {
                     fade.raster()
                 };
-                show_mouse(true);
+                let battlefield = fade.direction() == FadeDirection::Reveal
+                    || (entering && !fade.finished());
                 present_live(&self.texture, &raster, left, top, scale);
-                next_frame().await;
+                view.finish_frame(battlefield && battlefield_cursor_visible(&self.sprite_frames))
+                    .await;
                 return FrameFlow::Next;
             }
             switch_ready = fade.direction() == FadeDirection::Black;
@@ -186,9 +185,8 @@ impl Host {
             self.navigation.reset_buttons(gameplay_actions(false));
             if switch_ready && self.control.panel.is_none() {
                 self.return_loading = Some(self.simulation.return_loading(&self.assets));
-                show_mouse(true);
                 clear_background(BLACK);
-                next_frame().await;
+                view.finish_frame(false).await;
                 return FrameFlow::Next;
             }
             if !switch_ready {
@@ -705,9 +703,9 @@ impl Host {
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
-            show_mouse(true);
             present_live(&self.texture, &fade.raster(), left, top, scale);
-            next_frame().await;
+            view.finish_frame(!fade.finished() && battlefield_cursor_visible(&self.sprite_frames))
+                .await;
             return FrameFlow::Next;
         }
         if self.simulation.outcome() != openburseg::world::economy::MissionOutcome::Running {
@@ -761,21 +759,21 @@ impl Host {
                 self.last_palette,
                 FadeDirection::Black,
             );
-            show_mouse(true);
             present_live(&self.texture, &fade.raster(), left, top, scale);
             self.panel_fade = Some(fade);
             self.fade_clock.clear();
             self.clock.clear();
             self.panel_clock.clear();
-            next_frame().await;
+            let game_cursor =
+                self.shown_panel.is_none() && battlefield_cursor_visible(&self.sprite_frames);
+            view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }
         if published_panel_entry {
             // This wait publishes the initialized panel; the first poll
             // prepares geometry for the following display observation.
-            show_mouse(true);
             present_live(&self.texture, &self.last_live, left, top, scale);
-            next_frame().await;
+            view.finish_frame(false).await;
             return FrameFlow::Next;
         }
         let frame = if let Some(id) = self.control.panel {
@@ -886,27 +884,17 @@ impl Host {
                 self.last_palette,
                 FadeDirection::Reveal,
             );
-            show_mouse(true);
             present_live(&self.texture, &fade.raster(), left, top, scale);
             self.panel_fade = Some(fade);
             self.fade_clock.clear();
         } else if self.panel_palette_pending {
-            show_mouse(true);
             clear_background(BLACK);
         } else {
-            let game_cursor = self.shown_panel.is_none()
-                && self.sprite_frames.published().is_some_and(|frame| {
-                    frame.cursor_banks().is_some_and(|banks| {
-                        !matches!(banks.0[0], CursorImage::Blank | CursorImage::Slot(0))
-                    }) && frame
-                        .pieces()
-                        .iter()
-                        .any(|piece| piece.id == DescriptorId::Ui(UiRole::Cursor))
-                });
-            show_mouse(!inside || !game_cursor);
             present_live(&self.texture, &self.last_live, left, top, scale);
         }
-        next_frame().await;
+        let game_cursor =
+            self.shown_panel.is_none() && battlefield_cursor_visible(&self.sprite_frames);
+        view.finish_frame(game_cursor).await;
         FrameFlow::Next
     }
 }

@@ -490,7 +490,7 @@ fn mouse_confirmation_ends_placement_after_the_yard_delivers_its_structure() {
     for _ in 0..6 {
         observe(&mut host, hover);
     }
-    assert!(!graphics::mouse_visible());
+    assert!(!graphics::mouse_visible() && graphics::white_pointer_tip().is_none());
     assert_eq!(
         host.control.ready_placement(host.simulation.world()),
         Some((yard, kind))
@@ -906,6 +906,7 @@ fn gameplay_stops_if_the_completed_mission_score_has_no_rank() {
         top: 0.0,
         scale: 1.0,
         mouse: None,
+        window_mouse: None,
         mouse_inside: false,
     };
     {
@@ -945,6 +946,7 @@ fn results_reject_an_invalid_campaign_handoff_without_loading_another_mission() 
         top: 0.0,
         scale: 1.0,
         mouse: None,
+        window_mouse: None,
         mouse_inside: false,
     };
     for invalid_finale in [false, true] {

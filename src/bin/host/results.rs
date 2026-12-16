@@ -14,7 +14,6 @@ impl Host {
             left, top, scale, ..
         } = view;
         if let Some(scene) = self.finale.as_mut() {
-            show_mouse(true);
             self.clock.clear();
             self.finale_clock.add_frame(frame_time);
             self.finale_edges |= modal_buttons(true, view.mouse_inside);
@@ -52,11 +51,10 @@ impl Host {
                     ..Default::default()
                 },
             );
-            next_frame().await;
+            view.finish_frame(false).await;
             return FrameFlow::Next;
         }
         if let Some(result) = self.ending.as_mut() {
-            show_mouse(true);
             if is_key_pressed(KeyCode::Escape) {
                 return FrameFlow::Stop;
             }
@@ -138,7 +136,7 @@ impl Host {
                 self.finale_clock.clear();
                 self.finale_edges = 0;
                 clear_background(BLACK);
-                next_frame().await;
+                view.finish_frame(false).await;
                 return FrameFlow::Next;
             }
             if matches!(result.phase, ResultPhase::Returned(Transition::Reload(_))) {
@@ -158,7 +156,7 @@ impl Host {
                 self.result_edges = 0;
                 self.pause_clock.clear();
                 self.pause_edges = 0;
-                next_frame().await;
+                view.finish_frame(false).await;
                 return FrameFlow::Next;
             } else {
                 if !matches!(result.phase, ResultPhase::Returned(_)) {
@@ -196,7 +194,11 @@ impl Host {
                         ..Default::default()
                     },
                 );
-                next_frame().await;
+                let game_cursor = matches!(
+                    result.banner_transition(),
+                    Some(BannerTransition::BattlefieldFade { fade, .. }) if !fade.finished()
+                ) && pointer::battlefield_cursor_visible(&self.sprite_frames);
+                view.finish_frame(game_cursor).await;
                 return FrameFlow::Next;
             }
         }

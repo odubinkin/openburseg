@@ -15,9 +15,10 @@ fn pointer_leave_retains_hover_and_edge_scroll_until_reentry() {
     let edge = host.navigation.point();
     assert_eq!(edge, (316, 92));
     assert!(host.camera.x > starting_x);
-    assert!(graphics::mouse_visible());
+    assert!(!graphics::mouse_visible());
+    assert_eq!(graphics::white_pointer_tip(), Some(frame.mouse));
 
-    for x in [990.0, 1010.0] {
+    for (x, outside_window) in [(990.0, false), (1010.0, true)] {
         let before = host.camera.x;
         observe(
             &mut host,
@@ -28,7 +29,11 @@ fn pointer_leave_retains_hover_and_edge_scroll_until_reentry() {
         );
         assert_eq!(host.navigation.point(), edge);
         assert!(host.camera.x > before);
-        assert!(graphics::mouse_visible());
+        assert_eq!(graphics::mouse_visible(), outside_window);
+        assert_eq!(
+            graphics::white_pointer_tip(),
+            (!outside_window).then_some((x, 300.0))
+        );
     }
 
     let before = host.camera.x;
@@ -41,11 +46,13 @@ fn pointer_leave_retains_hover_and_edge_scroll_until_reentry() {
     );
     assert_eq!(host.navigation.point(), (160, 92));
     assert_eq!(host.camera.x, before);
+    assert!(!graphics::mouse_visible());
+    assert_eq!(graphics::white_pointer_tip(), Some((500.0, 300.0)));
 }
 
 #[test]
 #[ignore = "requires locally extracted battlefield graphics and a native audio device"]
-fn system_pointer_gives_way_to_the_target_cursor_inside_the_picture() {
+fn white_pointer_gives_way_to_the_target_cursor_inside_the_window() {
     let mut host = direct_mission();
     let unit = host
         .simulation
@@ -62,13 +69,15 @@ fn system_pointer_gives_way_to_the_target_cursor_inside_the_picture() {
         ..Default::default()
     };
     observe(&mut host, inside);
-    assert!(graphics::mouse_visible());
+    assert!(!graphics::mouse_visible());
+    assert_eq!(graphics::white_pointer_tip(), Some(inside.mouse));
 
     host.control.selection = Some(Selection::Unit(unit));
     for _ in 0..12 {
         observe(&mut host, inside);
     }
     assert!(!graphics::mouse_visible());
+    assert_eq!(graphics::white_pointer_tip(), None);
 
     observe(
         &mut host,
@@ -78,7 +87,16 @@ fn system_pointer_gives_way_to_the_target_cursor_inside_the_picture() {
         },
     );
     assert!(graphics::mouse_visible());
+    assert_eq!(graphics::white_pointer_tip(), None);
     assert_eq!(host.navigation.point(), (140, 110));
     observe(&mut host, inside);
     assert!(!graphics::mouse_visible());
+    assert_eq!(graphics::white_pointer_tip(), None);
+
+    host.control.selection = None;
+    for _ in 0..12 {
+        observe(&mut host, inside);
+    }
+    assert!(!graphics::mouse_visible());
+    assert_eq!(graphics::white_pointer_tip(), Some(inside.mouse));
 }

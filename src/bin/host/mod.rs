@@ -32,6 +32,7 @@ mod entry;
 mod gameplay;
 #[cfg(all(target_os = "macos", not(test)))]
 mod macos_pointer;
+mod pointer;
 mod results;
 mod screens;
 
@@ -146,6 +147,8 @@ pub(super) struct FrameView {
     scale: f32,
     /// The last mouse position within the logical screen, if present.
     mouse: Option<(i32, i32)>,
+    /// The live pointer over the host window, including letterbox margins.
+    window_mouse: Option<Vec2>,
     /// Whether the mouse is currently over the picture.
     pub(super) mouse_inside: bool,
 }
@@ -170,19 +173,20 @@ impl FrameView {
         let (mx, my) = macos_pointer::position(height);
         #[cfg(not(all(target_os = "macos", not(test))))]
         let (mx, my) = mouse_position();
-        let mouse = if (0.0..width).contains(&mx) && (0.0..height).contains(&my) {
+        let window_mouse =
+            ((0.0..width).contains(&mx) && (0.0..height).contains(&my)).then_some(vec2(mx, my));
+        let mouse = window_mouse.and_then(|position| {
             live::screen_cursor(
-                ((mx - left) / scale).floor() as i32,
-                ((my - top) / scale).floor() as i32,
+                ((position.x - left) / scale).floor() as i32,
+                ((position.y - top) / scale).floor() as i32,
             )
-        } else {
-            None
-        };
+        });
         Self {
             left,
             top,
             scale,
             mouse,
+            window_mouse,
             mouse_inside: mouse.is_some(),
         }
     }
@@ -275,7 +279,6 @@ async fn start(
     let panel_palette_pending = false;
     let return_loading: Option<MissionReturnLoading> = None;
     let fade_clock = FrameClock::default();
-    show_mouse(true);
     if !direct {
         match startup_host::run(&assets, &mut simulation, &mut audio, &texture).await {
             Ok(destination) => match openburseg::startup::route_destination(&assets, &mut simulation, destination) {

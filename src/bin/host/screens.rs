@@ -20,7 +20,6 @@ impl Host {
             left, top, scale, ..
         } = view;
         if let Some((fade, opening_buttons, assets_left)) = self.settings_fade.as_mut() {
-            show_mouse(true);
             self.clock.clear();
             self.pause_clock.add_frame(frame_time);
             let mut ready = false;
@@ -58,6 +57,8 @@ impl Host {
                 }
             }
             let raster = fade.raster();
+            let game_cursor =
+                !fade.finished() && pointer::battlefield_cursor_visible(&self.sprite_frames);
             if ready {
                 self.settings_opening =
                     Some(PauseOpening::new(&self.assets, *opening_buttons, false));
@@ -68,11 +69,10 @@ impl Host {
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
-            next_frame().await;
+            view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }
         if let Some(opening) = self.settings_opening.as_mut() {
-            show_mouse(true);
             self.pause_clock.add_frame(frame_time);
             let mut ready = false;
             while self.pause_clock.take_tick() {
@@ -104,12 +104,11 @@ impl Host {
                 self.audio.accept(command);
             }
             present_live(&self.texture, &raster, left, top, scale);
-            next_frame().await;
+            view.finish_frame(false).await;
             return FrameFlow::Next;
         }
         if self.pause_menu.is_some() || self.house_chooser.is_some() || self.briefing_flow.is_some()
         {
-            show_mouse(true);
             // Pause and campaign selection own display ticks, not mission ticks.
             self.clock.clear();
             self.pause_clock.add_frame(frame_time);
@@ -372,7 +371,7 @@ impl Host {
             }
             if self.return_loading.is_some() {
                 clear_background(BLACK);
-                next_frame().await;
+                view.finish_frame(false).await;
                 return FrameFlow::Next;
             }
             if self.finale.is_some() {
@@ -380,7 +379,7 @@ impl Host {
                 self.finale_edges = 0;
                 self.pause_edges = 0;
                 clear_background(BLACK);
-                next_frame().await;
+                view.finish_frame(false).await;
                 return FrameFlow::Next;
             }
             if let Some((house, stage, entry_input)) = reload {
@@ -440,6 +439,7 @@ impl Host {
                 );
                 resumed = true;
             }
+            let mut game_cursor = false;
             let frame = if let Some(menu) = self
                 .pause_menu
                 .as_ref()
@@ -451,7 +451,7 @@ impl Host {
             } else if let Some(flow) = &self.briefing_flow {
                 openburseg::presentation::briefing::briefing(&self.assets, flow)
             } else {
-                self.sprite_frames.battlefield(
+                let battlefield = self.sprite_frames.battlefield(
                     &self.assets,
                     self.simulation.world(),
                     self.camera,
@@ -459,7 +459,9 @@ impl Host {
                     &self.navigation,
                     self.simulation.credit().glyphs(),
                     self.simulation.display_tick(),
-                )
+                );
+                game_cursor = pointer::battlefield_cursor_visible(&self.sprite_frames);
+                battlefield
             };
             match frame {
                 Ok(raster) => {
@@ -496,7 +498,7 @@ impl Host {
                 .as_ref()
                 .is_some_and(MissionEntry::loading)
             {
-                next_frame().await;
+                view.finish_frame(false).await;
                 return FrameFlow::Next;
             }
             draw_texture_ex(
@@ -509,7 +511,7 @@ impl Host {
                     ..Default::default()
                 },
             );
-            next_frame().await;
+            view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }
         FrameFlow::Proceed

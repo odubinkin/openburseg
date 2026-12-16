@@ -53,7 +53,7 @@ async fn display(texture: &Texture2D, raster: Raster) {
             ..Default::default()
         },
     );
-    next_frame().await;
+    FrameView::sample().finish_frame(false).await;
 }
 
 /// Obtain the frame for the mod.

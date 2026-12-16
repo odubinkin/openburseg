@@ -20,7 +20,6 @@ impl Host {
             left, top, scale, ..
         } = view;
         if let Some(entry) = self.mission_entry.as_mut() {
-            show_mouse(true);
             self.clock.clear();
             self.entry_clock.add_frame(frame_time);
             let mut ready = false;
@@ -40,7 +39,8 @@ impl Host {
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
-            if entry.loading() {
+            let loading = entry.loading();
+            if loading {
                 clear_background(BLACK);
             } else {
                 present_live(&self.texture, &self.last_live, left, top, scale);
@@ -53,11 +53,12 @@ impl Host {
                 self.pending_mouse = None;
                 self.navigation.reset_buttons(gameplay_actions(false));
             }
-            next_frame().await;
+            let game_cursor =
+                !loading && pointer::battlefield_cursor_visible(&self.sprite_frames);
+            view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }
         if restarting {
-            show_mouse(true);
             self.cold_entry = true;
             self.house_cursor_x = HouseChooser::FIRST_X;
             match startup_host::restart(

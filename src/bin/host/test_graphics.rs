@@ -1,7 +1,7 @@
 //! In-memory graphics and input for driving the native host one frame at a time.
 
 pub(super) use macroquad::prelude::{
-    vec2, Color, DrawTextureParams, FilterMode, KeyCode, MouseButton, BLACK, WHITE,
+    vec2, Color, DrawTextureParams, FilterMode, KeyCode, MouseButton, Vec2, BLACK, WHITE,
 };
 use std::{
     cell::RefCell,
@@ -44,6 +44,7 @@ struct State {
     previous: Frame,
     draw: Option<Draw>,
     mouse_visible: bool,
+    pointer: Option<(Vec2, bool)>,
 }
 
 thread_local! {
@@ -104,11 +105,30 @@ pub(super) fn clear_background(_color: Color) {
 }
 
 pub(super) fn show_mouse(visible: bool) {
-    STATE.with_borrow_mut(|state| state.mouse_visible = visible);
+    STATE.with_borrow_mut(|state| {
+        state.mouse_visible = visible;
+        state.pointer = None;
+    });
 }
 
 pub(super) fn mouse_visible() -> bool {
     STATE.with_borrow(|state| state.mouse_visible)
+}
+
+pub(super) fn draw_triangle(first: Vec2, _second: Vec2, _third: Vec2, color: Color) {
+    STATE.with_borrow_mut(|state| {
+        let (_, white) = state.pointer.get_or_insert((first, false));
+        *white |= color == WHITE;
+    });
+}
+
+pub(super) fn white_pointer_tip() -> Option<(f32, f32)> {
+    STATE.with_borrow(|state| {
+        state
+            .pointer
+            .filter(|(_, white)| *white)
+            .map(|(tip, _)| (tip.x, tip.y))
+    })
 }
 
 pub(super) async fn next_frame() {
