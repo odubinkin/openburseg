@@ -4,7 +4,7 @@ title: "Rendering 03 - Own indexed GPU atlases and targets"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 4
+revision: 7
 origin:
   system: "manual"
 depends_on:
@@ -20,11 +20,27 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T18:04:51.418Z"
+  updated_by: "CODER"
+  note: "All banks and flips passed desktop and WebGL comparisons with palette-only updates and two simultaneous generations."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T18:04:52.729Z"
+  updated_by: "EVALUATOR"
+  note: "All banks and flips passed desktop and WebGL comparisons with palette-only updates and two simultaneous generations."
+  evaluated_sha: "fd649bed45d25ed6cdd993bb7e6e5e26f8226957"
+  blueprint_digest: "44590992ede9c7b872cbf6ae7e0e7c9ae240fcc3bb7eb7c097d7516126cedeb8"
+  evidence_refs:
+    - ".agentplane/tasks/202612161752-D3ANPJ/README.md"
+    - ".agentplane/tasks/202612161752-D3ANPJ/quality/20261216-180452729-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612161752-D3ANPJ/quality/20261216-180452729-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612161752-D3ANPJ/quality/20261216-180452729-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612161752-D3ANPJ/blueprint/resolved-snapshot.json"
+    - "src/bin/host/renderer/device.rs"
+  findings:
+    - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 3."
 commit: null
 comments:
   -
@@ -38,8 +54,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Implement and validate Own indexed GPU atlases and targets with synthetic resources."
+  -
+    type: "verify"
+    at: "2026-12-16T18:04:51.418Z"
+    author: "CODER"
+    state: "ok"
+    note: "All banks and flips passed desktop and WebGL comparisons with palette-only updates and two simultaneous generations."
 doc_version: 3
-doc_updated_at: "2026-12-16T18:02:02.347Z"
+doc_updated_at: "2026-12-16T18:04:51.465Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 03. Exercise all banks, flips, seams, pack generations and allocation recovery on desktop and web. Preserve data-free distribution."
 sections:
@@ -60,11 +82,55 @@ sections:
     3. Exercise all banks, flips, seams, pack generations and allocation recovery on desktop and web per block 3 of docs/specs/refactoring-03.md. Record measured coverage and failures separately.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T18:04:51.418Z — VERIFY — ok
+
+    By: CODER
+
+    Note: All banks and flips passed desktop and WebGL comparisons with palette-only updates and two simultaneous generations.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T18:04:51.055Z, excerpt_hash=sha256:14611a9856707e88193cc026481a1abc16bbd533ac1064d3052ec17bd1546e9d
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161752-D3ANPJ/blueprint/resolved-snapshot.json
+    - old_digest: 44590992ede9c7b872cbf6ae7e0e7c9ae240fcc3bb7eb7c097d7516126cedeb8
+    - current_digest: 44590992ede9c7b872cbf6ae7e0e7c9ae240fcc3bb7eb7c097d7516126cedeb8
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161752-D3ANPJ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612161752-D3ANPJ
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: |-
+    Command: python3 -B tools/provenance.py public
+    Result: pass
+    Evidence: source inventory and staged review
+    Scope: data-free distribution
+
+    Command: cargo test --locked -p openburseg --lib scheduler::replay_tests
+    Result: pass
+    Evidence: deterministic replay and fault checks
+    Scope: scheduler, audio and publication history
+
+    Command: target/cargo/release/examples/render_audit && node tools/render_audit.cjs target/linux-coverage/vendor/miniquad-0.4.11/js/gl.js
+    Result: pass
+    Scope: macOS desktop and Chromium WebGL release synthetic workload
+    Evidence: Verified page boundary, palette reuse, capacity checks, invalid dimensions, overflow and 124 software transfers. Actual GPU driver allocation failure remains a platform limitation.
 id_source: "generated"
 ---
 ## Summary
@@ -93,6 +159,36 @@ Implement docs/specs/refactoring-03.md block 03. Exercise all banks, flips, seam
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T18:04:51.418Z — VERIFY — ok
+
+By: CODER
+
+Note: All banks and flips passed desktop and WebGL comparisons with palette-only updates and two simultaneous generations.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T18:04:51.055Z, excerpt_hash=sha256:14611a9856707e88193cc026481a1abc16bbd533ac1064d3052ec17bd1546e9d
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161752-D3ANPJ/blueprint/resolved-snapshot.json
+- old_digest: 44590992ede9c7b872cbf6ae7e0e7c9ae240fcc3bb7eb7c097d7516126cedeb8
+- current_digest: 44590992ede9c7b872cbf6ae7e0e7c9ae240fcc3bb7eb7c097d7516126cedeb8
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161752-D3ANPJ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612161752-D3ANPJ
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -101,3 +197,18 @@ Implement docs/specs/refactoring-03.md block 03. Exercise all banks, flips, seam
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+Command: python3 -B tools/provenance.py public
+Result: pass
+Evidence: source inventory and staged review
+Scope: data-free distribution
+
+Command: cargo test --locked -p openburseg --lib scheduler::replay_tests
+Result: pass
+Evidence: deterministic replay and fault checks
+Scope: scheduler, audio and publication history
+
+Command: target/cargo/release/examples/render_audit && node tools/render_audit.cjs target/linux-coverage/vendor/miniquad-0.4.11/js/gl.js
+Result: pass
+Scope: macOS desktop and Chromium WebGL release synthetic workload
+Evidence: Verified page boundary, palette reuse, capacity checks, invalid dimensions, overflow and 124 software transfers. Actual GPU driver allocation failure remains a platform limitation.
