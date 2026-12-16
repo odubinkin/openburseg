@@ -555,28 +555,38 @@ impl Geometry {
     ///
     /// Returns the collection of field region.
     pub fn field_region(&self, position: Position, width: u16) -> Vec<Cell> {
-        if width == 0 || position == Position::default() || position.cell().is_none() {
-            return Vec::new();
-        }
-        let region = &self.field_regions[usize::from(width.saturating_sub(1).clamp(15, 32) - 15)];
-        let x = position.x - region.center.x;
-        // Subtracting the footprint center borrows across the packed axes
-        // at the west edge. Subsequent probe offsets advance each axis separately.
-        let base = Position {
-            x,
-            y: position.y - region.center.y - i32::from(x < 0),
-        };
+        self.field_region_cells(position, width).collect()
+    }
+
+    /// Visit the ordered registration footprint without allocating its cells.
+    ///
+    /// - `position` The center passed to field registration.
+    /// - `width` The requested footprint width.
+    ///
+    /// Returns valid probes after suppressing consecutive duplicates and the initial origin.
+    pub(crate) fn field_region_cells(
+        &self,
+        position: Position,
+        width: u16,
+    ) -> impl Iterator<Item = Cell> + '_ {
+        let (base, offsets) =
+            if width == 0 || position == Position::default() || position.cell().is_none() {
+                (Position::default(), &[][..])
+            } else {
+                let region = &self.field_regions[usize::from(width.saturating_sub(1).clamp(15, 32) - 15)];
+                let x = position.x - region.center.x;
+                // Subtracting the center borrows across the packed axes at the west edge.
+                let base = Position {
+                    x,
+                    y: position.y - region.center.y - i32::from(x < 0),
+                };
+                (base, region.offsets.as_slice())
+            };
         let mut previous = Cell { x: 0, y: 0 };
-        let mut cells = Vec::new();
-        for &offset in &region.offsets {
-            if let Some(cell) = base.translated(offset).cell() {
-                if cell != previous {
-                    cells.push(cell);
-                    previous = cell;
-                }
-            }
-        }
-        cells
+        offsets.iter().filter_map(move |&offset| {
+            let cell = base.translated(offset).cell()?;
+            (std::mem::replace(&mut previous, cell) != cell).then_some(cell)
+        })
     }
 
     /// Obtain the cell angle index for the geometry.
@@ -915,5 +925,17 @@ pub(crate) mod tests {
         assert!(geometry.field_region(at, 0).is_empty());
         assert!(geometry.field_region(Position::OFF_MAP, 40).is_empty());
         assert_eq!(geometry.field_region(at, 40), [Cell { x: 1, y: 1 }]);
+        let region = &mut geometry.field_regions[17];
+        region.offsets.extend([
+            Displacement { x: -4_000, y: 0 },
+            Displacement { x: 300, y: 150 },
+            Displacement { x: 28, y: 0 },
+            Displacement { x: 300, y: 150 },
+        ]);
+        assert_eq!(
+            geometry.field_region_cells(at, 40).collect::<Vec<_>>(),
+            [Cell { x: 1, y: 1 }, Cell { x: 0, y: 0 }, Cell { x: 1, y: 1 }],
+        );
+        assert!(geometry.field_region_cells(Position::default(), 40).next().is_none());
     }
 }

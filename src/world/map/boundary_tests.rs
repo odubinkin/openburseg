@@ -192,12 +192,32 @@ fn overflow_sprite_animations_keep_terrain_admission_and_use_the_newest_timer() 
     for _ in 0..TERRAIN_ANIMATION_LIMIT - 1 {
         map.start_sprite_animation(&battlefield, cue);
     }
+    assert_eq!(map.terrain_animation_load(), 162);
+    let mut replacement = map.clone();
+    let other = Cell { x: 25, y: 24 };
+    for duration in [7, 11] {
+        replacement.start_tile_animation(
+            &battlefield,
+            other,
+            vec![other],
+            0,
+            Keyframe { id: 17, duration },
+        );
+        assert_eq!(replacement.terrain_animation_load(), 163);
+        assert_eq!(replacement.construction_animations.len(), 1);
+        assert_eq!(replacement.construction_animations[0].remaining, duration);
+    }
+    replacement.remove_animations_at(other);
+    assert_eq!(replacement.terrain_animation_load(), 162);
+
     cue.duration = Some(1);
     map.start_sprite_animation(&battlefield, cue);
     assert_eq!(map.sprite_animations().len(), TERRAIN_ANIMATION_LIMIT);
+    assert_eq!(map.terrain_animation_load(), 163);
     cue.duration = Some(4);
     map.start_sprite_animation(&battlefield, cue);
-    assert_eq!(map.sprite_animations().len(), TERRAIN_ANIMATION_LIMIT + 1);
+    assert_eq!(map.sprite_animations().len(), 164);
+    assert_eq!(map.terrain_animation_load(), 163);
     let before = *map.at(site);
     map.start_tile_animation(
         &battlefield,

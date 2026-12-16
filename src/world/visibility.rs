@@ -695,12 +695,13 @@ impl World {
         id: UnitId,
         position: Position,
     ) -> Result<(), LiveError> {
-        let actor = self.unit(id).ok_or(LiveError::MissingUnit)?.clone();
+        let actor = self.unit(id).ok_or(LiveError::MissingUnit)?;
+        let (actual, owner, kind, history) = (actor.cell(), actor.owner, actor.kind, actor.motion.history);
         self.refresh_field_visibility(assets, id)?;
-        let Some(actual) = actor.cell() else {
+        let Some(actual) = actual else {
             return Ok(());
         };
-        if assets.catalog.fields[actor.kind.id()].movement_class == 4 {
+        if assets.catalog.fields[kind.id()].movement_class == 4 {
             return Ok(());
         }
         let Some(cell) = position.cell() else {
@@ -708,23 +709,23 @@ impl World {
         };
         let rules = &assets.world_rules;
         let selected = self.mission.house;
-        if rules.related(selected, actor.owner, selected)
+        if rules.related(selected, owner, selected)
             && !self.map.at(cell).is_exposed(rules)
-            && actor.kind.id() != 25
+            && kind.id() != 25
         {
             self.reveal_radius(assets, actual, 1)?;
         }
         let admission = self.field_allocations.global_rank(id).map(|rank| (rank, self.structure_at_admission(rank)));
         self.map.place_field_marker(cell, id, admission);
-        if actor.owner == selected {
-            let width = (u16::from(rules.fields[actor.kind.id()].width) + 3).min(32);
-            let trail = if actor.kind.id() == 25 {
-                actor.motion.history
+        if owner == selected {
+            let width = (u16::from(rules.fields[kind.id()].width) + 3).min(32);
+            let trail = if kind.id() == 25 {
+                history
             } else {
                 [None; 2]
             };
             for p in std::iter::once(position).chain(trail.into_iter().flatten()) {
-                for c in assets.geometry.field_region(p, width) {
+                for c in assets.geometry.field_region_cells(p, width) {
                     self.reveal_hidden_cell(assets, c)?;
                 }
             }

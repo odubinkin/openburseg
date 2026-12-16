@@ -338,15 +338,25 @@ impl World {
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `id` The identity of the structure involved in the operation.
     pub(in crate::world) fn refresh_panel_indicator(&mut self, assets: &GameAssets, id: BuildingId) {
-        let Some(building) = self.building(id) else { return };
-        if self.published_building_indicator(id).is_none() {
-            return;
-        }
         // The neighboring BUILD admission's resident marker can suppress
         // this update; a released resident does not participate.
-        if building.admission.and_then(|rank| self.structure_at_admission(rank + 1))
+        if self.building(id)
+            .and_then(|building| building.admission)
+            .and_then(|rank| self.structure_at_admission(rank + 1))
             .is_some_and(|next| self.map.marker_blocks_adjacent_panel_refresh(next))
         {
+            return;
+        }
+        self.refresh_resident_panel_marker(assets, id);
+    }
+
+    /// Refresh the resident marker's image, retaining its admission and latches.
+    ///
+    /// - `assets` The loaded game assets and tables.
+    /// - `id` The producer whose panel is returning.
+    fn refresh_resident_panel_marker(&mut self, assets: &GameAssets, id: BuildingId) {
+        let Some(building) = self.building(id) else { return };
+        if self.published_building_indicator(id).is_none() {
             return;
         }
         let kind = FieldKind::from_id(building.kind.id() as u16).expect("stock building type");

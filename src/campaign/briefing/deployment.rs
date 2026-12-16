@@ -298,10 +298,10 @@ pub struct Deployment {
     palette_shadow: [u16; 64],
     /// The map reveal associated with this deployment, when present.
     map_reveal: Option<PaletteFade>,
-    /// The pending banks associated with this deployment, when present.
-    pending_banks: Option<TerritoryBanks>,
-    /// Upload ticks on the clock that advances this deployment.
-    upload_ticks: u8,
+    /// Completed territory image awaiting visible publication.
+    prepared_territory: Option<TerritoryBanks>,
+    /// Display observations elapsed during a territory redraw or the initial zoom load.
+    tile_observations: u8,
     /// Zoom fade count recorded for this deployment.
     zoom_fade_count: u8,
     /// The zoom wait stored for this deployment.
@@ -350,8 +350,8 @@ impl Deployment {
             portrait_fade: std::array::from_fn(|i| colors[48 + i]),
             palette_shadow,
             map_reveal: None,
-            pending_banks: None,
-            upload_ticks: 0,
+            prepared_territory: None,
+            tile_observations: 0,
             zoom_fade_count: 40,
             zoom_wait: 0,
             frozen_regions: true,
@@ -412,20 +412,22 @@ impl Deployment {
     ///
     /// Returns whether the requested condition held or the state transition completed, or an error if the operation cannot complete.
     fn publish_map_slice(&mut self) -> Result<bool> {
-        let pending = self.pending_banks.as_ref().ok_or_else(|| bad("missing territory redraw"))?;
-        let start = usize::from(self.upload_ticks) * TILE_BYTES_PER_OBSERVATION;
-        let end = (start + TILE_BYTES_PER_OBSERVATION).min(2 * BANK_BYTES);
-        for (bank, (published, target)) in self.banks.tiles.iter_mut().zip(&pending.tiles).enumerate() {
+        let target = self.prepared_territory.take().ok_or_else(|| bad("missing territory redraw"))?;
+        let start = usize::from(self.tile_observations) * TILE_BYTES_PER_OBSERVATION;
+        self.tile_observations += 1;
+        if self.tile_observations == MAP_UPLOAD_OBSERVATIONS {
+            // Previous observations already published the prefix of this image.
+            self.banks = target;
+            return Ok(true);
+        }
+        let end = start + TILE_BYTES_PER_OBSERVATION;
+        for (bank, (published, target)) in self.banks.tiles.iter_mut().zip(&target.tiles).enumerate() {
             let base = bank * BANK_BYTES;
             let first = start.saturating_sub(base).min(BANK_BYTES);
             let last = end.saturating_sub(base).min(BANK_BYTES);
             published[first..last].copy_from_slice(&target[first..last]);
         }
-        self.upload_ticks += 1;
-        if self.upload_ticks == MAP_UPLOAD_OBSERVATIONS {
-            self.pending_banks = None;
-            return Ok(true);
-        }
+        self.prepared_territory = Some(target);
         Ok(false)
     }
     /// Remove the ready.
@@ -502,9 +504,11 @@ impl Deployment {
             }
             return Ok(self.phase == Returned);
         }
-        if self.phase == MapReveal && self.upload_ticks == 0 {
+        if self.phase == MapReveal {
             let fade = self.map_reveal.as_ref().ok_or_else(|| bad("missing territory palette"))?;
-            self.colors = *fade.colors();
+            if fade.awaiting_publication() {
+                self.colors = *fade.colors();
+            }
         }
         self.tick_regions(art);
         self.phase = match self.phase {
@@ -535,12 +539,10 @@ impl Deployment {
                 self.map_reveal = Some(PaletteFade::new(
                     self.palette_shadow, target, MISSION_FADE_DELAY,
                 ));
-                self.upload_ticks = 0;
                 MapReveal
             }
             MapReveal => {
                 let fade = self.map_reveal.as_mut().ok_or_else(|| bad("missing territory palette"))?;
-                self.upload_ticks = (self.upload_ticks + 1) % MISSION_FADE_DELAY as u8;
                 if fade.observe() {
                     self.map_reveal = None;
                     InitialWait { remaining: 101 }
@@ -569,8 +571,8 @@ impl Deployment {
             RegionUpload { next, slot } => {
                 self.ready[slot] = true;
                 self.mask &= !(1 << (9 - next));
-                self.pending_banks = Some(art.compose_mask(self.record.owners, self.mask)?);
-                self.upload_ticks = 0;
+                self.prepared_territory = Some(art.compose_mask(self.record.owners, self.mask)?);
+                self.tile_observations = 0;
                 Redraw { next, slot }
             }
             Redraw { next, slot } => {
@@ -600,8 +602,8 @@ impl Deployment {
                 remaining: remaining - 1,
             },
             Position { .. } => {
-                self.upload_ticks = 0;
-                self.pending_banks = Some(TerritoryBanks {
+                self.tile_observations = 0;
+                self.prepared_territory = Some(TerritoryBanks {
                     tiles: std::array::from_fn(|_| vec![0; BANK_BYTES]),
                 });
                 FocusClear
@@ -624,17 +626,17 @@ impl Deployment {
                     self.colors[2..8].copy_from_slice(&art.owner_colors(owner));
                 }
                 self.zoom = Some(self::Zoom::new(art, self.record.region)?);
-                self.upload_ticks = 0;
+                self.tile_observations = 0;
                 InitialZoomUpload
             }
             Finish { remaining } if remaining > 3 => Finish { remaining: remaining - 1 },
             InitialZoomUpload => {
                 let zoom = self.zoom.as_mut().ok_or_else(|| bad("missing zoom upload"))?;
-                let start = usize::from(self.upload_ticks) * TILE_BYTES_PER_OBSERVATION;
+                let start = usize::from(self.tile_observations) * TILE_BYTES_PER_OBSERVATION;
                 let end = (start + TILE_BYTES_PER_OBSERVATION).min(BANK_BYTES);
                 zoom.published_tiles[start..end].copy_from_slice(&zoom.tiles[0][start..end]);
-                self.upload_ticks += 1;
-                if self.upload_ticks == ZOOM_UPLOAD_OBSERVATIONS {
+                self.tile_observations += 1;
+                if self.tile_observations == ZOOM_UPLOAD_OBSERVATIONS {
                     Finish { remaining: 2 }
                 } else {
                     InitialZoomUpload

@@ -107,7 +107,8 @@ impl RouteCache {
     ///
     /// - `route` The route used by this operation.
     pub fn install(&mut self, route: &Route) {
-        self.directions = route.steps.iter().take(Self::CAPACITY).copied().collect();
+        self.directions.clear();
+        self.directions.extend(route.steps.iter().take(Self::CAPACITY).copied());
     }
     /// Obtain the next for the route cache.
     ///
@@ -446,6 +447,10 @@ mod tests {
         assert_eq!(cache.directions().count(), 4);
         cache.clear();
         assert_eq!(cache.consume(), None);
+        let storage = cache.directions.capacity();
+        cache.install(&Route { steps: vec![Direction::North, Direction::West], ..route });
+        assert_eq!(cache.directions.capacity(), storage);
+        assert_eq!(cache.directions().collect::<Vec<_>>(), [Direction::North, Direction::West]);
     }
 
     #[test]

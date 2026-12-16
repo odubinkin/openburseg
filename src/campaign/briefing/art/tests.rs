@@ -489,3 +489,93 @@ fn briefing_render_reports_invalid_fonts_and_missing_indicator_tiles() {
     art.pieces[39].tile = TileRef(661);
     assert!(briefing(&assets, &flow).unwrap_err().to_string().contains("Mentat base sprite range"));
 }
+
+#[test]
+fn deployment_publishes_partial_tiles_and_switches_zoom_on_the_following_observation() {
+    use super::super::{Deployment, DeploymentPhase::*};
+
+    let art = load(authored_territory()).unwrap();
+    let owners = std::array::from_fn(|i| 1 + (i % 3) as u8);
+    let record = MapRecord {
+        house: House::Ordos,
+        stage: 4,
+        region: 5,
+        scroll: [0, 0],
+        indicator: 0,
+        focus: [125, 92],
+        owners,
+    };
+    let mut state = Deployment::new(record, art.compose(owners).unwrap(), [0; 64], [0; 64], 0, 0);
+    let mut last_map = state.banks.clone();
+    let mut redraw_target = last_map.clone();
+    let mut map_slices = 0usize;
+    let mut redraws = 0;
+    let mut focus_clears = 0;
+    let mut zoom_slices = 0;
+    let mut zoom_waits = 0;
+    let mut overlaps = false;
+    let mut special_region = false;
+    for _ in 0..1000 {
+        let phase = state.phase;
+        let done = state.step(&art).unwrap();
+        overlaps |= state.published.iter().flatten().filter(|region| region.moving).count() > 1;
+        match phase {
+            RegionUpload { next, slot } => {
+                redraws += 1;
+                if next == 7 {
+                    assert_eq!(slot, 2);
+                    special_region = true;
+                }
+                last_map = state.banks.clone();
+                redraw_target = art.compose_mask(owners, state.mask).unwrap();
+                map_slices = 0;
+            }
+            Position { remaining: 1 } => {
+                focus_clears += 1;
+                last_map = state.banks.clone();
+                redraw_target = TerritoryBanks { tiles: std::array::from_fn(|_| vec![0; BANK_BYTES]) };
+                map_slices = 0;
+            }
+            Redraw { .. } | FocusClear => {
+                map_slices += 1;
+                let cursor = map_slices * 4_488;
+                for bank in 0..2 {
+                    let published = cursor.saturating_sub(bank * BANK_BYTES).min(BANK_BYTES);
+                    assert_eq!(state.banks.tiles[bank][..published], redraw_target.tiles[bank][..published]);
+                    assert_eq!(state.banks.tiles[bank][published..], last_map.tiles[bank][published..]);
+                }
+                let finished = !matches!(state.phase, Redraw { .. } | FocusClear);
+                assert_eq!(finished, cursor >= 2 * BANK_BYTES);
+            }
+            InitialZoomUpload => {
+                zoom_slices += 1;
+                let zoom = state.zoom.as_ref().unwrap();
+                let published = (zoom_slices * 4_488).min(BANK_BYTES);
+                assert_eq!(zoom.displayed_tiles()[..published], zoom.tiles[0][..published]);
+                assert!(zoom.displayed_tiles()[published..].iter().all(|&value| value == 0));
+                assert_eq!(zoom.displayed_step, None);
+                assert_eq!(matches!(state.phase, InitialZoomUpload), published < BANK_BYTES);
+            }
+            Zoom { step } => {
+                zoom_waits += 1;
+                let zoom = state.zoom.as_ref().unwrap();
+                let published = zoom_waits % 5 == 0;
+                assert_eq!(state.phase == phase, !published);
+                let displayed = if published { Some(step - 1) } else { step.checked_sub(2) };
+                assert_eq!(zoom.displayed_step, displayed);
+                if published {
+                    assert_eq!(zoom.displayed_tiles(), zoom.tiles[zoom.displayed]);
+                }
+            }
+            _ => {}
+        }
+        if done {
+            break;
+        }
+    }
+    assert_eq!(state.phase, Returned);
+    assert_eq!(redraws, 9);
+    assert_eq!(focus_clears, 1);
+    assert_eq!(zoom_waits, 16 * 5);
+    assert!(overlaps && special_region);
+}

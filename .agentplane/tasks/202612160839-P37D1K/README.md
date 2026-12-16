@@ -100,3 +100,8 @@ Separate marker, deployment, terrain admission, routing and field registration w
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+- The production panel keeps its neighboring-marker suppression rule. An authored comparison bypassed the rule and changed the restored sprite while preserving both latches, the pulse period, and the publication identity. The normal path suppresses again when the blocking slot is reused.
+- The territory palette uses its own observation clock. Territory redraws publish the same partial slices, then promote the prepared banks on the final observation. A complete authored deployment checked all nine region removals, region overlap, the region-7 slot, focus clear, partial initial zoom, and all 16 zoom steps and waits.
+- An authored queue kernel ran nine rotated, warmed samples of 524,288 installs and consumes. Fresh allocation measured 21.81 ns median (21.09–22.33), retained capacity 6.38 ns (6.12–10.59), and the inline-array kernel 5.47 ns (5.38–6.35). The latter is an isolated comparison and does not establish a mission improvement. The route search retains its signed probes, two phases and guard.
+- Registration copies the actor's cell, owner, kind and history before callbacks. Both callers stream footprint probes, including the west-edge borrow and repeated origin rule. Terrain admission still counts eligible clips, with 162–164 cases, same-origin replacement, removal and newest timer verified on authored inputs.

@@ -406,6 +406,22 @@ fn restored_panel_marker_preserves_latches_until_the_adjacent_descriptor_is_rele
     assert!(world.map.marker_blocks_adjacent_panel_refresh(adjacent));
     world.refresh_panel_indicator(&assets, yard);
     assert!(world.restored_building_indicator_sprite(yard).is_none());
+    let mut always_refresh = world.clone();
+    always_refresh.refresh_resident_panel_marker(&assets, yard);
+    assert!(always_refresh.restored_building_indicator_sprite(yard).is_some());
+    assert_eq!(always_refresh.published_building_indicator(yard), Some(resident));
+    let alternate = always_refresh.building(yard).unwrap().construction.indicator;
+    assert_eq!(alternate.latches, state.latches);
+    assert_eq!(alternate.period(), state.period());
+
+    let adjacent_before = world.published_building_indicator(adjacent).unwrap();
+    world.clear_building_indicator_mode(adjacent, IndicatorMode::Power);
+    assert!(!world.map.marker_blocks_adjacent_panel_refresh(adjacent));
+    world.show_building_indicator(&assets, adjacent, Marker::PowerShortage);
+    assert!(world.map.marker_blocks_adjacent_panel_refresh(adjacent));
+    assert_ne!(world.published_building_indicator(adjacent).unwrap().2, adjacent_before.2);
+    world.refresh_panel_indicator(&assets, yard);
+    assert!(world.restored_building_indicator_sprite(yard).is_none());
     world.clear_building_indicator_mode(adjacent, IndicatorMode::Power);
     world.refresh_panel_indicator(&assets, yard);
     assert!(world.restored_building_indicator_sprite(yard).is_some());

@@ -109,12 +109,9 @@ impl WorldMap {
         let width = u16::from(assets.world_rules.fields[unit.kind.id()].width)
             .saturating_add(3)
             .min(32);
-        let mut positions = vec![pos];
-        if unit.kind.id() == 25 {
-            positions.extend(unit.motion.history.into_iter().flatten());
-        }
-        for p in positions {
-            for c in assets.geometry.field_region(p, width) {
+        let trail = if unit.kind.id() == 25 { unit.motion.history } else { [None; 2] };
+        for p in std::iter::once(pos).chain(trail.into_iter().flatten()) {
+            for c in assets.geometry.field_region_cells(p, width) {
                 self.clear_unit_cell(c, unit.id, retain);
             }
         }
