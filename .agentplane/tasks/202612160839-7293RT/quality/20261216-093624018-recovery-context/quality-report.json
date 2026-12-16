@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160839-7293RT",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T09:36:24.018Z",
+  "verdict": "pass",
+  "summary": "Native replay checkpoints and revised WASM verification scope passed.",
+  "evaluated_sha": "6e4bbdc2c08c2304cd9ece0c7075549e3e16f371",
+  "blueprint_digest": "e2fdc02a84899c7935fbd75e8d7f535d6d3729b6af9c24ff25440bb82a330f84",
+  "findings": [
+    "The reference is implemented in the existing scheduler tests, with deliberate divergence and stream length cases. The existing browser build and smoke checks passed without a separate comparison driver."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160839-7293RT/README.md",
+    "cargo test --locked -p openburseg --lib replay_tests --release",
+    "python3 tools/test_coverage.py full --offline"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
