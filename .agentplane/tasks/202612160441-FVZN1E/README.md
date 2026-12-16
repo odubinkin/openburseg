@@ -1,10 +1,11 @@
 ---
 id: "202612160441-FVZN1E"
 title: "Remove piece and congestion display limits"
-status: "DOING"
+result_summary: "remove sprite piece and screen band limits"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "0d7448916387a4ae3ebb0efd75af1946c90ac84a"
   findings:
     - "cargo test --offline --locked --lib presentation::live passed 74 tests; world::scheduler passed 49. Crowded synthetic scenes emit beyond 80 pieces, preserve UI priority and let a previously skipped body complete its pulse. Repaints do not advance pulses. The pulse clock can now schedule sound for bodies beyond the old cutoff. The descriptor limits are tracked separately. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
-commit: null
+commit:
+  hash: "0d7448916387a4ae3ebb0efd75af1946c90ac84a"
+  message: "🧩 FVZN1E code: remove sprite piece and screen band limits"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: cargo test --offline --locked --lib presentation::live passed 74 tests; world::scheduler passed 49. Crowded synthetic scenes emit beyond 80 pieces, preserve UI priority and let a previously skipped body complete its pulse. Repaints do not advance pulses. The pulse clock can now schedule sound for bodies beyond the old cutoff. The descriptor limits are tracked separately. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "cargo test --offline --locked --lib presentation::live passed 74 tests; world::scheduler passed 49. Crowded synthetic scenes emit beyond 80 pieces, preserve UI priority and let a previously skipped body complete its pulse. Repaints do not advance pulses. The pulse clock can now schedule sound for bodies beyond the old cutoff. The descriptor limits are tracked separately. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T04:52:35.544Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: cargo test --offline --locked --lib presentation::live passed 74 tests; world::scheduler passed 49. Crowded synthetic scenes emit beyond 80 pieces, preserve UI priority and let a previously skipped body complete its pulse. Repaints do not advance pulses. The pulse clock can now schedule sound for bodies beyond the old cutoff. The descriptor limits are tracked separately. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T04:52:31.783Z"
+doc_updated_at: "2026-12-16T04:52:35.545Z"
 doc_updated_by: "CODER"
 description: "Render beyond 80 pieces and eliminate hardware congestion suppression while preserving effects, pulses and UI priority."
 sections:
