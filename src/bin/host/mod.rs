@@ -30,6 +30,13 @@ use super::{audio_output::HostAudio, frame_clock::FrameClock, startup_host};
 
 mod entry;
 mod renderer;
+#[cfg(not(test))]
+mod surface;
+#[cfg(not(test))]
+pub(super) use surface::ScreenTexture;
+/// The mock host keeps its inspectable software texture.
+#[cfg(test)]
+pub(super) type ScreenTexture=Texture2D;
 pub(super) mod saves;
 mod gameplay;
 use gameplay::GameplayTexture;
@@ -64,7 +71,7 @@ struct Host {
     /// Most recently published logical picture used by transitions.
     last_live: Raster,
     /// Host texture updated with the rendered logical picture.
-    texture: Texture2D,
+    texture: ScreenTexture,
     /// Cached publication and reusable buffers for ordinary battlefield drawing.
     renderer: renderer::Renderer,
     /// Controller edges latched for settings or campaign selection.
@@ -206,7 +213,7 @@ impl FrameView {
     ///
     /// - `texture` The host texture receiving the logical raster.
     /// - `raster` The picture to present.
-    pub(super) fn present(self, texture: &Texture2D, raster: &Raster) {
+    pub(super) fn present(self, texture: &ScreenTexture, raster: &Raster) {
         present_live(texture, raster, self.left, self.top, self.scale);
     }
 }
@@ -278,6 +285,7 @@ async fn start(
         simulation.credit().glyphs(),
         simulation.display_tick(),
     );
+    let renderer=renderer::Renderer::new();
     let initial = match sprite_frames.raster(&assets) {
         Ok(v) => v,
         Err(e) => {
@@ -285,8 +293,10 @@ async fn start(
             return None;
         }
     };
-    let texture = Texture2D::from_rgba8(initial.width, initial.height, &initial.rgba);
-    texture.set_filter(FilterMode::Nearest);
+    #[cfg(not(test))]
+    let texture=ScreenTexture::default();
+    #[cfg(test)]
+    let texture=Texture2D::from_rgba8(initial.width,initial.height,&initial.rgba);
     let last_live = initial;
     let last_palette = assets.battlefield.atlas.palette;
     let cold_entry = true;
@@ -361,7 +371,7 @@ async fn start(
         pause_edges,
         menu_pointer: MenuPointer::default(),
         texture,
-        renderer: renderer::Renderer::new(),
+        renderer,
         gameplay_texture: GameplayTexture::Unavailable,
         last_live,
         last_palette,
@@ -458,9 +468,33 @@ mod tests;
 /// - `left` The left used by this operation.
 /// - `top` The top used by this operation.
 /// - `scale` Output coordinate or value multiplier.
-fn present_live(texture: &Texture2D, raster: &Raster, left: f32, top: f32, scale: f32) {
-    texture.update_from_bytes(raster.width.into(), raster.height.into(), &raster.rgba);
-    draw_live(texture, left, top, scale);
+fn present_live(texture: &ScreenTexture, raster: &Raster, left: f32, top: f32, scale: f32) {
+    update_screen(texture,raster);
+    draw_screen(texture,left,top,scale);
+}
+
+/// Publish a fixed-aspect picture through the selected backend.
+///
+/// - `texture` Current session's destination.
+/// - `raster` Software pixels or immutable source description.
+fn update_screen(texture:&ScreenTexture,raster:&Raster){
+    #[cfg(test)]
+    texture.update_from_bytes(raster.width.into(),raster.height.into(),&raster.rgba);
+    #[cfg(not(test))]
+    texture.update(raster);
+}
+
+/// Draw the current retained screen.
+///
+/// - `texture` Session cache.
+/// - `left` Horizontal fit.
+/// - `top` Vertical fit.
+/// - `scale` Logical scale.
+fn draw_screen(texture:&ScreenTexture,left:f32,top:f32,scale:f32){
+    #[cfg(test)]
+    draw_live(texture,left,top,scale);
+    #[cfg(not(test))]
+    texture.draw(left,top,scale);
 }
 
 /// Draw the picture already uploaded to the texture.

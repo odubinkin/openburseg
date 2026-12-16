@@ -21,6 +21,18 @@ use crate::{
 /// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
 pub fn logo(assets: &ScreenAssets, logo: &BootLogo) -> Result<Raster> {
     let mut raster = Raster::new(320, 224);
+    if let Some(list) = raster.record(&logo.palette) {
+        for row in 0..28 {
+            for col in 0..40 {
+                list.plane(
+                    (col as i32 * 8, row as i32 * 8),
+                    TileRef(assets.logo.map[row * 64 + col]),
+                    &assets.logo.tiles.bytes,
+                )?;
+            }
+        }
+        return Ok(raster);
+    }
     for y in 0..224usize {
         for x in 0..320usize {
             let tile = TileRef(assets.logo.map[y / 8 * 64 + x / 8]);
@@ -52,6 +64,16 @@ fn blit_frame(
     first_tile: u16,
 ) -> Result<()> {
     for piece in frame.pieces.iter().rev() {
+        if let Some(list) = raster.record(colors) {
+            let at = (
+                origin.0 as i32 + piece.x as i32,
+                origin.1 as i32 + piece.y as i32,
+            );
+            list.piece(*piece, at, |id| {
+                super::retained::Picture::source(bank, id.checked_sub(first_tile)?).ok()
+            });
+            continue;
+        }
         let (w, h) = (piece.columns() * 8, piece.rows() * 8);
         for y in 0..h {
             for x in 0..w {
@@ -94,20 +116,45 @@ pub fn title(assets: &ScreenAssets, state: &Title) -> Result<Raster> {
     let tiles = &assets.tiles[&12].bytes;
     let background = &assets.maps[&12].words;
     let mut priority = vec![false; 320 * 224];
-    for y in 0..224usize {
-        for x in 0..320usize {
-            let fx = (x as i32 - i32::from(state.scroll_x[0])).rem_euclid(1024) as usize;
-            let bx = (x as i32 - i32::from(state.scroll_x[1])).rem_euclid(1024) as usize;
-            let a = TileRef(state.foreground[y / 8 * 128 + fx / 8]);
-            let b = TileRef(background[y / 8 * 128 + bx / 8]);
-            let first = if (0x480..0x500).contains(&a.id()) {
-                sample(&assets.title.font, TileRef(a.0 - 0x480), fx % 8, y % 8)?
-            } else {
-                sample(tiles, a, fx % 8, y % 8)?
-            };
-            let second = sample(tiles, b, bx % 8, y % 8)?;
-            priority[y * 320 + x] = first.is_some_and(|(p, _)| p) || second.is_some_and(|(p, _)| p);
-            image.put(x, y, color_rgb(colors[top(first, second)]));
+    if let Some(list) = image.record(colors) {
+        for plane in [1, 0] {
+            let scroll = i32::from(state.scroll_x[plane]);
+            for y in (0..224).step_by(8) {
+                for x in (scroll.rem_euclid(8) - 8..320).step_by(8) {
+                    if x + 8 <= 0 {
+                        continue;
+                    }
+                    let at = y as usize / 8 * 128 + (x - scroll).rem_euclid(1024) as usize / 8;
+                    let tile = TileRef(if plane == 0 {
+                        state.foreground[at]
+                    } else {
+                        background[at]
+                    });
+                    if plane == 0 && (0x480..0x500).contains(&tile.id()) {
+                        list.plane((x, y), TileRef(tile.0 - 0x480), &assets.title.font)?;
+                    } else {
+                        list.plane((x, y), tile, tiles)?;
+                    }
+                }
+            }
+        }
+    } else {
+        for y in 0..224usize {
+            for x in 0..320usize {
+                let fx = (x as i32 - i32::from(state.scroll_x[0])).rem_euclid(1024) as usize;
+                let bx = (x as i32 - i32::from(state.scroll_x[1])).rem_euclid(1024) as usize;
+                let a = TileRef(state.foreground[y / 8 * 128 + fx / 8]);
+                let b = TileRef(background[y / 8 * 128 + bx / 8]);
+                let first = if (0x480..0x500).contains(&a.id()) {
+                    sample(&assets.title.font, TileRef(a.0 - 0x480), fx % 8, y % 8)?
+                } else {
+                    sample(tiles, a, fx % 8, y % 8)?
+                };
+                let second = sample(tiles, b, bx % 8, y % 8)?;
+                priority[y * 320 + x] =
+                    first.is_some_and(|(p, _)| p) || second.is_some_and(|(p, _)| p);
+                image.put(x, y, color_rgb(colors[top(first, second)]));
+            }
         }
     }
     if let Some((scene, position)) = state.scene_sprite {
@@ -260,6 +307,12 @@ fn draw_tutorial_overlays(
                 .as_deref()
                 .ok_or_else(|| bad("missing caption bank"))?,
         };
+        if let Some(list) = image.record(player.display_palette()) {
+            list.piece(piece, (piece.x as i32, piece.y as i32), |id| {
+                super::retained::Picture::source(tiles, id).ok()
+            });
+            continue;
+        }
         let (w, h) = (piece.columns() * 8, piece.rows() * 8);
         for y in 0..h {
             for x in 0..w {
@@ -282,7 +335,11 @@ fn draw_tutorial_overlays(
                     // priority plane subsequently covers that pixel.
                     occupied[at] = true;
                     if high || !priority[at] {
-                        image.put(px as usize, py as usize, color_rgb(player.display_palette()[c]));
+                        image.put(
+                            px as usize,
+                            py as usize,
+                            color_rgb(player.display_palette()[c]),
+                        );
                     }
                 }
             }
@@ -302,6 +359,30 @@ pub fn tutorial(assets: &TutorialAssets, player: &Player<'_>) -> Result<Raster> 
     let mut priority = vec![false; 320 * 224];
     let a = player.plane(0).ok_or_else(|| bad("tutorial plane"))?;
     let b = player.plane(1).ok_or_else(|| bad("tutorial plane"))?;
+    if let Some(list) = image.record(player.display_palette()) {
+        for plane in [b, a] {
+            for row in 0..28 {
+                for col in 0..40 {
+                    let tile = TileRef(plane[row * 64 + col]);
+                    let at = (col as i32 * 8, row as i32 * 8);
+                    match tile.id() {
+                        0..715 => list.plane(at, tile, player.tiles())?,
+                        715..1472 => list.plane(at, TileRef(tile.0 - 715), &assets.cursor_tiles)?,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        draw_tutorial_overlays(&mut image, &[], assets, player)?;
+        image
+            .picture
+            .as_mut()
+            .map(std::sync::Arc::make_mut)
+            .unwrap()
+            .sprites
+            .reverse();
+        return Ok(image);
+    }
     for y in 0..224usize {
         for x in 0..320usize {
             let cell = y / 8 * 64 + x / 8;
@@ -319,7 +400,11 @@ pub fn tutorial(assets: &TutorialAssets, player: &Player<'_>) -> Result<Raster> 
             };
             let (first, second) = (read(a[cell])?, read(b[cell])?);
             priority[y * 320 + x] = first.is_some_and(|(p, _)| p) || second.is_some_and(|(p, _)| p);
-            image.put(x, y, color_rgb(player.display_palette()[top(first, second)]));
+            image.put(
+                x,
+                y,
+                color_rgb(player.display_palette()[top(first, second)]),
+            );
         }
     }
     draw_tutorial_overlays(&mut image, &priority, assets, player)?;

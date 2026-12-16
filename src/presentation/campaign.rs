@@ -4,7 +4,10 @@ use super::{bad, sample, top, Raster};
 use crate::{
     assets::{GameAssets, Result},
     battlefield::{color_rgb, TileRef},
-    campaign::{BannerState, BannerTransition, CampaignEnding, ResultPhase, StatisticsScreen, MAP_HEIGHT, MAP_WIDTH},
+    campaign::{
+        BannerState, BannerTransition, CampaignEnding, ResultPhase, StatisticsScreen, MAP_HEIGHT,
+        MAP_WIDTH,
+    },
 };
 
 /// Obtain the result pixel for the campaign.
@@ -57,6 +60,34 @@ fn statistics_with_palette(
     let font = &assets.screens.menu.settings_font;
     let tiles = &a.statistics_tiles;
     let mut image = Raster::new(320, 224);
+    if let Some(list) = image.record(colors) {
+        for front in [false, true] {
+            let scroll = if front { screen.scroll_y as usize } else { 0 };
+            for y in (-(scroll as i32 % 8)..224).step_by(8) {
+                let fy = (y + scroll as i32) as usize;
+                for x in 0..40 {
+                    let i = fy / 8 % MAP_HEIGHT * MAP_WIDTH + x;
+                    let word = if !front {
+                        screen.background[i]
+                    } else if fy < 224 {
+                        screen.foreground[i]
+                    } else {
+                        screen.window[i]
+                    };
+                    if front && word == 0 {
+                        continue;
+                    }
+                    let at = (x as i32 * 8, y);
+                    if (0x500..0x580).contains(&TileRef(word).id()) {
+                        list.plane(at, TileRef(word - 0x500), font)?;
+                    } else {
+                        list.plane(at, TileRef(word), tiles)?;
+                    }
+                }
+            }
+        }
+        return Ok(image);
+    }
     for y in 0..224usize {
         let fy = y + usize::from(screen.scroll_y);
         for x in 0..320usize {
@@ -73,11 +104,7 @@ fn statistics_with_palette(
                 result_pixel(tiles, font, first, x % 8, fy % 8)?
             };
             let background = result_pixel(tiles, font, second, x % 8, y % 8)?;
-            image.put(
-                x,
-                y,
-                color_rgb(colors[top(foreground, background)]),
-            );
+            image.put(x, y, color_rgb(colors[top(foreground, background)]));
         }
     }
     Ok(image)
@@ -108,13 +135,33 @@ pub fn banner(assets: &GameAssets, won: bool, state: BannerState) -> Result<Rast
 ///
 /// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
 fn banner_with_palette(
-    assets: &GameAssets, won: bool, state: BannerState, palette: &super::palette::Palette,
+    assets: &GameAssets,
+    won: bool,
+    state: BannerState,
+    palette: &super::palette::Palette,
 ) -> Result<Raster> {
     let a = &assets.campaign.banners[usize::from(won)];
     let selector = assets.screens.screens[usize::from(a.screen_selector)];
     let tiles = &assets.screens.tiles[&selector.tile_bank].bytes;
     let map = &a.maps[usize::from(state.background)];
     let mut image = Raster::new(320, 224);
+    if let Some(list) = image.record(palette) {
+        for y in 0..28 {
+            for x in 0..40 {
+                list.plane(
+                    (x as i32 * 8, y as i32 * 8),
+                    TileRef(map[y * MAP_WIDTH + x]),
+                    tiles,
+                )?;
+            }
+        }
+        for p in a.frame.pieces.iter().rev() {
+            list.piece(*p, (128 + p.x as i32, state.y as i32 + p.y as i32), |id| {
+                super::retained::Picture::source(&a.sprite_tiles, id.checked_sub(1408)?).ok()
+            });
+        }
+        return Ok(image);
+    }
     let mut priority = vec![false; 320 * 224];
     for y in 0..224usize {
         for x in 0..320usize {
@@ -160,10 +207,11 @@ pub fn result(assets: &GameAssets, ending: &CampaignEnding) -> Result<Raster> {
     match &ending.phase {
         ResultPhase::Ceremony(_) => Err(bad("ceremony needs the live battlefield")),
         ResultPhase::Banner(b) => match ending.banner_transition() {
-            Some(BannerTransition::BattlefieldFade { .. } | BannerTransition::Blanking { .. }
-                | BannerTransition::Loading(_)) => {
-                Ok(Raster::new(320, 224))
-            }
+            Some(
+                BannerTransition::BattlefieldFade { .. }
+                | BannerTransition::Blanking { .. }
+                | BannerTransition::Loading(_),
+            ) => Ok(Raster::new(320, 224)),
             Some(BannerTransition::BannerFade { displayed, .. }) => {
                 banner_with_palette(assets, ending.report.won, *b, displayed)
             }
@@ -171,7 +219,11 @@ pub fn result(assets: &GameAssets, ending: &CampaignEnding) -> Result<Raster> {
         },
         ResultPhase::Message(message) => super::briefing::briefing(assets, &message.view),
         ResultPhase::Statistics(s) => statistics_with_palette(
-            assets, s, ending.statistics_palette().unwrap_or(&assets.campaign.statistics_palette),
+            assets,
+            s,
+            ending
+                .statistics_palette()
+                .unwrap_or(&assets.campaign.statistics_palette),
         ),
         ResultPhase::Returned(_) => Err(bad("result already acknowledged")),
     }
@@ -194,6 +246,29 @@ pub fn finale(assets: &GameAssets, state: &crate::campaign::finale::Finale) -> R
     let map = &assets.screens.maps[&8].words;
     let font = &assets.screens.title.font;
     let colors = state.display_palette();
+    if let Some(list) = image.record(colors) {
+        for y in 0..28 {
+            for x in 0..40 {
+                list.plane(
+                    (x as i32 * 8, y as i32 * 8),
+                    TileRef(map[y * MAP_WIDTH + x]),
+                    tiles,
+                )?;
+            }
+        }
+        if let Some(c) = &state.credits {
+            for y in (-(c.scroll as i32 % 8)..224).step_by(8) {
+                let row = (y + c.scroll as i32).rem_euclid(256) as usize / 8;
+                for x in 0..40 {
+                    let word = c.rows[row][x];
+                    if word != 0 {
+                        list.plane((x as i32 * 8, y), TileRef(word - 0x480), font)?;
+                    }
+                }
+            }
+        }
+        return Ok(image);
+    }
     for y in 0..224usize {
         let fy = state
             .credits

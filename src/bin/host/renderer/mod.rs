@@ -6,6 +6,8 @@ mod device;
 #[cfg(not(test))]
 mod land;
 #[cfg(not(test))]
+pub(super) mod screen;
+#[cfg(not(test))]
 mod video;
 
 use openburseg::{
@@ -65,9 +67,7 @@ pub(super) struct Renderer {
     /// Current context resources, allocated only after an explicit selection.
     #[cfg(not(test))]
     gpu: Option<battle::Battle>,
-    /// Temporary software pictures requested by unmigrated panel transitions.
-    #[cfg(not(test))]
-    boundary_paints: usize,
+
 }
 
 impl Renderer {
@@ -86,11 +86,13 @@ impl Renderer {
                 renderer.zoom = Some(3.);
             }
         }
+        openburseg::presentation::retained::select(renderer.backend==Backend::Macroquad);
         renderer
     }
 
     /// Drop retained state without changing the requested backend.
     pub(super) fn invalidate(&mut self) {
+        openburseg::presentation::retained::select(self.backend==Backend::Macroquad);
         self.generation = self.generation.wrapping_add(1);
         self.software = BattlefieldPaint::default();
         #[cfg(not(test))]
@@ -189,18 +191,17 @@ impl Renderer {
         }
     }
 
-    /// Materialize the actual outgoing publication only on panel entry.
+    /// Pin the outgoing tile list for the panel transition.
     ///
     /// - `assets` Resources of the outgoing picture.
     ///
-    /// Returns the software transition source if a device picture was visible.
+    /// Returns the retained transition source if a device picture was visible.
     #[cfg(not(test))]
     pub(super) fn outgoing(&mut self, assets: &GameAssets) -> Result<Option<Raster>> {
         let Some(scene) = self.gpu.as_ref().and_then(|gpu| gpu.last.as_ref()) else {
             return Ok(None);
         };
-        self.boundary_paints += 1;
-        self.software.paint(assets, scene, false)
+        scene.picture(assets).map(Some)
     }
 
     /// Render the published pair for software play or a transition.

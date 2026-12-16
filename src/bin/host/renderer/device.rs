@@ -98,7 +98,7 @@ attribute vec4 color0;
 uniform mat4 Projection;
 uniform mat4 Model;
 varying highp vec2 uv;
-varying lowp vec4 flags;
+varying mediump vec4 flags;
 void main() {
  gl_Position=Projection*Model*vec4(position,1.0);
  uv=texcoord;
@@ -130,10 +130,11 @@ pub fn shader(fragment: &str, textures: &[&str]) -> Result<Material, &'static st
 pub const INDEX: &str = r#"#version 100
 precision highp float;
 varying highp vec2 uv;
-varying lowp vec4 flags;
+varying mediump vec4 flags;
 uniform sampler2D Texture;
 void main(){
  float ink=floor(texture2D(Texture,uv).r*255.0+0.5);
+ if(flags.b>1.5){gl_FragColor=vec4(flags.r/255.,0.,1.,1.);return;}
  if(flags.b>0.5){gl_FragColor=vec4(0.,0.,1.,1.);return;}
  if(ink<0.5) discard;
  gl_FragColor=vec4((flags.r*16.0+ink)/255.0,flags.g,1.,1.);
@@ -363,7 +364,7 @@ impl Atlas {
 pub const HUD: &str = r#"#version 100
 precision highp float;
 varying highp vec2 uv;
-varying lowp vec4 flags;
+varying mediump vec4 flags;
 uniform sampler2D Texture;
 uniform sampler2D Palette;
 void main(){

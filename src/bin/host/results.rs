@@ -38,19 +38,9 @@ impl Host {
                     return FrameFlow::Abort;
                 }
             };
-            self.texture
-                .update_from_bytes(raster.width.into(), raster.height.into(), &raster.rgba);
+            update_screen(&self.texture,&raster);
             clear_background(BLACK);
-            draw_texture_ex(
-                &self.texture,
-                left,
-                top,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(WIDTH as f32 * scale, HEIGHT as f32 * scale)),
-                    ..Default::default()
-                },
-            );
+            draw_screen(&self.texture,left,top,scale);
             view.finish_frame(false).await;
             return FrameFlow::Next;
         }
@@ -177,23 +167,10 @@ impl Host {
                             return FrameFlow::Stop;
                         }
                     };
-                    self.texture.update_from_bytes(
-                        raster.width.into(),
-                        raster.height.into(),
-                        &raster.rgba,
-                    );
+                    update_screen(&self.texture,&raster);
                 } // coverage-exclude: Both returned transitions go through their handoff branches and leave before rendering.
                 clear_background(BLACK);
-                draw_texture_ex(
-                    &self.texture,
-                    left,
-                    top,
-                    WHITE,
-                    DrawTextureParams {
-                        dest_size: Some(vec2(WIDTH as f32 * scale, HEIGHT as f32 * scale)),
-                        ..Default::default()
-                    },
-                );
+                draw_screen(&self.texture,left,top,scale);
                 let game_cursor = matches!(
                     result.banner_transition(),
                     Some(BannerTransition::BattlefieldFade { fade, .. }) if !fade.finished()

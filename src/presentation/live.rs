@@ -236,6 +236,43 @@ pub fn production_panel_frame_observed(
         Ok((ink != 0).then_some((tile.priority(), usize::from(tile.palette()) * 16 + usize::from(ink))))
     };
     let mut out = Raster::new(WIDTH as u16, HEIGHT as u16);
+    if let Some(list)=out.record(&palette){
+        use super::retained::Stamp;
+        let mut append=|at,tile:TileRef|->Result<()>{
+            let local=|first:u16,bank:&[u8]|->Option<[u8;32]>{
+                let offset=usize::from(tile.id().checked_sub(first)?)*32;
+                bank.get(offset..offset+32)?.try_into().ok()
+            };
+            let pixels=card_tiles.as_deref().and_then(|b|local(CARD_FIRST_TILE,b))
+                .or_else(||local(FONT_FIRST_TILE,&background.font))
+                .or_else(||local(0,&background.tiles))
+                .or_else(||local(WINDOW_FIRST_TILE,&window_art))
+                .or_else(||descriptors.iter().rev().filter_map(|d|d.graphic.as_deref()).find_map(|g|g.tile(tile.id()).copied()))
+                .or_else(||terrain.and_then(|t|t.tile(&battlefield.atlas,tile.id()).copied()))
+                .ok_or_else(||bad("product window tile"))?;
+            list.planes.push(Stamp{at,tile,pixels});
+            Ok(())
+        };
+        if let Some(terrain)=terrain{
+            let camera=terrain.camera;
+            for y in (-(camera.y%8)..HEIGHT as i32).step_by(8){
+                for x in (-(camera.x%8)..WIDTH as i32).step_by(8){
+                    let (wx,wy)=((x+camera.x) as usize,(y+camera.y) as usize);
+                    let cell=Cell{x:(wx/32) as u8,y:(wy/32) as u8};
+                    let i=(wy%32/8)*4+wx%32/8;
+                    let tile=if let Some(pattern)=terrain.pattern(cell).filter(|p|p.tile_is_painted(i)){
+                        battlefield.metatiles.get(pattern.metatiles(i).0 as usize).ok_or_else(||bad("unknown ground pattern"))?[i]
+                    }else{TileRef(0)};
+                    append((x,y),tile)?;
+                }
+            }
+        }
+        for row in 0..28{for col in 0..40{
+            append((col as i32*8,row as i32*8),TileRef(map[row*64+col]))?;
+        }}
+        modal::paint(&descriptors,&mut out,&[],&palette,state,tick);
+        return Ok((out,palette));
+    }
     let mut priority = vec![false; WIDTH * HEIGHT];
     for y in 0..HEIGHT {
         for x in 0..WIDTH {

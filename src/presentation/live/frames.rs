@@ -941,6 +941,7 @@ impl MissionFrames {
     /// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
     pub fn raster(&self, assets: &GameAssets) -> Result<Raster> {
         let frame = self.published.as_ref().ok_or_else(|| super::bad("mission frame not published"))?;
+        if crate::presentation::retained::enabled(){return self.scene(0)?.picture(assets);}
         frame.sprites.raster(assets, &frame.terrain)
     }
 

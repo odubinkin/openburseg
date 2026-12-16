@@ -93,6 +93,7 @@ impl Renderer {
                 }
                 1 => {
                     self.backend = Backend::Macroquad;
+                    openburseg::presentation::retained::select(true);
                     self.zoom = if self.zoom.is_some() {
                         None
                     } else {

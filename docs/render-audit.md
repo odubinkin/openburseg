@@ -60,8 +60,11 @@ target/cargo/release/examples/render_audit --local-pack
 
 Select the experimental battlefield with the build-time environment
 variable `OPENBURSEG_RENDERER=macroquad` in a debug graphical build.
-Software Classic remains the default. Panel entry still requests an
-outgoing software picture until the screen transition migration.
+Software Classic remains the default. The device path retains the outgoing
+tile and sprite list across fades. The audit compares screen publications
+for the field, production, settings, house choice, logo, title, tutorial,
+briefing, statistics, banners and finale. It steps both fade directions
+on the field, production, settings and logo. Readback is test-only.
 
 ## Extended coverage
 

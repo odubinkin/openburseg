@@ -531,6 +531,7 @@ impl RasterFade {
 /// Returns the blacken.
 fn blacken(mut raster: Raster, passes: u32) -> Raster {
     let steps = passes.min(7) as u16;
+    if raster.picture.is_some(){raster.fade=raster.fade.saturating_add(steps as u8).min(7);return raster;}
     let mut table = [0; 256];
     for (byte, result) in table.iter_mut().enumerate() {
         let level = (byte as u16 * 7 + 127) / 255;

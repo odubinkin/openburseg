@@ -943,7 +943,7 @@ impl Host {
             if repaint {
                 present_live(&self.texture, &self.last_live, left, top, scale);
             } else {
-                draw_live(&self.texture, left, top, scale);
+                draw_screen(&self.texture, left, top, scale);
             }
             self.gameplay_texture = if self.shown_panel.is_some() {
                 GameplayTexture::Panel

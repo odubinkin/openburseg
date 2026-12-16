@@ -1,4 +1,6 @@
 //! In-memory release workload. Only an explicit desktop flag reads a local pack.
+#[path="../src/bin/host/renderer/screen.rs"] mod screen;
+#[path="render_audit/screens.rs"] mod screens;
 #[path = "../src/bin/host/renderer/battle.rs"]
 mod battle;
 #[path = "../src/bin/host/renderer/device.rs"]
@@ -125,6 +127,7 @@ async fn main() {
     info!("audit cold_ms={:.3}", 1000. * (get_time() - start));
     terrain_audit(&assets);
     extended_audit(&assets);
+    screens::run(&assets);
     let mut scenario = Scenario::new(&assets, true);
     let mut paint = BattlefieldPaint::default();
     let check = |tick, reference: &[u8]| {
@@ -511,6 +514,7 @@ async fn local_comparison() {
         error!("local pack unavailable");
         std::process::exit(2);
     };
+    screens::run(&assets);
     let mut gpu = battle::Battle::new(&assets).unwrap();
     let mut scenario = Scenario::new(&assets, true);
     for tick in 1..=120 {

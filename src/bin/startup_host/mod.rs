@@ -3,7 +3,7 @@
 use super::{
     frame_clock::FrameClock,
     graphics::*,
-    host::{saves, menu_buttons, password_text, FrameView, MenuPointer},
+    host::{ScreenTexture,saves, menu_buttons, password_text, FrameView, MenuPointer},
     HostAudio,
 };
 use openburseg::{
@@ -34,7 +34,7 @@ enum OptionsResult {
 ///
 /// - `texture` The texture used by this operation.
 /// - `raster` The destination or source pixel buffer.
-async fn display(texture: &Texture2D, raster: Raster) {
+async fn display(texture: &ScreenTexture, raster: Raster) {
     let view = FrameView::sample();
     view.present(texture, &raster);
     view.finish_frame(false).await;
@@ -91,7 +91,7 @@ async fn switch(
 /// Returns the resulting `TitleOpening`, or an error if the operation cannot complete.
 async fn boot(
     assets: &GameAssets,
-    texture: &Texture2D,
+    texture: &ScreenTexture,
     audio: &mut HostAudio,
     simulation: &mut MissionSimulation,
 ) -> Result<TitleOpening> {
@@ -128,7 +128,7 @@ async fn boot(
 /// Returns the computed values in the order of the return tuple, or an error if the operation cannot complete.
 async fn title(
     assets: &GameAssets,
-    texture: &Texture2D,
+    texture: &ScreenTexture,
     audio: &mut HostAudio,
     simulation: &mut MissionSimulation,
     mut opening: TitleOpening,
@@ -207,7 +207,7 @@ async fn title(
 /// Returns the computed values in the order of the return tuple, or an error if the operation cannot complete.
 async fn tutorial(
     assets: &GameAssets,
-    texture: &Texture2D,
+    texture: &ScreenTexture,
     audio: &mut HostAudio,
     simulation: &mut MissionSimulation,
     palette: [u16; 64],
@@ -260,7 +260,7 @@ async fn tutorial(
 /// Returns the resulting `OptionsResult`, or an error if the operation cannot complete.
 async fn options(
     assets: &GameAssets,
-    texture: &Texture2D,
+    texture: &ScreenTexture,
     audio: &mut HostAudio,
     simulation: &mut MissionSimulation,
     previous_buttons: &mut u8,
@@ -375,7 +375,7 @@ pub(super) async fn run(
     assets: &GameAssets,
     simulation: &mut MissionSimulation,
     audio: &mut HostAudio,
-    texture: &Texture2D,
+    texture: &ScreenTexture,
 ) -> Result<Destination> {
     let mut cold = true;
     let mut previous_buttons = 0;
@@ -444,7 +444,7 @@ pub(super) async fn restart(
     assets: &GameAssets,
     simulation: &mut MissionSimulation,
     audio: &mut HostAudio,
-    texture: &Texture2D,
+    texture: &ScreenTexture,
 ) -> Result<Destination> {
     *simulation = startup::new_session(assets, House::Atreides, 1)?;
     switch(assets, audio, Bank::Game, simulation.sound_preferences().mode).await?;
@@ -487,6 +487,8 @@ mod tests {
         let outgoing = Raster {
             width: WIDTH as u16,
             height: HEIGHT as u16,
+            picture: None,
+            fade: 0,
             rgba: [0, 0, 0, 255].repeat(WIDTH * HEIGHT),
         };
         let mut held = 0;
@@ -528,6 +530,8 @@ mod tests {
         let outgoing = Raster {
             width: WIDTH as u16,
             height: HEIGHT as u16,
+            picture: None,
+            fade: 0,
             rgba: [0, 0, 0, 255].repeat(WIDTH * HEIGHT),
         };
         let mut held = 0;
@@ -633,6 +637,8 @@ mod tests {
             Raster {
                 width: WIDTH as u16,
                 height: HEIGHT as u16,
+                picture: None,
+                fade: 0,
                 rgba: [0, 0, 0, 255].repeat(WIDTH * HEIGHT),
             },
             [0; 64],

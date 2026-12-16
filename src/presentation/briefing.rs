@@ -23,6 +23,38 @@ fn piece(
     first: u16,
     colors: &[u16; 64],
 ) -> Result<()> {
+    if let Some(list) = image.record(colors) {
+        for x in 0..sprite.columns {
+            for y in 0..sprite.rows {
+                let sx = if sprite.tile.flip_x() {
+                    sprite.columns - 1 - x
+                } else {
+                    x
+                };
+                let sy = if sprite.tile.flip_y() {
+                    sprite.rows - 1 - y
+                } else {
+                    y
+                };
+                let id = sprite
+                    .tile
+                    .id()
+                    .checked_sub(first)
+                    .ok_or_else(|| bad("Mentat sprite range"))?
+                    + u16::from(sx) * u16::from(sprite.rows)
+                    + u16::from(sy);
+                list.sprites.push(super::retained::Stamp {
+                    at: (
+                        sprite.x as i32 + x as i32 * 8,
+                        sprite.y as i32 + y as i32 * 8,
+                    ),
+                    tile: TileRef(sprite.tile.0 | 0x8000),
+                    pixels: *super::retained::Picture::source(tiles, id)?,
+                });
+            }
+        }
+        return Ok(());
+    }
     let w = usize::from(sprite.columns) * 8;
     let h = usize::from(sprite.rows) * 8;
     for y in 0..h {
@@ -66,6 +98,15 @@ fn phrase(image: &mut Raster, font: &[u8], text: &[u8], colors: &[u16; 64]) -> R
             y += 8;
             continue;
         }
+        if let Some(list) = image.record(colors) {
+            list.sprites.push(super::retained::Stamp {
+                at: (x as i32, y as i32),
+                tile: TileRef(0xc000),
+                pixels: *super::retained::Picture::source(font, c.into())?,
+            });
+            x += 8;
+            continue;
+        }
         for dy in 0..8 {
             for dx in 0..8 {
                 if x + dx < 320 && y + dy < 224 {
@@ -105,25 +146,38 @@ fn territory_raster(assets: &GameAssets, state: &Deployment) -> Result<Raster> {
             Some(state.banks.tiles[1].as_slice()),
         )
     };
-    for y in 0..224usize {
-        for x in 0..320usize {
-            let dx = x as i32 - i32::from(origin[0]);
-            let dy = y as i32 - i32::from(origin[1]);
-            let index = if (0..264).contains(&dx) && (0..112).contains(&dy) {
-                let (dx, dy) = (dx as usize, dy as usize);
-                let id = (dy / 8 * 33 + dx / 8) as u16;
-                let a = sample(tiles, TileRef(0x8000 | id), dx % 8, dy % 8)?;
-                let b = if let Some(tiles) = second {
-                    sample(tiles, TileRef(0xa000 | id), dx % 8, dy % 8)?
+    if let Some(list) = image.record(colors) {
+        for y in 0..14 {
+            for x in 0..33 {
+                let at = (origin[0] as i32 + x * 8, origin[1] as i32 + y * 8);
+                let id = (y * 33 + x) as u16;
+                if let Some(other) = second {
+                    list.plane(at, TileRef(0xa000 | id), other)?;
+                }
+                list.plane(at, TileRef(0x8000 | id), tiles)?;
+            }
+        }
+    } else {
+        for y in 0..224usize {
+            for x in 0..320usize {
+                let dx = x as i32 - i32::from(origin[0]);
+                let dy = y as i32 - i32::from(origin[1]);
+                let index = if (0..264).contains(&dx) && (0..112).contains(&dy) {
+                    let (dx, dy) = (dx as usize, dy as usize);
+                    let id = (dy / 8 * 33 + dx / 8) as u16;
+                    let a = sample(tiles, TileRef(0x8000 | id), dx % 8, dy % 8)?;
+                    let b = if let Some(tiles) = second {
+                        sample(tiles, TileRef(0xa000 | id), dx % 8, dy % 8)?
+                    } else {
+                        None
+                    };
+                    top(a, b)
                 } else {
-                    None
+                    0
                 };
-                top(a, b)
-            } else {
-                0
-            };
-            map_coverage[y * 320 + x] = index != 0;
-            image.put(x, y, color_rgb(colors[index]));
+                map_coverage[y * 320 + x] = index != 0;
+                image.put(x, y, color_rgb(colors[index]));
+            }
         }
     }
     // Paint the moving low-priority pieces behind opaque map pixels.
@@ -143,6 +197,22 @@ fn territory_raster(assets: &GameAssets, state: &Deployment) -> Result<Raster> {
                 rows: p.rows,
                 tile: TileRef(u16::from(p.palette) << 13),
             };
+            if let Some(list) = image.record(colors) {
+                for x in 0..sprite.columns {
+                    for y in 0..sprite.rows {
+                        let id = u16::from(x) * u16::from(sprite.rows) + u16::from(y);
+                        list.plane(
+                            (
+                                sprite.x as i32 + x as i32 * 8,
+                                sprite.y as i32 + y as i32 * 8,
+                            ),
+                            TileRef(sprite.tile.0 | id),
+                            p.tiles,
+                        )?;
+                    }
+                }
+                continue;
+            }
             for y in 0..usize::from(sprite.rows) * 8 {
                 for x in 0..usize::from(sprite.columns) * 8 {
                     let (px, py) = (
@@ -174,8 +244,11 @@ fn territory_raster(assets: &GameAssets, state: &Deployment) -> Result<Raster> {
             tile: TileRef(0xc700),
         };
         piece(
-            &mut image, indicator,
-            &art.indicators[usize::from(state.record.indicator)], 1792, colors,
+            &mut image,
+            indicator,
+            &art.indicators[usize::from(state.record.indicator)],
+            1792,
+            colors,
         )?;
     }
     Ok(image)
@@ -193,10 +266,12 @@ pub fn briefing(assets: &GameAssets, state: &BriefingFlow) -> Result<Raster> {
     }
     let data = &assets.campaign.briefing;
     let art = data.house(state.house)?;
-    let dismissal = state
-        .deployment
-        .as_ref()
-        .filter(|d| matches!(d.phase, DeploymentPhase::Dismiss { .. } | DeploymentPhase::MapEntry));
+    let dismissal = state.deployment.as_ref().filter(|d| {
+        matches!(
+            d.phase,
+            DeploymentPhase::Dismiss { .. } | DeploymentPhase::MapEntry
+        )
+    });
     if let Some(deployment) = &state.deployment {
         if dismissal.is_none() {
             return territory_raster(assets, deployment);
@@ -207,18 +282,29 @@ pub fn briefing(assets: &GameAssets, state: &BriefingFlow) -> Result<Raster> {
     let map_left = 48 - dismissal.map_or(0, |d| usize::from(d.dismissal_ticks));
     // Both map grids begin at (48,72), with the retained 24-pixel
     // vertical scroll. Each has 33 columns and fourteen rows.
-    for y in 0..224usize {
-        for x in 0..320usize {
-            let index = if (map_left..map_left + 264).contains(&x) && (48..160).contains(&y) {
-                let (dx, dy) = (x - map_left, y - 48);
-                let id = (dy / 8 * 33 + dx / 8) as u16;
-                let a = sample(&state.banks.tiles[0], TileRef(0x8000 | id), dx % 8, dy % 8)?;
-                let b = sample(&state.banks.tiles[1], TileRef(0xa000 | id), dx % 8, dy % 8)?;
-                top(a, b)
-            } else {
-                0
-            };
-            image.put(x, y, color_rgb(colors[index]));
+    if let Some(list) = image.record(colors) {
+        for y in 0..14 {
+            for x in 0..33 {
+                let at = (map_left as i32 + x * 8, 48 + y * 8);
+                let id = (y * 33 + x) as u16;
+                list.plane(at, TileRef(0xa000 | id), &state.banks.tiles[1])?;
+                list.plane(at, TileRef(0x8000 | id), &state.banks.tiles[0])?;
+            }
+        }
+    } else {
+        for y in 0..224usize {
+            for x in 0..320usize {
+                let index = if (map_left..map_left + 264).contains(&x) && (48..160).contains(&y) {
+                    let (dx, dy) = (x - map_left, y - 48);
+                    let id = (dy / 8 * 33 + dx / 8) as u16;
+                    let a = sample(&state.banks.tiles[0], TileRef(0x8000 | id), dx % 8, dy % 8)?;
+                    let b = sample(&state.banks.tiles[1], TileRef(0xa000 | id), dx % 8, dy % 8)?;
+                    top(a, b)
+                } else {
+                    0
+                };
+                image.put(x, y, color_rgb(colors[index]));
+            }
         }
     }
     if dismissal.is_none() {
@@ -256,10 +342,14 @@ pub fn briefing(assets: &GameAssets, state: &BriefingFlow) -> Result<Raster> {
                 piece(&mut image, p, buttons, 1437, colors)?;
             }
         } else if index < 15 {
-            if choice || matches!(
-                state.phase,
-                Phase::ChoiceLoading { remaining: 1 | 2 } | Phase::IntroductionFade | Phase::ChooserReturn
-            ) {
+            if choice
+                || matches!(
+                    state.phase,
+                    Phase::ChoiceLoading { remaining: 1 | 2 }
+                        | Phase::IntroductionFade
+                        | Phase::ChooserReturn
+                )
+            {
                 // Confirmation clears the shared marker and portrait
                 // overlay tiles before the fade starts.
                 continue;

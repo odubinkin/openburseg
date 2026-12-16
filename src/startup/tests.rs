@@ -390,6 +390,8 @@ fn startup_routes_to_house_selection_or_the_requested_mission_briefing() {
             outgoing: Raster {
                 width: 1,
                 height: 1,
+                picture: None,
+                fade: 0,
                 rgba: vec![0, 0, 0, 255],
             },
             palette: [0; 64],

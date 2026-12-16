@@ -1,0 +1,66 @@
+//! Context-local fixed-aspect screen cache, including the startup route.
+use super::{draw_live, renderer::screen::Screens, Raster};
+use macroquad::prelude::*;
+use std::cell::RefCell;
+
+/// Own the current screen without allocating a startup framebuffer eagerly.
+#[derive(Default)]
+pub(crate) struct ScreenTexture {
+    /// Optional device composition targets.
+    screens: RefCell<Option<Screens>>,
+    /// Software fallback storage only.
+    software: RefCell<Option<Texture2D>>,
+    /// Most recently published color texture.
+    current: RefCell<Option<Texture2D>>,
+}
+
+impl ScreenTexture {
+    /// Replace the displayed revision, preserving the previous one on failure.
+    ///
+    /// - `frame` Authored screen description or software image.
+    pub(super) fn update(&self, frame: &Raster) {
+        if frame.picture.is_some() {
+            let mut cache = self.screens.borrow_mut();
+            let result = (|| {
+                if cache.is_none() {
+                    *cache = Some(Screens::new()?);
+                }
+                cache.as_mut().unwrap().render(frame)
+            })();
+            match result {
+                Ok(texture) => {
+                    self.current.replace(Some(texture));
+                    return;
+                }
+                Err(reason) => {
+                    eprintln!("OpenBurseg screen recovery: {reason}");
+                    openburseg::presentation::retained::select(false);
+                    *cache = None;
+                    return;
+                }
+            }
+        }
+        let mut software = self.software.borrow_mut();
+        if let Some(texture) = software.as_ref() {
+            texture.update_from_bytes(frame.width.into(), frame.height.into(), &frame.rgba);
+        } else {
+            let texture = Texture2D::from_rgba8(frame.width, frame.height, &frame.rgba);
+            texture.set_filter(FilterMode::Nearest);
+            *software = Some(texture);
+        }
+        self.current.replace(software.clone());
+    }
+
+    /// Present the retained target.
+    ///
+    /// - `left` Horizontal offset.
+    /// - `top` Vertical offset.
+    /// - `scale` Authored pixel scale.
+    pub(super) fn draw(&self, left: f32, top: f32, scale: f32) {
+        if let Some(texture) = self.current.borrow().as_ref() {
+            draw_live(texture, left, top, scale);
+        } else {
+            clear_background(BLACK);
+        }
+    }
+}

@@ -472,11 +472,7 @@ impl Host {
             };
             match frame {
                 Ok(raster) => {
-                    self.texture.update_from_bytes(
-                        raster.width.into(),
-                        raster.height.into(),
-                        &raster.rgba,
-                    );
+                    update_screen(&self.texture,&raster);
                     if self.pause_menu.is_none()
                         && self.house_chooser.is_none()
                         && self.briefing_flow.is_none()
@@ -508,16 +504,7 @@ impl Host {
                 view.finish_frame(false).await;
                 return FrameFlow::Next;
             }
-            draw_texture_ex(
-                &self.texture,
-                left,
-                top,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(WIDTH as f32 * scale, HEIGHT as f32 * scale)),
-                    ..Default::default()
-                },
-            );
+            draw_screen(&self.texture,left,top,scale);
             #[cfg(not(test))]
             if self.pause_menu.as_ref().is_some_and(|m|m.screen==openburseg::pause::Screen::Options&&!m.revealing_mission()){
                 self.renderer.shortcut();

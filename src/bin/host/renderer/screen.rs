@@ -1,0 +1,130 @@
+//! Shared GPU path for authored, fixed-aspect compositions.
+use super::device::*;
+use macroquad::prelude::*;
+use openburseg::{
+    battlefield::color_rgb,
+    presentation::{
+        live::scene::Tile,
+        retained::{Picture, Stamp},
+        Raster,
+    },
+};
+use std::sync::Arc;
+
+/// Authored screen targets. Source lists are retained across quantized fades.
+pub struct Screens {
+    /// Current runtime tiles.
+    atlas: Atlas,
+    /// Plane indices.
+    planes: Surface,
+    /// Ordered opaque sprite indices.
+    sprites: Surface,
+    /// Resolved image.
+    color: Surface,
+    /// Shared indexed shader.
+    index: Material,
+    /// Final priority shader.
+    resolve: Material,
+    /// Last completed content and palette revision.
+    last: Option<(Arc<Picture>, u8)>,
+}
+
+impl Screens {
+    /// Returns checked screen resources or a recoverable initialization error.
+    pub fn new() -> Result<Self, &'static str> {
+        let size = (320, 224);
+        Ok(Self {
+            index: shader(INDEX, &[])?,
+            resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
+            atlas: Atlas::new([0; 64]),
+            planes: Surface::new(size)?,
+            sprites: Surface::new(size)?,
+            color: Surface::new(size)?,
+            last: None,
+        })
+    }
+
+    /// Pin source versions before any drawing, so eviction cannot change a pass.
+    ///
+    /// - `atlas` Current pack storage.
+    /// - `stamps` Source order.
+    ///
+    /// Returns the resident handles or an allocation failure.
+    fn regions(atlas: &mut Atlas, stamps: &[Stamp]) -> Result<Vec<Region>, &'static str> {
+        stamps
+            .iter()
+            .map(|s| {
+                atlas.region(Tile {
+                    attributes: s.tile,
+                    pixels: &s.pixels,
+                })
+            })
+            .collect()
+    }
+
+    /// Recompose only changed layers, resolving palette-only steps independently.
+    ///
+    /// - `frame` Authored screen publication and fade clock.
+    ///
+    /// Returns an opaque retained texture or a recovery reason.
+    pub fn render(&mut self, frame: &Raster) -> Result<Texture2D, &'static str> {
+        let list = frame.picture.as_ref().ok_or("missing screen description")?;
+        let same = self
+            .last
+            .as_ref()
+            .is_some_and(|(old, _)| Arc::ptr_eq(old, list) || old == list);
+        if same && self.last.as_ref().unwrap().1 == frame.fade {
+            return Ok(self.color.target.texture.clone());
+        }
+        let colors = list.colors.map(|mut word| {
+            for _ in 0..frame.fade {
+                word = openburseg::presentation::palette::color_step(word, 0);
+            }
+            word
+        });
+        self.atlas.recolor(colors);
+        if !same {
+            let planes = Self::regions(&mut self.atlas, &list.planes)?;
+            let sprites = Self::regions(&mut self.atlas, &list.sprites)?;
+            self.planes.pass(Some(&self.index), || {
+                let backdrop = Color::from_rgba(0, 0, 1, 255);
+                if list.backdrop {
+                    draw_rectangle(0., 0., 320., 224., backdrop);
+                }
+                for &(x, y) in &list.covered {
+                    draw_rectangle(x as f32, y as f32, 8., 8., backdrop);
+                }
+                for high in [false, true] {
+                    for (stamp, region) in list.planes.iter().zip(&planes) {
+                        if stamp.tile.priority() == high {
+                            self.atlas.draw(region, stamp.at, false);
+                        }
+                    }
+                }
+                for &(x, y, rgb) in &list.patches {
+                    let index = list
+                        .colors
+                        .iter()
+                        .position(|&word| color_rgb(word) == rgb)
+                        .unwrap_or(0);
+                    draw_rectangle(
+                        x as f32,
+                        y as f32,
+                        1.,
+                        1.,
+                        Color::from_rgba(index as u8, 0, 2, 255),
+                    );
+                }
+            });
+            self.sprites.pass(Some(&self.index), || {
+                for (stamp, region) in list.sprites.iter().zip(&sprites) {
+                    self.atlas.draw(region, stamp.at, false);
+                }
+            });
+        }
+        self.atlas
+            .resolve(&self.resolve, &self.planes, &self.sprites, &self.color);
+        self.last = Some((list.clone(), frame.fade));
+        Ok(self.color.target.texture.clone())
+    }
+}

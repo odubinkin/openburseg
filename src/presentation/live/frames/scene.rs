@@ -61,6 +61,39 @@ impl Scene {
     pub fn same(&self, other: &Self) -> bool {
         self.generation == other.generation && Arc::ptr_eq(&self.frame, &other.frame)
     }
+    /// Pin all source tiles needed for an outgoing battlefield or ceremony.
+    ///
+    /// - `assets` Original resources.
+    ///
+    /// Returns a device-independent screen description or a projection error.
+    pub fn picture(&self, assets: &GameAssets) -> Result<Raster> {
+        use crate::presentation::retained::Stamp;
+        let mut out = Raster::new(WIDTH as u16, HEIGHT as u16);
+        let Some(list) = out.record(&assets.battlefield.atlas.palette) else {
+            return self.sprites().raster(assets, self.terrain());
+        };
+        list.backdrop = false;
+        let mut terrain = self.terrain().clone();
+        terrain.expanded = None;
+        terrain.ground(assets, |tile| {
+            list.covered.push(tile.position);
+            for source in [Some(tile.base), tile.overlay].into_iter().flatten() {
+                list.planes.push(Stamp {
+                    at: tile.position,
+                    tile: source.attributes,
+                    pixels: *source.pixels,
+                });
+            }
+        })?;
+        for (i, item) in self.sprites().pieces.iter().enumerate().rev() {
+            list.piece(item.piece, item.position, |id| {
+                self.sprite_tile(assets, i, (id - item.piece.tile.id()) as usize)
+                    .map(|t| t.pixels)
+            });
+        }
+        Ok(out)
+    }
+
     /// Returns the ordered pieces, logical camera and display tick.
     pub fn sprites(&self) -> &SpriteFrameSnapshot {
         &self.frame.sprites
@@ -225,6 +258,10 @@ impl BattlefieldPaint {
     ) -> Result<Option<Raster>> {
         if current && self.publication.as_ref().is_some_and(|old| old.same(scene)) {
             return Ok(None);
+        }
+        if crate::presentation::retained::enabled() {
+            self.publication = Some(scene.clone());
+            return scene.picture(assets).map(Some);
         }
         let raster = scene.sprites().raster_using(
             assets,
