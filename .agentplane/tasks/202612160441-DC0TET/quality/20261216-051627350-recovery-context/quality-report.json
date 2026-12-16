@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160441-DC0TET",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T05:16:27.350Z",
+  "verdict": "pass",
+  "summary": "remove visual descriptor capacities",
+  "evaluated_sha": "789bfded7541b69511eba5b54cc9dc923cb51576",
+  "blueprint_digest": "3f993b300b08a3b5c2150064afae3fabf10e4795db12a677eb8dcc3af0ba39f6",
+  "findings": [
+    "All 807 release workspace tests, including ignored cases, passed. Targeted tests cover more than 208 mission and 32 modal descriptors, complete sprite lifetimes, and the previous admission rule for terrain edits. Offline WASM packaging, the Node audio suite, and Chromium smoke passed. git diff --check passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160441-DC0TET/README.md",
+    "src/presentation/live/descriptors.rs",
+    "789bfded7541b69511eba5b54cc9dc923cb51576"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
