@@ -1,22 +1,16 @@
-//! Logical publication rules shared by battlefield sprite descriptors.
-//! Counts belong to a display observation, not to individual render calls.
+//! Retained ordering and pulse timing for battlefield sprite descriptors.
 use super::hud::{Bar, BarKind, HudBarHistory};
 use crate::{
     assets::GameAssets,
-    battlefield::sprites::SpritePiece,
     world::{control::{Control, Selection}, BuildingId, UnitId, World},
 };
 
 use std::collections::BTreeMap;
 
-/// Piece capacity used to bound this operation.
-pub const PIECE_CAPACITY: usize = 80;
 /// The logical mission list retains at most 208 descriptor identities.
 pub use crate::world::map::MISSION_DESCRIPTOR_CAPACITY;
 /// Original product/Starport logical descriptor allocation capacity.
 pub const MODAL_DESCRIPTOR_CAPACITY: usize = 32;
-/// Band count used to bound this operation.
-const BAND_COUNT: usize = 8;
 
 /// Shared with simulation-owned allocation, not a display-time sort key.
 pub use crate::battlefield::sprites::SpritePriority as Priority;
@@ -221,33 +215,6 @@ impl<K: Copy + Ord> DescriptorOrder<K> {
     }
 }
 
-/// The congestion used by the projection module.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-struct Congestion {
-    // The preceding display's excess, including negative width/count
-    // excess when only the other threshold was exceeded.
-    /// The bands stored for this congestion.
-    bands: [Option<BandExcess>; BAND_COUNT],
-}
-/// The band excess used by the projection module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct BandExcess {
-    /// The number of records or iterations to process.
-    count: i8,
-    /// The width of the requested area.
-    width: i8,
-    /// Whether odd applies to this band excess.
-    odd: bool,
-}
-/// The demand used by the projection module.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-struct Demand {
-    /// The number of records or iterations to process.
-    count: i8,
-    /// The width of the requested area.
-    width: i8,
-}
-
 /// A descriptor's source display-clock behaviour. The initial delay is
 /// distinct from the reload period: selection starts at zero, whereas
 /// building indicators are allocated with a full countdown.
@@ -300,42 +267,13 @@ impl Pulse {
     }
 }
 
-/// The published state maintained across observations.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-struct PublishedState {
-    /// The congestion stored for this published state.
-    congestion: Congestion,
-    /// The pulses stored for this published state.
-    pulses: BTreeMap<DescriptorId, Pulse>,
-}
-
-/// One source-order traversal. Demand includes rejected pieces, while the
-/// output capacity counts only published pieces. A protected descriptor
-/// contributes demand but is never suppressed by the previous band pressure.
+/// Pulse observations collected during one traversal of the descriptors.
 #[derive(Debug, Default, Clone)]
 pub struct SpritePass {
-    /// The prior stored for this sprite pass.
-    prior: Congestion,
-    /// The pulses stored for this sprite pass.
+    /// Pulse state by retained descriptor identity.
     pulses: BTreeMap<DescriptorId, Pulse>,
-    /// The demand stored for this sprite pass.
-    demand: [Demand; BAND_COUNT],
-    /// The emitted stored for this sprite pass.
-    emitted: usize,
 }
 impl SpritePass {
-    /// Check the full condition for the sprite pass.
-    ///
-    /// Returns whether the full test or action succeeded.
-    pub fn full(&self) -> bool {
-        self.emitted >= PIECE_CAPACITY
-    }
-    /// Read the emitted recorded in the sprite pass.
-    ///
-    /// Returns the emitted.
-    pub fn emitted(&self) -> usize {
-        self.emitted
-    }
     /// Retain the pulses.
     ///
     /// - `ids` The IDs used by this operation.
@@ -345,8 +283,8 @@ impl SpritePass {
             self.pulses.entry(id).or_insert_with(|| Pulse::new(spec));
         }
     }
-    /// Source hides pause the pulse. A descriptor beyond the publication
-    /// cap is not visited at all. Replacing the image does not restart it.
+    /// Hidden descriptors pause their pulses. Replacing the image keeps
+    /// the current pulse phase.
     ///
     /// - `id` The identifier of the object to find or update.
     /// - `visible` Whether visible applies to this operation.
@@ -359,7 +297,7 @@ impl SpritePass {
         visible: bool,
         spec: Option<PulseSpec>,
     ) -> bool {
-        if !visible || self.full() {
+        if !visible {
             return false;
         }
         spec.is_none_or(|spec| {
@@ -369,80 +307,18 @@ impl SpritePass {
                 .observe()
         })
     }
-    /// The caller has already clipped the descriptor piece to the screen.
-    /// screen_y is its upper edge, not its actor's anchor. Width uses the
-    /// source clipping extent, not the decoded tile count.
-    ///
-    /// - `screen_y` The vertical coordinate of the screen.
-    /// - `piece` The piece used by this operation.
-    /// - `discardable` Whether discardable applies to this operation.
-    ///
-    /// Returns whether the accept test or action succeeded.
-    pub fn accept(&mut self, screen_y: i32, piece: SpritePiece, discardable: bool) -> bool {
-        if self.full() {
-            return false;
-        }
-        if (-31..224).contains(&screen_y) {
-            let row = (screen_y.div_euclid(32) + 1) as usize;
-            let demand = &mut self.demand[row];
-            // Signed, bounded source counters are visible under extreme
-            // congestion; preserve that policy without modelling RAM.
-            demand.count = demand.count.wrapping_add(1);
-            demand.width = demand
-                .width
-                .wrapping_add(((piece.cull_width as u16) >> 3) as i8);
-            if discardable {
-                if let Some(excess) = self.prior.bands[row] {
-                    let over = demand.count > excess.count && demand.width > excess.width;
-                    let accept = if !over {
-                        excess.odd
-                    } else if !excess.odd {
-                        true
-                    } else {
-                        demand.count > excess.count.wrapping_mul(2)
-                            && demand.width > excess.width.wrapping_mul(2)
-                    };
-                    if !accept {
-                        return false;
-                    }
-                }
-            }
-        }
-        self.emitted += 1;
-        true
-    }
-    /// Obtain the finish for the sprite pass.
-    ///
-    /// - `tick` The logical tick at which to perform the operation.
-    ///
-    /// Returns the finish.
-    fn finish(self, tick: u32) -> PublishedState {
-        let congestion = Congestion {
-            bands: self.demand.map(|d| {
-                (d.width > 32 || d.count > 16).then_some(BandExcess {
-                    count: d.count.wrapping_sub(16),
-                    width: d.width.wrapping_sub(32),
-                    odd: tick & 1 != 0,
-                })
-            }),
-        };
-        PublishedState {
-            congestion,
-            pulses: self.pulses,
-        }
-    }
 }
 
-/// Per-mission observation history. Repainting a texture at the same
-/// logical tick does not consume another observation or advance congestion.
+/// Per-mission pulse history. Repainting a texture at the same logical tick
+/// uses the same pulse phase.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct SpriteTimeline {
     /// The logical tick at which to perform the operation.
     tick: Option<u32>,
     /// The previous stored for this sprite timeline.
-    previous: PublishedState,
+    previous: BTreeMap<DescriptorId, Pulse>,
     /// The latest stored for this sprite timeline.
-    latest: PublishedState,
+    latest: BTreeMap<DescriptorId, Pulse>,
     /// The order to assign or inspect.
     order: DescriptorOrder<DescriptorId>,
     /// The HUD associated with this sprite timeline, when present.
@@ -524,28 +400,20 @@ impl SpriteTimeline {
     ///
     /// Returns the selection blink if it is available.
     pub fn selection_blink(&self) -> Option<(u8, bool)> {
-        self.latest.pulses.get(&DescriptorId::Ui(UiRole::Selection))
+        self.latest.get(&DescriptorId::Ui(UiRole::Selection))
             .map(|pulse| (pulse.delay, pulse.suppressed))
     }
 
-    /// A modal owns a separate descriptor list and pulse state but the
-    /// initial projection inherits the preceding display's row pressure.
+    /// Start a modal with an independent descriptor list and pulse state.
     ///
-    /// Returns the constructed sprite timeline.
+    /// Returns the modal sprite timeline.
     pub fn enter_modal(&self) -> Self {
-        Self {
-            latest: PublishedState {
-                congestion: self.latest.congestion,
-                ..PublishedState::default()
-            },
-            ..Self::default()
-        }
+        Self::default()
     }
     /// End the modal projection history without resetting the retained
     /// mission identities or their pulses.
     pub fn resume_after_modal(&mut self) {
         self.tick = None;
-        self.latest.congestion = Congestion::default();
         self.previous = self.latest.clone();
     }
     /// Check whether the sprite timeline has observed.
@@ -573,25 +441,9 @@ impl SpriteTimeline {
         pass: SpritePass,
         order: DescriptorOrder<DescriptorId>,
     ) {
-        self.commit_order_at(tick, tick, pass, order);
-    }
-
-    /// A display callback projects before the interrupt clock increments.
-    /// The completed host tick identifies the observation; the earlier
-    /// projection tick determines the original alternating pressure gate.
-    ///
-    /// - `tick` The logical tick at which to perform the operation.
-    /// - `projection_tick` The projection tick used by this operation.
-    /// - `pass` The pass used by this operation.
-    /// - `order` The order to assign or inspect.
-    pub(super) fn commit_order_at(
-        &mut self, tick: u32, projection_tick: u32, pass: SpritePass,
-        order: DescriptorOrder<DescriptorId>,
-    ) {
         if !self.has_observed(tick) {
             self.order = order;
-            self.previous = std::mem::replace(&mut self.latest, pass.finish(projection_tick));
-            self.tick = Some(tick);
+            self.commit(tick, pass);
         }
     }
 
@@ -606,11 +458,7 @@ impl SpriteTimeline {
         } else {
             &self.latest
         };
-        SpritePass {
-            prior: state.congestion,
-            pulses: state.pulses.clone(),
-            ..SpritePass::default()
-        }
+        SpritePass { pulses: state.clone() }
     }
     /// Apply the commit operation to the sprite timeline.
     ///
@@ -618,7 +466,7 @@ impl SpriteTimeline {
     /// - `pass` The pass used by this operation.
     pub fn commit(&mut self, tick: u32, pass: SpritePass) {
         if self.tick != Some(tick) {
-            self.previous = std::mem::replace(&mut self.latest, pass.finish(tick));
+            self.previous = std::mem::replace(&mut self.latest, pass.pulses);
             self.tick = Some(tick);
         }
     }
@@ -627,18 +475,6 @@ impl SpriteTimeline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::battlefield::TileRef;
-    fn piece(width: i16) -> SpritePiece {
-        SpritePiece {
-            cull_width: width,
-            cull_height: 8,
-            x: 0,
-            y: 0,
-            size: 0,
-            tile: TileRef(0),
-        }
-    }
-
     #[test]
     fn hud_refresh_updates_health_when_switching_directly_between_live_units() {
         use crate::{
@@ -716,16 +552,12 @@ mod tests {
         order.reconcile(&[(id, Priority::new(250, 0, 0))]);
         let mut pass = mission.begin(2);
         assert!(pass.descriptor_visible(id, true, Some(spec)));
-        for _ in 0..24 {
-            assert!(pass.accept(0, piece(16), true));
-        }
         mission.commit_order(2, pass, order.clone());
         assert_eq!(mission.selection_blink(), Some((1, false)));
         let saved = mission.clone();
         let mut modal = mission.enter_modal();
         assert_eq!(modal.retained_order(), DescriptorOrder::default());
-        assert_eq!(modal.latest.congestion, mission.latest.congestion);
-        assert!(modal.latest.pulses.is_empty());
+        assert!(modal.latest.is_empty());
         assert_eq!(modal.selection_blink(), None);
         let mut modal_order = modal.retained_order();
         modal_order.reconcile_bounded(
@@ -740,74 +572,28 @@ mod tests {
         assert_eq!(mission, saved);
         mission.resume_after_modal();
         assert_eq!(mission.retained_order(), order);
-        assert_eq!(mission.latest.pulses, saved.latest.pulses);
-        assert_eq!(mission.latest.congestion, Congestion::default());
+        assert_eq!(mission.latest, saved.latest);
         assert!(mission.begin(3).descriptor_visible(id, true, Some(spec)));
     }
 
     #[test]
-    fn pressure_is_previous_observation_and_repaints_are_idempotent() {
+    fn repaint_observes_the_same_pulse_phase() {
         let mut timeline = SpriteTimeline::default();
-        let mut p = timeline.begin(2);
-        for _ in 0..24 {
-            assert!(p.accept(0, piece(16), true));
-        }
-        timeline.commit(2, p);
-        let mut repaint = timeline.begin(2);
-        for _ in 0..24 {
-            assert!(repaint.accept(0, piece(16), true));
-        }
-        timeline.commit(2, repaint);
-        let mut next = timeline.begin(3);
-        for i in 0..24 {
-            assert_eq!(next.accept(0, piece(16), true), i >= 8);
-        }
-        timeline.commit(3, next);
-        let mut alternate = timeline.begin(4);
-        for i in 0..24 {
-            assert_eq!(alternate.accept(0, piece(16), true), i < 8 || i >= 16);
-        }
-    }
-
-    #[test]
-    fn native_frame_publication_uses_preincrement_pressure_phase() {
-        let mut timeline = SpriteTimeline::default();
+        let id = DescriptorId::Ui(UiRole::Selection);
+        let spec = PulseSpec { initial_delay: 1, period: 3, toggle: true };
         let mut first = timeline.begin(1);
-        for _ in 0..24 {
-            assert!(first.accept(0, piece(16), true));
-        }
-        // The completed host tick is odd, but the source projection was
-        // performed before its increment, while the counter was even.
-        timeline.commit_order_at(1, 0, first, DescriptorOrder::default());
-        let mut next = timeline.begin(2);
-        for i in 0..24 {
-            assert_eq!(next.accept(0, piece(16), true), i >= 8);
-        }
-        timeline.commit_order_at(2, 1, next, DescriptorOrder::default());
-        let mut next = timeline.begin(3);
-        for i in 0..24 {
-            assert_eq!(next.accept(0, piece(16), true), i < 8 || i >= 16);
-        }
-    }
+        assert!(first.descriptor_visible(id, true, Some(spec)));
+        timeline.commit(1, first);
+        assert_eq!(timeline.selection_blink(), Some((0, false)));
 
-    #[test]
-    fn protected_pieces_and_band_boundaries_and_output_cap() {
-        let mut timeline = SpriteTimeline::default();
-        let mut p = timeline.begin(0);
-        for _ in 0..24 {
-            assert!(p.accept(-31, piece(16), true));
-        }
-        timeline.commit(0, p);
-        let mut p = timeline.begin(1);
-        assert!(p.accept(-32, piece(16), true));
-        assert!(p.accept(0, piece(16), true));
-        assert!(!p.accept(-31, piece(16), true));
-        assert!(p.accept(-1, piece(16), false));
-        for _ in 0..77 {
-            assert!(p.accept(64, piece(8), false));
-        }
-        assert!(p.full());
-        assert!(!p.accept(96, piece(8), false));
-        assert_eq!(p.emitted(), PIECE_CAPACITY);
+        let mut repaint = timeline.begin(1);
+        assert!(repaint.descriptor_visible(id, true, Some(spec)));
+        timeline.commit(1, repaint);
+        assert_eq!(timeline.selection_blink(), Some((0, false)));
+
+        let mut next = timeline.begin(2);
+        assert!(!next.descriptor_visible(id, true, Some(spec)));
+        timeline.commit(2, next);
+        assert_eq!(timeline.selection_blink(), Some((3, true)));
     }
 }

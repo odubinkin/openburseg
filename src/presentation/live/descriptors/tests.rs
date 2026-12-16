@@ -3,7 +3,7 @@ use crate::{
     mission::House,
     presentation::live::{
         navigation::Navigation,
-        projection::{SpriteTimeline, PIECE_CAPACITY},
+        projection::SpriteTimeline,
         render::{battlefield_with_navigation_observed, observe_battlefield, Painter},
         Raster,
     },
@@ -240,7 +240,7 @@ fn returning_from_a_panel_keeps_the_building_marker_with_its_restored_graphic() 
 }
 
 #[test]
-fn native_visual_shared_ui_budget_and_geometry_only_publication() {
+fn crowded_projection_preserves_ui_priority_and_geometry_only_publication() {
     let (assets, mut world) = fixture();
     world.set_radar_enabled(true);
     let camera = Camera::new(&world);
@@ -259,8 +259,8 @@ fn native_visual_shared_ui_budget_and_geometry_only_publication() {
             11
         );
         let frame = &assets.live.radar_cursor_frame;
-        // Deliberately overcrowd the actual mission UI and field list.
-        // The same source-order projection must stop at the shared limit.
+        // Exercise descriptor admission with more pieces than the old
+        // sprite limit while keeping the interface ahead of the effects.
         for i in 0..(MISSION_DESCRIPTOR_CAPACITY as u64 + 16) {
             descriptors.push(WorldDescriptor::new(
                 DescriptorId::Effect(10000 + i, 0),
@@ -272,7 +272,6 @@ fn native_visual_shared_ui_budget_and_geometry_only_publication() {
                 0,
                 0,
                 true,
-                true,
                 false,
             ));
         }
@@ -282,7 +281,7 @@ fn native_visual_shared_ui_budget_and_geometry_only_publication() {
         project(&descriptors, &mut order, &mut pass, None, |d, p, xy| {
             trace.push((d.id, p, xy))
         });
-        assert_eq!(pass.emitted(), PIECE_CAPACITY);
+        assert!(trace.len() > 80);
         let keys = descriptors
             .iter()
             .map(|d| (d.id, d.priority))
@@ -297,7 +296,7 @@ fn native_visual_shared_ui_budget_and_geometry_only_publication() {
             .iter()
             .filter(|(id, _, _)| matches!(id, DescriptorId::Ui(_)))
             .count();
-        assert!(ui >= 7 && ui < PIECE_CAPACITY);
+        assert!((7..80).contains(&ui));
         assert!(!trace
             .iter()
             .any(|(id, _, _)| *id == DescriptorId::Ui(UiRole::Notice)));

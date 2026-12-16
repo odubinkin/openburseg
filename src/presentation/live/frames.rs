@@ -490,7 +490,7 @@ impl MissionFrames {
     /// The old sprite list and camera are retained, but terrain mutations
     /// and periodic-bank changes from the preceding actor pass are now
     /// available. Capture them once, at this callback's publication.
-    /// Neither pulses nor row pressure advance during publication.
+    /// Pulses advance during preparation.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `world` The mission world with the current entity and terrain state.
@@ -728,7 +728,7 @@ impl MissionFrames {
         self.cursor_state.hide(0);
         self.cursor_state.hide(1);
         self.prepare(assets, world, camera, &Control::default(), (-1, -1), credits,
-            Some(CeremonySprites::Prepared(flag)), None, tick, tick.wrapping_sub(1), None);
+            Some(CeremonySprites::Prepared(flag)), None, tick, None);
     }
 
     /// Prepare the observed ceremony.
@@ -748,7 +748,7 @@ impl MissionFrames {
         self.cursor_state.hide(1);
         let mut visited = Vec::new();
         self.prepare(assets, world, camera, &Control::default(), (-1, -1), credits,
-            Some(CeremonySprites::Prepared(flag)), None, tick, tick.wrapping_sub(1), Some(&mut visited));
+            Some(CeremonySprites::Prepared(flag)), None, tick, Some(&mut visited));
         world.advance_visited_field_effects(&visited);
     }
 
@@ -763,12 +763,11 @@ impl MissionFrames {
     /// - `ceremony` The ceremony, if supplied.
     /// - `relative_grid` The relative grid, if supplied.
     /// - `tick` The logical tick at which to perform the operation.
-    /// - `projection_tick` The projection tick used by this operation.
     /// - `visited` The visited, if supplied.
     fn prepare(
         &mut self, assets: &GameAssets, world: &World, camera: Camera, control: &Control,
         cursor: Point, credits: u32, ceremony: Option<CeremonySprites<'_>>,
-        relative_grid: Option<Cell>, tick: u32, projection_tick: u32,
+        relative_grid: Option<Cell>, tick: u32,
         visited: Option<&mut Vec<UnitId>>,
     ) {
         if self.history.has_observed(tick) {
@@ -822,7 +821,7 @@ impl MissionFrames {
             pieces.iter().any(|p| matches!(p.graphic, Some(PieceGraphic::FrigateBank)))
         });
         let shared_sprite_images = world.map.shared_sprite_images();
-        self.history.commit_order_at(tick, projection_tick, pass, order);
+        self.history.commit_order(tick, pass, order);
         self.prepared = Some(Arc::new(SpriteFrameSnapshot {
             tick, camera, pieces, cursor_banks: self.cursor_request.map(|_| self.cursor_state.banks()),
             frigate_variant, shared_sprite_images,
@@ -870,7 +869,7 @@ impl MissionFrames {
                 self.cursor_state.settle_initial();
             }
             self.prepare(assets, world, camera, control, navigation.point(), credits,
-                None, navigation.relative_grid(), tick, tick, None);
+                None, navigation.relative_grid(), tick, None);
         }
         if self.published.is_none() {
             self.publish_prepared(assets, world, credits);
@@ -917,7 +916,7 @@ impl MissionFrames {
         // Projection picks up the newly placed pointer one list later.
         self.radar_anchor = Some(camera.radar_cursor(world.map.region, previous_pointer));
         self.prepare(assets, world, camera, &Control::default(), navigation.point(), credits,
-            None, navigation.relative_grid(), tick, tick, None);
+            None, navigation.relative_grid(), tick, None);
         self.published = Some(Arc::new(PublishedFrame {
             terrain: self.capture_terrain(assets, world, camera),
             sprites: Arc::new(SpriteFrameSnapshot {

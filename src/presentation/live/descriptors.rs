@@ -45,8 +45,6 @@ pub(super) struct WorldDescriptor<'a> {
     palette: u8,
     /// The flips stored for this world descriptor.
     flips: u16,
-    /// Whether discardable applies to this world descriptor.
-    discardable: bool,
     /// Whether visible applies to this world descriptor.
     visible: bool,
     /// The pulse associated with this world descriptor, when present.
@@ -68,7 +66,6 @@ impl<'a> WorldDescriptor<'a> {
     /// - `class` The class used by this operation.
     /// - `palette` The color palette used for selection or rendering.
     /// - `flips` The flips used by this operation.
-    /// - `discardable` Whether discardable applies to this operation.
     /// - `visible` Whether visible applies to this operation.
     /// - `screen_space` Whether screen space applies to this operation.
     ///
@@ -82,7 +79,6 @@ impl<'a> WorldDescriptor<'a> {
         class: u8,
         palette: u8,
         flips: u16,
-        discardable: bool,
         visible: bool,
         screen_space: bool,
     ) -> Self {
@@ -95,7 +91,6 @@ impl<'a> WorldDescriptor<'a> {
             priority: Priority::for_frame(class, coordinate, frame),
             palette,
             flips,
-            discardable,
             visible,
             pulse: None,
             field_effect: None,
@@ -131,7 +126,6 @@ impl<'a> WorldDescriptor<'a> {
             role.class(),
             palette,
             0,
-            false,
             visible,
             true,
         );
@@ -188,8 +182,8 @@ pub(super) fn unit_descriptors<'a>(
     let mut xy = camera.screen(pos);
     let b = &assets.battlefield;
     let class = u.sprite_priority_class;
-    // Shroud is composed over the projected pieces. A deployed field
-    // still uses its sprite-list budget and may straddle the fog edge.
+    // Compositing clips deployed units against the shroud, including
+    // sprites that straddle its edge.
     if u.kind.id() == 16 {
         let secondary = u.spice.terrain_sprite;
         // A hide suppresses pixels but retains the exact last image/key.
@@ -205,7 +199,6 @@ pub(super) fn unit_descriptors<'a>(
                 class,
                 0,
                 0,
-                b.sprites.slots[0xdf].class < 128,
                 secondary.visible_frame().is_some(),
                 false,
             ));
@@ -233,7 +226,6 @@ pub(super) fn unit_descriptors<'a>(
             class,
             u.sprite.palette,
             u.sprite.flips,
-            class < 128,
             body_position.is_some() && !u.combat.body_hidden,
             false,
         );
@@ -280,7 +272,6 @@ pub(super) fn marker_descriptors<'a>(
                 3,
                 palette,
                 flips,
-                false,
                 true,
                 false,
             );
@@ -615,7 +606,6 @@ pub(super) fn mission_descriptors<'a>(
                     slot.class,
                     palette,
                     0,
-                    slot.class < 128,
                     true,
                     false,
                 );
@@ -637,7 +627,6 @@ pub(super) fn mission_descriptors<'a>(
             16,
             flag.palette,
             0,
-            false,
             visible,
             true,
         ));
@@ -720,17 +709,14 @@ pub(super) fn project_bounded(
             .filter_map(|id| by_id[id].pulse.map(|p| (*id, p)))
             .collect(),
     );
-    'nodes: for id in admitted {
-        if pass.full() {
-            break;
-        }
+    for id in admitted {
         let d = by_id[id];
         if !pass.descriptor_visible(d.id, d.visible, d.pulse) {
             continue;
         }
         if let (DescriptorId::UnitBody(id), Some(mut effect)) = (d.id, d.field_effect) {
-            // Even an offscreen or pressure-rejected body has been visited;
-            // bodies after the last accepted piece have not.
+            // An admitted visible body advances its effect even if its
+            // pieces later clip against the viewport.
             if let Some(visited) = visited.as_mut() {
                 effect.advance_display(1);
                 visited.push(id);
@@ -740,16 +726,11 @@ pub(super) fn project_bounded(
             }
         }
         for piece in &d.frame.pieces {
-            if pass.full() {
-                break 'nodes;
-            }
             let Some(p) = piece.project_world(d.anchor, d.palette, d.flips) else {
                 continue;
             };
             let xy = (d.anchor.0 + i32::from(p.x), d.anchor.1 + i32::from(p.y));
-            if pass.accept(xy.1, p, d.discardable) {
-                emit(d, p, xy);
-            }
+            emit(d, p, xy);
         }
     }
 }

@@ -315,7 +315,6 @@ fn descriptor<'a>(
         role.class(),
         bank,
         flips,
-        false,
         visible,
         true,
     )

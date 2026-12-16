@@ -514,7 +514,7 @@ fn native_field_effect_clock_follows_live_sprite_visits() {
         mission::{Cell, FieldKind, Heading, HealthRatio, Order, UnitSpawn},
         presentation::live::{
             navigation::Navigation,
-            projection::{DescriptorId, PIECE_CAPACITY},
+            projection::DescriptorId,
             Camera, MissionFrames,
         },
         world::{combat::effect::EffectPurpose, control::Control, map::MissionSprite},
@@ -576,7 +576,7 @@ fn native_field_effect_clock_follows_live_sprite_visits() {
             id
         })
         .collect();
-    assert!(bodies.len() >= PIECE_CAPACITY);
+    assert!(bodies.len() >= 80);
     let first = bodies[0];
     let last = *bodies
         .iter()
@@ -605,11 +605,11 @@ fn native_field_effect_clock_follows_live_sprite_visits() {
     };
     observe(&mut sim, &mut frames);
     let crowded = frames.prepared().unwrap().pieces();
-    assert_eq!(crowded.len(), PIECE_CAPACITY);
+    assert!(crowded.len() > 80);
     assert!(crowded
         .iter()
         .any(|p| p.id == DescriptorId::UnitBody(first)));
-    assert!(!crowded.iter().any(|p| p.id == DescriptorId::UnitBody(last)));
+    assert!(crowded.iter().any(|p| p.id == DescriptorId::UnitBody(last)));
     assert_eq!(
         sim.world
             .unit(first)
@@ -626,7 +626,7 @@ fn native_field_effect_clock_follows_live_sprite_visits() {
             .combat
             .effect
             .display_countdown(),
-        7
+        6
     );
 
     // Remove preceding bodies from display. Repaint, same-tick
@@ -655,9 +655,9 @@ fn native_field_effect_clock_follows_live_sprite_visits() {
             .combat
             .effect
             .display_countdown(),
-        6
+        5
     );
-    for _ in 0..7 {
+    for _ in 0..6 {
         observe(&mut sim, &mut frames);
     }
     frames.publish_prepared(&assets, sim.world(), 1000);

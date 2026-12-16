@@ -168,7 +168,6 @@ fn native_radar_frame_publication_retains_geometry_across_image_changes() {
                     None,
                     nav.relative_grid(),
                     tick,
-                    tick.wrapping_sub(1),
                     None,
                 );
                 let published = frames.published().unwrap().clone();
@@ -207,7 +206,6 @@ fn native_radar_frame_publication_retains_geometry_across_image_changes() {
                 None,
                 nav.relative_grid(),
                 tick,
-                tick.wrapping_sub(1),
                 None,
             );
             assert_ne!(geometry(&before), geometry(frames.prepared().unwrap()));
@@ -261,7 +259,6 @@ fn native_cursor_frame_publication_uses_independent_image_observations() {
         None,
         nav.relative_grid(),
         1,
-        0,
         None,
     );
     let prepared = frames.prepared().unwrap().clone();
@@ -319,7 +316,6 @@ fn native_frame_publication_retains_input_tail_hud() {
         None,
         nav.relative_grid(),
         1,
-        0,
         None,
     );
     assert!(!has_primary(frames.prepared().unwrap()));
@@ -337,7 +333,6 @@ fn native_frame_publication_retains_input_tail_hud() {
         None,
         nav.relative_grid(),
         2,
-        1,
         None,
     );
     assert!(has_primary(frames.prepared().unwrap()));
@@ -358,7 +353,6 @@ fn native_frame_publication_retains_input_tail_hud() {
         None,
         nav.relative_grid(),
         3,
-        2,
         None,
     );
     assert!(!has_primary(frames.prepared().unwrap()));
@@ -454,7 +448,6 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         None,
         next_nav.relative_grid(),
         1,
-        0,
         None,
     );
     let prepared = frames.prepared().unwrap().clone();
@@ -482,7 +475,6 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         None,
         next_nav.relative_grid(),
         1,
-        0,
         None,
     );
     assert_eq!(
@@ -517,7 +509,6 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         None,
         next_nav.relative_grid(),
         2,
-        1,
         None,
     );
     let second = frames.prepared().unwrap().clone();
@@ -532,7 +523,6 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         None,
         next_nav.relative_grid(),
         3,
-        2,
         None,
     );
     assert_eq!(frames.published(), Some(&second));
