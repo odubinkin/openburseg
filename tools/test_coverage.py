@@ -281,6 +281,9 @@ def main():
         parser.error("--force requires full mode")
     os.chdir(ROOT)
     try:
+        subprocess.run([sys.executable, "-B", "tools/provenance.py", "public"], check=True)
+        subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tools",
+                        "-p", "test_provenance.py"], check=True)
         if args.mode == "full" and not args.force:
             check_full_inputs()
         run_rust(args.mode, args.offline, args.force)

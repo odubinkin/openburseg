@@ -561,6 +561,7 @@ mod tests {
         let hp = base.unit(victim).unwrap().health;
         let mut acquired = 0;
         let mut refused = 0;
+        // provenance: Authored RNG seeds exercise successful and refused projectile targeting.
         for seed in [
             [147, 91, 130],
             [0, 0, 1],

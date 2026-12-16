@@ -37,7 +37,7 @@ pub(crate) fn authored_animation_resources() -> BTreeMap<String, Vec<u8>> {
     );
     let mut directions = words((0..32).flat_map(|i| [29 + i, (i * 3 + 1) % 4]));
     directions.extend([0xfb, 7, 0xfd, 11]);
-    directions.extend(words((0..16).map(|i| 131 + i)));
+    directions.extend(words((0..16).map(|i| 131 + 3 * i)));
     add("directions.bin", directions);
     add(
         "field-visuals.bin",
@@ -201,7 +201,7 @@ fn authored_animation_tables_preserve_variants_directions_and_placement_geometry
             flips: 2
         }
     );
-    assert_eq!(tables.directions.sonic[15], 146);
+    assert_eq!(tables.directions.sonic[15], 176);
     assert_eq!(
         tables.fields[1],
         FieldVisual {

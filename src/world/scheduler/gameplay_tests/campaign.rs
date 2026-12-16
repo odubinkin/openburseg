@@ -11,6 +11,7 @@ fn ceremony_releases_only_eligible_offscreen_aircraft() {
     mission
         .setup
         .retain(|record| matches!(record, Setup::Map(_) | Setup::House(_)));
+    // provenance: Authored mission setup places actors on both sides of the viewport.
     for (kind, x, y) in [
         (1, 43, 28),  // Offscreen Ornithopter.
         (1, 44, 28),  // Offscreen, but the encoding gate is clear.

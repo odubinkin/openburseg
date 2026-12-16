@@ -837,6 +837,7 @@ pub(crate) mod tests {
     #[test]
     fn reentry_retains_logical_variables_and_reusable_locals() {
         // Keep two distinct locals so a restart must preserve both values and their order.
+        // provenance: Authored script distinguishes the locals before and after reentry.
         let p = program(&[
             0x4d02, 0x442b, 0x4a01, 0x44f7, 0x4a02, 0x4601, 0x4800, 0x4c02, 0x4801,
         ])
@@ -889,6 +890,7 @@ pub(crate) mod tests {
     fn call_frames_and_locals() {
         // The callee stores its argument in the second local, loads it as
         // the result and releases both slots before returning to the caller.
+        // provenance: Authored script stores an argument, calls and returns through the test stack.
         let p = program(&[
             0x4407, 0x4201, 0x8005, 0x4c01, 0x4801, 0x4d02, 0x4701, 0x4a02, 0x4602, 0x4800, 0x4c02,
             0x4801,

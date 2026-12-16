@@ -192,6 +192,7 @@ mod tests {
     use super::*;
     #[test]
     fn score_parser_validates_control_lengths_and_ends() {
+        // provenance: Authored command sequence exercises operand lengths and termination.
         let source = vec![0x64, 2, 0x81, 0xc3, 0x61, 7, 48, 0x65, 0x72, 5, 0x60, 0x60];
         let track = Track::decode(source.clone()).unwrap();
         assert_eq!(track.bytes(), source);

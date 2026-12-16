@@ -719,6 +719,7 @@ mod tests {
             }],
         }];
         bank.sequences = vec![Sequence {
+            // provenance: Authored score exercises volume, vibrato and pitch transitions.
             tracks: vec![Track::decode(vec![
                 0xc0, 0x61, 0, 0x6a, 42, 0x6c, 10, 0, 0x62, 0, 0x66, 1, 0x72, 4, 30, 0x72, 5, 40,
                 0x85, 0xc6, 48, 0x60,
@@ -755,6 +756,7 @@ mod tests {
             initial: 37,
             steps: vec![PitchStep { duration: 2, delta: -9 }],
         });
+        // provenance: Authored score toggles the envelope and retriggers a voice.
         bank.sequences[0].tracks[0] = Track::decode(vec![
             0xc0, 0x61, 0, 0x62, 0, 0x66, 1, 0x87, 0xc2, 48, 0x62, 1, 0xc5, 0x63, 0x60,
         ])

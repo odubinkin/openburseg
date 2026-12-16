@@ -55,6 +55,7 @@ impl FmPitch {
     /// Returns the key code.
     fn key_code(self) -> u8 {
         /// Note used by FM pitch.
+        // provenance: FM synthesis maps the oscillator frequency band to the low key-code bits.
         const NOTE: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3];
         self.block * 4 + NOTE[usize::from((self.f_number >> 7).min(15))]
     }

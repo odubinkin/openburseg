@@ -252,6 +252,33 @@ impl Direction {
         Self::NorthWest,
     ];
 
+    /// Cardinal directions in clockwise grid-mask order.
+    pub(super) const CARDINAL: [Self; 4] = [Self::North, Self::East, Self::South, Self::West];
+
+    /// Resolve the horizontal component of a one-cell movement.
+    /// Returns the signed horizontal step in cells.
+    fn horizontal_step(self) -> i16 {
+        match self {
+            Self::North | Self::South => 0,
+            Self::NorthEast | Self::East | Self::SouthEast => 1,
+            Self::NorthWest | Self::West | Self::SouthWest => -1,
+        }
+    }
+
+    /// Project a one-cell movement onto the horizontal and vertical axes.
+    /// Returns the signed pair of cell steps, with south as positive Y.
+    fn axis_steps(self) -> (i16, i16) {
+        (self.horizontal_step(), self.turn(-2).horizontal_step())
+    }
+
+    /// Project a compass direction onto the linear rows of a grid.
+    /// - `width` Number of cells in each row.
+    /// Returns the signed offset from the starting grid index.
+    pub(super) fn packed_step(self, width: i16) -> i16 {
+        let (x, y) = self.axis_steps();
+        x + y * width
+    }
+
     /// Construct the direction from the supplied index.
     ///
     /// - `index` The zero-based index into the relevant sequence.
@@ -349,22 +376,34 @@ impl SelectionTables {
     ///
     /// Returns the tables in file order or an error for missing or invalid data.
     fn load(root: &dyn AssetSource) -> Result<Self> {
-        let flags = exact::<16>(root, "selection-overlay.bin")?;
+        let overlay = Self::validated_overlay(exact(root, "selection-overlay.bin")?)?;
+        let neighbors =
+            words::<9>(&exact::<18>(root, "selection-neighbors.bin")?).map(|word| word as i16);
+        Self::validate_neighbors(&neighbors)?;
+        Ok(Self { overlay, neighbors })
+    }
+
+    /// Convert validated selection flags to their logical values.
+    /// - `flags` Raw boolean flags in fog overlay order.
+    /// Returns the visibility mask or an error for a non-boolean flag.
+    fn validated_overlay(flags: [u8; 16]) -> Result<[bool; 16]> {
         if flags.iter().any(|&flag| flag > 1) {
             return Err(AssetError::invalid("invalid selection overlay flag"));
         }
-        let neighbors = words::<9>(&exact::<18>(root, "selection-neighbors.bin")?)
-            .map(|word| word as i16);
+        Ok(flags.map(|flag| flag != 0))
+    }
+
+    /// Require each cell of the clicked tile's 3×3 neighborhood exactly once.
+    /// - `neighbors` Signed offsets in selection priority order.
+    /// Returns success when every neighboring cell is present.
+    fn validate_neighbors(neighbors: &[i16; 9]) -> Result<()> {
         for (index, &delta) in neighbors.iter().enumerate() {
-            let adjacent = (-1..=1).any(|row| delta.abs_diff(row * 64) <= 1);
+            let adjacent = (-1..=1).any(|row| delta.abs_diff(row * MAP_WIDTH) <= 1);
             if !adjacent || neighbors[..index].contains(&delta) {
                 return Err(AssetError::invalid("invalid selection neighbor offsets"));
             }
         }
-        Ok(Self {
-            overlay: flags.map(|flag| flag != 0),
-            neighbors,
-        })
+        Ok(())
     }
 }
 
@@ -398,6 +437,15 @@ fn words<const N: usize>(bytes: &[u8]) -> [u16; N] {
     std::array::from_fn(|i| u16::from_be_bytes([bytes[i * 2], bytes[i * 2 + 1]]))
 }
 
+mod validation;
+use validation::{
+    pack_spice_offsets, validate_field_regions, validate_movement, validate_spice_neighbors,
+    validate_yard_offsets, MAP_WIDTH,
+};
+
+#[cfg(test)]
+mod fixture;
+
 impl Geometry {
     /// Load the geometry.
     ///
@@ -422,40 +470,10 @@ impl Geometry {
         let route_turns = exact::<8>(root, "route-turns.i8")?.map(|v| v as i8);
         let route_offsets =
             words::<8>(&exact::<16>(root, "direction-cells.bin")?).map(|v| v as i16);
-        // Project each compass direction onto the two axes of the map.
-        let horizontal = |direction| match direction {
-            Direction::North | Direction::South => 0,
-            Direction::NorthEast | Direction::East | Direction::SouthEast => 1,
-            Direction::NorthWest | Direction::West | Direction::SouthWest => -1,
-        };
-        if thresholds.windows(2).any(|w| w[0] <= w[1])
-            || thresholds[31] == 0
-            || quadrant_angles.iter().any(|&v| v > 255)
-            || quadrant_mirror.iter().any(|&v| v > 1)
-            || cell_angles
-                .iter()
-                .any(|&v| v != u16::MAX && (v > 255 || v % 32 != 0))
-            || Direction::ALL.into_iter().any(|direction| {
-                let i = direction.index();
-                let x = horizontal(direction);
-                // A quarter turn to the left maps south (positive Y) to east.
-                let y = horizontal(direction.turn(-2));
-                adjacent[i].x != x * CELL_SIZE
-                    || adjacent[i].y != y * CELL_SIZE
-                    || i32::from(route_offsets[i]) != y * (WORLD_SIZE / CELL_SIZE) + x
-            })
-            || route_turns.iter().any(|&v| !(-2..=3).contains(&v))
-        {
-            return Err(AssetError::invalid("invalid movement table contents"));
-        }
-        // Every reachable comparison class must select a real direction.
-        for y in -63i32..=63 {
-            for x in -63i32..=63 {
-                if cell_angles[Self::cell_angle_index(x, y)] == u16::MAX {
-                    return Err(AssetError::invalid("missing reachable cell direction"));
-                }
-            }
-        }
+        validate_movement(
+            &thresholds, &quadrant_angles, &quadrant_mirror, &cell_angles, &adjacent,
+            &route_offsets, &route_turns,
+        )?;
         let centers = words::<66>(&exact::<132>(root, "footprint-centers.bin")?);
         let offsets = words::<528>(&exact::<1056>(root, "footprint-offsets.bin")?);
         let field_regions = std::array::from_fn(|i| {
@@ -477,52 +495,28 @@ impl Geometry {
             }
             region
         });
-        if field_regions.iter().any(|r| {
-            r.center.x < 0
-                || r.center.y < 0
-                || r.center.x > 512
-                || r.center.y > 512
-                || r.offsets
-                    .iter()
-                    .any(|v| !(0..=1024).contains(&v.x) || !(0..=1024).contains(&v.y))
-        }) {
-            return Err(AssetError::invalid("invalid field footprint geometry"));
-        }
+        validate_field_regions(&field_regions)?;
         let spice_neighbors =
             words::<4>(&exact::<8>(root, "spice-neighbors.bin")?).map(|v| v as i16);
         let pairs = words::<48>(&exact::<96>(root, "spice-search.bin")?);
-        // Every second direction is cardinal, starting at north.
-        if pairs.chunks_exact(2).any(|p| {
-            !(-2..=2).contains(&(p[0] as i16)) || ![-128, -64, 0, 64, 128].contains(&(p[1] as i16))
-        }) || spice_neighbors.iter().ne(route_offsets.iter().step_by(2))
-        {
-            return Err(AssetError::invalid("invalid spice neighbor table"));
-        }
-        let spice_search_offsets =
-            std::array::from_fn(|i| (pairs[i * 2] as i16) + (pairs[i * 2 + 1] as i16));
+        let spice_search_offsets = pack_spice_offsets(
+            std::array::from_fn(|i| (pairs[i * 2] as i16, pairs[i * 2 + 1] as i16)),
+            2,
+            "invalid spice neighbor table",
+        )?;
+        validate_spice_neighbors(&spice_neighbors)?;
         let selection_pairs = words::<16>(&exact::<32>(root, "spice-selection-offsets.bin")?);
-        if selection_pairs
-            .chunks_exact(2)
-            .any(|p| !(-1..=1).contains(&(p[0] as i16)) || ![-64, 0, 64].contains(&(p[1] as i16)))
-        {
-            return Err(AssetError::invalid("invalid spice selection offsets"));
-        }
-        let spice_selection_offsets = std::array::from_fn(|i| {
-            (selection_pairs[i * 2] as i16) + (selection_pairs[i * 2 + 1] as i16)
-        });
+        let spice_selection_offsets = pack_spice_offsets(
+            std::array::from_fn(|i| (selection_pairs[i * 2] as i16, selection_pairs[i * 2 + 1] as i16)),
+            1,
+            "invalid spice selection offsets",
+        )?;
         let yard_raw = read(root, "gameplay/construction/yard-callback-offsets.bin")?;
         if yard_raw.len() != 8 {
             return Err(AssetError::invalid("invalid yard placement offsets"));
         }
         let yard_callback_offsets = words::<4>(&yard_raw).map(|v| v as i16);
-        // Visit the two rows of a 2x2 footprint from the lower right corner.
-        if yard_callback_offsets.iter().enumerate().any(|(i, &offset)| {
-            let row = (i / 2) as i32;
-            let column = (i % 2) as i32;
-            i32::from(offset) != -(row * (WORLD_SIZE / CELL_SIZE) + column)
-        }) {
-            return Err(AssetError::invalid("invalid yard placement candidates"));
-        }
+        validate_yard_offsets(&yard_callback_offsets)?;
         let exit_raw = read(root, "gameplay/construction/exit-offsets.bin")?;
         if exit_raw.len() != 7 * 32 {
             return Err(AssetError::invalid("invalid building exit table size"));
@@ -921,72 +915,5 @@ pub(crate) mod tests {
         assert!(geometry.field_region(at, 0).is_empty());
         assert!(geometry.field_region(Position::OFF_MAP, 40).is_empty());
         assert_eq!(geometry.field_region(at, 40), [Cell { x: 1, y: 1 }]);
-    }
-}
-
-#[cfg(test)]
-impl Geometry {
-    pub(crate) fn synthetic() -> Self {
-        let offsets = [
-            (0, -1),
-            (1, -1),
-            (1, 0),
-            (1, 1),
-            (0, 1),
-            (-1, 1),
-            (-1, 0),
-            (-1, -1),
-        ];
-        let signed_angle = |i| std::f64::consts::TAU * i as f64 / 256.0;
-        let packed = |(x, y): (i16, i16)| x + 64 * y;
-        Self {
-            thresholds: std::array::from_fn(|i| {
-                (256.0 / ((i as f64 + 1.0) * std::f64::consts::TAU / 256.0).tan()).round() as u32
-            }),
-            quadrant_angles: [64, 128, 0, 192],
-            quadrant_mirror: [0, 1, 1, 0],
-            cell_angles: std::array::from_fn(|i| {
-                let horizontal = if i & 4 == 0 { 1 } else { -1 };
-                let vertical = if i & 8 == 0 { 1 } else { -1 };
-                let direction = match i & 3 {
-                    1 => (horizontal, 0),
-                    2 => (0, vertical),
-                    _ => (horizontal, vertical),
-                };
-                offsets
-                    .iter()
-                    .position(|&offset| offset == direction)
-                    .unwrap() as u16
-                    * 32
-            }),
-            sine: std::array::from_fn(|i| (signed_angle(i).sin() * 117.0).round() as i8),
-            cosine: std::array::from_fn(|i| (signed_angle(i).cos() * 117.0).round() as i8),
-            adjacent: offsets.map(|(x, y)| Displacement {
-                x: i32::from(x) * CELL_SIZE,
-                y: i32::from(y) * CELL_SIZE,
-            }),
-            route_turns: [0, -1, 1, -2, 2, -3, 3, 4],
-            route_offsets: offsets.map(packed),
-            field_regions: std::array::from_fn(|_| FieldRegion {
-                center: Displacement::default(),
-                offsets: vec![Displacement::default()],
-            }),
-            spice_neighbors: [1, 64, -1, -64],
-            spice_search_offsets: std::array::from_fn(|i| {
-                let cell = if i < 12 { i } else { i + 1 };
-                packed((cell as i16 % 5 - 2, cell as i16 / 5 - 2))
-            }),
-            spice_selection_offsets: offsets.map(packed),
-            selection: SelectionTables {
-                overlay: std::array::from_fn(|i| i < 14),
-                neighbors: std::array::from_fn(|i| if i == 0 { 0 } else { packed(offsets[i - 1]) }),
-            },
-            yard_callback_offsets: [0, -1, -64, -65],
-            exit_offsets: std::array::from_fn(|_| {
-                [
-                    1, 2, 66, 130, 129, 128, 127, 126, 62, -2, -66, -65, -64, -63, -62, -1,
-                ]
-            }),
-        }
     }
 }

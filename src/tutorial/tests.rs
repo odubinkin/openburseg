@@ -131,6 +131,7 @@ fn scene_grammar_rejects_unsupported_and_trailing_commands() {
 }
 #[test]
 fn differential_stream_preserves_64_word_stride() {
+    // provenance: Invented differential packets cross a row using the tested stride.
     let bytes = [
         0, 12, 0x80, 39, 2, 0x12, 0x34, 0x82, 0x56, 0x78, 0x9a, 0xbc, 0x80, 2, 255, 255,
     ];

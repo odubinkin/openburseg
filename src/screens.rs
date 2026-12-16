@@ -686,6 +686,7 @@ pub(crate) mod tests {
             ),
             (
                 "ui/screens/title/labels.bin",
+                // provenance: Invented title labels use an empty separator field to test rejection.
                 b"PRACTICE\0\0REPLAY\0OPTIONS\0".to_vec(),
                 "invalid labels",
             ),

@@ -355,6 +355,7 @@ mod tests {
     #[test]
     fn emc_container_validates_its_exact_file_length() {
         let mut data =
+            // provenance: Authored EMC container with an extra trailer tests exact length rejection.
             b"FORM\0\0\0\0EMC2ORDR\0\0\0\x02\0\x01DATA\0\0\0\x02\x20\x00\xff\xff\xff\xff".to_vec();
         let size = (data.len() - 4) as u32;
         data[4..8].copy_from_slice(&size.to_be_bytes());

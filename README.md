@@ -160,12 +160,33 @@ guarded local builds.
 - `extractor/src/` reads a local cartridge image and writes the named asset
   pack. The engine and graphical host consume the pack independently.
 - `tools/source-check/` contains the Rust source validator used in CI.
+- `tools/provenance.py` checks source files for embedded data and compares
+  candidates with separately supplied local inputs during an audit.
 
 Run the same source check locally with:
 
 ```sh
 cargo run --locked -p openburseg-source-check
+python3 -B tools/provenance.py public
 ```
+
+Explain authored opaque literals with a nearby `provenance:` comment.
+The public and full suites run this check without loading game data.
+
+For a local provenance review, compare source literals and explicitly
+selected build outputs against your verified inputs:
+
+```sh
+rom_path="rom/Dune II - The Battle for Arrakis (Europe).md"
+python3 -B tools/provenance.py local --rom "$rom_path" --artifact target/web/openburseg.wasm
+OPENBURSEG_AUDIT_ROM="$rom_path" cargo test --locked -p openburseg \
+  test_fixtures::provenance::authored_resource_bytes_do_not_match_stock_files -- --ignored --nocapture
+```
+
+Pass `--artifact` again for each release or test binary being reviewed. The
+audit reports locations and lengths. Review format headers, derived geometry
+and coincidental byte sequences in their source context, and resolve any
+confirmed data fragment before sharing a build.
 
 The check limits tracked and non-ignored project files to 1000 physical lines,
 including tests. Production Rust files need a module summary (`//!`) and

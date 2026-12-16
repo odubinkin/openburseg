@@ -4,7 +4,10 @@ mod shroud;
 mod construction;
 mod registration;
 
-use super::{allocation::FieldAllocations, rules::WorldRules, Building, BuildingId, Unit, UnitId};
+use super::{
+    allocation::FieldAllocations, geometry::Direction, rules::WorldRules, Building, BuildingId, Unit,
+    UnitId,
+};
 use crate::{
     assets::{AssetError, Result},
     battlefield::{animation::Footprint, BattlefieldAssets},
@@ -368,7 +371,7 @@ fn offset(c: Cell, dx: i32, dy: i32) -> Option<Cell> {
 ///
 /// Returns the wall neighbors values in the order shown by the signature.
 fn wall_neighbors(c: Cell) -> [Option<Cell>; 4] {
-    [-64, 1, 64, -1].map(|d| packed_neighbor(c, d))
+    Direction::CARDINAL.map(|direction| packed_neighbor(c, direction.packed_step(SIDE as i16)))
 }
 /// Original rounded distance in cells: max + one half of min, rounded up
 /// at a half-cell. This is a gameplay metric, not Euclidean distance.

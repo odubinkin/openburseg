@@ -657,6 +657,7 @@ impl WorldRules {
                 super::palace::Weapon::Saboteur,
             ],
             fremen_types: [2, 3, 2, 4],
+            // provenance: Authored group sizes exercise Fremen population limits in synthetic missions.
             fremen_counts: [3, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             relations: std::array::from_fn(|_| {
                 std::array::from_fn(|owner| std::array::from_fn(|other| owner == other))

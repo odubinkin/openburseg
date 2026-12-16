@@ -90,7 +90,10 @@ pub(crate) fn authored_rules() -> BTreeMap<&'static str, Vec<u8>> {
         ("construction/building-tiles.bin", (145u16..152).flat_map(u16::to_be_bytes).collect()),
         ("effects/fremen-types.bin", [5u16, 5, 5, 3].into_iter().flat_map(u16::to_be_bytes).collect()),
         ("effects/fremen-counts.bin", (0..16).map(|i| (3 * i + 1) % 5).collect()),
-        ("construction/animation-tiles.bin", (103u16..151).flat_map(u16::to_be_bytes).collect()),
+        (
+            "construction/animation-tiles.bin",
+            (0..48u16).map(|i| 79 + i * 5 % 127).flat_map(u16::to_be_bytes).collect(),
+        ),
         ("construction/marker-offsets.bin", [128i16, 0, 128, 128, 0, 64, 128].into_iter().flat_map(i16::to_be_bytes).collect()),
         ("construction/marker-tile-words.tsv", number_rows("tile0\ttile1\ttile2\ttile3", 6, |i| format!("{}\t190\t191\t192", 173 + i))),
     ])

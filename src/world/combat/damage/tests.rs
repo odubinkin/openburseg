@@ -107,6 +107,7 @@ fn exterior_wall_impacts_update_retained_state_without_overwriting_the_map() {
 
     let mut random = GameRandom::new([19, 141, 58]);
     let strength = assets.catalog.buildings[14].stats.max_health;
+    // provenance: Authored exterior cell locations exercise impact and overlay cases.
     for (x, y, overlay) in [
         (2, 65, 2), (3, 65, 2), (25, 65, 2), (30, 65, 2), (43, 65, 0),
         (48, 65, 2), (59, 65, 2), (63, 66, 2),

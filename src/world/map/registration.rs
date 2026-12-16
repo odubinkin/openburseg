@@ -33,6 +33,7 @@ impl WorldMap {
         // The original small-footprint callback visits the cells overlapped by
         // the unit's logical bounds. Stock units are initially at cell centers.
         if field.width >= 14 {
+            // provenance: The reveal footprint visits corners, axial neighbors, then the center.
             for (dx, dy) in [
                 (-1, -1),
                 (-1, 1),

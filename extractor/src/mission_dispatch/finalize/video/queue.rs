@@ -174,6 +174,7 @@ pub(crate) fn guard_queue(rom: &Cartridge) -> Result<(), Error> {
 mod tests {
     use super::*;
 
+    // provenance: Invented payload sent through the queue fixture.
     const PAYLOAD: [u8; 8] = [0x35, 0x42, 0x61, 0x19, 0xc1, 0xc9, 0x27, 0x71];
     const TABLE: u32 = 0xff2300;
     const ALIGNED: u32 = 0xff2810;

@@ -486,6 +486,7 @@ fn special_channel_retune_changes_only_its_normal_operator_frequency() {
     for slot in [4, 10, 16, 22] {
         parameters[slot] = 1;
     }
+    // provenance: Invented instrument fields expose each packed operator parameter.
     parameters[28..36].copy_from_slice(&[0x15, 0x7f, 0x0b, 0x13, 0x17, 0x24, 0x1a, 0x40]);
     let patch = FmPatch::decode(&parameters);
     let tuning = super::synthetic_tuning();

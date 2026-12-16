@@ -100,6 +100,7 @@ mod tests {
 
     fn payload() -> Vec<u8> {
         let order = [0x0002u16, 0x0000];
+        // provenance: Authored EMC instructions and an IFF header for the section parser test.
         let code = [0x49, 0x2b, 0x48, 0x01, 0x49, 0x7a, 0x48, 0x01];
         let mut data = b"FORM\0\0\0\0EMC2ORDR".to_vec();
         data.extend(u32::try_from(order.len() * 2).unwrap().to_be_bytes());

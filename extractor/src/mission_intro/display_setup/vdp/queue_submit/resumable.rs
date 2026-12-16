@@ -262,6 +262,7 @@ mod tests {
         assert_eq!(
             ram.slice(ORIGINAL_QUEUE_DESCRIPTOR_RAM + u32::from(last), 10)
                 .unwrap(),
+            // provenance: Expected descriptor bytes for the test's invented queue address and flags.
             &[0x02, 0x10, 0x00, 0xab, 0xff, 0xfc, 0x01, 0x20, 0, 2]
         );
         assert_eq!(

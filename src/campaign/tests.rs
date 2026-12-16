@@ -28,7 +28,7 @@ pub(crate) fn authored_campaign_tables() -> Vec<(String, Vec<u8>)> {
     }
     for index in 0..3 {
         let map = (0..MAP_WORDS)
-            .flat_map(|cell| (37 + ((cell + index * 83) % 512) as u16).to_be_bytes())
+            .flat_map(|cell| (37 + ((cell * 17 + index * 83) % 512) as u16).to_be_bytes())
             .collect();
         tables.push((format!("campaign/statistics/background-{index}.bin"), map));
     }

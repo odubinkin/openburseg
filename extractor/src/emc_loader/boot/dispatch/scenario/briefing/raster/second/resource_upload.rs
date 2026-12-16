@@ -97,6 +97,7 @@ pub fn apply_original_briefing_resource_decode(
         ));
     }
     *ram = trial;
+    // provenance: The upload model identifies call sites, VDP commands and RAM addresses.
     let pending_queue_calls = [
         (0x0259a0, 0xd000_07e0, 0x00ff_0000),
         (0x0259b6, 0xf000_07e0, 0x00ff_0fc0),

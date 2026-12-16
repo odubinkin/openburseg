@@ -9,11 +9,13 @@ pub(crate) const INVALID_STACK_PROGRAMS: &[(&[u16], usize, &str)] = &[
     (&[0x4d01, 0x4602, 0x4801], 1, "EMC local outside active frame"),
     (&[0x443d, 0x4801], 1, "invalid EMC return frame"),
     (
+        // provenance: Authored nested call and return sequence targets invalid stack frames.
         &[0x4201, 0x8003, 0x4801, 0x4201, 0x8006, 0x4801, 0x4701, 0x4801],
         4,
         "EMC operand is not a scalar",
     ),
     (
+        // provenance: Authored sequence selects a corrupt saved stack index.
         &[
             0x4201, 0x8003, 0x4801, 0x4201, 0x8006, 0x4801, 0x445a, 0x4b01, 0x4801,
         ],

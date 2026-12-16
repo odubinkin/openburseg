@@ -1,6 +1,25 @@
 //! Map edge, terrain, and shared animation capacity behavior.
 
 use super::*;
+
+#[test]
+fn wall_masks_and_shroud_refresh_preserve_distinct_packed_edges() {
+    let last = SIDE as u8 - 1;
+    let corner = Cell { x: 0, y: 0 };
+    let east = Cell { x: 1, y: 0 };
+    let south = Cell { x: 0, y: 1 };
+    assert_eq!(wall_neighbors(corner), [None, Some(east), Some(south), None]);
+    let end_of_first_row = Cell { x: last, y: 0 };
+    assert_eq!(wall_neighbors(end_of_first_row)[1], Some(south));
+
+    assert!(WorldMap::shroud_refresh_cells(corner).eq([
+        corner,
+        east,
+        Cell { x: last, y: last },
+        Cell { x: 0, y: last },
+        south,
+    ]));
+}
 use crate::{
     battlefield::animation::Keyframe,
     mission::{BuildingKind, FieldKind, Heading, HealthRatio, Order, StructureMode, UnitSpawn},

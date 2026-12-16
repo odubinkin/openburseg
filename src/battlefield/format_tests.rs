@@ -6,6 +6,13 @@ use std::collections::BTreeMap;
 
 const PERIODIC_INDEX: &str = "battlefield/periodic/index.bin";
 
+fn authored_periodic_layout() -> [(u16, u16); 4] {
+    let dust_count = DUST_TILES.len() as u16;
+    let terrain_count = (TERRAIN_ANIMATION_TILES.len() / 3) as u16;
+    // Independent starts for a deliberately invalid bank, with valid file sizes.
+    [(1440, dust_count), (982, terrain_count), (1041, terrain_count), (1097, terrain_count)]
+}
+
 pub(crate) fn authored_atlas_resources() -> BTreeMap<String, Vec<u8>> {
     let mut resources = BTreeMap::new();
     let mut add = |name: &str, bytes: Vec<u8>| {
@@ -52,11 +59,8 @@ pub(crate) fn authored_atlas_resources() -> BTreeMap<String, Vec<u8>> {
     }
     add("common/index.bin", index);
     for phase in 0..3 {
-        for (slot, (start, count)) in [(1785, 6), (1206, 9), (1215, 9), (1224, 9)]
-            .into_iter()
-            .enumerate()
-        {
-            let graphic = test_fixtures::tiles(start + phase * 67 + 83, count);
+        for (slot, (start, count)) in authored_periodic_layout().into_iter().enumerate() {
+            let graphic = test_fixtures::tiles(start + phase * 67 + 83, usize::from(count));
             add(
                 &format!("periodic/{:02}.4bpp", phase * 4 + slot as u16),
                 graphic.bytes,
@@ -112,10 +116,9 @@ pub(crate) fn bad_atlas_resources(
 }
 
 fn incompatible_periodic_index() -> Vec<u8> {
-    // Shift the dust tiles away from their required bank in every phase.
-    [1791u16, 6, 1206, 9, 1215, 9, 1224, 9]
-        .repeat(3)
-        .into_iter()
+    std::iter::repeat_n(authored_periodic_layout(), 3)
+        .flatten()
+        .flat_map(|(start, count)| [start, count])
         .flat_map(u16::to_be_bytes)
         .collect()
 }

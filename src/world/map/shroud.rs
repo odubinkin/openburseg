@@ -31,13 +31,14 @@ impl WorldMap {
             // East and west can cross rows. At the two linear endpoints
             // their probes land in padding, so only north/south can use
             // a mark from the exterior rows.
-            [-64, 1, 64, -1]
+            Direction::CARDINAL
                 .into_iter()
                 .enumerate()
-                .fold(0, |mask, (i, delta)| {
-                    let revealed = packed_neighbor(c, delta)
+                .fold(0, |mask, (i, direction)| {
+                    let revealed = packed_neighbor(c, direction.packed_step(SIDE as i16))
                         .map(|p| self.at(p).revealed)
-                        .unwrap_or(exterior_row_revealed && delta.abs() == 64);
+                        .unwrap_or(exterior_row_revealed
+                            && matches!(direction, Direction::North | Direction::South));
                     mask | (usize::from(!revealed) << i)
                 })
         };
@@ -84,7 +85,10 @@ impl WorldMap {
     pub(crate) fn shroud_refresh_cells(c: Cell) -> impl Iterator<Item = Cell> {
         // Unlike the linear mask probes, each refresh target is reduced
         // to a battlefield cell, including above row 0 and below row 63.
-        [0, 1, -1, -64, 64].into_iter().map(move |delta| {
+        let neighbors = [Direction::East, Direction::West, Direction::North, Direction::South];
+        let offsets = neighbors.map(|direction| direction.packed_step(SIDE as i16));
+        std::iter::once(0).chain(offsets).map(move |delta| {
+            let delta = i32::from(delta);
             let index = (c.index() as i32 + delta).rem_euclid(CELL_COUNT as i32) as usize;
             Cell {
                 x: (index % SIDE) as u8,

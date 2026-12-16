@@ -140,6 +140,7 @@ fn native_building_marker_release_gate_preserves_fog_and_ground() {
 #[test]
 fn gameplay_distance_uses_rounded_half_of_short_axis() {
     let a = Cell { x: 20, y: 20 };
+    // provenance: Authored cell deltas and distances cover both half-axis rounding cases.
     for (x, y, d) in [
         (20, 20, 0),
         (21, 20, 1),

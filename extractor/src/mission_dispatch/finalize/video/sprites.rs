@@ -512,6 +512,7 @@ mod tests {
         let second = first + 16;
         let mut ram = sprite_queue(
             second,
+            // provenance: Authored descriptors include visible, culled and linked pieces.
             &[
                 [16, 16, 0, 0x0500, 0x4123, 7],
                 [16, 16, 0, 0, 0x0123, 0x300],
