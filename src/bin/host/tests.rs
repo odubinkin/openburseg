@@ -861,6 +861,8 @@ fn declining_a_house_introduction_returns_to_the_retained_chooser_position() {
 fn bad_battlefield_patterns_stop_rendering_and_abort_a_settings_fade() {
     let mut host = direct_mission();
     host.assets.battlefield.metatiles.clear();
+    // The injected asset change needs a fresh raster to reach validation.
+    host.battlefield_texture_current = false;
     {
         let render_only = graphics::Frame {
             elapsed: 0.0,
