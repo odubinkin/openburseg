@@ -1,10 +1,11 @@
 ---
 id: "202612151124-XNVN32"
 title: "Reach complete native Rust line coverage"
-status: "DOING"
+result_summary: "verified-202612151124-XNVN32"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 42
+revision: 44
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: "The user explicitly excluded the extractor from coverage, instructed us to preserve its existing tests and add no new extractor tests, and requested continued coverage work in the other modules."
 verification:
   state: "ok"
-  updated_at: "2026-12-16T02:44:28.711Z"
+  updated_at: "2026-12-16T02:45:12.128Z"
   updated_by: "CODER"
   note: "verified-202612151124-XNVN32"
   attempts: 0
@@ -40,11 +41,16 @@ quality_review:
     - "target/XNVN32/coverage-public-final.log"
   findings:
     - "The full report covers 67917 of 67917 reachable lines. The browser smoke test and asset-free public run passed. The implementation commit excludes the extractor."
-commit: null
+commit:
+  hash: "1d7f2ded32bfe6179f50cd518de7fd905a75dc93"
+  message: "🧩 XNVN32 task: Record coverage verification and quality review"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612151124-XNVN32. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -71,8 +77,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612151124-XNVN32"
+  -
+    type: "verify"
+    at: "2026-12-16T02:45:12.128Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612151124-XNVN32"
+  -
+    type: "status"
+    at: "2026-12-16T02:45:12.269Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612151124-XNVN32. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-16T02:44:28.765Z"
+doc_updated_at: "2026-12-16T02:45:12.270Z"
 doc_updated_by: "CODER"
 description: "Cover all lines measured by the full suite, using generated fixtures wherever possible. Keep tests that require local stock data excluded from public runs."
 sections:
@@ -171,6 +190,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612151124-XNVN32 --result verified-202612151124-XNVN32 --commit 6cf2a308d2a17efdb9ea6b52097b2c2c0eae45d7
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-16T02:45:12.128Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612151124-XNVN32
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T02:44:28.765Z, excerpt_hash=sha256:740b77c48eafde2f190361fe41ceec4407771b1d0df20ee1a44ead411e932a0a
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612151124-XNVN32/blueprint/resolved-snapshot.json
+    - old_digest: 48da3f1423c7b71609484de51a6665da3c652694b80c8769fab17957a2a08409
+    - current_digest: 48da3f1423c7b71609484de51a6665da3c652694b80c8769fab17957a2a08409
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612151124-XNVN32
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612151124-XNVN32 --result verified-202612151124-XNVN32 --commit 1d7f2ded32bfe6179f50cd518de7fd905a75dc93
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -298,6 +347,10 @@ sections:
     - Observation: The implementation is committed at 6cf2a308d2a17efdb9ea6b52097b2c2c0eae45d7 and verification is recorded as OK. AgentPlane rejected the EVALUATOR record because 13 pre-existing tracked extractor files have unstaged edits.
       Impact: The coverage and tests are complete. The task remains verified pending closeout. The extractor diff digest before and after the implementation commit is identical.
       Resolution: Keep the extractor edits intact. Record the quality review and close the task after the unrelated tracked changes are handled in a separately authorized operation.
+extensions:
+  implementation_commit:
+    hash: "6cf2a308d2a17efdb9ea6b52097b2c2c0eae45d7"
+    message: "🧩 XNVN32 code: Reach complete native Rust source-line coverage"
 id_source: "generated"
 ---
 ## Summary
@@ -406,6 +459,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612151124-XNVN32 --result verified-202612151124-XNVN32 --commit 6cf2a308d2a17efdb9ea6b52097b2c2c0eae45d7
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-16T02:45:12.128Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612151124-XNVN32
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T02:44:28.765Z, excerpt_hash=sha256:740b77c48eafde2f190361fe41ceec4407771b1d0df20ee1a44ead411e932a0a
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612151124-XNVN32/blueprint/resolved-snapshot.json
+- old_digest: 48da3f1423c7b71609484de51a6665da3c652694b80c8769fab17957a2a08409
+- current_digest: 48da3f1423c7b71609484de51a6665da3c652694b80c8769fab17957a2a08409
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612151124-XNVN32
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612151124-XNVN32 --result verified-202612151124-XNVN32 --commit 1d7f2ded32bfe6179f50cd518de7fd905a75dc93
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
