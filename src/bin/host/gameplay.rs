@@ -658,6 +658,14 @@ impl Host {
             } else {
                 PanelFadePhase::Closing
             };
+            #[cfg(not(test))]
+            if self.shown_panel.is_none() && texture == GameplayTexture::Battlefield {
+                match self.renderer.outgoing(&self.assets) {
+                    Ok(Some(picture)) => self.last_live = picture,
+                    Ok(None) => {}
+                    Err(_) => return FrameFlow::Stop,
+                }
+            }
             let fade = if phase == PanelFadePhase::Closing {
                 RasterFade::with_delay(
                     self.last_live.clone(),
@@ -768,6 +776,19 @@ impl Host {
                 self.simulation.credit().glyphs(),
                 self.simulation.display_tick(),
             );
+            #[cfg(not(test))]
+            if !switch_ready {
+                if let Some(color) = self.renderer.native(&self.assets, &self.sprite_frames) {
+                    draw_live(color, left, top, scale);
+                    self.shown_panel = None;
+                    self.last_palette = self.assets.battlefield.atlas.palette;
+                    self.panel_palette_pending = false;
+                    self.gameplay_texture = GameplayTexture::Battlefield;
+                    let game_cursor = battlefield_cursor_visible(&self.assets, &self.sprite_frames);
+                    view.finish_frame(game_cursor).await;
+                    return FrameFlow::Next;
+                }
+            }
             self.renderer
                 .update(
                     &self.assets,

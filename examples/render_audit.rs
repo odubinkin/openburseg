@@ -1,4 +1,6 @@
-//! In-memory, synthetic release workload. No game files or capture output.
+//! In-memory release workload. Only an explicit desktop flag reads a local pack.
+#[path = "../src/bin/host/renderer/battle.rs"]
+mod battle;
 #[path = "../src/bin/host/renderer/device.rs"]
 mod device;
 use macroquad::prelude::*;
@@ -104,6 +106,11 @@ fn config() -> Conf {
 /// Check the actual offscreen transfer before measuring presentation.
 #[macroquad::main(config)]
 async fn main() {
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::args().nth(1).as_deref() == Some("--local-pack") {
+        local_comparison().await;
+        return;
+    }
     sampling();
     let start = get_time();
     let assets = openburseg::authored_host_assets();
@@ -137,9 +144,27 @@ async fn main() {
         )
         .expect("publication, x, y");
     };
+    let mut native = battle::Battle::new(&assets).unwrap();
     for tick in 1..=120 {
         let frames = scenario.observe(&assets, tick);
         let reference = frames.raster(&assets).unwrap();
+        let scene = frames.scene(0).unwrap();
+        native.render(&assets, &scene).unwrap();
+        let image = native.color.target.texture.get_texture_data();
+        compare(
+            tick,
+            &reference.rgba,
+            Readback {
+                bytes: &image.bytes,
+                stride: WIDTH * 4,
+                bottom_up: false,
+                bgra: false,
+            },
+        )
+        .expect("native publication, x, y");
+        let before = native.atlas.transfers;
+        assert_eq!(native.render(&assets, &scene).unwrap(), 0);
+        assert_eq!(before, native.atlas.transfers);
         if let Some(frame) = paint.update(&assets, frames, tick != 1).unwrap() {
             texture.update_from_bytes(WIDTH as u32, HEIGHT as u32, &frame.rgba);
         }
@@ -165,63 +190,92 @@ async fn main() {
         }
     }
     info!("audit comparisons=124 idle_reuses=120");
+    info!("audit native comparisons=120 idle_reuses=120");
+    drop(native);
     drop(camera);
     drop(target);
-    for run in 0..=3 {
-        let mut scenario = Scenario::new(&assets, true);
-        let mut paint = BattlefieldPaint::default();
-        let mut intervals = Vec::with_capacity(120);
-        let (mut prep, mut submit, mut updates) = (0., 0., 0);
-        let mut tick = 0;
-        for frame in 0..120 {
-            let begin = get_time();
-            // One idle refresh followed by a two-tick catch-up every ten frames.
-            let advance = match frame % 10 {
-                5 => 0,
-                6 => 2,
-                _ => 1,
-            };
-            for _ in 1..advance {
-                tick += 1;
-                scenario.observe(&assets, tick);
+    for mode in ["software", "native"] {
+        let mut candidate = if mode == "native" {
+            Some(battle::Battle::new(&assets).unwrap())
+        } else {
+            None
+        };
+        for run in 0..=3 {
+            let before = candidate
+                .as_ref()
+                .map(|gpu| gpu.atlas.transfers)
+                .unwrap_or_default();
+            let mut draws = 0;
+            let mut scenario = Scenario::new(&assets, true);
+            let mut paint = BattlefieldPaint::default();
+            let mut intervals = Vec::with_capacity(120);
+            let (mut prep, mut submit, mut updates) = (0., 0., 0);
+            let mut tick = 0;
+            for frame in 0..120 {
+                let begin = get_time();
+                // One idle refresh followed by a two-tick catch-up every ten frames.
+                let advance = match frame % 10 {
+                    5 => 0,
+                    6 => 2,
+                    _ => 1,
+                };
+                for _ in 1..advance {
+                    tick += 1;
+                    scenario.observe(&assets, tick);
+                }
+                let frames = if advance != 0 {
+                    tick += 1;
+                    scenario.observe(&assets, tick)
+                } else {
+                    scenario.retained()
+                };
+                let ready;
+                let source = if let Some(gpu) = candidate.as_mut() {
+                    let scene = frames.scene(0).unwrap();
+                    ready = get_time();
+                    draws += gpu.render(&assets, &scene).unwrap();
+                    &gpu.color.target.texture
+                } else {
+                    let raster = paint.update(&assets, frames, frame != 0).unwrap();
+                    ready = get_time();
+                    if let Some(frame) = raster {
+                        texture.update_from_bytes(WIDTH as u32, HEIGHT as u32, &frame.rgba);
+                        updates += 1;
+                    }
+                    &texture
+                };
+                draws += 1;
+                let scale = (screen_width() / w).min(screen_height() / h);
+                let size = vec2(w, h) * scale;
+                clear_background(BLACK);
+                draw_texture_ex(
+                    source,
+                    (screen_width() - size.x) / 2.,
+                    (screen_height() - size.y) / 2.,
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some(size),
+                        ..Default::default()
+                    },
+                );
+                set_default_camera();
+                prep += ready - begin;
+                submit += get_time() - ready;
+                next_frame().await;
+                intervals.push((get_time() - begin) * 1000.);
             }
-            let raster = if advance != 0 {
-                tick += 1;
-                paint
-                    .update(&assets, scenario.observe(&assets, tick), frame != 0)
-                    .unwrap()
-            } else {
-                paint.update(&assets, scenario.retained(), true).unwrap()
-            };
-            let ready = get_time();
-            if let Some(frame) = raster {
-                texture.update_from_bytes(WIDTH as u32, HEIGHT as u32, &frame.rgba);
-                updates += 1;
+            if run == 0 {
+                continue;
             }
-            let scale = (screen_width() / w).min(screen_height() / h);
-            let size = vec2(w, h) * scale;
-            clear_background(BLACK);
-            draw_texture_ex(
-                &texture,
-                (screen_width() - size.x) / 2.,
-                (screen_height() - size.y) / 2.,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(size),
-                    ..Default::default()
-                },
-            );
-            set_default_camera();
-            prep += ready - begin;
-            submit += get_time() - ready;
-            next_frame().await;
-            intervals.push((get_time() - begin) * 1000.);
+            intervals.sort_by(f64::total_cmp);
+            let mut bytes = updates * WIDTH * HEIGHT * 4;
+            if let Some(gpu) = candidate.as_ref() {
+                updates = gpu.atlas.transfers.updates - before.updates;
+                bytes = gpu.atlas.transfers.bytes - before.bytes;
+            }
+            info!("audit {} run={} requested=vsync hz={:.2} prep_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} quads={} updates={} bytes={} surface_bytes={} gpu_time=unavailable",
+            mode,run,120000./intervals.iter().sum::<f64>(),prep*1000./120.,submit*1000./120.,intervals[59],intervals[113],intervals[118],draws,updates,bytes,WIDTH*HEIGHT*4*if candidate.is_some(){3}else{1});
         }
-        if run == 0 {
-            continue;
-        }
-        intervals.sort_by(f64::total_cmp);
-        info!("audit software run={} requested=vsync hz={:.2} prep_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} draws=120 updates={} bytes={} retained_texture_bytes={} gpu_time=unavailable",run,120000./intervals.iter().sum::<f64>(),prep*1000./120.,submit*1000./120.,intervals[59],intervals[113],intervals[118],updates,updates*WIDTH*HEIGHT*4,WIDTH*HEIGHT*4);
     }
     info!("audit complete");
 }
@@ -309,6 +363,44 @@ fn sampling() {
                 }
             }
         }
+    }
+    // A low front sprite claims its opaque pixels even behind high terrain.
+    // The rear high sprite remains visible only through the front holes.
+    let high = 1 << 15;
+    let solid = |ink: u8| [ink * 17; 32];
+    let ground = atlas
+        .region(Tile {
+            attributes: TileRef(high),
+            pixels: &solid(1),
+        })
+        .unwrap();
+    let rear = atlas
+        .region(Tile {
+            attributes: TileRef(high),
+            pixels: &solid(2),
+        })
+        .unwrap();
+    let mut holes = solid(3);
+    holes[0] &= 15;
+    let front = atlas
+        .region(Tile {
+            attributes: TileRef(0),
+            pixels: &holes,
+        })
+        .unwrap();
+    base.pass(Some(&index), || atlas.draw(&ground, (0, 0), false));
+    empty.pass(Some(&index), || {
+        atlas.draw(&rear, (0, 0), false);
+        atlas.draw(&front, (0, 0), false);
+    });
+    atlas.resolve(&resolve, &base, &empty, &output);
+    let image = output.target.texture.get_texture_data();
+    for x in 0..8 {
+        let expected = color_rgb(palette(1)[if x == 0 { 2 } else { 1 }]);
+        assert!(
+            image.bytes[4 * x..4 * x + 3] == expected,
+            "occlusion column {x}"
+        );
     }
     info!("audit indexed sampling passed");
 }
@@ -409,4 +501,39 @@ fn terrain_audit(assets: &openburseg::assets::GameAssets) {
         }
     }
     info!("audit terrain comparisons=70 priority=70");
+}
+
+/// Exercise the installed pack without exposing any resources or screen data.
+#[cfg(not(target_arch = "wasm32"))]
+async fn local_comparison() {
+    let Ok(assets) = openburseg::assets::GameAssets::load("assets") else {
+        error!("local pack unavailable");
+        std::process::exit(2);
+    };
+    let mut gpu = battle::Battle::new(&assets).unwrap();
+    let mut scenario = Scenario::new(&assets, true);
+    for tick in 1..=120 {
+        let frames = scenario.observe(&assets, tick);
+        let reference = frames.raster(&assets).expect("local reference");
+        gpu.render(&assets, &frames.scene(1).unwrap())
+            .expect("local device");
+        let output = gpu.color.target.texture.get_texture_data();
+        if let Err((n, x, y)) = compare(
+            tick,
+            &reference.rgba,
+            Readback {
+                bytes: &output.bytes,
+                stride: WIDTH * 4,
+                bottom_up: false,
+                bgra: false,
+            },
+        ) {
+            error!("local comparison failed observation={} x={} y={}", n, x, y);
+            std::process::exit(1);
+        }
+        if tick % 10 == 0 {
+            next_frame().await;
+        }
+    }
+    info!("audit local Classic comparisons=120");
 }

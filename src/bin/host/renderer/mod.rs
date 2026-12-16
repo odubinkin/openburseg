@@ -1,4 +1,11 @@
 //! Graphics-context state lives in the host, outside the simulation and saves.
+#[cfg(not(test))]
+mod battle;
+#[cfg(not(test))]
+mod device;
+#[cfg(not(test))]
+mod land;
+
 use openburseg::{
     assets::{GameAssets, Result},
     presentation::{
@@ -26,6 +33,12 @@ pub(super) struct Renderer {
     software: BattlefieldPaint,
     /// Invalidates cached publications after restoring resources.
     generation: u64,
+    /// Current context resources, allocated only after an explicit selection.
+    #[cfg(not(test))]
+    gpu: Option<battle::Battle>,
+    /// Temporary software pictures requested by unmigrated panel transitions.
+    #[cfg(not(test))]
+    boundary_paints: usize,
 }
 
 impl Renderer {
@@ -42,10 +55,60 @@ impl Renderer {
     pub(super) fn invalidate(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.software = BattlefieldPaint::default();
+        #[cfg(not(test))]
+        {
+            self.gpu = None;
+        }
     }
 
-    /// Present only the published pair. Both choices use the reference until
-    /// the device passes have qualified for playable builds.
+    /// Draw only the current publication and recover once at this same boundary.
+    ///
+    /// - `assets` Original generation.
+    /// - `frames` Current publication history.
+    ///
+    /// Returns a borrowed unfiltered device texture when native rendering succeeds.
+    #[cfg(not(test))]
+    pub(super) fn native(
+        &mut self,
+        assets: &GameAssets,
+        frames: &MissionFrames,
+    ) -> Option<&macroquad::texture::Texture2D> {
+        if self.backend != Backend::Macroquad {
+            return None;
+        }
+        let result = (|| {
+            let scene = frames
+                .scene(self.generation)
+                .map_err(|_| "no complete publication")?;
+            if self.gpu.is_none() {
+                self.gpu = Some(battle::Battle::new(assets)?);
+            }
+            self.gpu.as_mut().unwrap().render(assets, &scene)
+        })();
+        if let Err(reason) = result {
+            eprintln!("OpenBurseg: switching to Software Classic ({reason})");
+            self.backend = Backend::Software;
+            self.invalidate();
+            return None;
+        }
+        Some(&self.gpu.as_ref()?.color.target.texture)
+    }
+
+    /// Materialize the actual outgoing publication only on panel entry.
+    ///
+    /// - `assets` Resources of the outgoing picture.
+    ///
+    /// Returns the software transition source if a device picture was visible.
+    #[cfg(not(test))]
+    pub(super) fn outgoing(&mut self, assets: &GameAssets) -> Result<Option<Raster>> {
+        let Some(scene) = self.gpu.as_ref().and_then(|gpu| gpu.last.as_ref()) else {
+            return Ok(None);
+        };
+        self.boundary_paints += 1;
+        self.software.paint(assets, scene, false)
+    }
+
+    /// Render the published pair for software play or a transition.
     ///
     /// - `assets` Current resources.
     /// - `frames` Mission publication history.
@@ -59,8 +122,6 @@ impl Renderer {
         current: bool,
     ) -> Result<Option<Raster>> {
         let scene = frames.scene(self.generation)?;
-        match self.backend {
-            Backend::Software | Backend::Macroquad => self.software.paint(assets, &scene, current),
-        }
+        self.software.paint(assets, &scene, current)
     }
 }

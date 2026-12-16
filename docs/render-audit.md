@@ -38,3 +38,27 @@ starts inside the graphics context. The software path allocates one RGBA
 raster per update and keeps one texture, with no additional render target
 during measurement. Driver allocation overhead and GPU timings are unknown.
 Use identical display settings, hardware, and build flags for comparisons.
+
+## Native Classic
+
+The example also draws terrain, ordered sprites and palette resolve directly
+to three targets. It checks 70 terrain colors and masks, then 120 complete
+battlefield pictures, including repeated presentations with unchanged
+upload counters. A separate overlap test puts a low sprite in front of a
+high one behind high terrain. Only the hole in the front sprite should show
+the rear sprite. The timed native runs reuse warmed atlas pages. Quad counts
+are application submissions, before framework batching.
+
+For a local desktop comparison, run the following only with a complete
+user-provided pack in the ignored assets directory. It reads through the
+normal pack loader and compares in memory. Do not record or capture the
+window. Keep only the count and the first failing observation and coordinate.
+
+```sh
+target/cargo/release/examples/render_audit --local-pack
+```
+
+Select the experimental battlefield with the build-time environment
+variable `OPENBURSEG_RENDERER=macroquad` in a debug graphical build.
+Software Classic remains the default. Panel entry still requests an
+outgoing software picture until the screen transition migration.
