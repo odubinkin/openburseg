@@ -1,10 +1,11 @@
 ---
 id: "202612160809-E5YZ86"
 title: "Review the refactoring plan against current implementation and tests"
-status: "DOING"
+result_summary: "Revised the refactoring plan with explicit search termination, PRNG migration, packaging and replay acceptance criteria"
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T08:15:55.579Z"
-  updated_by: "DOCS"
-  note: "Checked source, old-cycle fixtures, web build and coverage dependencies, replay paths and math decisions. Checked 179 links and a finite search model. Git diff, routing and doctor passed."
+  updated_at: "2026-12-16T08:16:07.807Z"
+  updated_by: "CODER"
+  note: "Revised the refactoring plan with explicit search termination, PRNG migration, packaging and replay acceptance criteria"
   attempts: 0
 quality_review:
   state: "pass"
@@ -38,11 +39,16 @@ quality_review:
     - "docs/specs/refactoring-02.md"
   findings:
     - "The nested searches have explicit work bounds. The independent model covers feasibility only. Data boundary and cross-target validation gates are separate from runtime implementation."
-commit: null
+commit:
+  hash: "82b56d00804a659e1f1149f8bbef0e56455c89b0"
+  message: "🧩 E5YZ86 task: record plan review and search model checks"
 comments:
   -
     author: "DOCS"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Revised the refactoring plan with explicit search termination, PRNG migration, packaging and replay acceptance criteria. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -57,9 +63,22 @@ events:
     author: "DOCS"
     state: "ok"
     note: "Checked source, old-cycle fixtures, web build and coverage dependencies, replay paths and math decisions. Checked 179 links and a finite search model. Git diff, routing and doctor passed."
+  -
+    type: "verify"
+    at: "2026-12-16T08:16:07.807Z"
+    author: "CODER"
+    state: "ok"
+    note: "Revised the refactoring plan with explicit search termination, PRNG migration, packaging and replay acceptance criteria"
+  -
+    type: "status"
+    at: "2026-12-16T08:16:07.955Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Revised the refactoring plan with explicit search termination, PRNG migration, packaging and replay acceptance criteria. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-16T08:15:55.632Z"
-doc_updated_by: "DOCS"
+doc_updated_at: "2026-12-16T08:16:07.955Z"
+doc_updated_by: "CODER"
 description: "Revise docs/specs/refactoring-02.md with actionable migration and verification steps, data boundary checks and corrections found during source review. Preserve agreed math and RNG decisions. Documentation only."
 sections:
   Summary: |-
@@ -101,6 +120,36 @@ sections:
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
     - risks: none
 
+    ### 2026-12-16T08:16:07.807Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Revised the refactoring plan with explicit search termination, PRNG migration, packaging and replay acceptance criteria
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T08:15:55.632Z, excerpt_hash=sha256:c1229a57440380d8d21ba36a862800d46a28254a54b094546a281dce7e4dadbc
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160809-E5YZ86/blueprint/resolved-snapshot.json
+    - old_digest: 568cd7ef3f35a4a344e793610dd22ea80121c56b69b5c9c95cae250c4919b6cf
+    - current_digest: 568cd7ef3f35a4a344e793610dd22ea80121c56b69b5c9c95cae250c4919b6cf
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160809-E5YZ86
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612160809-E5YZ86 --result verified-202612160809-E5YZ86 --commit 82b56d00804a659e1f1149f8bbef0e56455c89b0
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -113,6 +162,10 @@ sections:
     Command — git diff --check and git diff --cached --check. Result — pass. Evidence — specification only.
     Command — node .agentplane/policy/check-routing.mjs. Result — pass. Evidence — policy routing OK.
     Command — ap doctor. Result — pass. Evidence — zero errors and warnings. Retry budgets remain provisional and require measurement. No migration or game data cleanup was performed.
+extensions:
+  implementation_commit:
+    hash: "451e41bb0df65adbb3eb86300360a991d394355e"
+    message: "🧩 E5YZ86 docs: bound RNG retries and refine refactoring acceptance checks"
 id_source: "generated"
 ---
 ## Summary
@@ -164,6 +217,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-16T08:16:07.807Z — VERIFY — ok
+
+By: CODER
+
+Note: Revised the refactoring plan with explicit search termination, PRNG migration, packaging and replay acceptance criteria
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T08:15:55.632Z, excerpt_hash=sha256:c1229a57440380d8d21ba36a862800d46a28254a54b094546a281dce7e4dadbc
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160809-E5YZ86/blueprint/resolved-snapshot.json
+- old_digest: 568cd7ef3f35a4a344e793610dd22ea80121c56b69b5c9c95cae250c4919b6cf
+- current_digest: 568cd7ef3f35a4a344e793610dd22ea80121c56b69b5c9c95cae250c4919b6cf
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160809-E5YZ86
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612160809-E5YZ86 --result verified-202612160809-E5YZ86 --commit 82b56d00804a659e1f1149f8bbef0e56455c89b0
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
