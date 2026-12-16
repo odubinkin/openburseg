@@ -1,10 +1,11 @@
 ---
 id: "202612160606-EQAR93"
 title: "Measure refactoring performance against the plan baseline"
-status: "DOING"
+result_summary: "Completed the comparative native and Chromium performance benchmark"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -45,11 +46,16 @@ quality_review:
     - "docs/specs/refactoring-01.md"
   findings:
     - "The short report distinguishes measured CPU work and effective delivery. The 120-rate workload completed on both targets and actual delivery was below that requested rate. Long-run outcomes matched."
-commit: null
+commit:
+  hash: "5e9accbf11fa42a32fbda1adcd8c108b6e5ef044"
+  message: "🧩 EQAR93 task: record comparative performance measurements"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: all measured trials completed, matched the expected inputs and produced a checked local comparison with timing, memory and delivery limitations."
 events:
   -
     type: "status"
@@ -64,8 +70,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "All 60 graphical trials, 20 timed 90000-tick history trials, and four heap runs completed. All 24 history digests matched. The local summary records timing, memory, and effective cadence at each target."
+  -
+    type: "status"
+    at: "2026-12-16T07:04:59.532Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: all measured trials completed, matched the expected inputs and produced a checked local comparison with timing, memory and delivery limitations."
 doc_version: 3
-doc_updated_at: "2026-12-16T07:04:55.576Z"
+doc_updated_at: "2026-12-16T07:04:59.533Z"
 doc_updated_by: "CODER"
 description: "Run a 30-minute logical mission and comparative native and Chromium release measurements using isolated local archives and identical authored inputs."
 sections:
@@ -136,6 +149,10 @@ sections:
     - Builds, raw data and benchmark sources are local under ignored target paths. No production code or proprietary data changed in the tracked checkout.
 
     Scope: RC performance comparison and task metadata only.
+extensions:
+  implementation_commit:
+    hash: "23ede518b23abd95e4161315b6251526afa162ff"
+    message: "🧩 EQAR93 task: persist canonical task artifacts"
 id_source: "generated"
 ---
 ## Summary
