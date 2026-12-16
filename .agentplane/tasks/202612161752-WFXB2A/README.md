@@ -1,10 +1,11 @@
 ---
 id: "202612161752-WFXB2A"
 title: "Rendering 06 - Separate view and logical camera transforms"
-status: "DOING"
+result_summary: "Verified DPI transforms, tiny windows, logical containment, script budgets, audio and RNG across sizes."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "src/presentation/live/view.rs"
   findings:
     - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 6."
-commit: null
+commit:
+  hash: "bf4d413c0b03e99aec1ce3b6a0a80b401e6ce32b"
+  message: "🧩 WFXB2A code: separate display transforms from logical viewport and picking"
 comments:
   -
     author: "CODER"
     body: "Start: Implement and validate Separate view and logical camera transforms with synthetic resources."
+  -
+    author: "CODER"
+    body: "Verified: Verified DPI transforms, tiny windows, logical containment, script budgets, audio and RNG across sizes."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified DPI transforms, tiny windows, logical containment, script budgets, audio and RNG across sizes."
+  -
+    type: "status"
+    at: "2026-12-16T18:12:45.833Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Verified DPI transforms, tiny windows, logical containment, script budgets, audio and RNG across sizes."
 doc_version: 3
-doc_updated_at: "2026-12-16T18:12:42.095Z"
+doc_updated_at: "2026-12-16T18:12:45.833Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 06. Round-trip map and margin coordinates across DPI and compare scheduler replay. Preserve data-free distribution."
 sections:
