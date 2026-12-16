@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160734-WHAK4X",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T07:37:15.820Z",
+  "verdict": "pass",
+  "summary": "Warm release measurements compare all requested primitives and the combined path on Apple M1 native and WASM.",
+  "evaluated_sha": "a0bb3e95aaf9dac5d010c61316dbc53bbd8ba5e7",
+  "blueprint_digest": "46a0d09a2a44a171ed856c1f6dd1464c60cbd5c16becc66eb0627c3cd05238f8",
+  "findings": [
+    "Nine rotated repeats on two synthetic input distributions show consistent performance rankings. Timing and numerical parity are reported separately, and the harness contains no embedded reference tables."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160734-WHAK4X/README.md",
+    "target/geometry-math-bench/summary.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "A hot-cache microbenchmark cannot measure observed mission frame impact or cross-platform behavior outside the tested machine."
+  ]
+}
