@@ -1,10 +1,11 @@
 ---
 id: "202612160441-AKSQJD"
 title: "Eliminate nested team world snapshots"
-status: "DOING"
+result_summary: "avoid a nested team world snapshot"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "a10ae27b530ca5849dceec0ef7c57bd7aca6d25d"
   findings:
     - "cargo test --offline --locked --lib world::scheduler passed 49 tests (16 requiring local resources ignored). The generated TEAM wait fails at its callback, preserves the VM and RNG, and resumes without replaying fields. cargo test --offline --locked --lib world::teams passed 12 tests. git diff --check passed."
-commit: null
+commit:
+  hash: "a10ae27b530ca5849dceec0ef7c57bd7aca6d25d"
+  message: "🧩 AKSQJD code: avoid a nested team world snapshot"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: cargo test --offline --locked --lib world::scheduler passed 49 tests (16 requiring local resources ignored). The generated TEAM wait fails at its callback, preserves the VM and RNG, and resumes without replaying fields. cargo test --offline --locked --lib world::teams passed 12 tests. git diff --check passed."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "cargo test --offline --locked --lib world::scheduler passed 49 tests (16 requiring local resources ignored). The generated TEAM wait fails at its callback, preserves the VM and RNG, and resumes without replaying fields. cargo test --offline --locked --lib world::teams passed 12 tests. git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T04:46:35.715Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: cargo test --offline --locked --lib world::scheduler passed 49 tests (16 requiring local resources ignored). The generated TEAM wait fails at its callback, preserves the VM and RNG, and resumes without replaying fields. cargo test --offline --locked --lib world::teams passed 12 tests. git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T04:46:31.975Z"
+doc_updated_at: "2026-12-16T04:46:35.715Z"
 doc_updated_by: "CODER"
 description: "Run team scripts inside the scheduler transaction while keeping the standalone transactional API and callback state exchange."
 sections:
