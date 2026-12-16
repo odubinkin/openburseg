@@ -1,10 +1,10 @@
 # Refactoring 02 — Rust arithmetic, mission state and data-free builds
 
-**Proposed plan for `146df02`.** First remove resource-shaped literals from the test geometry and separate the web application from local data. Establish a synthetic replay comparison across revisions. Then measure actor transactions and sprite rasterization before changing storage or rendering. Keep gameplay deterministic on native and WASM.
+**Refactoring plan · engine checked through `17c8eb4`.** First remove resource-shaped literals from the test geometry and separate the web application from local data. Establish a synthetic replay comparison across revisions. Then measure actor transactions and sprite rasterization before changing storage or rendering. Keep gameplay deterministic on native and WASM.
 
 ## What has changed since the first review
 
-[Refactoring 01](refactoring-01.md) describes an older engine. The [saved comparison](../../.agentplane/tasks/202612160606-EQAR93/performance-report.md) ends at `5749370`. The tree outside `.agentplane` is unchanged between that revision and this review. The figures below come from that report on one M1 machine. This review added static inspection and local arithmetic and data comparisons, with no new game runs or timing measurements.
+[Refactoring 01](refactoring-01.md) describes an older engine. The two rows below come from the [saved comparison](../../.agentplane/tasks/202612160606-EQAR93/performance-report.md) ending at `5749370`. The engine sources are unchanged through `17c8eb4`. New measurements below isolate cloning and geometry on one Apple M1. They do not establish frame or mission speedups.
 
 | Evidence from the report | What to investigate next |
 | --- | --- |
@@ -51,10 +51,22 @@ The [repository boundary](../../LEGAL.md) applies to source, comments, generated
 
 ### 1. Measure map copies and retained history separately
 
-[Each scheduler transaction](../../src/world/scheduler/frame.rs#L168) clones the world, including the [4,096 cells and restoration layer](../../src/world/map.rs#L246). The [unit loop](../../src/world/scheduler/frame.rs#L305), final contact drain and building visits repeat this work. For T transactions, the two vector payloads alone account for `T × 4096 × (size_of::<TerrainCell>() + 1)` bytes of logical copying. Measure the sizes on each target. This fixed term cannot explain the slope with mission age.
+[Each scheduler transaction](../../src/world/scheduler/frame.rs#L168) clones the world, including the [4,096 cells and restoration layer](../../src/world/map.rs#L246). The [unit loop](../../src/world/scheduler/frame.rs#L305), final contact drain and building visits repeat this work. For T transactions, the two vector payloads alone account for `T × 4096 × (size_of::<TerrainCell>() + 1)` bytes of logical copying. This fixed term cannot explain the slope with mission age.
+
+**Measured cost per snapshot.** Release layouts gave 56 bytes per cell on arm64 and 32 on wasm32. Including restoration bytes, the two vectors alone copy 228 KiB and 132 KiB respectively. On M1, cloning and dropping an unchanged initial Atreides world took 5.73 µs at stage 1 and 9.18 µs at stage 9. Map-only medians were 4.47 and 5.44 µs. These are separate, overlapping costs. Each median covers nine batches of 4,096 after warm-up, alternating the order. The stages differ in content and do not model aging.
+
+**Remove redundant snapshots first.** Count world clones before and after each change. Retain a transaction for standalone callers. Require one fewer clone per affected nested call, unchanged committed state and RNG, and no extra draw on retry.
+
+1. The [building visit](../../src/world/scheduler/frame.rs#L362) already holds a trial world when it calls [building_economy_tick](../../src/world/construction/production.rs#L446). That wrapper clones again even on an idle tick. Expose `economy_inner` only within the world module and call it directly from the visit. Preserve sight capture and automation order. [Test](../../src/world/scheduler/gameplay_tests/construction.rs#L5) that `Ok(EconomyTick::Blocked)` can commit and a later script error rolls back the entire visit.
+2. The [team pass](../../src/world/scheduler/frame.rs#L186) can still copy the world in [callbacks 5–7](../../src/world/teams.rs#L686). Split rally, target search and attack into transactional wrappers and private bodies. Keep the [live script exchange](../../src/world/teams.rs#L784) around callbacks. Test no target, [existing orders](../../src/world/teams/tests/command_tests.rs#L310), nested orders and [interrupted execution](../../src/world/scheduler/gameplay_tests/resumption.rs#L13).
+3. The read-only [MCV placement query](../../src/world/construction/placement.rs#L456) clones the world to ignore one registration. Give placement a local view of that cell with the same [target clearing semantics](../../src/world/map.rs#L170). Compare occupied, shared and edge cells. Leave the script's four-origin search separate.
+
+Keep [order replacement](../../src/world/construction/production.rs#L283) transactional. Returning `Ok(false)` can discard a tentative cancellation or commit it after allocation fails. Cover both outcomes, including [allocation failure](../../src/world/construction/production/lifecycle_tests.rs#L313) before sharing that transaction.
+
+**Then measure the remaining copies.**
 
 - Count transactions by phase, dirty cells, map clones, actor page references copied, pages detached and records examined. Vary retired count at fixed live population, then live population at fixed history. Measure successful and aborted transactions.
-- Start with separate `Arc<Vec<_>>` storage for cells and restoration data. This preserves the [public slice API](../../src/world/map.rs#L387). Use copy-on-write on actual changes. [Spice painting](../../src/world/map/spice.rs#L70) changes the restoration layer too. [Admission rebinding](../../src/world/map/registration.rs#L170) currently visits every cell mutably, including on [new field reservations](../../src/world/allocation/admission.rs#L105). Search read-only first and detach only for matches. Test no writes, a single write, broad reveals, shared markers and rollback after both layers changed. Require zero payload copies for read-only trials. Consider page storage only if sparse writes still dominate and callers of the slice API have a migration path.
+- If map payload copies remain material, trial separate `Arc<Vec<_>>` storage for cells and restoration data. This preserves the [public slice API](../../src/world/map.rs#L387). Use copy-on-write on actual changes. [Spice painting](../../src/world/map/spice.rs#L70) changes the restoration layer too. [Admission rebinding](../../src/world/map/registration.rs#L170) currently visits every cell mutably, including on [new field reservations](../../src/world/allocation/admission.rs#L105). Search read-only first and detach only for matches. Test no writes, a single write, broad reveals, shared markers and rollback after both layers changed. Require zero payload copies for read-only trials. Consider page storage only if sparse writes still dominate and callers of the slice API have a migration path.
 - [Actor pages](../../src/world/actor_records.rs#L173) contain 32 records. Cloning their directory scales with pages issued, and matching scans still visit old pages. [Building operand rebinding](../../src/world/allocation/admission.rs#L327) requests mutable access to every allocated unit even when no target changes. Narrow its predicate to matching operands before requesting mutable access. Measure [release scans](../../src/world/combat/damage/release.rs#L231) separately. Retained cargo links and references can outlive active membership. Test release, vacancy, reuse and stale operands. Keep IDs and retry boundaries stable.
 
 ### 2. Eliminate temporary sprite images before changing the renderer
@@ -67,7 +79,7 @@ The [repository boundary](../../LEGAL.md) applies to source, comments, generated
 
 ## P1 · Replace machine arithmetic where equivalence is clear
 
-The following checks used independent Python integer and floating-point models during review. Port the integer comparisons into synthetic Rust tests before replacing code. A shorter expression is a maintainability improvement. Measure speed separately.
+The integer checks below used independent Python models. Port the comparisons into synthetic Rust tests before replacing code. Measure speed separately from equivalence.
 
 | Current operation | Proposed Rust change and acceptance test |
 | --- | --- |
@@ -75,12 +87,47 @@ The following checks used independent Python integer and floating-point models d
 | [Cargo HUD scaling](../../src/presentation/live/hud.rs#L547) shifts both values until storage fits 11 bits. | Use `s = 21u32.saturating_sub(storage.leading_zeros())` and shift both original unsigned values once. Preserve the credits cast before shifting, minimum of one and [bar wrap and boundary rules](../../src/presentation/live/hud.rs#L63). Test zero, 2047/2048, every power of two, negative balances and the maximum storage value. |
 | [Cell distance](../../src/world/geometry.rs#L216) rounds down. [Tile distance](../../src/world/map.rs#L380) constructs two centers and rounds up. | Widen axis `abs_diff` values to `u16`. Use the longer axis plus half the shorter, with `short / 2` or `short.div_ceil(2)` respectively. All 4,096 absolute delta pairs agreed for the rounded form. Keep distinct names and leave [signed wrapping impact distance](../../src/world/geometry.rs#L131) separate. |
 | [Orientation::advance](../../src/world/motion.rs#L73) branches to normalize the byte difference before taking its magnitude. | Take the minimum of the two `u8::wrapping_sub` distances and widen for the step comparison. All 65,536 byte pairs agreed. Keep [request_word](../../src/world/motion.rs#L49) separate because high bits and half-turn direction affect the sign. |
-| [Bearing](../../src/world/geometry.rs#L619) linearly searches 32 [strictly descending thresholds](../../src/world/geometry.rs#L431). | Try `thresholds.partition_point(\|&t\| u64::from(t) > ratio)` to find the first qualifying entry. Compare each threshold and its neighbors, axes, zero vector and all quadrants. Retain the linear search if biased inputs make it faster. |
+| [Bearing](../../src/world/geometry.rs#L619) linearly searches 32 [strictly descending thresholds](../../src/world/geometry.rs#L431). | Use `partition_point` for the threshold search only. Keep the current external component tables and displacement arithmetic. See measurements below. |
 | [Elapsed campaign time](../../src/campaign/statistics.rs#L26) emulates division overflow and sign extension. [Report capture](../../src/campaign/result.rs#L54) and two later paths calculate it again. | For total minutes below 32,768 use ordinary quotient and remainder by 60. Centralize conversion, keep the public API and isolate the legacy branch for larger values. Test both rates, hour changes, 32,767/32,768 and 65,535/65,536 minutes. Removing overflow behavior entirely requires a decision about long campaigns. |
+
+### Geometry decision and measurements
+
+Replace only the linear scan in `Geometry::bearing` with the following expression.
+
+```rust
+let index = self.thresholds.partition_point(|&t| u64::from(t) > ratio) as i32;
+```
+
+The first threshold less than or equal to the ratio wins. If none qualifies, the slice length gives 32. Preserve the integer ratio, zero and axis handling, quadrant reflection and [cell direction](../../src/world/geometry.rs#L605). Read [sine and cosine](../../src/world/geometry.rs#L650) from the existing externally supplied tables. Keep [scalar and fixed displacement](../../src/world/geometry.rs#L676) distinct, including rounding and overflow behavior. For a combined angle and offset, reuse the same displacement function with the selected bearing. Do not embed or regenerate the tables.
+
+Median nanoseconds per call including loop overhead, with uniformly sampled integer deltas.
+
+| Operation | M1 native | Chromium WASM |
+| --- | ---: | ---: |
+| Bearing, linear scan | 11.12 | 15.51 |
+| **Bearing, `partition_point`** | **4.43** | **6.68** |
+| Bearing, rounded `atan2` | 25.50 | 30.36 |
+| **Loaded sine and cosine pair** | **0.40** | **0.60** |
+| Rounded `f64::sin_cos` | 9.25 | 30.33 |
+| Linear bearing + current scalar displacement | 11.61 | 17.93 |
+| **Selected bearing + current scalar displacement** | **8.00** | **11.22** |
+| Direct `atan2` + `sin_cos` and displacement | 35.84 | 65.58 |
+
+The combined path took 31% less time on native and 37% less in Chromium on this input. With one quarter each horizontal, vertical, diagonal and uniform, bearing alone improved from 6.46 to 3.88 ns and 9.19 to 5.72 ns respectively. Combined times changed from 7.61 to 7.21 ns and 10.05 to 10.27 ns. Chromium ranges overlapped (9.82–13.83 vs 9.79–13.86 ns). There is no clear combined benefit there. Measure actual mission input frequencies before attributing frame gains.
+
+**Reproduction.** Use Rust 1.91.0, optimization level 3, one codegen unit, arm64 macOS and wasm32 in headless Chromium 160.0.8195.19. Time isolated kernels on 8,192 synthetic inputs per distribution, deltas from −16,383 to 16,383 and magnitudes 1–5,120. Load external data and generate inputs outside timing. Warm twice, then rotate kernel order for nine runs of 384 passes each. Compare checksums. Linear and partitioned variants agreed on both targets. Native comparison against the engine agreed on all 32,513 cases across both sets and the full −63…63 square including zero. Also test equality and ±1 at every threshold with invented descending inputs in CI.
 
 **Why direct trigonometry is risky.** Using the verified local data only in memory, the review compared a model of the current bearing calculation with `atan2(dx, -dy)` scaled to 256 heading units per circle, rounded to the nearest heading and wrapped. Across nonzero integer deltas in −63…63 on both axes, **7,440 of 16,128** headings differed. Rounding sine and cosine at amplitude 127 differed from the corresponding loaded values at **148 of 256** indices each. These counts describe the tested formulas. They do not measure gameplay frequency.
 
-Keep the loaded quantization for simulation. [Scalar and fixed displacement](../../src/world/geometry.rs#L676) differ at large magnitudes and [random motion](../../src/world/geometry.rs#L739) has a specific draw order. Native `f64::atan2`, `sin_cos` and `hypot` suit independent visual tools or a separately approved behavior change. Likewise, [midpoint](../../src/world/geometry.rs#L173) floors negative odd sums, so preserve its Euclidean division. Keep [RNG masking](../../src/world/scripts.rs#L517) and [signed and unsigned deadlines](../../src/world/scheduler/clocks.rs#L25) behind named game operations.
+### Production rounding affects actual spending
+
+[Production](../../src/world/construction/production.rs#L586) reuses the health calculation with cost and duration. Plain wide division agreed for all 18,248 health inputs checked across the local catalog. It changed two unit production rates. Keep the exact loop-free reduction above for both uses. Name the shared operation by its fixed-point scale and give health and production separate wrappers.
+
+- [Work remaining](../../src/world/construction/production.rs#L340) starts at duration × 256. A full-health player factory advances by 256 each economy visit. The rate is in 1/256 credit units. Each visit [carries the low byte](../../src/world/construction/production.rs#L593) into the next charge. Completion clears the remainder without settling against the listed cost.
+- For both affected orders, two upward halvings change the divisor from 26 to 13 to 7. With the numerator divided by four this acts like dividing by 28, while the order still finishes in 26 visits. A controlled run through the engine's request and economy methods confirmed the debits. Direct division in the comparison model would charge 57 and 42 more credits (+7.68% and +7.54%). This assumes sufficient funds, zero starting carry and full player speed. A visit is not a display frame.
+- In synthetic tests choose invented costs on both sides of each shift boundary and durations with odd intermediate quotients. Check each debit, remaining work, [cancellation and retained fractions](../../src/world/construction/production.rs#L218), restart, low funds, damaged buildings and AI speed limits. Treat any change to total spending as a balance decision.
+
+Keep [midpoint](../../src/world/geometry.rs#L173) flooring for negative odd sums and preserve [signed and unsigned deadline comparisons](../../src/world/scheduler/clocks.rs#L25).
 
 ## P2 · Isolate legacy constraints and simplify the host
 
@@ -95,6 +142,24 @@ Keep the loaded quantization for simulation. [Scalar and fixed displacement](../
 
 Keep [allocation quotas and first-free order](../../src/world/allocation.rs#L150), the 64-cell addressing rules and the logical display tick. They affect available actions, script operands or observations. Keep platform details at the boundary with explicit conversions between physical positions, [script coordinates and effect indices](../../src/world/geometry.rs#L69). Test suspended actors and row edges before consolidating any helper.
 
+### Randomness · decide the stream and the distribution separately
+
+**Player impact.** [Stock replenishment](../../src/world/scheduler/frame.rs#L144) tries one type every [1,800 active ticks](../../src/world/scheduler/clocks.rs#L136). An absent type or a stock of ten consumes the attempt. There is no second pick. At [20 ms per tick](../../src/bin/frame_clock/mod.rs#L4) this is about 36 seconds of [active play](../../src/world/scheduler.rs#L322). Only stock changes here. [Pricing](../../src/world/starport.rs#L301) uses separate draws. A scan of the 27 initialized local scenarios found stock entries in 13. Only two of the five favored indices were stocked in those scenarios.
+
+| Per-type chance per attempt, assuming uniform bytes | Current mask | Uniform type selection |
+| --- | ---: | ---: |
+| Each index from 11 through 15 | 6.25% | 3.70% |
+| Each other index | 3.125% | 3.70% |
+
+For a sold-out Trike or Quad, the chance of at least one restock over 16 attempts is about 64%. For a sold-out Tank or Harvester it is about 40%. Uniform selection would put each at 45%. These estimates use `1 - (1 - p)^16` with independent draws over roughly ten minutes of active play. The other three favored types had no stock entries. Selecting them cannot unlock a new product. An [empty stock entry](../../src/world/starport.rs#L326) can still be replenished.
+
+[Range selection](../../src/world/scripts.rs#L517) consumes one byte and repeatedly clears high bits until the result fits. For 27 choices, the low five bits give 0–31. Values 27–31 fold onto 11–15. An exhaustive sweep of all 256 input bytes gave 16 inputs per favored index and 8 per other index. This is a general mapping effect. The code provides no evidence of a deliberate type preference. A uniform replacement would reduce refill opportunities per favored type by about 41% and increase them for each other type by about 19%. Under independent draws, expect 16 vs 32 attempts per additional unit while eligible, changing to 27 for all types. Actual mission draws interleave with other systems.
+
+1. **Stream.** The [three-byte state machine](../../src/world/scripts.rs#L472) enters a cycle of 419,430 draws after one step from [cold start](../../src/startup.rs#L24), measured by detecting the first repeated state. For new games, evaluate a fixed, explicitly seeded Rust PRNG with a documented algorithm and version. Preserve [transactional rollback](../../src/world/scheduler/frame.rs#L168) and reproducibility across native and WASM. Replacing the stream changes individual events even with identical inputs, including [harvesting](../../src/world/spice.rs#L106), [team scheduling](../../src/world/scripts.rs#L532) and [movement](../../src/world/geometry.rs#L739). Decide whether historical sequence compatibility is required before switching. Avoid global mutable randomness.
+2. **Mapping.** Initially keep the one-byte mapping to isolate stream changes. Separately review uniform sampling for stock, prices and [script callbacks](../../src/world/scripts.rs#L596). Decide how to handle the full byte interval, which currently collapses to zero for 0–255. A sampler that retries may consume extra draws. Test boundaries, empty and capped stock, subsequent state and aborted transactions with synthetic seeds. Compare refill intervals and price distributions over multiple seeds before changing balance.
+
+Both changes require a separate gameplay decision. Keep the current stream for the exact arithmetic comparisons.
+
 ## P3 · Investigate only if the measurements point here
 
 - **Browser startup.** [Bundle decoding](../../src/assets/bundle.rs#L48) copies every payload before [eager loading](../../src/assets.rs#L284) decodes 27 scenarios and keeps raw scripts alongside decoded programs. Index validated ranges in one backing archive and implement borrowed `resource_bytes` for its lifetime. Preserve duplicate, size, name and trailing-data checks. Compare peak WASM memory and time to first interaction. Keep error timing stable.
@@ -106,8 +171,8 @@ Keep [allocation quotas and first-free order](../../src/world/allocation.rs#L150
 | --- | --- | --- |
 | 1. Data boundary | Current checkout | Review matches, replace data-shaped fixtures, split packaging and pass the clean-build and local audit gates. |
 | 2. Reference runs | 1 | Compare two builds on identical synthetic inputs. Detect a deliberate divergence. Record timing spread without tracing. |
-| 3. Exact arithmetic | 2 | One operation per change. Pass differential tests on native and WASM with zero logical differences. |
-| 4. Mission and rendering | 2 | Measure independently. Land only changes that reduce the targeted operation count and show repeatable benefit without output changes. |
+| 3. Exact arithmetic | 2 | Start with bearing search alone. Keep loaded components and displacement. Test each further operation separately on native and WASM with zero logical differences. |
+| 4. Mission and rendering | 2 | Remove nested snapshots before changing map storage. Measure sprite work independently. Require repeatable gains and identical output. |
 | 5. Remaining changes | 2 and relevant profiles | Separate structural cleanup from changes to visible rules. Keep each behavior change disabled until reviewed. |
 
 Run the [public and local suites](../../README.md#L87) as applicable during implementation. The first four commands below require no game data. Run the last two only with separate local inputs and the required devices and browser.
