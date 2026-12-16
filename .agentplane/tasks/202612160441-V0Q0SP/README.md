@@ -1,10 +1,11 @@
 ---
 id: "202612160441-V0Q0SP"
 title: "Buffer browser audio off the rendering thread"
-status: "DOING"
+result_summary: "Buffer browser audio with an AudioWorklet."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "a4b5383b8bd48e9e62cf083d1c49662b167b1aac"
   findings:
     - "The native full suite passed and Chromium used a worklet for every bank with audible FM and PCM."
-commit: null
+commit:
+  hash: "a4b5383b8bd48e9e62cf083d1c49662b167b1aac"
+  message: "🧩 V0Q0SP task: record full test verification"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Full native tests, WASM check, Node audio tests and Chromium worklet playback pass."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "cargo test --offline --locked --workspace --all-features --release --no-fail-fast -- --include-ignored passed 806 tests. WASM check, bundled release, three Node audio tests and the real Chromium worklet smoke passed."
+  -
+    type: "status"
+    at: "2026-12-16T05:05:43.212Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Full native tests, WASM check, Node audio tests and Chromium worklet playback pass."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:05:37.715Z"
+doc_updated_at: "2026-12-16T05:05:43.213Z"
 doc_updated_by: "CODER"
 description: "Feed variable output blocks to a worklet, maintain bounded buffering, reset safety, and all sound cues."
 sections:
