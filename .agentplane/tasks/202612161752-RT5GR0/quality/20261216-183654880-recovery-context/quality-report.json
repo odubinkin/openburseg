@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161752-RT5GR0",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T18:36:54.880Z",
+  "verdict": "pass",
+  "summary": "Verified exact discrete effects and sampling on desktop and WebGL and integrated Graphics into ordinary pause navigation.",
+  "evaluated_sha": "febc5219ed0487745111027143d255edf90be4f8",
+  "blueprint_digest": "c9ee1f0ff9f56b71c1e21d7899426db460f0aa623df45566b50d007b98bf6f78",
+  "findings": [
+    "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 10."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161752-RT5GR0/README.md",
+    "examples/render_audit/effects.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
