@@ -374,6 +374,15 @@ impl SharedSpriteImages {
         }
     }
 
+    /// Look up the resource slot selected for a shared image.
+    ///
+    /// - `bank` The resource bank to inspect.
+    ///
+    /// Returns the selected slot if an image is available.
+    pub(crate) fn slot(self, bank: SharedSpriteBank) -> Option<u16> {
+        self.0[bank as usize]
+    }
+
     /// Obtain the graphic for the shared sprite images.
     ///
     /// - `bank` The resource or memory bank to use.
@@ -381,7 +390,7 @@ impl SharedSpriteImages {
     ///
     /// Returns the graphic if it is available.
     pub(crate) fn graphic(self, bank: SharedSpriteBank, sprites: &Sprites) -> Option<&TileChunk> {
-        let slot = self.0[bank as usize]?;
+        let slot = self.slot(bank)?;
         sprites.slots.get(usize::from(slot))?.graphic.as_ref()
     }
 }

@@ -44,6 +44,17 @@ const PERIODIC_BANKS: [ImageBank; 4] = [
     ImageBank::Periodic(3),
 ];
 
+/// Identity of an immutable graphic within the loaded asset set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum StaticGraphic {
+    /// Art stored in a sprite slot.
+    Sprite(u16),
+    /// One of the frigate's complete image variants.
+    Frigate(u8),
+    /// One phase and destination component of the periodic terrain art.
+    Periodic(usize),
+}
+
 /// The possible image write values used by images.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ImageWrite {
@@ -62,6 +73,8 @@ enum ImageWrite {
 pub(super) struct ImagePublication {
     /// The banks stored for this image publication.
     banks: BTreeMap<ImageBank, Arc<TileChunk>>,
+    /// Immutable source buffers shared across complete writes.
+    static_graphics: BTreeMap<StaticGraphic, Arc<TileChunk>>,
     /// The bar sources stored for this image publication.
     bar_sources: [Option<Arc<TileChunk>>; 2],
     /// The waiting stored for this image publication.
@@ -87,17 +100,26 @@ impl ImagePublication {
         let mut publication = Self::default();
         let sprites = &assets.battlefield.sprites;
         for bank in SharedSpriteImages::BANKS {
-            if let Some(graphic) = world.map.shared_sprite_images().graphic(bank, sprites) {
-                publication.banks.insert(ImageBank::Shared(bank), Arc::new(graphic.clone()));
+            if let Some(slot) = world.map.shared_sprite_images().slot(bank) {
+                if let Some(graphic) = sprites.slots[usize::from(slot)].graphic.as_ref() {
+                    let shared = publication.static_graphic(StaticGraphic::Sprite(slot), graphic);
+                    publication.banks.insert(ImageBank::Shared(bank), shared);
+                }
             }
         }
-        let variant = usize::from(world.map.frigate_variant().unwrap_or(3));
-        publication.banks.insert(ImageBank::Frigate, Arc::new(sprites.frigate_variants[variant].clone()));
+        let variant = world.map.frigate_variant().unwrap_or(3);
+        let frigate = publication.static_graphic(
+            StaticGraphic::Frigate(variant), &sprites.frigate_variants[usize::from(variant)],
+        );
+        publication.banks.insert(ImageBank::Frigate, frigate);
         for (index, bank) in PERIODIC_BANKS.into_iter().enumerate() {
             let group = usize::from(index != 0);
             if let Some(phase) = world.map.periodic_tile_phases()[group] {
-                let graphic = &assets.battlefield.atlas.periodic[phase * 4 + index];
-                publication.banks.insert(bank, Arc::new(graphic.clone()));
+                let index = phase * 4 + index;
+                let graphic = publication.static_graphic(
+                    StaticGraphic::Periodic(index), &assets.battlefield.atlas.periodic[index],
+                );
+                publication.banks.insert(bank, graphic);
             }
         }
         if let Some(history) = history {
@@ -162,16 +184,19 @@ impl ImagePublication {
                 self.waiting.push_back(self.hud_tail.pop_front().unwrap().1);
             }
             match update {
-                SpriteImageUpdate::Shared { bank, slot } => self.stage(
-                    ImageBank::Shared(bank), sprites.slots[usize::from(slot)].graphic.as_ref().unwrap(),
+                SpriteImageUpdate::Shared { bank, slot } => self.stage_static(
+                    ImageBank::Shared(bank), StaticGraphic::Sprite(slot),
+                    sprites.slots[usize::from(slot)].graphic.as_ref().unwrap(),
                 ),
-                SpriteImageUpdate::Frigate(variant) => self.stage(
-                    ImageBank::Frigate, &sprites.frigate_variants[usize::from(variant)],
+                SpriteImageUpdate::Frigate(variant) => self.stage_static(
+                    ImageBank::Frigate, StaticGraphic::Frigate(variant),
+                    &sprites.frigate_variants[usize::from(variant)],
                 ),
                 SpriteImageUpdate::Periodic { group, phase } => {
                     let indices = if group == 0 { 0..1 } else { 1..4 };
                     for i in indices {
-                        self.stage(PERIODIC_BANKS[i], &periodic[phase * 4 + i]);
+                        let index = phase * 4 + i;
+                        self.stage_static(PERIODIC_BANKS[i], StaticGraphic::Periodic(index), &periodic[index]);
                     }
                 }
                 SpriteImageUpdate::Credits(value) => self.stage_credits(credit_suffix(value)),
@@ -205,12 +230,24 @@ impl ImagePublication {
         self.stage_credits(credit_suffix(credits));
     }
 
-    /// Apply the stage operation to the image publication.
+    /// Queue a replacement with a shared immutable source buffer.
     ///
-    /// - `bank` The resource or memory bank to use.
-    /// - `graphic` The graphic used by this operation.
-    fn stage(&mut self, bank: ImageBank, graphic: &TileChunk) {
-        self.waiting.push_back(ImageWrite::Replace(bank, Arc::new(graphic.clone())));
+    /// - `bank` The destination image bank.
+    /// - `key` The identity of the graphic within the asset set.
+    /// - `graphic` The immutable source graphic.
+    fn stage_static(&mut self, bank: ImageBank, key: StaticGraphic, graphic: &TileChunk) {
+        let source = self.static_graphic(key, graphic);
+        self.waiting.push_back(ImageWrite::Replace(bank, source));
+    }
+
+    /// Share one copy of each static graphic for the lifetime of this publication.
+    ///
+    /// - `key` The identity of the graphic within the asset set.
+    /// - `graphic` The immutable source graphic.
+    ///
+    /// Returns the shared source buffer.
+    fn static_graphic(&mut self, key: StaticGraphic, graphic: &TileChunk) -> Arc<TileChunk> {
+        Arc::clone(self.static_graphics.entry(key).or_insert_with(|| Arc::new(graphic.clone())))
     }
 
     /// Stage the credits.
@@ -381,6 +418,22 @@ mod tests {
             Some(credit_tile(&assets, b'3'))
         );
         assert!(!images.accept(&assets, &mut cursor, false));
+    }
+
+    #[test]
+    fn recurring_image_updates_reuse_the_original_immutable_buffer() {
+        let assets = test_fixtures::mission_return_assets();
+        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let mut images = ImagePublication::seed(&assets, &world, 0, None);
+        let mut cursor = CursorPublication::default();
+
+        let old = Arc::clone(images.bank(ImageBank::Frigate).unwrap());
+        let variant = world.map.frigate_variant().unwrap_or(3);
+        for next in [(variant + 1) % 4, variant] {
+            images.stage_frame(&assets, vec![SpriteImageUpdate::Frigate(next)], |_| Vec::new(), 0);
+            assert!(images.accept(&assets, &mut cursor, true));
+        }
+        assert!(Arc::ptr_eq(&old, images.bank(ImageBank::Frigate).unwrap()));
     }
 
     #[test]
