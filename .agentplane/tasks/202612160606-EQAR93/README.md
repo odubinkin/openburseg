@@ -5,7 +5,7 @@ result_summary: "Completed the comparative native and Chromium performance bench
 status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on:
@@ -41,7 +41,7 @@ quality_review:
     - ".agentplane/tasks/202612160606-EQAR93/quality/20261216-070456263-recovery-context/evaluator-prompt.md"
     - ".agentplane/tasks/202612160606-EQAR93/quality/20261216-070456263-recovery-context/evaluator-opinion.md"
     - ".agentplane/tasks/202612160606-EQAR93/blueprint/resolved-snapshot.json"
-    - "target/refactoring-perf/results/summary.md"
+    - ".agentplane/tasks/202612160606-EQAR93/performance-report.md"
     - "target/refactoring-perf/results/summary.json"
     - "docs/specs/refactoring-01.md"
   findings:
@@ -78,7 +78,7 @@ events:
     to: "DONE"
     note: "Verified: all measured trials completed, matched the expected inputs and produced a checked local comparison with timing, memory and delivery limitations."
 doc_version: 3
-doc_updated_at: "2026-12-16T07:04:59.533Z"
+doc_updated_at: "2026-12-16T07:13:40.453Z"
 doc_updated_by: "CODER"
 description: "Run a 30-minute logical mission and comparative native and Chromium release measurements using isolated local archives and identical authored inputs."
 sections:
@@ -134,7 +134,8 @@ sections:
     - python3 target/refactoring-perf/frame-matrix.py
     - python3 target/refactoring-perf/history-protocol.py
     - python3 target/refactoring-perf/summarize.py
-    - Local output: target/refactoring-perf/results/summary.md, summary.json and frame-samples.csv.
+    - [Performance report](performance-report.md)
+    - Raw measurements are generated under the ignored `target/refactoring-perf/results/` directory as `summary.json` and `frame-samples.csv`.
     - Compared asset pack bytes, scripted frame inputs and history workload source across snapshots.
 
     Evidence:
@@ -222,7 +223,8 @@ Sources and commands:
 - python3 target/refactoring-perf/frame-matrix.py
 - python3 target/refactoring-perf/history-protocol.py
 - python3 target/refactoring-perf/summarize.py
-- Local output: target/refactoring-perf/results/summary.md, summary.json and frame-samples.csv.
+- [Performance report](performance-report.md)
+- Raw measurements are generated under the ignored `target/refactoring-perf/results/` directory as `summary.json` and `frame-samples.csv`.
 - Compared asset pack bytes, scripted frame inputs and history workload source across snapshots.
 
 Evidence:
