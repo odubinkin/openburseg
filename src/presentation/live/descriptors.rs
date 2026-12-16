@@ -6,7 +6,7 @@ pub(super) mod radar;
 pub(super) use radar::{radar_animation_frame, radar_graphic, radar_descriptors};
 use radar::radar_descriptors_at;
 
-use super::projection::{DescriptorId, DescriptorOrder, Priority, PulseSpec, SpritePass, UiRole, MISSION_DESCRIPTOR_CAPACITY};
+use super::projection::{DescriptorId, DescriptorOrder, Priority, PulseSpec, SpritePass, UiRole};
 use super::hud::HudBarHistory;
 use super::{bad, Camera, Point};
 use crate::{
@@ -660,7 +660,7 @@ pub(super) fn prepare_mission_order(
     let ui: Vec<_> = descriptors.iter()
         .filter(|d| matches!(d.id, DescriptorId::Ui(_)))
         .map(|d| (d.id, d.priority)).collect();
-    order.reconcile_bounded(&ui, MISSION_DESCRIPTOR_CAPACITY);
+    order.reconcile(&ui);
     order.append_preordered(descriptors.iter()
         .filter(|d| !matches!(d.id, DescriptorId::Ui(_)))
         .map(|d| d.id));
@@ -678,31 +678,12 @@ pub(super) fn project(
     descriptors: &[WorldDescriptor<'_>],
     order: &mut DescriptorOrder<DescriptorId>,
     pass: &mut SpritePass,
-    visited: Option<&mut Vec<UnitId>>,
-    emit: impl FnMut(&WorldDescriptor<'_>, SpritePiece, Point),
-) {
-    project_bounded(descriptors, order, pass, MISSION_DESCRIPTOR_CAPACITY, visited, emit);
-}
-
-/// Project the bounded.
-///
-/// - `descriptors` The descriptors used by this operation.
-/// - `order` The order to assign or inspect.
-/// - `pass` The pass to update.
-/// - `capacity` The capacity used by this operation.
-/// - `visited` The visited, if supplied.
-/// - `emit` The emit used by this operation.
-pub(super) fn project_bounded(
-    descriptors: &[WorldDescriptor<'_>],
-    order: &mut DescriptorOrder<DescriptorId>,
-    pass: &mut SpritePass,
-    capacity: usize,
     mut visited: Option<&mut Vec<UnitId>>,
     mut emit: impl FnMut(&WorldDescriptor<'_>, SpritePiece, Point),
 ) {
     let keys: Vec<_> = descriptors.iter().map(|d| (d.id, d.priority)).collect();
     let by_id: BTreeMap<_, _> = descriptors.iter().map(|d| (d.id, d)).collect();
-    let admitted = order.reconcile_bounded(&keys, capacity);
+    let admitted = order.reconcile(&keys);
     pass.retain_pulses(
         &admitted
             .iter()

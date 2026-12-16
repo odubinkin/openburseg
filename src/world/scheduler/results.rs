@@ -67,10 +67,8 @@ impl MissionSimulation {
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `flag` The flag used by this operation.
-    ///
-    /// Returns whether the admit result flag test or action succeeded.
-    pub(crate) fn admit_result_flag(&mut self, assets: &GameAssets, flag: &crate::campaign::FlagMotion) -> bool {
-        self.world.admit_result_flag(assets, flag)
+    pub(crate) fn admit_result_flag(&mut self, assets: &GameAssets, flag: &crate::campaign::FlagMotion) {
+        self.world.admit_result_flag(assets, flag);
     }
 
     /// Advance the result ceremony.

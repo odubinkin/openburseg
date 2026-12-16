@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 mod effects;
 mod spice;
-pub use effects::{MissionSprite, SpriteAnimation, MISSION_DESCRIPTOR_CAPACITY};
+pub use effects::{MissionSprite, SpriteAnimation};
 use effects::SpriteResidency;
 pub(super) use spice::packed_neighbor;
 
@@ -25,8 +25,8 @@ pub const SIDE: usize = 64;
 pub const CELL_COUNT: usize = SIDE * SIDE;
 /// Type alias for the shroud exterior used by map.
 pub(super) type ShroudExterior = [[bool; SIDE]; 2];
-/// Animation capacity used to bound this operation.
-const ANIMATION_CAPACITY: usize = 163;
+/// Concurrent animation load allowed to trigger construction terrain edits.
+const TERRAIN_ANIMATION_LIMIT: usize = 163;
 
 /// The two registration classes share a logical admission when both are
 /// present. Clearing one class can leave the other without a target.

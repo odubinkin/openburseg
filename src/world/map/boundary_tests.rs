@@ -152,7 +152,7 @@ fn scenario_concrete_clips_at_the_map_edge_and_wall_updates_preserve_protected_t
 }
 
 #[test]
-fn sprite_and_tile_animations_share_capacity_and_use_the_newest_timer() {
+fn overflow_sprite_animations_keep_terrain_admission_and_use_the_newest_timer() {
     let battlefield = test_fixtures::battlefield();
     let mission = test_fixtures::mission(House::Atreides, 5, vec![]);
     let mut map =
@@ -170,12 +170,15 @@ fn sprite_and_tile_animations_share_capacity_and_use_the_newest_timer() {
     assert!(map.sprite_animations().is_empty());
 
     cue.effect = 1;
-    for _ in 0..ANIMATION_CAPACITY - 1 {
+    for _ in 0..TERRAIN_ANIMATION_LIMIT - 1 {
         map.start_sprite_animation(&battlefield, cue);
     }
     cue.duration = Some(1);
     map.start_sprite_animation(&battlefield, cue);
-    assert_eq!(map.sprite_animations().len(), ANIMATION_CAPACITY);
+    assert_eq!(map.sprite_animations().len(), TERRAIN_ANIMATION_LIMIT);
+    cue.duration = Some(4);
+    map.start_sprite_animation(&battlefield, cue);
+    assert_eq!(map.sprite_animations().len(), TERRAIN_ANIMATION_LIMIT + 1);
     let before = *map.at(site);
     map.start_tile_animation(
         &battlefield,
@@ -193,7 +196,8 @@ fn sprite_and_tile_animations_share_capacity_and_use_the_newest_timer() {
     map.advance_sprite_animations(&battlefield, 0);
     assert_eq!(map.sprite_animations()[0].remaining, 2);
     assert_eq!(map.sprite_animations()[0].frame_index, 0);
-    let head = map.sprite_animations().last().unwrap();
+    let head = &map.sprite_animations()[TERRAIN_ANIMATION_LIMIT - 1];
+    assert_eq!(map.sprite_animations().last().unwrap().remaining, 3);
     assert_eq!(head.remaining, 5);
     assert_eq!(head.frame_index, 1);
     assert_eq!(head.owner, House::Harkonnen);

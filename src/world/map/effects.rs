@@ -1,6 +1,6 @@
 //! Native sprite-animation lifetime. AEDA/B224 use a source clip stream,
 //! newest-first logical list and one transition per elapsed interval.
-use super::{WorldMap, ANIMATION_CAPACITY};
+use super::{WorldMap, TERRAIN_ANIMATION_LIMIT};
 use crate::{
     battlefield::{
         sprites::{FieldImage, SharedSpriteBank, SharedSpriteImages, SpriteImageUpdate, SpritePriority},
@@ -11,9 +11,6 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-/// The shared mission budget includes eleven persistent interface roles.
-/// Modal screens have an independent budget; they do not own these seats.
-pub const MISSION_DESCRIPTOR_CAPACITY: usize = 208;
 /// Persistent UI count used to bound this operation.
 const PERSISTENT_UI_COUNT: usize = 11;
 
@@ -42,8 +39,8 @@ struct SpriteAdmission {
 }
 
 /// Admission is an event, not a property of the final rendered snapshot.
-/// A rejected object cannot appear merely because some other object exits
-/// before the next observation. Stable logical identities are never recycled.
+/// Drawing can occur multiple times per observation. Keep ordering and
+/// stable publication identities in the visual state.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct SpriteResidency {
     /// The admitted stored for this sprite residency.
@@ -95,12 +92,9 @@ impl SpriteResidency {
     /// - `identity` The identity used by this operation.
     /// - `key` The key or lookup key to resolve.
     ///
-    /// Returns the admit if it is available.
-    fn admit(&mut self, identity: MissionSprite, key: SpritePriority) -> Option<u64> {
+    /// Returns the new publication identity.
+    fn admit(&mut self, identity: MissionSprite, key: SpritePriority) -> u64 {
         debug_assert!(!self.admitted.contains_key(&identity));
-        if self.admitted.len() + PERSISTENT_UI_COUNT >= MISSION_DESCRIPTOR_CAPACITY {
-            return None;
-        }
         let publication = self.next_publication;
         self.next_publication += 1;
         let slot = self.released_slots.pop().unwrap_or(self.admitted.len() + PERSISTENT_UI_COUNT);
@@ -113,7 +107,7 @@ impl SpriteResidency {
         let at = self.order.iter().position(|id| key > self.keys[id])
             .unwrap_or(self.order.len());
         self.order.insert(at, identity);
-        Some(publication)
+        publication
     }
     /// Update the key.
     ///
@@ -166,6 +160,8 @@ pub struct SpriteAnimation {
     pub remaining: i16,
     /// Frame index recorded for this sprite animation.
     pub frame_index: usize,
+    /// Whether this visual effect counts against the existing terrain update rule.
+    pub(super) counts_for_terrain: bool,
 }
 
 impl WorldMap {
@@ -265,9 +261,8 @@ impl WorldMap {
     /// - `id` The identity of the structure involved in the operation.
     /// - `key` The key or lookup key to resolve.
     ///
-    /// Returns the admit building marker if it is available.
-    pub(in crate::world) fn admit_building_marker(&mut self, id: BuildingId, key: SpritePriority) -> Option<u64> {
-        self.sprite_residency.admit(MissionSprite::Marker(id), key)
+    pub(in crate::world) fn admit_building_marker(&mut self, id: BuildingId, key: SpritePriority) {
+        self.sprite_residency.admit(MissionSprite::Marker(id), key);
     }
 
     /// Update the building marker key.
@@ -304,16 +299,14 @@ impl WorldMap {
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `units` The units used by this operation.
     /// - `flag` The flag used by this operation.
-    ///
-    /// Returns whether the admit result flag test or action succeeded.
     pub(in crate::world) fn admit_result_flag(
         &mut self,
         assets: &crate::assets::GameAssets,
         units: &[Unit],
         flag: &crate::campaign::FlagMotion,
-    ) -> bool {
+    ) {
         self.refresh_field_keys(&assets.battlefield, units);
-        self.sprite_residency.admit(MissionSprite::ResultFlag, flag.priority(&assets.campaign.flag)).is_some()
+        self.sprite_residency.admit(MissionSprite::ResultFlag, flag.priority(&assets.campaign.flag));
     }
 
     /// Update the result flag.
@@ -401,6 +394,15 @@ impl WorldMap {
         self.sprite_residency.release(MissionSprite::Secondary(id));
     }
 
+    /// Count animations that participate in the terrain admission rule.
+    ///
+    /// Returns the count of concurrent sprite and construction animations
+    /// used to decide whether a construction animation can edit the map.
+    pub(super) fn terrain_animation_load(&self) -> usize {
+        self.construction_animations.len()
+            + self.sprite_animations.iter().filter(|a| a.counts_for_terrain).count()
+    }
+
     /// Start the sprite animation.
     ///
     /// - `battlefield` The terrain and battlefield art resources.
@@ -418,31 +420,26 @@ impl WorldMap {
         else {
             return;
         };
-        if frame.duration <= 0
-            || self.sprite_animations.len() + self.construction_animations.len()
-                >= ANIMATION_CAPACITY
-        {
+        if frame.duration <= 0 {
             return;
         }
         // The first successful AEDA insertion returns zero, although it
         // links an active node. AF64 therefore cannot change its duration.
-        let remaining = if self.sprite_animations.is_empty() {
-            frame.duration
-        } else {
+        let counts_for_terrain = self.terrain_animation_load() < TERRAIN_ANIMATION_LIMIT;
+        let remaining = if self.sprite_animations.iter().any(|a| a.counts_for_terrain) {
             cue.duration.map_or(frame.duration, |n| n as i16)
+        } else {
+            frame.duration
         };
         let id = self.next_sprite_animation;
         self.next_sprite_animation += 1;
         let slot = &battlefield.sprites.slots[usize::from(frame.id)];
         // The image upload precedes drawable allocation and survives its failure.
         self.sprite_residency.select_shared_image(frame.id);
-        let publication = slot.frame.as_ref().and_then(|image| {
+        let publication = slot.frame.as_ref().map(|image| {
             self.sprite_residency.admit(MissionSprite::Effect(id),
                 SpritePriority::for_frame(slot.class, cue.position.y, image))
         });
-        // When the source graphics pool is empty its raw return may alias
-        // non-descriptor memory. Keep the logical clip lifetime but do not
-        // fabricate a drawable identity or retry it at display time.
         self.sprite_animations.push(SpriteAnimation {
             id,
             publication,
@@ -452,6 +449,7 @@ impl WorldMap {
             slot: frame.id,
             remaining,
             frame_index: 0,
+            counts_for_terrain,
         });
     }
 
@@ -466,8 +464,9 @@ impl WorldMap {
     ) {
         // The signed nonpositive elapsed fallback reads the current head.
         let delta = if (elapsed as i16) <= 0 {
-            self.sprite_animations
-                .last()
+            self.sprite_animations.iter()
+                .rfind(|a| a.counts_for_terrain)
+                .or_else(|| self.sprite_animations.last())
                 .map_or(elapsed as i16, |a| a.remaining)
         } else {
             elapsed as i16
@@ -483,7 +482,7 @@ impl WorldMap {
                 return true;
             }
             let identity = MissionSprite::Effect(a.id);
-            let had_descriptor = residency.release(identity);
+            residency.release(identity);
             let Some(frame) = battlefield.animations.sprite_clips[usize::from(a.effect)]
                 .frames
                 .get(a.frame_index + 1)
@@ -497,11 +496,10 @@ impl WorldMap {
             }
             a.frame_index += 1;
             let slot = &battlefield.sprites.slots[usize::from(frame.id)];
-            a.publication = if had_descriptor {
-                residency.select_shared_image(frame.id);
-                slot.frame.as_ref().and_then(|image| residency.admit(identity,
-                    SpritePriority::for_frame(slot.class, a.position.y, image)))
-            } else { None };
+            residency.select_shared_image(frame.id);
+            a.publication = slot.frame.as_ref().map(|image| residency.admit(
+                identity, SpritePriority::for_frame(slot.class, a.position.y, image),
+            ));
             a.remaining = frame.duration;
             a.slot = frame.id;
             // B224's replacement descriptor receives owner zero, not
@@ -547,10 +545,8 @@ impl crate::world::World {
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `flag` The flag used by this operation.
-    ///
-    /// Returns whether the admit result flag test or action succeeded.
-    pub fn admit_result_flag(&mut self, assets: &crate::assets::GameAssets, flag: &crate::campaign::FlagMotion) -> bool {
-        self.map.admit_result_flag(assets, &self.units, flag)
+    pub fn admit_result_flag(&mut self, assets: &crate::assets::GameAssets, flag: &crate::campaign::FlagMotion) {
+        self.map.admit_result_flag(assets, &self.units, flag);
     }
 
     /// Change the live ordering key without relinking the resident.
@@ -600,7 +596,7 @@ mod tests {
         let generation = resident.publication(d).unwrap();
         assert!(resident.release(d));
         assert_eq!(resident.order, [c, a, b]);
-        assert!(resident.admit(d, key(50)).unwrap() > generation);
+        assert!(resident.admit(d, key(50)) > generation);
         assert_eq!(resident.order, [d, c, a, b]);
     }
 
@@ -712,7 +708,7 @@ mod tests {
     }
 
     #[test]
-    fn native_indicator_competes_with_fields_and_effects_before_display() {
+    fn crowded_effects_do_not_prevent_indicator_lifetime_or_visibility() {
         use crate::{
             mission::{FieldKind, Heading},
             presentation::live::{navigation::Navigation, observe_battlefield,
@@ -731,7 +727,7 @@ mod tests {
         }
         let cue = ImpactCue { effect: 21, position: Position::center(Cell { x: 28, y: 28 }),
             owner: House::Atreides, duration: None };
-        while w.map.sprite_residency.admitted.len() + PERSISTENT_UI_COUNT + 1 < MISSION_DESCRIPTOR_CAPACITY {
+        while w.map.sprite_residency.admitted.len() < 208 {
             w.map.start_sprite_animation(&assets.battlefield, cue);
         }
         w.set_building_repair(&assets, yard, true).unwrap();
@@ -739,7 +735,7 @@ mod tests {
         assert_eq!(first.0, Marker::Repair(3));
         assert_eq!(first.1, 7);
         w.map.start_sprite_animation(&assets.battlefield, cue);
-        assert!(w.map.sprite_animations.last().unwrap().publication.is_none());
+        assert!(w.map.sprite_animations.last().unwrap().publication.is_some());
         let mut timeline = SpriteTimeline::default();
         let camera = Camera::new(&w);
         let ctl = Control::default();
@@ -755,12 +751,7 @@ mod tests {
         assert!(w.published_building_indicator(yard).is_none());
         w.map.start_sprite_animation(&assets.battlefield, cue);
         assert!(w.map.sprite_animations.last().unwrap().publication.is_some());
-        w.show_building_indicator(&assets, yard, Marker::Ready(3));
-        assert!(w.published_building_indicator(yard).is_none());
         w.release_unit(&assets, reserve[0]).unwrap();
-        w.show_building_indicator(&assets, yard, Marker::Ready(3));
-        assert!(w.published_building_indicator(yard).is_none(), "refused marker must not retry");
-        w.clear_building_indicator_mode(yard, IndicatorMode::Ready);
         w.show_building_indicator(&assets, yard, Marker::Ready(3));
         let fresh = w.published_building_indicator(yard).unwrap();
         assert_eq!(fresh.1, 6);
@@ -825,7 +816,7 @@ mod tests {
     }
 
     #[test]
-    fn native_descriptor_admission_reserve_and_rejection_are_transactional() {
+    fn crowded_descriptors_keep_new_bodies_and_effects_and_release_by_identity() {
         use crate::{
             mission::{FieldKind, Heading},
             presentation::live::{
@@ -850,8 +841,7 @@ mod tests {
             effect, position: Position::center(site),
             owner: House::Atreides, duration: None,
         };
-        while w.map.sprite_residency.admitted.len() + PERSISTENT_UI_COUNT + 1
-            < MISSION_DESCRIPTOR_CAPACITY {
+        while w.map.sprite_residency.admitted.len() <= 208 {
             let previous = w.map.sprite_animations.len();
             w.map.start_sprite_animation(&assets.battlefield, cue(21));
             assert_eq!(w.map.sprite_animations.len(), previous + 1);
@@ -861,46 +851,23 @@ mod tests {
             &assets, House::Atreides, FieldKind::from_id(16).unwrap(),
             UnitLocation::Reserve, Heading::from_byte(0), &mut rng,
         ).unwrap().unwrap();
-        assert!(w.map.sprite_publication(MissionSprite::Secondary(h)).is_some());
-        assert_eq!(w.map.sprite_publication(MissionSprite::Body(h)), None);
+        let secondary = w.map.sprite_publication(MissionSprite::Secondary(h)).unwrap();
+        let body = w.map.sprite_publication(MissionSprite::Body(h)).unwrap();
+        assert!(body > secondary);
         assert_eq!(before.map.sprite_publication(MissionSprite::Secondary(h)), None);
-        assert_eq!(before.map.sprite_residency.admitted.len() + 1, w.map.sprite_residency.admitted.len());
-        // A missing secondary is a no-op even if its actor continues
-        // ticking an animation. Releasing a seat must not resurrect it.
-        let absent = w.create_transport_actor(
-            &assets, House::Atreides, FieldKind::from_id(16).unwrap(),
-            UnitLocation::Reserve, Heading::from_byte(0), &mut rng,
-        ).unwrap().unwrap();
-        assert_eq!(w.map.sprite_publication(MissionSprite::Secondary(absent)), None);
-        assert_eq!(w.map.sprite_publication(MissionSprite::Body(absent)), None);
-        let field = (16..48).flat_map(|y| (16..48).map(move |x| Cell { x, y }))
-            .find(|&c| w.map.at(c).building.is_none()
-                && w.map.at(c).unit.is_none() && matches!(w.map.spice_class(&assets, c), 8 | 9))
-            .expect("stock spice site");
-        w.units[absent.0].location = UnitLocation::Deployed(Position::center(field));
-        w.units[absent.0].order = crate::mission::Order::Return;
-        w.tick_unit_animation(&assets, absent).unwrap();
-        assert_eq!(w.unit(absent).unwrap().animation_frame, 1);
-        assert_eq!(w.unit(absent).unwrap().spice.terrain_sprite, Default::default());
-        w.units[absent.0].location = UnitLocation::Reserve;
-        w.release_unit(&assets, absent).unwrap();
+        assert_eq!(before.map.sprite_residency.admitted.len() + 2, w.map.sprite_residency.admitted.len());
+
         w.map.start_sprite_animation(&assets.battlefield, cue(6));
-        let rejected = w.map.sprite_animations.last().unwrap().id;
-        assert_eq!(w.map.sprite_publication(MissionSprite::Effect(rejected)), None);
+        let effect = w.map.sprite_animations.last().unwrap().id;
+        let effect_publication = w.map.sprite_publication(MissionSprite::Effect(effect)).unwrap();
         let freed = reserve[0];
-        let last_admitted = w.map.sprite_publication(MissionSprite::Secondary(h)).unwrap();
         w.release_unit(&assets, freed).unwrap();
         assert_eq!(w.map.sprite_publication(MissionSprite::Body(freed)), None);
         w.map.advance_sprite_animations(&assets.battlefield, 20);
-        let clip = w.map.sprite_animations.iter().find(|a| a.id == rejected).unwrap();
+        let clip = w.map.sprite_animations.iter().find(|a| a.id == effect).unwrap();
         assert_eq!(clip.frame_index, 1);
-        assert_eq!(clip.publication, None);
-        assert_eq!(w.map.sprite_publication(MissionSprite::Body(h)), None);
-        let next = w.create_transport_actor(
-            &assets, House::Atreides, tank, UnitLocation::Reserve,
-            Heading::from_byte(0), &mut rng,
-        ).unwrap().unwrap();
-        assert!(w.map.sprite_publication(MissionSprite::Body(next)).unwrap() > last_admitted);
+        assert!(clip.publication.unwrap() > effect_publication);
+        assert_eq!(w.map.sprite_publication(MissionSprite::Body(h)), Some(body));
         let mut timeline = SpriteTimeline::default();
         observe_battlefield(
             &assets, &w, Camera::new(&w), &Control::default(), &Navigation::new((0, 0)),
@@ -908,9 +875,8 @@ mod tests {
         );
         let order = timeline.retained_order();
         assert!(order.contains(DescriptorId::UnitSecondary(h)));
-        assert!(!order.contains(DescriptorId::UnitBody(h)));
-        assert!(!order.contains(DescriptorId::Effect(rejected, 1)));
-        assert!(order.contains(DescriptorId::UnitBody(next)));
+        assert!(order.contains(DescriptorId::UnitBody(h)));
+        assert!(order.contains(DescriptorId::Effect(effect, 1)));
         w.release_unit(&assets, h).unwrap();
         assert_eq!(w.map.sprite_publication(MissionSprite::Secondary(h)), None);
         w.map.remove_animations_at(site);
@@ -919,7 +885,7 @@ mod tests {
     }
 
     #[test]
-        fn native_sprite_lifetime_capacity_and_rendering() {
+        fn native_sprite_lifetime_and_rendering() {
         use crate::battlefield::animation::{Clip, Keyframe};
         let mut assets = crate::test_fixtures::assets();
         let clip = |frames: &[(u16, i16)]| Clip {
@@ -984,14 +950,11 @@ mod tests {
         w.map.advance_sprite_animations(b, 1);
         assert!(w.map.sprite_animations().is_empty());
 
-        let tile_count = w.map.construction_animations.len();
-        for _ in 0..ANIMATION_CAPACITY + 1 {
+        for _ in 0..TERRAIN_ANIMATION_LIMIT + 1 {
             w.map.start_sprite_animation(b, cue(21, cell, None));
         }
-        assert_eq!(
-            w.map.sprite_animations().len() + tile_count,
-            ANIMATION_CAPACITY
-        );
+        assert_eq!(w.map.sprite_animations().len(), TERRAIN_ANIMATION_LIMIT + 1);
+        assert_eq!(w.map.terrain_animation_load(), TERRAIN_ANIMATION_LIMIT);
         w.map.remove_animations_at(cell);
         assert!(w.map.sprite_animations().is_empty());
     }

@@ -7,11 +7,6 @@ use crate::{
 
 use std::collections::BTreeMap;
 
-/// The logical mission list retains at most 208 descriptor identities.
-pub use crate::world::map::MISSION_DESCRIPTOR_CAPACITY;
-/// Original product/Starport logical descriptor allocation capacity.
-pub const MODAL_DESCRIPTOR_CAPACITY: usize = 32;
-
 /// Shared with simulation-owned allocation, not a display-time sort key.
 pub use crate::battlefield::sprites::SpritePriority as Priority;
 
@@ -162,16 +157,6 @@ impl<K: Copy + Ord> DescriptorOrder<K> {
     ///
     /// Returns the reconcile.
     pub fn reconcile(&mut self, descriptors: &[(K, Priority)]) -> &[K] {
-        self.reconcile_bounded(descriptors, usize::MAX)
-    }
-    /// Existing nodes remain resident; exhaustion rejects new allocations
-    /// rather than truncating the priority-sorted list or evicting a node.
-    ///
-    /// - `descriptors` The descriptors used by this operation.
-    /// - `capacity` The capacity used by this operation.
-    ///
-    /// Returns the bounded.
-    pub fn reconcile_bounded(&mut self, descriptors: &[(K, Priority)], capacity: usize) -> &[K] {
         let mut keys: BTreeMap<_, _> = descriptors
             .iter()
             .map(|&(id, priority)| (id, (priority, false)))
@@ -185,9 +170,6 @@ impl<K: Copy + Ord> DescriptorOrder<K> {
             }
         });
         for &(id, key) in descriptors {
-            if self.ids.len() >= capacity {
-                break;
-            }
             let (_, admitted) = keys.get_mut(&id).expect("descriptor has an index entry");
             if *admitted {
                 continue;
@@ -507,34 +489,24 @@ mod tests {
     }
 
     #[test]
-    fn native_modal_capacity_retains_allocated_nodes_and_reuses_releases() {
+    fn modal_reconciliation_keeps_all_descriptors_and_stable_order() {
         let mut order = DescriptorOrder::default();
-        let mut descriptors: Vec<_> = (0..MODAL_DESCRIPTOR_CAPACITY + 1)
+        let mut descriptors: Vec<_> = (0..40)
             .map(|i| (i, Priority::new(i as u8, 0, 0)))
             .collect();
-        let full = order.reconcile_bounded(&descriptors, MODAL_DESCRIPTOR_CAPACITY);
-        assert_eq!(full.len(), MODAL_DESCRIPTOR_CAPACITY);
-        assert!(!full.contains(&MODAL_DESCRIPTOR_CAPACITY));
-        let retained = full.to_vec();
+        let retained = order.reconcile(&descriptors).to_vec();
+        assert_eq!(retained.len(), 40);
+        assert!(retained.contains(&39));
+
         descriptors[0].1 = Priority::new(255, 0, 0);
-        assert_eq!(
-            order.reconcile_bounded(&descriptors, MODAL_DESCRIPTOR_CAPACITY),
-            retained
-        );
+        assert_eq!(order.reconcile(&descriptors), retained);
         descriptors.remove(1);
-        let next = order.reconcile_bounded(&descriptors, MODAL_DESCRIPTOR_CAPACITY);
-        assert_eq!(next.len(), MODAL_DESCRIPTOR_CAPACITY);
-        assert!(next.contains(&MODAL_DESCRIPTOR_CAPACITY));
-        assert!(!next.contains(&1));
+        descriptors.push((41, Priority::new(128, 0, 0)));
+        let updated = order.reconcile(&descriptors);
+        assert!(updated.contains(&41));
         assert_eq!(
-            next.iter()
-                .copied()
-                .filter(|&id| id != MODAL_DESCRIPTOR_CAPACITY)
-                .collect::<Vec<_>>(),
-            retained
-                .into_iter()
-                .filter(|&id| id != 1)
-                .collect::<Vec<_>>()
+            updated.iter().copied().filter(|&id| id != 41).collect::<Vec<_>>(),
+            retained.into_iter().filter(|&id| id != 1).collect::<Vec<_>>(),
         );
     }
 
@@ -560,12 +532,11 @@ mod tests {
         assert!(modal.latest.is_empty());
         assert_eq!(modal.selection_blink(), None);
         let mut modal_order = modal.retained_order();
-        modal_order.reconcile_bounded(
+        modal_order.reconcile(
             &[(
                 DescriptorId::Modal(ModalRole::Cursor),
                 Priority::new(255, 0, 0),
             )],
-            MODAL_DESCRIPTOR_CAPACITY,
         );
         let modal_pass = modal.begin(3);
         modal.commit_order(3, modal_pass, modal_order);

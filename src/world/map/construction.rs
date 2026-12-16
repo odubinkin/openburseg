@@ -240,7 +240,7 @@ impl WorldMap {
         frame: crate::battlefield::animation::Keyframe,
     ) {
         self.construction_animations.retain(|a| a.origin != origin);
-        if self.construction_animations.len() + self.sprite_animations.len() >= ANIMATION_CAPACITY {
+        if self.terrain_animation_load() >= TERRAIN_ANIMATION_LIMIT {
             return;
         }
         self.paint_construction_frame(battlefield, origin, &footprint, frame.id);

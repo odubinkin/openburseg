@@ -2,10 +2,10 @@
 //! retained descriptor order, not the suspended mission's object list.
 use super::{
     bad, blit_world_piece,
-    descriptors::{credit_tiles, project_bounded, WorldDescriptor},
+    descriptors::{credit_tiles, project, WorldDescriptor},
     hud::HudBarHistory,
     product_icon_palette,
-    projection::{DescriptorId, ModalRole, SpriteTimeline, MODAL_DESCRIPTOR_CAPACITY},
+    projection::{DescriptorId, ModalRole, SpriteTimeline},
     MissionFrames, Point, Raster, TerrainSnapshot, HEIGHT, WIDTH,
 };
 use crate::{
@@ -267,11 +267,10 @@ impl ModalProjection {
         }
         let mut order = self.timeline.retained_order();
         let mut pass = self.timeline.begin(tick);
-        project_bounded(
+        project(
             &descriptors,
             &mut order,
             &mut pass,
-            MODAL_DESCRIPTOR_CAPACITY,
             None,
             |_, _, _| {},
         );
@@ -374,7 +373,7 @@ pub(super) fn collect<'a>(
     if grid.len() > slots.len() {
         return Err(bad("modal grid capacity")); // coverage-exclude: The grids cap entries at the fixed number of slots required by the loader.
     }
-    let mut out = Vec::with_capacity(MODAL_DESCRIPTOR_CAPACITY);
+    let mut out = Vec::new();
     // Original allocation order: credit, cursor, ordinary power, icons,
     // labels, Starport animation pair, and the hidden damage mosaic.
     out.push(descriptor(
@@ -593,11 +592,10 @@ pub fn modal_piece_trace(
     let mut order = projection.timeline.retained_order();
     let mut pass = projection.timeline.begin(tick);
     let mut pieces = Vec::new();
-    project_bounded(
+    project(
         &descriptors,
         &mut order,
         &mut pass,
-        MODAL_DESCRIPTOR_CAPACITY,
         None,
         |d, p, xy| {
             let DescriptorId::Modal(role) = d.id else {
@@ -635,11 +633,10 @@ pub(super) fn paint(
     let mut order = state.timeline.retained_order();
     let mut pass = state.timeline.begin(tick);
     let mut occupied = vec![false; WIDTH * HEIGHT];
-    project_bounded(
+    project(
         descriptors,
         &mut order,
         &mut pass,
-        MODAL_DESCRIPTOR_CAPACITY,
         None,
         |d, p, xy| {
             if let Some(g) = d.graphic.as_deref() {

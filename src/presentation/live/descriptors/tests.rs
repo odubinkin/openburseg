@@ -259,9 +259,9 @@ fn crowded_projection_preserves_ui_priority_and_geometry_only_publication() {
             11
         );
         let frame = &assets.live.radar_cursor_frame;
-        // Exercise descriptor admission with more pieces than the old
-        // sprite limit while keeping the interface ahead of the effects.
-        for i in 0..(MISSION_DESCRIPTOR_CAPACITY as u64 + 16) {
+        // Render more descriptors than the original display admitted
+        // while keeping the interface ahead of the effects.
+        for i in 0..224 {
             descriptors.push(WorldDescriptor::new(
                 DescriptorId::Effect(10000 + i, 0),
                 frame,
@@ -286,12 +286,9 @@ fn crowded_projection_preserves_ui_priority_and_geometry_only_publication() {
             .iter()
             .map(|d| (d.id, d.priority))
             .collect::<Vec<_>>();
-        let admitted = order.reconcile_bounded(&keys, MISSION_DESCRIPTOR_CAPACITY);
-        assert_eq!(admitted.len(), MISSION_DESCRIPTOR_CAPACITY);
-        assert!(!admitted.contains(&DescriptorId::Effect(
-            10000 + MISSION_DESCRIPTOR_CAPACITY as u64,
-            0
-        )));
+        let admitted = order.reconcile(&keys);
+        assert_eq!(admitted.len(), descriptors.len());
+        assert!(admitted.contains(&DescriptorId::Effect(10223, 0)));
         let ui = trace
             .iter()
             .filter(|(id, _, _)| matches!(id, DescriptorId::Ui(_)))
