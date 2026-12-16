@@ -1,10 +1,11 @@
 ---
 id: "202612160839-VCS9QH"
 title: "Freeze the one-byte random range contract"
-status: "DOING"
+result_summary: "Pinned the one-byte wrapping range mapping before changing random searches."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "511073f9e9a0; exhaustive and draw-accounting tests; native replay; full suite and browser smoke"
   findings:
     - "The independent exhaustive proof covers all byte and bound combinations. Production still samples one byte per range. No generator or search behavior changed in this revision."
-commit: null
+commit:
+  hash: "511073f9e9a08c4bbe3da04edbfef28f96251bf0"
+  message: "🧩 VCS9QH code: pin the one-byte wrapping range contract"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Exhaustive range results, single-byte draws, native replay and complete suites passed."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Exhaustive 16,777,216 input comparison, degenerate and wrapping range draw accounting, native replay and Starport checks passed. Source checker, workspace, graphical host, ignored extractor, public browser and full local suite passed with 702 library and 81 host tests. The legacy generator and native checkpoints are unchanged."
+  -
+    type: "status"
+    at: "2026-12-16T10:42:13.798Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Exhaustive range results, single-byte draws, native replay and complete suites passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T10:42:10.517Z"
+doc_updated_at: "2026-12-16T10:42:13.799Z"
 doc_updated_by: "CODER"
 description: "Compare the production mapping against the pre-change mask algorithm for every byte and bound combination, with complete draw accounting and no change to the legacy stream."
 sections:
