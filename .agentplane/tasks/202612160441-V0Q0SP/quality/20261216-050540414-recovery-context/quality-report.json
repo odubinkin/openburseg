@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160441-V0Q0SP",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T05:05:40.414Z",
+  "verdict": "pass",
+  "summary": "Worklet streams preserve ordered samples and bank changes.",
+  "evaluated_sha": "a4b5383b8bd48e9e62cf083d1c49662b167b1aac",
+  "blueprint_digest": "cadcdba328d6ae149d01448a51689078f5f7a8600e1bf062d4f44dab8e016ec1",
+  "findings": [
+    "The native full suite passed and Chromium used a worklet for every bank with audible FM and PCM."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160441-V0Q0SP/README.md",
+    "web/audio-worklet.js",
+    "a4b5383b8bd48e9e62cf083d1c49662b167b1aac"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
