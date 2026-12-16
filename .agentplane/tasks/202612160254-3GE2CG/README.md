@@ -4,7 +4,7 @@ title: "Restore the mouse pointer and retain offscreen hover"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -25,6 +25,24 @@ verification:
   updated_by: "CODER"
   note: "All 77 graphical host tests pass with local assets. Source and patch checks passed, and the macOS and WebAssembly targets compiled."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T03:02:10.921Z"
+  updated_by: "EVALUATOR"
+  note: "The host preserves its last in-picture pointer, and uses the system arrow when the gameplay cursor is absent or the pointer leaves the picture."
+  evaluated_sha: "e9f488dd55fc5d365a849394f23be32a499463ec"
+  blueprint_digest: "bf158bc03a7515c7c307dc4b0627b3337dbc0aff833b0dd43c56df21694ed05e"
+  evidence_refs:
+    - ".agentplane/tasks/202612160254-3GE2CG/README.md"
+    - ".agentplane/tasks/202612160254-3GE2CG/quality/20261216-030210921-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612160254-3GE2CG/quality/20261216-030210921-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612160254-3GE2CG/quality/20261216-030210921-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612160254-3GE2CG/blueprint/resolved-snapshot.json"
+    - "e9f488dd55fc5d365a849394f23be32a499463ec"
+    - "77 graphical host tests passed with --include-ignored"
+    - "macOS build and WebAssembly host check passed"
+  findings:
+    - "The asset-backed tests cover continued edge scrolling, restored tracking on reentry, blocked outside clicks, and pointer visibility in ordinary, targeting, and construction modes."
 commit: null
 comments:
   -
