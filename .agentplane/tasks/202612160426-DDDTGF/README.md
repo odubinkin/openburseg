@@ -1,10 +1,11 @@
 ---
 id: "202612160426-DDDTGF"
 title: "Audit runtime and plan refactoring"
-status: "DOING"
+result_summary: "Prioritized runtime refactoring and platform constraints with 41 checked references."
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 10
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -40,11 +41,16 @@ quality_review:
     - "node .agentplane/policy/check-routing.mjs"
   findings:
     - "The spec distinguishes retained identity semantics and display-only limits, marks performance claims as hypotheses and defines rollback conditions."
-commit: null
+commit:
+  hash: "c18d1add690c5d5fecd0b38fd378e2d2aa2e262f"
+  message: "📝 DDDTGF docs: prioritize mission and presentation refactoring"
 comments:
   -
     author: "DOCS"
     body: "Start: Trace source and test evidence for the approved refactoring plan."
+  -
+    author: "DOCS"
+    body: "Verified: Reviewed the refactoring plan, source references, routing and workspace checks."
 events:
   -
     type: "status"
@@ -71,8 +77,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Documented prioritized runtime refactoring, platform limits and acceptance tests with 41 checked source references."
+  -
+    type: "status"
+    at: "2026-12-16T04:30:40.929Z"
+    author: "DOCS"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Reviewed the refactoring plan, source references, routing and workspace checks."
 doc_version: 3
-doc_updated_at: "2026-12-16T04:30:32.054Z"
+doc_updated_at: "2026-12-16T04:30:40.930Z"
 doc_updated_by: "DOCS"
 description: "Document code risks, legacy platform constraints and a staged verification plan in docs/specs/refactoring-01.md."
 sections:
