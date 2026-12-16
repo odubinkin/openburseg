@@ -132,7 +132,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         std::fs::File::open(&args[1])?
             .take(bundle::MAX_BUNDLE_BYTES as u64 + 1)
             .read_to_end(&mut bytes)?;
-        GameAssets::load_from(&bundle::decode(&bytes)?)?
+        GameAssets::load_from(&bundle::index(&bytes)?)?
     } else {
         GameAssets::load(&args[1])?
     };

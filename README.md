@@ -238,7 +238,8 @@ python3 tools/pack_local.py
 ```
 
 Open <http://127.0.0.1:8000> and select `target/local-assets/assets.pack` using
-the file picker. The browser reads the file on your device. A keyboard or
-pointer gesture activates audio. Keep the pack outside the served directory.
+the file picker. The browser validates the pack and reads its named resources
+from a single local file buffer. A keyboard or pointer gesture activates audio.
+Keep the pack outside the served directory.
 For custom paths, use `--output` and pass the distribution path as `--web-root`
 to the pack command.

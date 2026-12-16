@@ -42,7 +42,7 @@ pub(super) async fn select() -> GameAssets {
                 let mut bytes = vec![0; length as usize];
                 // The import copies synchronously and does not retain the pointer.
                 if unsafe { openburseg_pack_copy(bytes.as_mut_ptr(), length) } == 1 {
-                    let assets = bundle::decode(&bytes)
+                    let assets = bundle::index(&bytes)
                         .and_then(|resources| GameAssets::load_from(&resources));
                     if let Ok(assets) = assets {
                         unsafe { openburseg_pack_complete(1) };

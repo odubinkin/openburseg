@@ -1,6 +1,39 @@
-//! Portable named-resource archive for asynchronous browser delivery.
+//! Portable named-resource archive for local browser loading and offline validation.
 //! The format contains individual extracted resources, not an address space.
-use super::{AssetError, MemoryAssets, Result};
+use super::{AssetError, AssetSource, MemoryAssets, Result, validate_path};
+use std::{borrow::Cow, collections::BTreeMap};
+
+/// Validated asset names and payloads borrowed from a single pack.
+#[derive(Debug)]
+pub struct Bundle<'a> {
+    /// Named resource slices in the original archive buffer.
+    files: BTreeMap<&'a str, &'a [u8]>,
+}
+
+impl AssetSource for Bundle<'_> {
+    /// Copy a resource when the caller needs an owned buffer.
+    ///
+    /// - `relative` The asset name in the archive.
+    ///
+    /// Returns the resource contents or a source error.
+    fn resource(&self, relative: &str) -> Result<Vec<u8>> {
+        self.resource_bytes(relative).map(Cow::into_owned)
+    }
+
+    /// Read a resource without copying its payload.
+    ///
+    /// - `relative` The asset name in the archive.
+    ///
+    /// Returns a borrowed slice or a source error.
+    fn resource_bytes(&self, relative: &str) -> Result<Cow<'_, [u8]>> {
+        validate_path(relative)?;
+        self.files
+            .get(relative)
+            .copied()
+            .map(Cow::Borrowed)
+            .ok_or_else(|| AssetError::missing(relative))
+    }
+}
 
 /// Magic used by bundle.
 pub const MAGIC: &[u8; 8] = b"D2PACK1\0";
@@ -45,7 +78,22 @@ fn long(bytes: &mut &[u8]) -> Result<u32> {
 /// - `bytes` The byte sequence to read, copy, or interpret.
 ///
 /// Returns the bundle on success, or the error that prevented it from being created.
-pub fn decode(mut bytes: &[u8]) -> Result<MemoryAssets> {
+pub fn decode(bytes: &[u8]) -> Result<MemoryAssets> {
+    let bundle = index(bytes)?;
+    let files = bundle
+        .files
+        .into_iter()
+        .map(|(name, payload)| (name.to_owned(), payload.to_vec()))
+        .collect();
+    Ok(MemoryAssets { files })
+}
+
+/// Validate a pack and index the resources inside its backing slice.
+///
+/// - `bytes` The original archive retained by the caller.
+///
+/// Returns the borrowed bundle, or the first validation error in archive order.
+pub fn index(mut bytes: &[u8]) -> Result<Bundle<'_>> {
     if bytes.len() > MAX_BUNDLE_BYTES || take(&mut bytes, MAGIC.len())? != MAGIC {
         return Err(bad("size or signature"));
     }
@@ -53,7 +101,7 @@ pub fn decode(mut bytes: &[u8]) -> Result<MemoryAssets> {
     if count == 0 || count > MAX_FILES {
         return Err(bad("file count"));
     }
-    let mut assets = MemoryAssets::default();
+    let mut files = BTreeMap::new();
     for _ in 0..count {
         let name_len = usize::from(u16::from_le_bytes(take(&mut bytes, 2)?.try_into().unwrap()));
         let len = long(&mut bytes)? as usize;
@@ -62,12 +110,16 @@ pub fn decode(mut bytes: &[u8]) -> Result<MemoryAssets> {
         }
         let name =
             std::str::from_utf8(take(&mut bytes, name_len)?).map_err(|_| bad("entry name"))?;
-        assets.insert(name.to_owned(), take(&mut bytes, len)?.to_vec())?;
+        let payload = take(&mut bytes, len)?;
+        validate_path(name)?;
+        if files.insert(name, payload).is_some() {
+            return Err(AssetError::invalid(format!("duplicate asset: {name}")));
+        }
     }
     if !bytes.is_empty() {
         return Err(bad("trailing data"));
     }
-    Ok(assets)
+    Ok(Bundle { files })
 }
 #[cfg(test)]
 mod tests {
@@ -98,6 +150,50 @@ mod tests {
         extra.push(0);
         assert!(decode(&extra).is_err());
     }
+    #[test]
+    fn indexed_resources_borrow_the_archive_and_keep_owned_reads() {
+        let name = "authored/example.tab";
+        let bytes = bundle(&[(name, b"training record"), ("authored/empty", b"")]);
+        let bundle = index(&bytes).unwrap();
+        let Cow::Borrowed(payload) = bundle.resource_bytes(name).unwrap() else {
+            panic!("indexed resource did not borrow the archive");
+        };
+        let offset = MAGIC.len() + 4 + 2 + 4 + name.len();
+        assert!(std::ptr::eq(
+            payload,
+            &bytes[offset..offset + payload.len()]
+        ));
+        assert_eq!(bundle.resource(name).unwrap(), b"training record");
+        assert!(bundle.resource_bytes("authored/empty").unwrap().is_empty());
+        assert!(
+            bundle
+                .resource_bytes("../example.tab")
+                .unwrap_err()
+                .to_string()
+                .contains("invalid resource path")
+        );
+        assert!(
+            bundle
+                .resource_bytes("authored/missing")
+                .unwrap_err()
+                .to_string()
+                .contains("authored/missing")
+        );
+    }
+
+    #[test]
+    fn truncated_payload_precedes_path_and_duplicate_validation() {
+        let mut unsafe_path = bundle(&[("../unsafe", b"x")]);
+        let mut duplicate = bundle(&[("a", b"one"), ("a", b"x")]);
+        for bytes in [&mut unsafe_path, &mut duplicate] {
+            bytes.pop();
+            let borrowed = index(bytes).unwrap_err().to_string();
+            let owned = decode(bytes).unwrap_err().to_string();
+            assert_eq!(borrowed, owned);
+            assert!(borrowed.contains("truncated entry"));
+        }
+    }
+
     #[test]
     fn rejects_unsafe_names_and_duplicates() {
         for n in ["../x", "/x", "a//b", "a\\b", "", "a\0b"] {
