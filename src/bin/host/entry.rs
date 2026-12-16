@@ -106,7 +106,6 @@ impl Host {
             self.shown_panel = None;
             self.panel_fade = None;
             self.panel_palette_pending = false;
-            self.panel_opening_waits = 0;
             self.return_loading = None;
             self.ordinary_panel = None;
             self.ordinary_edges = 0;

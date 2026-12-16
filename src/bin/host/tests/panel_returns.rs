@@ -31,12 +31,12 @@ fn a_blanked_panel_opening_drains_outgoing_image_writes_before_loading() {
         ..Default::default()
     };
     for _ in 0..150 {
-        if host.panel_fade.as_ref().is_some_and(RasterFade::finished) {
+        if host.panel_fade.as_ref().is_some_and(|panel| panel.fade.finished()) {
             break;
         }
         observe(&mut host, frame);
     }
-    assert!(host.panel_fade.as_ref().unwrap().finished());
+    assert!(host.panel_fade.as_ref().unwrap().fade.finished());
     let assets = &host.assets;
     let frames = &mut host.sprite_frames;
     host.simulation.project_mission_reveal(|world, credits, _| {
@@ -47,13 +47,14 @@ fn a_blanked_panel_opening_drains_outgoing_image_writes_before_loading() {
         }
         frames.observe_battlefield(assets, world, credits);
     });
-    let loading_waits = host.panel_opening_waits;
+    let phase = host.panel_fade.as_ref().unwrap().phase;
+    assert!(matches!(phase, panel_transition::PanelFadePhase::Opening { waits: 1.. }));
     let before = host.simulation.display_tick();
     host.fade_clock.clear();
     observe(&mut host, frame);
     assert_eq!(host.simulation.display_tick(), before + 1);
-    assert_eq!(host.panel_opening_waits, loading_waits);
-    assert!(host.panel_fade.as_ref().unwrap().finished());
+    assert!(host.panel_fade.as_ref().unwrap().phase == phase);
+    assert!(host.panel_fade.as_ref().unwrap().fade.finished());
     assert_eq!(host.simulation.tick(), gameplay_tick);
     for _ in 0..100 {
         if host.panel_fade.is_none() {

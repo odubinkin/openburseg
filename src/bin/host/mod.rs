@@ -32,6 +32,7 @@ mod entry;
 mod gameplay;
 #[cfg(all(target_os = "macos", not(test)))]
 mod macos_pointer;
+mod panel_transition;
 mod pointer;
 mod results;
 mod screens;
@@ -44,10 +45,8 @@ struct Host {
     return_loading: Option<MissionReturnLoading>,
     /// Whether the first panel observation still needs to show its palette.
     panel_palette_pending: bool,
-    /// Pending hidden observations before publishing a panel.
-    panel_opening_waits: usize,
     /// Active palette transition between the battlefield and structure panel.
-    panel_fade: Option<RasterFade>,
+    panel_fade: Option<panel_transition::PanelFade>,
     /// Producer whose panel is currently visible.
     shown_panel: Option<BuildingId>,
     /// Accumulator for mission entry observations.
@@ -278,8 +277,7 @@ async fn start(
     let mission_entry = direct.then(|| MissionEntry::new(last_palette, true));
     let entry_clock = FrameClock::default();
     let shown_panel = None;
-    let panel_fade: Option<RasterFade> = None;
-    let panel_opening_waits = 0;
+    let panel_fade = None;
     let panel_palette_pending = false;
     let return_loading: Option<MissionReturnLoading> = None;
     let fade_clock = FrameClock::default();
@@ -350,7 +348,6 @@ async fn start(
         entry_clock,
         shown_panel,
         panel_fade,
-        panel_opening_waits,
         panel_palette_pending,
         return_loading,
         fade_clock,

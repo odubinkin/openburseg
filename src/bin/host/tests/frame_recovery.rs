@@ -288,11 +288,13 @@ fn unreadable_battlefield_stops_both_directions_of_the_panel_transition() {
             let (id, origin) = (yard.id, yard.origin);
             open_panel(&mut host, id, origin);
         }
-        host.panel_fade = Some(RasterFade::new(
-            host.last_live.clone(),
-            host.last_palette,
-            direction,
-        ));
+        host.panel_fade = Some(panel_transition::PanelFade {
+            phase: match direction {
+                FadeDirection::Black => panel_transition::PanelFadePhase::Opening { waits: 0 },
+                FadeDirection::Reveal => panel_transition::PanelFadePhase::Revealing,
+            },
+            fade: RasterFade::new(host.last_live.clone(), host.last_palette, direction),
+        });
         host.assets.battlefield.metatiles.clear();
         let tick = host.simulation.tick();
         let input = graphics::Frame {
@@ -526,12 +528,10 @@ fn an_unconfirmed_panel_reveal_halts_without_resuming_the_actor_pass() {
     let random = host.simulation.random();
     host.control.panel = None;
     host.shown_panel = None;
-    host.panel_fade = Some(RasterFade::with_delay(
-        host.last_live.clone(),
-        host.last_palette,
-        FadeDirection::Reveal,
-        1,
-    ));
+    host.panel_fade = Some(panel_transition::PanelFade {
+        phase: panel_transition::PanelFadePhase::Revealing,
+        fade: RasterFade::with_delay(host.last_live.clone(), host.last_palette, FadeDirection::Reveal, 1),
+    });
     let frame = graphics::Frame {
         elapsed: 0.080,
         ..Default::default()

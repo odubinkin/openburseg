@@ -1,6 +1,7 @@
 //! Mission frame input, production panels, simulation, and presentation.
 
 use super::*;
+use panel_transition::{PanelFade, PanelFadePhase, PanelFrameState};
 use pointer::battlefield_cursor_visible;
 
 impl Host {
@@ -26,200 +27,13 @@ impl Host {
             mouse_inside: inside,
             ..
         } = view;
-        // Source modal transitions suspend all normal input, simulation,
-        // credit and idle RNG work while still observing display interrupts.
-        let mut switch_ready = false;
-        let mut transition_only = false;
+        let transition = match self.step_panel_transition(frame_time, view).await {
+            Ok(transition) => transition,
+            Err(flow) => return flow,
+        };
+        let switch_ready = transition == PanelFrameState::SwitchReady;
         let mut published_panel_entry = false;
-        if let Some(load) = self.return_loading.as_mut() {
-            self.fade_clock.add_frame(frame_time);
-            while self.fade_clock.take_tick() {
-                if load.mission_assets_starting() {
-                    if self
-                        .simulation
-                        .prepare_loaded_panel_reveal(&self.assets, &mut self.control)
-                    {
-                        self.sprite_frames.hide_panel_restriction();
-                    }
-                    if self
-                        .shown_panel
-                        .and_then(|id| self.simulation.world().building(id))
-                        .is_some_and(|building| building.kind.id() == 11)
-                    {
-                        self.sprite_frames.refresh_cursor(
-                            &self.assets,
-                            self.simulation.world(),
-                            self.camera,
-                            &self.control,
-                            &self.navigation,
-                        );
-                    }
-                }
-                if self.sprite_frames.observe_return_loading(
-                    load,
-                    &self.assets,
-                    &mut self.simulation,
-                    &self.control,
-                    &mut self.camera,
-                    &mut self.navigation,
-                    Some([
-                        gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D]),
-                        gameplay_directions([
-                            KeyCode::Up,
-                            KeyCode::Down,
-                            KeyCode::Left,
-                            KeyCode::Right,
-                        ]),
-                    ]),
-                ) {
-                    switch_ready = true;
-                    break;
-                }
-            }
-            for command in self.simulation.take_sound_commands() { // coverage-exclude-start: The closing fade interrupts and drains audio before loading starts. Loading only advances display interrupts and never queues a cue.
-                self.audio.accept(command);
-            }
-            // coverage-exclude-end
-            if !switch_ready {
-                clear_background(BLACK);
-                view.finish_frame(false).await;
-                return FrameFlow::Next;
-            }
-            self.return_loading = None;
-            self.modal_projection = None;
-            self.fade_clock.clear();
-            transition_only = true;
-        }
-        if let Some(fade) = self.panel_fade.as_mut() {
-            self.fade_clock.add_frame(frame_time);
-            let mut finished = false;
-            let mut outgoing_updated = false;
-            let entering = fade.direction() == FadeDirection::Black && self.control.panel.is_some();
-            while self.fade_clock.take_tick() {
-                if entering && fade.finished() {
-                    if self
-                        .sprite_frames
-                        .observe_panel_clear_wait(&self.assets, &mut self.simulation)
-                    {
-                        continue;
-                    }
-                    if self.panel_opening_waits != 0 {
-                        self.simulation.panel_transition_tick();
-                        self.panel_opening_waits -= 1;
-                        continue;
-                    }
-                    if let Err(e) = self.simulation.prepare_panel_entry(&self.assets) {
-                        // coverage-exclude-start: The validated Starport cannot change during the suspended actor pass, and stock slots are indexed by the FIELD kind count.
-                        eprintln!("OpenBurseg panel initialization: {e}");
-                        return FrameFlow::Abort;
-                        // coverage-exclude-end
-                    }
-                }
-                let outgoing_gameplay = entering && !fade.finished();
-                finished =
-                    fade.observe_panel_transition(&self.assets, &mut self.simulation, entering);
-                if outgoing_gameplay || fade.direction() == FadeDirection::Reveal {
-                    self.sprite_frames.project_panel_reveal(
-                        &self.assets,
-                        &mut self.simulation,
-                        &self.control,
-                        &mut self.camera,
-                        &mut self.navigation,
-                        [
-                            gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D]),
-                            gameplay_directions([
-                                KeyCode::Up,
-                                KeyCode::Down,
-                                KeyCode::Left,
-                                KeyCode::Right,
-                            ]),
-                        ],
-                    );
-                    outgoing_updated |= outgoing_gameplay;
-                }
-                if finished {
-                    break;
-                }
-            }
-            if outgoing_updated && !finished {
-                match self.sprite_frames.raster(&self.assets) {
-                    Ok(raster) => fade.replace_frame(raster),
-                    Err(e) => {
-                        eprintln!("OpenBurseg outgoing panel fade: {e}");
-                        return FrameFlow::Stop;
-                    }
-                }
-            }
-            for command in self.simulation.take_sound_commands() {
-                self.audio.accept(command);
-            }
-            if !finished {
-                let raster = if fade.direction() == FadeDirection::Reveal {
-                    match self.sprite_frames.raster(&self.assets) {
-                        Ok(raster) => raster,
-                        Err(e) => {
-                            eprintln!("OpenBurseg reveal: {e}");
-                            return FrameFlow::Stop;
-                        }
-                    }
-                } else {
-                    fade.raster()
-                };
-                let battlefield = fade.direction() == FadeDirection::Reveal
-                    || (entering && !fade.finished());
-                present_live(&self.texture, &raster, left, top, scale);
-                view.finish_frame(
-                    battlefield && battlefield_cursor_visible(&self.assets, &self.sprite_frames),
-                )
-                .await;
-                return FrameFlow::Next;
-            }
-            switch_ready = fade.direction() == FadeDirection::Black;
-            transition_only = true;
-            self.panel_fade = None;
-            self.fade_clock.clear();
-            self.clock.clear();
-            self.panel_clock.clear();
-            self.gameplay_edges = 0;
-            self.pending_mouse = None;
-            self.ordinary_edges = 0;
-            self.ordinary_pointer = None;
-            self.ordinary_mouse = mouse;
-            self.navigation.reset_buttons(gameplay_actions(false));
-            if switch_ready && self.control.panel.is_none() {
-                self.return_loading = Some(self.simulation.return_loading(&self.assets));
-                clear_background(BLACK);
-                view.finish_frame(false).await;
-                return FrameFlow::Next;
-            }
-            if !switch_ready {
-                // The reveal is finished. Ordinary product effects belong
-                // to the returned caller, not the outgoing menu raster.
-                match self
-                    .simulation
-                    .restore_panel_input(&self.assets, &mut self.control)
-                {
-                    Ok(true) => {
-                        self.halted |= finish_input_pass(
-                            &self.assets,
-                            &mut self.simulation,
-                            &mut self.control,
-                            &mut self.sprite_frames,
-                            self.camera,
-                            &mut self.navigation,
-                            &mut self.tick,
-                            true,
-                        );
-                    }
-                    Ok(false) => {} // coverage-exclude: The first reveal completes before any earlier restore can consume or mark its saved input pass.
-                    Err(e) => {
-                        eprintln!("OpenBurseg panel restoration: {e}");
-                        self.halted = true;
-                    }
-                }
-            }
-        }
-        if !transition_only {
+        if transition == PanelFrameState::Gameplay {
             let left_click = inside && is_mouse_button_pressed(MouseButton::Left);
             let right_click = inside && is_mouse_button_pressed(MouseButton::Right);
             if self.control.panel.is_none() {
@@ -251,20 +65,14 @@ impl Host {
                     .assets
                     .live
                     .product_grid(&self.assets, self.simulation.world(), id);
-                let starport = self
-                    .simulation
-                    .world()
-                    .building(id)
-                    .is_some_and(|b| b.kind.id() == 11);
+                let window = self.panel_window(id);
+                let starport = window == ModalWindow::Starport;
+                if self.ordinary_panel.is_none() {
+                    self.ordinary_panel = Some(self.create_panel_modal(window, inside));
+                    self.selection = 0;
+                }
                 if !grid.is_empty() {
-                    let positions = self.assets.live.modal_positions(starport);
-                    let modal = self.ordinary_panel.get_or_insert_with(|| {
-                        ProductModal::new(
-                            self.simulation.session_display_tick(),
-                            modal_buttons(false, inside),
-                            positions[0],
-                        )
-                    });
+                    let modal = self.ordinary_panel.as_mut().unwrap();
                     if self
                         .modal_projection
                         .as_ref()
@@ -737,36 +545,23 @@ impl Host {
             self.audio.accept(command);
         }
         self.control.reconcile(self.simulation.world());
-        let switching_panel = self.shown_panel != self.control.panel;
-        if switching_panel && !switch_ready {
-            if let Some(id) = self.control.panel {
-                let starport = self
-                    .simulation
-                    .world()
-                    .building(id)
-                    .is_some_and(|b| b.kind.id() == 11);
-                let window = if starport {
-                    ModalWindow::Starport
-                } else {
-                    ModalWindow::Production
-                };
-                self.panel_opening_waits =
-                    window.panel_loading_observations(&self.assets, self.simulation.world(), id);
-                let positions = self.assets.live.modal_positions(starport);
-                self.ordinary_panel = Some(ProductModal::new(
-                    self.simulation.session_display_tick(),
-                    modal_buttons(false, inside),
-                    positions[0],
-                ));
+        if self.shown_panel != self.control.panel && !switch_ready {
+            let phase = if let Some(id) = self.control.panel {
+                let window = self.panel_window(id);
+                let waits = window.panel_loading_observations(&self.assets, self.simulation.world(), id);
+                self.ordinary_panel = Some(self.create_panel_modal(window, inside));
                 self.selection = 0;
-            }
+                PanelFadePhase::Opening { waits }
+            } else {
+                PanelFadePhase::Closing
+            };
             let fade = RasterFade::new(
                 self.last_live.clone(),
                 self.last_palette,
                 FadeDirection::Black,
             );
             present_live(&self.texture, &fade.raster(), left, top, scale);
-            self.panel_fade = Some(fade);
+            self.panel_fade = Some(PanelFade { phase, fade });
             self.fade_clock.clear();
             self.clock.clear();
             self.panel_clock.clear();
@@ -783,20 +578,6 @@ impl Host {
             return FrameFlow::Next;
         }
         let frame = if let Some(id) = self.control.panel {
-            let starport = self
-                .simulation
-                .world()
-                .building(id)
-                .is_some_and(|b| b.kind.id() == 11);
-            if self.ordinary_panel.is_none() { // coverage-exclude-start: Opening installs the modal before entering the fade. Ordinary observation also initializes it before this presentation path.
-                let positions = self.assets.live.modal_positions(starport);
-                self.ordinary_panel = Some(ProductModal::new(
-                    self.simulation.session_display_tick(),
-                    modal_buttons(false, inside),
-                    positions[0],
-                ));
-                self.selection = 0;
-            } // coverage-exclude-end
             if switch_ready {
                 if let Some(modal) = self.ordinary_panel.as_mut() {
                     modal.clock = self.simulation.session_display_tick();
@@ -843,8 +624,7 @@ impl Host {
                 }
                 if self
                     .shown_panel
-                    .and_then(|id| self.simulation.world().building(id))
-                    .is_some_and(|building| building.kind.id() == 11) // coverage-exclude-start: A shown Starport with a cleared control panel starts the closing fade before presentation. Return loading clears the projection before presenting the mission.
+                    .is_some_and(|id| self.panel_window(id) == ModalWindow::Starport) // coverage-exclude-start: A shown Starport with a cleared control panel starts the closing fade before presentation. Return loading clears the projection before presenting the mission.
                 {
                     self.sprite_frames.refresh_cursor(
                         &self.assets,
@@ -896,7 +676,7 @@ impl Host {
                 FadeDirection::Reveal,
             );
             present_live(&self.texture, &fade.raster(), left, top, scale);
-            self.panel_fade = Some(fade);
+            self.panel_fade = Some(PanelFade { phase: PanelFadePhase::Revealing, fade });
             self.fade_clock.clear();
         } else if self.panel_palette_pending {
             clear_background(BLACK);
