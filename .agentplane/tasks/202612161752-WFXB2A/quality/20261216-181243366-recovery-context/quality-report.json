@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161752-WFXB2A",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T18:12:43.366Z",
+  "verdict": "pass",
+  "summary": "Verified DPI transforms, tiny windows, logical containment, script budgets, audio and RNG across sizes.",
+  "evaluated_sha": "bf4d413c0b03e99aec1ce3b6a0a80b401e6ce32b",
+  "blueprint_digest": "2451e397755ece23d84705eab2641ec422656fa4bbb12408c58219f1959d406d",
+  "findings": [
+    "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 6."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161752-WFXB2A/README.md",
+    "src/presentation/live/view.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
