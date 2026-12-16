@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160329-T2QV5W",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T03:32:48.121Z",
+  "verdict": "pass",
+  "summary": "Published cursor tiles now control whether a white arrow is drawn.",
+  "evaluated_sha": "83ed3bf128728d1a357d0f3d1a1c45a29728a8d2",
+  "blueprint_digest": "07c1fe620062aecb6dc3244323c3e9af21f6e79132491ab4c14ec9b9ece3789b",
+  "findings": [
+    "The stock-square test reproduced the overlap before the fix and passed afterwards. The full graphical suite verifies fallback on transparent tiles, targeting, construction, and retained scrolling."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160329-T2QV5W/README.md",
+    "83ed3bf128728d1a357d0f3d1a1c45a29728a8d2",
+    "78 graphical host tests passed",
+    "Native build and WebAssembly check passed"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "The production panel was checked on macOS. The stock square overlap was verified by the new asset-backed host test."
+  ]
+}

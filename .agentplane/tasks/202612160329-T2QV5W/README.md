@@ -4,7 +4,7 @@ title: "Hide the white arrow behind the stock square cursor"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -27,6 +27,24 @@ verification:
   updated_by: "CODER"
   note: "The reported overlap was reproduced and the new case passes after checking published cursor tiles for visible artwork. All 78 graphical tests passed."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T03:32:48.121Z"
+  updated_by: "EVALUATOR"
+  note: "Published cursor tiles now control whether a white arrow is drawn."
+  evaluated_sha: "83ed3bf128728d1a357d0f3d1a1c45a29728a8d2"
+  blueprint_digest: "07c1fe620062aecb6dc3244323c3e9af21f6e79132491ab4c14ec9b9ece3789b"
+  evidence_refs:
+    - ".agentplane/tasks/202612160329-T2QV5W/README.md"
+    - ".agentplane/tasks/202612160329-T2QV5W/quality/20261216-033248121-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612160329-T2QV5W/quality/20261216-033248121-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612160329-T2QV5W/quality/20261216-033248121-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612160329-T2QV5W/blueprint/resolved-snapshot.json"
+    - "83ed3bf128728d1a357d0f3d1a1c45a29728a8d2"
+    - "78 graphical host tests passed"
+    - "Native build and WebAssembly check passed"
+  findings:
+    - "The stock-square test reproduced the overlap before the fix and passed afterwards. The full graphical suite verifies fallback on transparent tiles, targeting, construction, and retained scrolling."
 commit: null
 comments:
   -
