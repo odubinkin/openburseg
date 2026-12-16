@@ -4,7 +4,7 @@ title: "Draw the white pointer inside the game window"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -27,6 +27,24 @@ verification:
   updated_by: "CODER"
   note: "All 77 graphical tests passed, both build targets compiled, and the neutral white arrow was visible in the running macOS game."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T03:21:51.102Z"
+  updated_by: "EVALUATOR"
+  note: "The game draws one pointer over its window and restores the ordinary system cursor outside."
+  evaluated_sha: "074d7f70ded66dc6eb975c459fa0c31afea84d94"
+  blueprint_digest: "60d07f017441543959179dd1431cd6a0028a4808e16aab12a85d4ab26a738d65"
+  evidence_refs:
+    - ".agentplane/tasks/202612160315-06WHZV/README.md"
+    - ".agentplane/tasks/202612160315-06WHZV/quality/20261216-032151102-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612160315-06WHZV/quality/20261216-032151102-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612160315-06WHZV/quality/20261216-032151102-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612160315-06WHZV/blueprint/resolved-snapshot.json"
+    - "074d7f70ded66dc6eb975c459fa0c31afea84d94"
+    - "77 graphical host tests passed with local assets"
+    - "Native build and WebAssembly host check passed"
+  findings:
+    - "All graphical tests passed. They cover neutral, targeting, and construction pointer visibility, retained edge scrolling, and reentry. The native white arrow was observed in the battlefield and production window."
 commit: null
 comments:
   -

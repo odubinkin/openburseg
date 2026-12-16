@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160315-06WHZV",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T03:21:51.102Z",
+  "verdict": "pass",
+  "summary": "The game draws one pointer over its window and restores the ordinary system cursor outside.",
+  "evaluated_sha": "074d7f70ded66dc6eb975c459fa0c31afea84d94",
+  "blueprint_digest": "60d07f017441543959179dd1431cd6a0028a4808e16aab12a85d4ab26a738d65",
+  "findings": [
+    "All graphical tests passed. They cover neutral, targeting, and construction pointer visibility, retained edge scrolling, and reentry. The native white arrow was observed in the battlefield and production window."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160315-06WHZV/README.md",
+    "074d7f70ded66dc6eb975c459fa0c31afea84d94",
+    "77 graphical host tests passed with local assets",
+    "Native build and WebAssembly host check passed"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "The real macOS window was checked for the white arrow. The automatic input tests cover targeting, construction, and boundary switching."
+  ]
+}
