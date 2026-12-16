@@ -1,10 +1,11 @@
 ---
 id: "202612160839-0VXNFJ"
 title: "Measure map and actor history copying"
-status: "DOING"
+result_summary: "Shared map payloads independently and limited actor page detachment to matching BUILD operands."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "56f1b8327a0e; targeted map and admission tests; five paired native measurements; phase counters; complete suite and browser smoke"
   findings:
     - "Measured history slopes remain in record scans and page-directory references. Release timing ranges overlap and no effect on browser frame delivery is inferred. Broad reveals, occupancy aliases and rollback preserve their original semantics."
-commit: null
+commit:
+  hash: "6297973ed797c10ce81958d2f0afc25094b551d0"
+  message: "🧩 0VXNFJ task: persist measured terrain sharing verification"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Snapshot sharing, rollback, native replay, native profiles and the complete test suite passed. Implementation: 56f1b8327a0e."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Read-only and rollback snapshot fixtures, selective actor page detachment and native replay passed. Separate timing and counter experiments repeated the 90,000-tick history workload and varied retirement and live counts independently. The source checker, Rust workspace and graphical tests, ignored extractor, public browser and full local suite passed with 698 library and 81 host tests and both smoke runs."
+  -
+    type: "status"
+    at: "2026-12-16T10:22:08.673Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Snapshot sharing, rollback, native replay, native profiles and the complete test suite passed. Implementation: 56f1b8327a0e."
 doc_version: 3
-doc_updated_at: "2026-12-16T10:21:37.287Z"
+doc_updated_at: "2026-12-16T10:22:08.674Z"
 doc_updated_by: "CODER"
 description: "Separate map payload copies, actor page detachments, setup data, and retained history under success and abort. Trial map copy-on-write if material, narrow admission rebinding to matching records, and benchmark release scans separately."
 sections:
