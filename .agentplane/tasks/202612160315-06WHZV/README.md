@@ -1,10 +1,11 @@
 ---
 id: "202612160315-06WHZV"
 title: "Draw the white pointer inside the game window"
-status: "DOING"
+result_summary: "Draw the neutral white arrow inside the game window"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -23,9 +24,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T03:21:33.823Z"
+  updated_at: "2026-12-16T03:21:58.562Z"
   updated_by: "CODER"
-  note: "All 77 graphical tests passed, both build targets compiled, and the neutral white arrow was visible in the running macOS game."
+  note: "Draw the neutral white arrow inside the game window"
   attempts: 0
 quality_review:
   state: "pass"
@@ -45,11 +46,16 @@ quality_review:
     - "Native build and WebAssembly host check passed"
   findings:
     - "All graphical tests passed. They cover neutral, targeting, and construction pointer visibility, retained edge scrolling, and reentry. The native white arrow was observed in the battlefield and production window."
-commit: null
+commit:
+  hash: "074d7f70ded66dc6eb975c459fa0c31afea84d94"
+  message: "🧩 06WHZV code: draw the white pointer inside the game window"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: 77 graphical host tests passed, and the neutral white arrow was visible in the running macOS game."
 events:
   -
     type: "status"
@@ -64,8 +70,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "All 77 graphical tests passed, both build targets compiled, and the neutral white arrow was visible in the running macOS game."
+  -
+    type: "verify"
+    at: "2026-12-16T03:21:58.562Z"
+    author: "CODER"
+    state: "ok"
+    note: "Draw the neutral white arrow inside the game window"
+  -
+    type: "status"
+    at: "2026-12-16T03:21:58.658Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: 77 graphical host tests passed, and the neutral white arrow was visible in the running macOS game."
 doc_version: 3
-doc_updated_at: "2026-12-16T03:21:33.878Z"
+doc_updated_at: "2026-12-16T03:21:58.658Z"
 doc_updated_by: "CODER"
 description: "Hide the system pointer over the entire game window. Draw a white game arrow in neutral modes, yield to published targeting and construction artwork, and preserve retained mouse input and scrolling outside the window."
 sections:
@@ -135,6 +154,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-16T03:21:58.562Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Draw the neutral white arrow inside the game window
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T03:21:33.878Z, excerpt_hash=sha256:7f5b23ede43a49b45fb6830d687e8cc335aabecf7d3d7e20772d0b783bf52560
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160315-06WHZV/blueprint/resolved-snapshot.json
+    - old_digest: 60d07f017441543959179dd1431cd6a0028a4808e16aab12a85d4ab26a738d65
+    - current_digest: 60d07f017441543959179dd1431cd6a0028a4808e16aab12a85d4ab26a738d65
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160315-06WHZV
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612160315-06WHZV --result verified-202612160315-06WHZV --commit 1d49800995eb826345fee466356832816813531a
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -219,6 +268,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-16T03:21:58.562Z — VERIFY — ok
+
+By: CODER
+
+Note: Draw the neutral white arrow inside the game window
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T03:21:33.878Z, excerpt_hash=sha256:7f5b23ede43a49b45fb6830d687e8cc335aabecf7d3d7e20772d0b783bf52560
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160315-06WHZV/blueprint/resolved-snapshot.json
+- old_digest: 60d07f017441543959179dd1431cd6a0028a4808e16aab12a85d4ab26a738d65
+- current_digest: 60d07f017441543959179dd1431cd6a0028a4808e16aab12a85d4ab26a738d65
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160315-06WHZV
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612160315-06WHZV --result verified-202612160315-06WHZV --commit 1d49800995eb826345fee466356832816813531a
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
