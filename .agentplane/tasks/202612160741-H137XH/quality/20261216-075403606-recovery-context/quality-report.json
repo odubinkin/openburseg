@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160741-H137XH",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T07:54:03.606Z",
+  "verdict": "pass",
+  "summary": "The proposed plan distinguishes exact optimizations from changes to gameplay and documents the approved geometry choices.",
+  "evaluated_sha": "60b376799d8beba7f25f860061ad9218f89ce5fd",
+  "blueprint_digest": "23e78c583d856bba0b3cf97e67c451142af92466b648201083719ba040bf3063",
+  "findings": [
+    "Isolated native and WASM measurements cover both input mixes. Production and stock consequences are separated from stream replacement. The only product change is the specification."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160741-H137XH/README.md",
+    "docs/specs/refactoring-02.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Mission performance and data boundary remediation require subsequent implementation. Restock estimates are model probabilities."
+  ]
+}
