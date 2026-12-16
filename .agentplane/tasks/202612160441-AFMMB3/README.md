@@ -1,10 +1,11 @@
 ---
 id: "202612160441-AFMMB3"
 title: "Decouple host resolution from the mission viewport"
-status: "DOING"
+result_summary: "fit host windows with a shared pointer transform"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "f7e8a7844ad5267361e01a988120a7492bfe753d"
   findings:
     - "The full release workspace passed 809 tests including ignored cases. A synthetic viewport test covers fractional fit, pixel boundaries, letterboxing and tiny windows. WASM packaging and Node audio tests passed. Chromium timed out while observing one preview on the first contended run and passed on retry with the same build. git diff --check passed."
-commit: null
+commit:
+  hash: "f7e8a7844ad5267361e01a988120a7492bfe753d"
+  message: "🧩 AFMMB3 code: fit host windows with a shared pointer transform"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: The full release workspace passed 809 tests including ignored cases. A synthetic viewport test covers fractional fit, pixel boundaries, letterboxing and tiny windows. WASM packaging and Node audio tests passed. Chromium timed out while observing one preview on the first contended run and passed on retry with the same build. git diff --check passed."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "The full release workspace passed 809 tests including ignored cases. A synthetic viewport test covers fractional fit, pixel boundaries, letterboxing and tiny windows. WASM packaging and Node audio tests passed. Chromium timed out while observing one preview on the first contended run and passed on retry with the same build. git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T05:22:08.680Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: The full release workspace passed 809 tests including ignored cases. A synthetic viewport test covers fractional fit, pixel boundaries, letterboxing and tiny windows. WASM packaging and Node audio tests passed. Chromium timed out while observing one preview on the first contended run and passed on retry with the same build. git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:22:04.933Z"
+doc_updated_at: "2026-12-16T05:22:08.681Z"
 doc_updated_by: "CODER"
 description: "Use host dimensions for scaling and pointer normalization while preserving script visibility and input geometry."
 sections:
