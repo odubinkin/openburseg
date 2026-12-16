@@ -300,6 +300,7 @@ pub fn pause(
                     Sound => ("SOUND", ""),
                     Radar => ("RADAR", toggle(simulation.world().radar_enabled)),
                     Save => ("SAVE GAME", ""),
+                    Exit => ("EXIT GAME", ""),
                     Load => ("LOAD GAME", ""),
                     Password => ("PASSWORD", ""),
                     Restart => ("RESTART MISSION", ""),

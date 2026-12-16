@@ -69,6 +69,10 @@ impl Host {
             )
             .await
             {
+                Ok(openburseg::startup::Destination::Exit) => {
+                    exit_game();
+                    return FrameFlow::Stop;
+                }
                 Ok(openburseg::startup::Destination::Load(id)) => {
                     if let Some(snapshot) = saves::load(&self.assets, id) {
                         if self.restore(snapshot) { return FrameFlow::Next; }

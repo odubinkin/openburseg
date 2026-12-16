@@ -162,6 +162,10 @@ fn confirmations_wait_to_open_release_and_restore_the_palette() {
         assert_eq!(menu.step(&assets, sim, held).unwrap(), Outcome::Active);
     };
     step(&mut menu, &mut sim, 1);
+    assert_eq!((menu.option, menu.cursor_y), (7, 148));
+    step(&mut menu, &mut sim, 0);
+    step(&mut menu, &mut sim, 1);
+    while menu.moving() { step(&mut menu, &mut sim, 0); }
     assert_eq!((menu.option, menu.cursor_y), (6, 132));
     step(&mut menu, &mut sim, 64);
     assert_eq!(menu.screen, Screen::Options);

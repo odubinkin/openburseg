@@ -28,6 +28,7 @@ mod store {
     }
 }
 
+/// Returns checksum-verified records in reverse chronological order.
 pub(crate) fn entries() -> Vec<Entry> {
     let mut entries: Vec<_> = store::ids()
         .into_iter()
@@ -40,11 +41,15 @@ pub(crate) fn entries() -> Vec<Entry> {
     entries
 }
 
+/// Returns a compatible saved mission if available.
+/// - `assets` Loaded resources for this session.
+/// - `id` Creation timestamp in milliseconds.
 pub(crate) fn load(assets: &GameAssets, id: u64) -> Option<Snapshot> {
     Snapshot::decode(assets, &store::read(id)?)
 }
 
 impl Host {
+    /// Capture the paused battlefield and report the storage result in the menu.
     pub(super) fn save_game(&mut self) {
         let snapshot = Snapshot {
             simulation: self.simulation.clone(),
@@ -71,6 +76,9 @@ impl Host {
         menu.message = Some(if saved { "GAME SAVED" } else { "SAVE FAILED" });
     }
 
+    /// Restore the paused input pass and rebuild the battlefield display.
+    /// - `snapshot` Decoded mission to resume.
+    /// Returns whether the mission resumed.
     pub(super) fn restore(&mut self, mut snapshot: Snapshot) -> bool {
         snapshot.simulation.take_sound_commands();
         if !snapshot.simulation.resume_pause(&self.assets) {

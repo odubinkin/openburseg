@@ -191,6 +191,10 @@ impl Host {
                                 break;
                             }
                         }
+                        Ok(PauseOutcome::Exit) => {
+                            exit_game();
+                            return FrameFlow::Stop;
+                        }
                         Ok(PauseOutcome::Save) => self.save_game(),
                         Ok(PauseOutcome::Load(id)) => {
                             if let Some(snapshot) = saves::load(&self.assets, id) {

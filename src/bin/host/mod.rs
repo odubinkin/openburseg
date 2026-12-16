@@ -299,6 +299,10 @@ async fn start(
     let mut restore = None;
     if !direct {
         match startup_host::run(&assets, &mut simulation, &mut audio, &texture).await {
+            Ok(openburseg::startup::Destination::Exit) => {
+                exit_game();
+                return None;
+            }
             Ok(openburseg::startup::Destination::Load(id)) => restore = Some(saves::load(&assets, id)?),
             Ok(destination) => match openburseg::startup::route_destination(&assets, &mut simulation, destination) {
                 Ok((chooser, flow)) => {
@@ -624,4 +628,19 @@ fn gameplay_actions(pressed: bool) -> u8 {
     };
     (u8::from(key(KeyCode::Enter) || key(KeyCode::Space)) << 6)
         | (u8::from(key(KeyCode::Backspace)) << 4)
+}
+
+/// Return control to the embedding page when the player ends a browser session.
+/// Desktop hosts leave their normal frame loop and close the window.
+fn exit_game() {
+    #[cfg(target_arch = "wasm32")]
+    {
+        #[link(wasm_import_module = "env")]
+        extern "C" {
+            /// Hide the game canvas and offer a page restart.
+            fn obs_exit();
+        }
+        // The bundled browser plugin accepts no arguments and reads no WASM memory.
+        unsafe { obs_exit() }
+    }
 }

@@ -56,11 +56,12 @@ fn frame(clock: &mut FrameClock, audio: &mut HostAudio, edges: &mut u8) -> (u8, 
     (modal_buttons(false, view.mouse_inside), view)
 }
 
-/// Obtain the switch for the mod.
+/// Switch the audio bank and reapply the output profile.
 ///
 /// - `assets` The loaded game assets and tables used for this operation.
 /// - `audio` The audio to update.
 /// - `bank` The resource or memory bank to use.
+/// - `mode` Requested sound profile.
 ///
 /// Returns success after the operation completes, or the error that interrupted it.
 async fn switch(
@@ -180,7 +181,9 @@ async fn title(
             }
             if let Some(choice) = choice {
                 let outgoing = presentation::startup::title(&assets.screens, &title)?;
-                switch(assets, audio, Bank::Game, simulation.sound_preferences().mode).await?;
+                if choice != Choice::Exit {
+                    switch(assets, audio, Bank::Game, simulation.sound_preferences().mode).await?;
+                }
                 return Ok((choice, title.palette, outgoing));
             }
         }
@@ -378,6 +381,7 @@ pub(super) async fn run(
         ).await?;
         cold = false;
         match choice {
+            Choice::Exit => return Ok(Destination::Exit),
             Choice::Continue => {
                 if let Some(entry) = saves::entries().into_iter().find(|entry| saves::load(assets,entry.millis).is_some()) {
                     return Ok(Destination::Load(entry.millis));
@@ -651,11 +655,12 @@ mod tests {
                 }
             }
             assert!(saw_menu);
-            for _ in 0..5 {
-                let up = graphics::Frame { keys: &[KeyCode::Up], ..frame };
-                assert!(graphics::step(task.as_mut(), up).0.is_pending());
+            for keys in [&[KeyCode::Down][..], &[], &[KeyCode::Down], &[]] {
+                for _ in 0..5 {
+                    let input = graphics::Frame { keys, ..frame };
+                    assert!(graphics::step(task.as_mut(), input).0.is_pending());
+                }
             }
-            assert!(graphics::step(task.as_mut(), frame).0.is_pending());
             (0..180)
                 .find_map(|tick| {
                     let input = if tick % 4 == 0 {

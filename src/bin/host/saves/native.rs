@@ -1,3 +1,4 @@
+//! Platform storage for local mission saves.
 use openburseg::save::MAX_BYTES;
 use std::{
     env, fs,
@@ -6,6 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+/// Returns the platform-specific per-user save directory.
 fn directory() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     let root = env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
@@ -17,12 +19,14 @@ fn directory() -> Option<PathBuf> {
         .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".local/share")))?;
     Some(root.join("OpenBurseg/saves"))
 }
+/// Returns milliseconds since the Unix epoch.
 pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
 }
+/// Returns the timestamps found in storage.
 pub fn ids() -> Vec<u64> {
     directory()
         .and_then(|dir| fs::read_dir(dir).ok())
@@ -39,6 +43,9 @@ pub fn ids() -> Vec<u64> {
         })
         .collect()
 }
+/// Read one bounded save record.
+/// - `id` Creation timestamp in milliseconds.
+/// Returns the saved bytes when readable.
 pub fn read(id: u64) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     fs::File::open(directory()?.join(format!("{id}.obs")))
@@ -48,6 +55,10 @@ pub fn read(id: u64) -> Option<Vec<u8>> {
         .ok()?;
     Some(bytes)
 }
+/// Write a new save without replacing an existing record.
+/// - `bytes` Complete encoded record.
+/// - `id` Creation timestamp in milliseconds.
+/// Returns whether storage succeeded.
 pub fn write(id: u64, bytes: &[u8]) -> bool {
     let Some(dir) = directory() else { return false };
     if fs::create_dir_all(&dir).is_err() {

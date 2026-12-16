@@ -19,7 +19,7 @@ fn aborting_an_explicit_tutorial_returns_to_the_title_with_the_current_session()
             assert!(state.is_pending());
             draw.is_some_and(|draw| cold.iter().any(|menu| draw.pixels == menu.rgba))
         }));
-        for keys in [&[KeyCode::Up][..], &[][..], &[KeyCode::Enter][..]] {
+        for keys in [&[KeyCode::Down][..], &[], &[KeyCode::Down], &[], &[KeyCode::Enter]] {
             for _ in 0..5 {
                 let input = graphics::Frame { keys, ..idle };
                 assert!(graphics::step(task.as_mut(), input).0.is_pending());

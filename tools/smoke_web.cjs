@@ -265,10 +265,12 @@ const types = {
       await waitForQuiet(label);
     }
     await hear("p", "Settings opening");
+    await hear("ArrowUp", "Exit Game");
     await hear("ArrowUp", "Another House option (FM)");
     await hear("Enter", "opening the confirmation (FM)");
     await hear("ArrowRight", "confirmation cursor arrival (FM)");
     await hear("Enter", "declining the confirmation (FM)");
+    await hear("ArrowDown", "Exit Game");
     await hear("ArrowDown", "Sound");
     await page.keyboard.press("Enter", {delay: 80});
     for (const label of ["Effects", "Music preview", "Effect preview"]) {

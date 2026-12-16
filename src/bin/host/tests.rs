@@ -313,6 +313,9 @@ fn choosing_another_house_defers_mission_load_until_after_the_briefing() {
             ..idle
         },
     );
+    observe(&mut host, idle);
+    observe(&mut host, graphics::Frame { keys: &[KeyCode::Up], ..idle });
+    for _ in 0..8 { observe(&mut host, idle); }
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 6);
     observe(&mut host, accept);
     observe(&mut host, idle);
@@ -971,4 +974,18 @@ fn save_and_restore_a_running_battlefield() {
     assert!(!host.halted);
     observe(&mut host, graphics::Frame::default());
     assert!(host.tick > before);
+}
+
+#[test]
+fn pause_exit_stops_the_frame_loop() {
+    let mut host = authored_mission();
+    host.pause_menu = PauseMenu::open(&host.assets, &mut host.simulation, 0);
+    let mut task = pin!(host.step_frame());
+    let input = graphics::Frame {
+        keys: &[KeyCode::Enter],
+        mouse: (90.0, 152.0),
+        window: (320.0, 224.0),
+        ..Default::default()
+    };
+    assert!(matches!(graphics::step(task.as_mut(), input).0, Poll::Ready(FrameFlow::Stop)));
 }

@@ -44,6 +44,16 @@
         name: "openburseg_pack",
         version: 1,
         register_plugin(imports) {
+            imports.env.obs_exit = () => {
+                document.getElementById("glcanvas").style.display = "none";
+                const restart = document.createElement("button");
+                restart.textContent = "Play again";
+                restart.addEventListener("click", () => location.reload());
+                status.textContent = "Game closed.";
+                panel.replaceChildren(status, restart);
+                panel.hidden = false;
+                restart.focus();
+            };
             const prefix = "openburseg.save.";
             imports.env.obs_now = () => Date.now();
             imports.env.obs_read = (id, ptr, len) => {

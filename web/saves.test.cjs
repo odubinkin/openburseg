@@ -1,7 +1,7 @@
 // Exercise the WASM storage adapter without a browser or game resources.
 const assert = require("node:assert/strict");
 const storage = {};
-global.document = { getElementById: () => ({ addEventListener() {} }) };
+global.document = { getElementById: () => ({ addEventListener() {}, replaceChildren() {} }) };
 global.localStorage = {
     getItem: key => storage[key],
     setItem(key, value) { storage[key] = value; this[key] = value; },
@@ -26,3 +26,17 @@ assert.equal(env.obs_read(123, 20000, payload.length), payload.length);
 assert.deepEqual(bytes.slice(20000, 20000 + payload.length), payload);
 localStorage.setItem = () => { throw new Error("quota"); };
 assert.equal(env.obs_write(124, 100, 1), 0);
+
+const canvas = {style: {}};
+let clicked;
+let reloaded = false;
+document.getElementById = () => canvas;
+document.createElement = () => ({
+    addEventListener(event, callback) { if (event === "click") clicked = callback; },
+    focus() {},
+});
+global.location = {reload() { reloaded = true; }};
+env.obs_exit();
+assert.equal(canvas.style.display, "none");
+clicked();
+assert.equal(reloaded, true);

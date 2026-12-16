@@ -103,6 +103,7 @@ pub fn psg_period(tuning: &Tuning, pitch: i32) -> u16 {
 
 /// The wave tables used by the synth module.
 struct WaveTables {
+    /// Current oversampling step.
     substep: usize,
     /// The sine stored for this wave tables.
     sine: [f32; 4096],
@@ -228,7 +229,9 @@ struct Mixer {
     tuning: Tuning,
     /// The tables stored for this mixer.
     tables: WaveTables,
+    /// Fractional sample lookup for PCM playback.
     reconstruction: output::Reconstruction,
+    /// Final stereo filtering and voicing.
     output: output::Output,
     /// FM voices in allocation order (channels 1, 2, 4, 5, 6, 3).
     /// Channel 6 shares its slot with PCM. Channel 3 supports per-operator pitch.

@@ -155,7 +155,7 @@ fn warm_menu_requires_an_accept_edge_and_returns_each_selected_option() {
     for (direction, option, choice) in [
         (0, 0, Choice::Start),
         (2, 1, Choice::Options),
-        (1, 2, Choice::Tutorial),
+        (1, 3, Choice::Exit),
     ] {
         let mut title = Title::new(&assets, false, Preferences::default(), ACCEPT);
         reach_phase(&mut title, &assets, Phase::Menu, ACCEPT);
@@ -427,5 +427,20 @@ fn continue_precedes_start_only_with_a_save() {
         title.step(&assets, 64);
         let choice = if available { Choice::Continue } else { Choice::Start };
         assert_eq!(finish_choice(&mut title, &assets), choice);
+    }
+}
+
+#[test]
+fn title_pointer_selects_tutorial_and_exit_with_or_without_continue() {
+    let assets = screens();
+    for available in [false, true] {
+        for (row, expected) in [(2, Choice::Tutorial), (3, Choice::Exit)] {
+            let mut title = Title::new(&assets, false, Preferences::default(), 0);
+            title.can_continue = available;
+            reach_phase(&mut title, &assets, Phase::Menu, 0);
+            title.point_at(&assets, (136, 161 + (row + i32::from(available)) * 8));
+            title.step(&assets, 64);
+            assert_eq!(finish_choice(&mut title, &assets), expected);
+        }
     }
 }

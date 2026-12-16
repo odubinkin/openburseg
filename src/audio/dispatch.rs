@@ -29,13 +29,18 @@ pub enum Cue {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[derive(save_derive::Save)]
 pub enum SoundMode {
+    /// Uncolored output.
     Clear,
+    /// Default mix with moderate filtering.
     #[default]
     Balanced,
+    /// More strongly filtered output.
     Warm,
 }
 
 impl SoundMode {
+    /// Returns the adjacent sound profile, wrapping at either end.
+    /// - `backwards` Select the preceding profile when true.
     pub fn cycle(self, backwards: bool) -> Self {
         match (self, backwards) {
             (Self::Warm, false) | (Self::Balanced, true) => Self::Clear,
@@ -49,6 +54,7 @@ impl SoundMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[derive(save_derive::Save)]
 pub enum Command {
+    /// Select an output profile without interrupting playback.
     SetMode(SoundMode),
     /// The start alternative for command.
     Start(u8),
@@ -66,6 +72,7 @@ pub enum Command {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[derive(save_derive::Save)]
 pub struct Preferences {
+    /// Selected output profile.
     pub mode: SoundMode,
     /// Whether music applies to this preferences.
     pub music: bool,
@@ -134,6 +141,8 @@ impl Dispatcher {
         self.pending
     }
 
+    /// Apply the current audio settings to the dispatcher.
+    /// - `preferences` New playback preferences.
     pub(crate) fn update_preferences(&mut self, preferences: Preferences) {
         if self.preferences.mode != preferences.mode {
             self.commands.push(Command::SetMode(preferences.mode));

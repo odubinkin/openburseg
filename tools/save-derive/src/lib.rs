@@ -3,6 +3,9 @@ use proc_macro::TokenStream;
 use quote::{format_ident, quote};
 use syn::{parse_macro_input, parse_quote, Data, DeriveInput, Fields};
 
+/// Generate positional encoding for a struct or enum.
+/// - `input` Declaration annotated with the derive.
+/// Returns the generated trait implementation.
 #[proc_macro_derive(Save, attributes(transient))]
 pub fn derive_save(input: TokenStream) -> TokenStream {
     let mut input = parse_macro_input!(input as DeriveInput);

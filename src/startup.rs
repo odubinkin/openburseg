@@ -28,6 +28,9 @@ pub fn new_session(assets: &GameAssets, house: House, stage: u8) -> Result<Missi
 
 /// Destination selected by the startup screens.
 pub enum Destination {
+    /// End the game session.
+    Exit,
+    /// Load a mission by its creation timestamp.
     Load(u64),
     /// The choose house alternative for destination.
     ChooseHouse {
@@ -53,7 +56,7 @@ pub fn route_destination(
     destination: Destination,
 ) -> Result<(Option<HouseChooser>, Option<BriefingFlow>)> {
     Ok(match destination {
-        Destination::Load(_) => (None, None),
+        Destination::Load(_) | Destination::Exit => (None, None),
         Destination::ChooseHouse { outgoing, palette } => (
             // The game-bank handoff resets the previous controller sample.
             Some(HouseChooser::begin(0, Some((outgoing, palette)))),
@@ -196,6 +199,9 @@ impl TitleOpening {
 /// The possible choice values used by startup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
+    /// End the game session.
+    Exit,
+    /// Resume the newest saved mission.
     Continue,
     /// The start alternative for choice.
     Start,
@@ -319,6 +325,7 @@ impl Scroll {
 /// The title used by the startup module.
 #[derive(Debug, Clone)]
 pub struct Title {
+    /// Whether to offer the latest save above Start Game.
     pub can_continue: bool,
     /// The phase stored for this title.
     pub phase: Phase,
@@ -586,14 +593,19 @@ impl Title {
         }
     }
 
+    /// Returns the title actions in display order.
     fn choices(&self) -> &'static [Choice] {
         use Choice::*;
-        &[Continue, Start, Options, Tutorial][usize::from(!self.can_continue)..]
+        &[Continue, Start, Options, Tutorial, Exit][usize::from(!self.can_continue)..]
     }
 
+    /// Returns the title text used for drawing and pointer hit testing.
+    /// - `assets` Loaded resources for this session.
+    /// - `choice` Action being displayed.
     fn label(assets: &ScreenAssets, choice: Choice) -> &str {
         match choice {
             Choice::Continue => "CONTINUE GAME",
+            Choice::Exit => "EXIT GAME",
             Choice::Start => &assets.title.labels[1],
             Choice::Options => &assets.title.labels[2],
             Choice::Tutorial => &assets.title.labels[3],
@@ -700,15 +712,13 @@ impl Title {
                     } else {
                         match key {
                             Key::Up | Key::Down => {
-                                self.option =
-                                    (self.option + if key == Key::Up { self.choices().len() as u8 - 1 } else { 1 }) % self.choices().len() as u8;
+                                let count = self.choices().len() as u8;
+                                let delta = if key == Key::Up { count - 1 } else { 1 };
+                                self.option = (self.option + delta) % count;
                                 self.sounds.push(Command::Start(11));
                             }
                             Key::Accept | Key::Start => {
-                                self.choice = Some(
-                                    self.choices()
-                                        [usize::from(self.option)],
-                                )
+                                self.choice = Some(self.choices()[usize::from(self.option)])
                             }
                             _ => {}
                         }

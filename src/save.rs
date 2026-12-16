@@ -4,10 +4,17 @@ use std::{
     sync::Arc,
 };
 
+/// Symmetric encoding of a single mission state value.
 pub(crate) trait Save: Sized {
+    /// Append this value in schema order.
+    /// - `out` Destination byte buffer.
     fn write(&self, out: &mut Vec<u8>);
+    /// Decode one value from the front of the input.
+    /// - `input` Unread bytes advanced on success.
+    /// Returns the decoded value or none on invalid input.
     fn read(input: &mut &[u8]) -> Option<Self>;
 }
+/// Implement fixed-width little-endian encoding.
 macro_rules! number {
     ($($t:ty),*) => {$(
         impl Save for $t {
@@ -20,17 +27,27 @@ macro_rules! number {
 }
 number!(u8, i8, u16, i16, u32, i32, u64, i64);
 impl Save for usize {
+    /// Append this value in schema order.
+    /// - `out` Destination byte buffer.
     fn write(&self, out: &mut Vec<u8>) {
         (*self as u64).write(out)
     }
+    /// Decode one value from the front of the input.
+    /// - `input` Unread bytes advanced on success.
+    /// Returns the decoded value or none on invalid input.
     fn read(input: &mut &[u8]) -> Option<Self> {
         u64::read(input)?.try_into().ok()
     }
 }
 impl Save for bool {
+    /// Append this value in schema order.
+    /// - `out` Destination byte buffer.
     fn write(&self, out: &mut Vec<u8>) {
         out.push(*self as u8)
     }
+    /// Decode one value from the front of the input.
+    /// - `input` Unread bytes advanced on success.
+    /// Returns the decoded value or none on invalid input.
     fn read(input: &mut &[u8]) -> Option<Self> {
         match u8::read(input)? {
             0 => Some(false),
@@ -40,12 +57,17 @@ impl Save for bool {
     }
 }
 impl<T: Save> Save for Option<T> {
+    /// Append this value in schema order.
+    /// - `out` Destination byte buffer.
     fn write(&self, out: &mut Vec<u8>) {
         self.is_some().write(out);
         if let Some(x) = self {
             x.write(out)
         }
     }
+    /// Decode one value from the front of the input.
+    /// - `input` Unread bytes advanced on success.
+    /// Returns the decoded value or none on invalid input.
     fn read(input: &mut &[u8]) -> Option<Self> {
         Some(if bool::read(input)? {
             Some(T::read(input)?)
@@ -55,11 +77,16 @@ impl<T: Save> Save for Option<T> {
     }
 }
 impl<T: Save, const N: usize> Save for [T; N] {
+    /// Append this value in schema order.
+    /// - `out` Destination byte buffer.
     fn write(&self, out: &mut Vec<u8>) {
         for x in self {
             x.write(out)
         }
     }
+    /// Decode one value from the front of the input.
+    /// - `input` Unread bytes advanced on success.
+    /// Returns the decoded value or none on invalid input.
     fn read(input: &mut &[u8]) -> Option<Self> {
         (0..N)
             .map(|_| T::read(input))
@@ -68,6 +95,7 @@ impl<T: Save, const N: usize> Save for [T; N] {
             .ok()
     }
 }
+/// Implement length-prefixed ordered collection encoding.
 macro_rules! collection {
     ($ty:ty, $($t:ident),*) => {
         impl<$($t:Save+Ord),*> Save for $ty {
@@ -83,12 +111,17 @@ macro_rules! collection {
 collection!(BTreeSet<T>, T);
 collection!(VecDeque<T>, T);
 impl<T: Save> Save for Vec<T> {
+    /// Append this value in schema order.
+    /// - `out` Destination byte buffer.
     fn write(&self, out: &mut Vec<u8>) {
         self.len().write(out);
         for x in self {
             x.write(out)
         }
     }
+    /// Decode one value from the front of the input.
+    /// - `input` Unread bytes advanced on success.
+    /// Returns the decoded value or none on invalid input.
     fn read(input: &mut &[u8]) -> Option<Self> {
         let n = usize::read(input)?;
         if n > input.len() {
@@ -98,6 +131,8 @@ impl<T: Save> Save for Vec<T> {
     }
 }
 impl<K: Save + Ord, V: Save> Save for BTreeMap<K, V> {
+    /// Append this value in schema order.
+    /// - `out` Destination byte buffer.
     fn write(&self, out: &mut Vec<u8>) {
         self.len().write(out);
         for (k, v) in self {
@@ -105,6 +140,9 @@ impl<K: Save + Ord, V: Save> Save for BTreeMap<K, V> {
             v.write(out)
         }
     }
+    /// Decode one value from the front of the input.
+    /// - `input` Unread bytes advanced on success.
+    /// Returns the decoded value or none on invalid input.
     fn read(input: &mut &[u8]) -> Option<Self> {
         let n = usize::read(input)?;
         if n > input.len() {
@@ -116,27 +154,42 @@ impl<K: Save + Ord, V: Save> Save for BTreeMap<K, V> {
     }
 }
 impl<T: Save> Save for Arc<T> {
+    /// Append this value in schema order.
+    /// - `out` Destination byte buffer.
     fn write(&self, out: &mut Vec<u8>) {
         (**self).write(out)
     }
+    /// Decode one value from the front of the input.
+    /// - `input` Unread bytes advanced on success.
+    /// Returns the decoded value or none on invalid input.
     fn read(input: &mut &[u8]) -> Option<Self> {
         Some(Self::new(T::read(input)?))
     }
 }
 impl Save for String {
+    /// Append this value in schema order.
+    /// - `out` Destination byte buffer.
     fn write(&self, out: &mut Vec<u8>) {
         self.len().write(out);
         out.extend(self.as_bytes())
     }
+    /// Decode one value from the front of the input.
+    /// - `input` Unread bytes advanced on success.
+    /// Returns the decoded value or none on invalid input.
     fn read(input: &mut &[u8]) -> Option<Self> {
         String::from_utf8(Vec::read(input)?).ok()
     }
 }
 impl<A: Save, B: Save> Save for (A, B) {
+    /// Append this value in schema order.
+    /// - `out` Destination byte buffer.
     fn write(&self, out: &mut Vec<u8>) {
         self.0.write(out);
         self.1.write(out)
     }
+    /// Decode one value from the front of the input.
+    /// - `input` Unread bytes advanced on success.
+    /// Returns the decoded value or none on invalid input.
     fn read(input: &mut &[u8]) -> Option<Self> {
         Some((A::read(input)?, B::read(input)?))
     }
@@ -153,25 +206,38 @@ use std::io::{Read, Write};
 /// A snapshot taken at the settings boundary before the input pass completes.
 #[derive(save_derive::Save)]
 pub struct Snapshot {
+    /// World, script contexts, random stream and scheduler clocks.
     pub simulation: MissionSimulation,
+    /// Current selection and command state.
     pub control: Control,
+    /// Battlefield viewport.
     pub camera: Camera,
+    /// Cursor position and motion state.
     pub navigation: Navigation,
+    /// Completed host input passes.
     pub tick: u64,
+    /// Selected production slot.
     pub selection: usize,
 }
 
+/// File signature and positional schema revision.
 const MAGIC: &[u8; 4] = b"OBS1";
+/// Upper bound for both stored and inflated snapshots.
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 
+/// Metadata displayed without inflating the mission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry {
+    /// Creation time and storage key in Unix milliseconds.
     pub millis: u64,
+    /// Player faction.
     pub house: House,
+    /// Campaign mission number.
     pub stage: u8,
 }
 
 impl Entry {
+    /// Returns a compact faction, level and timestamp label.
     /// Short UTC time, shared by the desktop and browser save lists.
     pub fn label(&self) -> String {
         let minutes = self.millis / 60_000;
@@ -222,6 +288,8 @@ impl Entry {
         )
     }
 
+    /// Returns a checked header for a supported save.
+    /// - `bytes` Complete encoded record.
     pub fn inspect(bytes: &[u8]) -> Option<Self> {
         if bytes.len() > MAX_BYTES || !bytes.starts_with(MAGIC) {
             return None;
@@ -241,6 +309,8 @@ impl Entry {
     }
 }
 impl Snapshot {
+    /// Returns a compressed snapshot with a checksum if it fits.
+    /// - `millis` Creation time in Unix milliseconds.
     pub fn encode(&self, millis: u64) -> Option<Vec<u8>> {
         let mut data = MAGIC.to_vec();
         millis.write(&mut data);
@@ -258,6 +328,9 @@ impl Snapshot {
         crc32fast::hash(&data).write(&mut data);
         (data.len() <= MAX_BYTES).then_some(data)
     }
+    /// Returns the restored state if the header and mission match.
+    /// - `assets` Loaded resources for this session.
+    /// - `bytes` Complete encoded record.
     pub fn decode(assets: &GameAssets, bytes: &[u8]) -> Option<Self> {
         let entry = Entry::inspect(bytes)?;
         let mut raw = Vec::new();

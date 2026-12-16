@@ -2,9 +2,13 @@
 use super::{SoundMode, SAMPLE_RATE};
 use std::f64::consts::PI;
 
+/// Fractional delays per input sample.
 const PHASES: usize = 1024;
+/// Reconstruction kernel width.
 const TAPS: usize = 32;
 
+/// Returns the normalized sinc function at the given offset.
+/// - `x` Offset in sample periods.
 fn sinc(x: f64) -> f64 {
     if x == 0.0 {
         1.0
@@ -13,6 +17,8 @@ fn sinc(x: f64) -> f64 {
     }
 }
 
+/// Returns coefficients scaled to unity gain.
+/// - `weights` Unscaled filter coefficients.
 fn normalized<const N: usize>(mut weights: [f32; N]) -> [f32; N] {
     let sum = weights.iter().sum::<f32>();
     for w in &mut weights {
@@ -21,9 +27,11 @@ fn normalized<const N: usize>(mut weights: [f32; N]) -> [f32; N] {
     weights
 }
 
+/// Precomputed fractional-delay kernels.
 pub(super) struct Reconstruction(Vec<[f32; TAPS]>);
 
 impl Reconstruction {
+    /// Returns an initialized filter with precomputed coefficients.
     pub fn new() -> Self {
         Self(
             (0..=PHASES)
@@ -37,6 +45,11 @@ impl Reconstruction {
         )
     }
 
+    /// Returns a reconstructed signed sample at a fractional position.
+    /// - `data` Unsigned PCM input.
+    /// - `index` Integral sample position.
+    /// - `period` Denominator of the fractional delay.
+    /// - `remainder` Numerator of the fractional delay.
     pub fn sample(&self, data: &[u8], index: usize, remainder: u64, period: u64) -> f32 {
         let phase = ((remainder * PHASES as u64 + period / 2) / period) as usize;
         // Zero-extend one-shots around both ends, in signed sample space.
@@ -51,10 +64,14 @@ impl Reconstruction {
     }
 }
 
+/// Length of the stereo decimation filter.
 const FIR: usize = 49;
 // Twenty milliseconds, with continuous filter histories even during fast A/B changes.
+/// Number of output frames in a profile crossfade.
 const TRANSITION: u32 = SAMPLE_RATE / 50;
 
+/// Returns the target blend for a sound profile.
+/// - `mode` Requested sound profile.
 fn weights(mode: SoundMode) -> [f32; 3] {
     match mode {
         SoundMode::Clear => [1.0, 0.0, 0.0],
@@ -63,6 +80,10 @@ fn weights(mode: SoundMode) -> [f32; 3] {
     }
 }
 
+/// Returns the next low-pass sample and updates filter memory.
+/// - `alpha` Smoothing coefficient.
+/// - `input` Incoming sample.
+/// - `state` Previous filter value.
 fn smooth(state: &mut f32, input: f32, alpha: f32) -> f32 {
     *state += alpha * (input - *state);
     if state.abs() < 1e-12 {
@@ -71,18 +92,28 @@ fn smooth(state: &mut f32, input: f32, alpha: f32) -> f32 {
     *state
 }
 
+/// Stereo decimator and profile crossfade state.
 pub(super) struct Output {
+    /// Low-pass coefficients for decimation.
     weights: [f32; FIR],
+    /// Recent oversampled stereo frames.
     history: [[f32; 2]; FIR],
+    /// Smoothed percussion sample.
     drum: f32,
+    /// Stereo filter history for the balanced profile.
     balanced: [f32; 2],
+    /// Stereo filter history for the warm profile.
     warm: [f32; 2],
+    /// Selected output profile.
     mode: SoundMode,
+    /// Current profile gains.
     blend: [f32; 3],
+    /// Output frames left in the crossfade.
     remaining: u32,
 }
 
 impl Output {
+    /// Returns an initialized filter with precomputed coefficients.
     pub fn new() -> Self {
         Self {
             // Blackman-windowed low pass at 21 kHz for the 192 kHz FM bus.
@@ -107,6 +138,7 @@ impl Output {
         self.mode
     }
 
+    /// Reset the filters while preserving the selected profile.
     pub fn clear(&mut self) {
         self.history.fill([0.0; 2]);
         self.drum = 0.0;
@@ -116,6 +148,8 @@ impl Output {
         self.blend = weights(self.mode);
     }
 
+    /// Begin a crossfade to a new profile.
+    /// - `mode` Requested sound profile.
     pub fn switch_mode(&mut self, mode: SoundMode) {
         if self.mode != mode {
             self.mode = mode;
@@ -123,6 +157,10 @@ impl Output {
         }
     }
 
+    /// Returns one stereo frame after filtering and blending.
+    /// - `drums` Percussion contribution.
+    /// - `fm` Oversampled stereo input.
+    /// - `shared` Shared mono contribution.
     pub fn mix(&mut self, fm: [[f32; 2]; 4], shared: f32, drums: f32) -> [f32; 2] {
         self.history.copy_within(4.., 0);
         self.history[FIR - 4..].copy_from_slice(&fm);
