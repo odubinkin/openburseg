@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160839-VRRQRF",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T10:55:26.277Z",
+  "verdict": "pass",
+  "summary": "Transport and Fremen searches now terminate with one bounded fallback scan.",
+  "evaluated_sha": "47e8d4e2f59f18b22a9b4c9040b087bf35987e17",
+  "blueprint_digest": "a823c5b9794e4f250f1f7836f3622fea6a9679703e7f56cee7690fb63694505f",
+  "findings": [
+    "Normal coordinate draws and candidate checks remain identical. Sparse row-major fallback bias is measured. Genuine failure preserves the RNG and Palace charge, and the music redraw cap is unchanged."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160839-VRRQRF/README.md",
+    "47e8d4e2f59f; controlled draw and 18,432 feasibility cases; native replay; comprehensive local and public verification"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
