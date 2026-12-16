@@ -25,7 +25,7 @@ pub use terrain::TerrainSnapshot;
 pub use modal::{ModalProjection, ModalPiece, DamageMosaic, modal_piece_trace};
 use descriptors::{mission_descriptors, prepare_mission_order, project, CeremonySprites, WorldDescriptor};
 use projection::{DescriptorOrder, SpritePass, SpriteTimeline};
-use super::{bad, index, sample, top, Raster};
+use super::{bad, index, top, Raster};
 use crate::{
     assets::{read, text, AssetSource, GameAssets, Result},
     battlefield::{

@@ -5,10 +5,12 @@ use openburseg::{
     assets::{AssetError, GameAssets},
     audio::{dispatch::Preferences, AudioBank, Tuning},
     mission::House,
-    presentation::live::{HEIGHT, WIDTH},
     startup,
     world::{scheduler::MissionSimulation, scripts::GameRandom},
 };
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+use openburseg::presentation::live::{HEIGHT, WIDTH};
 
 mod audio_output;
 mod frame_clock;

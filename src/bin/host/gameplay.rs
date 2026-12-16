@@ -419,7 +419,7 @@ impl Host {
                                 }
                             };
                             self.settings_fade = Some((
-                                RasterFade::new(outgoing, self.last_palette, FadeDirection::Black),
+                                RasterFade::with_delay(outgoing, self.last_palette, FadeDirection::Black, 1),
                                 held | 128,
                                 ModalWindow::Settings.loading_observations(&self.assets),
                             ));

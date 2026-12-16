@@ -57,6 +57,11 @@ fn settings_fade_drains_the_deferred_sound_on_its_display_interrupt() {
     assert_eq!(host.simulation.tick(), tick);
     assert_eq!(host.simulation.sound().unwrap().pending(), None);
     assert!(host.simulation.take_sound_commands().is_empty());
+    for _ in 0..7 {
+        observe(&mut host, idle);
+        assert_eq!(host.simulation.tick(), tick);
+    }
+    assert!(host.settings_fade.as_ref().is_none_or(|(fade, _, _)| fade.finished()));
 }
 
 #[test]

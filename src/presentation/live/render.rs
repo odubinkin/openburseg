@@ -356,47 +356,72 @@ pub(super) fn terrain_snapshot_projection_using<'a>(
         phases: terrain.phases(),
     };
     let b = &assets.battlefield;
-    for y in 0..HEIGHT {
-        for x in 0..WIDTH {
-            let (wx, wy) = (camera.x as usize + x, camera.y as usize + y);
-            let cell = Cell {
-                x: (wx / 32) as u8,
-                y: (wy / 32) as u8,
-            };
-            let i = (wy % 32 / 8) * 4 + wx % 32 / 8;
-            let pattern = terrain.pattern(cell)
-                .ok_or_else(|| bad("uncaptured terrain cell"))?;
+    let palette = b.atlas.palette.map(color_rgb);
+    let (left, top_edge) = (camera.x as usize, camera.y as usize);
+    let (right, bottom) = (left + WIDTH, top_edge + HEIGHT);
+    for tile_y in (top_edge & !7..bottom).step_by(8) {
+        for tile_x in (left & !7..right).step_by(8) {
+            let cell = Cell { x: (tile_x / 32) as u8, y: (tile_y / 32) as u8 };
+            let i = (tile_y % 32 / 8) * 4 + tile_x % 32 / 8;
+            let pattern = terrain.pattern(cell).ok_or_else(|| bad("uncaptured terrain cell"))?;
             if !pattern.tile_is_painted(i) {
                 continue;
             }
             let (ground, overlay) = pattern.metatiles(i);
-            let (ground, over) = b
-                .cell_patterns(ground, overlay)
+            let (ground, over) = b.cell_patterns(ground, overlay)
                 .ok_or_else(|| bad("unknown cell pattern"))?;
-            let animated_sample = |tile: TileRef| {
-                let bytes = terrain.tile(&b.atlas, tile.id())
-                    .ok_or_else(|| bad("missing animated battlefield tile"))?;
-                sample(bytes, TileRef(tile.0 & !0x7ff), wx % 8, wy % 8)
+            let resolve = |tile: TileRef| {
+                terrain.tile(&b.atlas, tile.id())
+                    .map(|bytes| (tile, bytes))
+                    .ok_or_else(|| bad("missing animated battlefield tile"))
             };
             let overlay = pattern.overlay_tile(assets, i, over[i]);
-            let a = match overlay.id() {
-                // The Mercenary's direct marker reads the last radar
-                // tile and the first tile of the periodic terrain bank.
+            let overlay = match overlay.id() {
+                // The Mercenary's direct marker can read the last radar tile.
                 terrain::OWNER_MARKER_RADAR_TILE => {
-                    let bytes = terrain.marker_radar().ok_or_else(|| bad("missing owner marker radar tile"))?;
-                    sample(bytes, TileRef(overlay.0 & !0x7ff), wx % 8, wy % 8)?
+                    let bytes = terrain.marker_radar()
+                        .ok_or_else(|| bad("missing owner marker radar tile"))?;
+                    Some((overlay, bytes))
                 }
                 1785 if terrain.dust_image_absent() => None,
-                _ => animated_sample(overlay)?,
+                _ => Some(resolve(overlay)?),
             };
-            let g = animated_sample(ground[i])?;
-            p.raster.put(x, y, color_rgb(b.atlas.palette[top(a, g)]));
-            p.priority[y * WIDTH + x] =
-                a.is_some_and(|(high, _)| high) || g.is_some_and(|(high, _)| high);
+            let ground = resolve(ground[i])?;
+            for wy in tile_y.max(top_edge)..(tile_y + 8).min(bottom) {
+                let y = wy - top_edge;
+                for wx in tile_x.max(left)..(tile_x + 8).min(right) {
+                    let x = wx - left;
+                    let (tx, ty) = (wx - tile_x, wy - tile_y);
+                    let a = overlay.and_then(|tile| terrain_pixel(tile, tx, ty));
+                    let g = terrain_pixel(ground, tx, ty);
+                    p.raster.put(x, y, palette[top(a, g)]);
+                    p.priority[y * WIDTH + x] =
+                        a.is_some_and(|(high, _)| high) || g.is_some_and(|(high, _)| high);
+                }
+            }
         }
     }
     Ok(p)
 }
+
+/// Read an already-resolved tile without consulting the atlas.
+///
+/// - `layer` The tile attributes and its complete pixel data.
+/// - `x` The horizontal coordinate within the tile.
+/// - `y` The vertical coordinate within the tile.
+///
+/// Returns the color index and priority for an opaque pixel.
+fn terrain_pixel(layer: (TileRef, &[u8; TILE_BYTES]), x: usize, y: usize) -> Option<(bool, usize)> {
+    let (tile, pixels) = layer;
+    let x = if tile.flip_x() { 7 - x } else { x };
+    let y = if tile.flip_y() { 7 - y } else { y };
+    let pair = pixels[y * 4 + x / 2];
+    let index = if x.is_multiple_of(2) { pair >> 4 } else { pair & 15 };
+    (index != 0).then_some((tile.priority(), usize::from(tile.palette()) * 16 + usize::from(index)))
+}
+
+#[cfg(test)]
+mod terrain_sampling_tests;
 
 #[cfg(test)]
 mod ceremony_tests {

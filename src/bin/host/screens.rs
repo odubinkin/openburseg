@@ -23,8 +23,10 @@ impl Host {
             self.clock.clear();
             self.pause_clock.add_frame(frame_time);
             let mut ready = false;
+            let mut refresh_picture = false;
             while self.pause_clock.take_tick() {
-                let loading = self.sprite_frames.observe_settings_fade(
+                refresh_picture |= !fade.finished();
+                let loading = self.sprite_frames.advance_settings_fade(
                     fade,
                     &self.assets,
                     &mut self.simulation,
@@ -41,19 +43,21 @@ impl Host {
                         ]),
                     ],
                 );
-                let loading = match loading {
-                    Ok(loading) => loading,
-                    Err(e) => {
-                        eprintln!("OpenBurseg Settings fade: {e}");
-                        return FrameFlow::Abort;
-                    }
-                };
                 if loading {
                     if *assets_left == 0 {
                         ready = true;
                         break;
                     }
                     *assets_left -= 1;
+                }
+            }
+            if refresh_picture {
+                match self.sprite_frames.raster(&self.assets) {
+                    Ok(raster) => fade.replace_frame(raster),
+                    Err(e) => {
+                        eprintln!("OpenBurseg Settings fade: {e}");
+                        return FrameFlow::Abort;
+                    }
                 }
             }
             let raster = fade.raster();

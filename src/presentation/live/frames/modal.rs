@@ -308,13 +308,41 @@ impl MissionFrames {
         directions: [u8; 2],
     ) -> Result<bool> {
         let live = !fade.finished();
+        let loading = self.advance_settings_fade(fade, assets, simulation, control, camera, navigation, directions);
+        if live {
+            fade.replace_frame(self.raster(assets)?);
+        }
+        Ok(loading)
+    }
+
+    /// Process a Settings observation without rasterizing its intermediate surface.
+    ///
+    /// - `fade` The fade to update.
+    /// - `assets` The loaded game resources.
+    /// - `simulation` The suspended mission.
+    /// - `control` Current mission selection and controls.
+    /// - `camera` The battlefield camera.
+    /// - `navigation` The battlefield navigation state.
+    /// - `directions` The sampled directional input masks.
+    ///
+    /// Returns whether the menu is ready to start loading.
+    pub fn advance_settings_fade(
+        &mut self,
+        fade: &mut RasterFade,
+        assets: &GameAssets,
+        simulation: &mut MissionSimulation,
+        control: &Control,
+        camera: &mut Camera,
+        navigation: &mut Navigation,
+        directions: [u8; 2],
+    ) -> bool {
+        let live = !fade.finished();
         let draining = !live && self.accept_blanked_images(assets);
         let loading = fade.observe_settings_entry(simulation, true);
         if live {
             self.project_settings_battlefield(assets, simulation, control, camera, navigation, directions);
-            fade.replace_frame(self.raster(assets)?);
         }
-        Ok(loading && !draining)
+        loading && !draining
     }
 
     /// A pending battlefield batch consumes a hidden wait before the panel clear.

@@ -4,7 +4,7 @@ use super::{
     frame_clock::FrameClock,
     graphics::*,
     host::{modal_buttons, FrameView},
-    HostAudio, HEIGHT, WIDTH,
+    HostAudio,
 };
 use openburseg::{
     assets::{AssetError, GameAssets, Result},
@@ -416,6 +416,7 @@ pub(super) async fn restart(
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+    use crate::{HEIGHT, WIDTH};
     use crate::{graphics, tests::stock_graphics_with_silent_audio};
     use std::{pin::pin, task::Poll};
 

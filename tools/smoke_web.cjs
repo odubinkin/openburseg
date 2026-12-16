@@ -30,7 +30,27 @@ const types = {
       }
       return route.fulfill({path: path.join(dist, name), contentType: types[name]});
     });
-    const workletSource = await fs.readFile(path.join(dist, "audio-worklet.js"), "utf8");
+    // A second processor measures both channels on the device thread.
+    // Its reports survive graphics stalls that can delay main-thread polling.
+    const probeSource = `
+      class SmokeAudioProbe extends AudioWorkletProcessor {
+        frames = 0;
+        audible = false;
+
+        process([channels]) {
+          this.frames += channels[0]?.length ?? 128;
+          this.audible ||= channels.some(channel => channel.some(sample => Math.abs(sample) > 0.001));
+          if (this.frames >= 960) {
+            this.port.postMessage(this.audible);
+            this.frames = 0;
+            this.audible = false;
+          }
+          return true;
+        }
+      }
+      registerProcessor("openburseg-smoke-audio-probe", SmokeAudioProbe);
+    `;
+    const workletSource = await fs.readFile(path.join(dist, "audio-worklet.js"), "utf8") + probeSource;
     await page.addInitScript(source => {
       // Chromium's worklet fetch bypasses Playwright routing. Load the
       // packaged script through a local blob so the test needs no server.
@@ -56,27 +76,30 @@ const types = {
         }
       }
       if (typeof AudioWorkletNode === "function") {
-        window.AudioWorkletNode = class extends AudioWorkletNode {
+        const DeviceNode = window.AudioWorkletNode;
+        window.AudioWorkletNode = class extends DeviceNode {
           constructor(context, processor, options) {
             super(context, processor, options);
             const stream = ++stats.opened;
             stats.worklets += 1;
             stats.rate = context.sampleRate;
-            const meter = context.createAnalyser();
-            meter.fftSize = 1024;
+            const meter = new DeviceNode(context, "openburseg-smoke-audio-probe", {
+              numberOfInputs: 1,
+              numberOfOutputs: 1,
+              outputChannelCount: [2],
+              channelCount: 2,
+              channelCountMode: "explicit",
+            });
+            meter.port.onmessage = ({data}) => observe(stream, data);
             this.connect(meter);
-            const samples = new Float32Array(meter.fftSize);
-            const timer = setInterval(() => {
-              if (context.state === "running") {
-                meter.getFloatTimeDomainData(samples);
-                observe(stream, samples.some(sample => Math.abs(sample) > 0.001));
-              }
-            }, 20);
+            meter.connect(context.destination);
             const disconnect = this.disconnect.bind(this);
             this.disconnect = () => {
               stats.closed += 1;
-              clearInterval(timer);
               disconnect();
+              meter.port.onmessage = null;
+              meter.port.close();
+              meter.disconnect();
             };
           }
         };
@@ -172,10 +195,17 @@ const types = {
     }
     async function hear(key, label) {
       const {audible} = await sound();
-      await page.keyboard.press(key, {delay: 80});
-      await page.waitForFunction(
-        previous => window.dune2AudioProbe.audible > previous, audible, {timeout: 5000}
-      ).catch(error => { throw new Error(`No audio for ${label}`, {cause: error}); });
+      await page.keyboard.down(key);
+      try {
+        await page.waitForTimeout(80);
+        await page.waitForFunction(
+          previous => window.dune2AudioProbe.audible > previous, audible, {timeout: 5000}
+        );
+      } catch (error) {
+        throw new Error(`No audio for ${label}`, {cause: error});
+      } finally {
+        await page.keyboard.up(key);
+      }
       await waitForQuiet(label);
     }
     await hear("p", "Settings opening");
