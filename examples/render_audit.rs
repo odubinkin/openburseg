@@ -1,0 +1,223 @@
+//! In-memory, synthetic release workload. No game files or capture output.
+use macroquad::prelude::*;
+use openburseg::{
+    presentation::live::{BattlefieldPaint, HEIGHT, WIDTH},
+    world::scheduler::scenario::Scenario,
+};
+
+/// Readback layout as supplied by the test device.
+struct Readback<'a> {
+    /// Raw RGBA or BGRA rows.
+    bytes: &'a [u8],
+    /// Bytes between consecutive row starts.
+    stride: usize,
+    /// Whether the device starts with the bottom row.
+    bottom_up: bool,
+    /// Whether blue precedes red.
+    bgra: bool,
+}
+
+/// Locate a mismatch without exposing pixel contents.
+///
+/// - `publication` Identity of the retained observation.
+/// - `reference` Top-down tightly packed software image.
+/// - `actual` Device readback and packing.
+///
+/// Returns the first mismatched publication, column and row on failure.
+fn compare(
+    publication: u64,
+    reference: &[u8],
+    actual: Readback<'_>,
+) -> Result<(), (u64, usize, usize)> {
+    assert_eq!(reference.len(), WIDTH * HEIGHT * 4);
+    assert!(actual.stride >= WIDTH * 4);
+    assert_eq!(actual.bytes.len(), actual.stride * HEIGHT);
+    for y in 0..HEIGHT {
+        let row = if actual.bottom_up { HEIGHT - 1 - y } else { y };
+        for x in 0..WIDTH {
+            let i = row * actual.stride + 4 * x;
+            let mut pixel: [u8; 4] = actual.bytes[i..i + 4].try_into().unwrap();
+            if actual.bgra {
+                pixel.swap(0, 2);
+            }
+            let j = (y * WIDTH + x) * 4;
+            if reference[j..j + 4] != pixel {
+                return Err((publication, x, y));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Exercise padding, row direction and every channel using coordinate formulas.
+#[test]
+fn fault_location() {
+    let stride = WIDTH * 4 + 8;
+    let mut reference = vec![0; WIDTH * HEIGHT * 4];
+    let mut device = vec![0; stride * HEIGHT];
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let i = (y * WIDTH + x) * 4;
+            let j = (HEIGHT - 1 - y) * stride + x * 4;
+            let mut p = [x as u8, y as u8, (x ^ y) as u8, 255];
+            reference[i..i + 4].copy_from_slice(&p);
+            p.swap(0, 2);
+            device[j..j + 4].copy_from_slice(&p);
+        }
+    }
+    let check = |bytes: &[u8]| {
+        compare(
+            23,
+            &reference,
+            Readback {
+                bytes,
+                stride,
+                bottom_up: true,
+                bgra: true,
+            },
+        )
+    };
+    assert_eq!(check(&device), Ok(()));
+    for channel in 0..4 {
+        let at = (HEIGHT - 1 - 37) * stride + 11 * 4 + channel;
+        device[at] ^= 1;
+        assert_eq!(check(&device), Err((23, 11, 37)));
+        device[at] ^= 1;
+    }
+}
+
+/// Configure the same initial window as the interactive host.
+///
+/// Returns a single-sample graphics configuration.
+fn config() -> Conf {
+    Conf {
+        window_title: "Synthetic render audit".into(),
+        window_width: 960,
+        window_height: 672,
+        sample_count: 1,
+        ..Default::default()
+    }
+}
+
+/// Check the actual offscreen transfer before measuring presentation.
+#[macroquad::main(config)]
+async fn main() {
+    let start = get_time();
+    let assets = openburseg::authored_host_assets();
+    let (w, h) = (WIDTH as f32, HEIGHT as f32);
+    let texture = Texture2D::from_rgba8(WIDTH as u16, HEIGHT as u16, &vec![0; WIDTH * HEIGHT * 4]);
+    texture.set_filter(FilterMode::Nearest);
+    let target = render_target(WIDTH as u32, HEIGHT as u32);
+    let camera = Camera2D {
+        render_target: Some(target.clone()),
+        ..Camera2D::from_display_rect(Rect::new(0., 0., w, h))
+    };
+    info!("audit cold_ms={:.3}", 1000. * (get_time() - start));
+    let mut scenario = Scenario::new(&assets, true);
+    let mut paint = BattlefieldPaint::default();
+    let check = |tick, reference: &[u8]| {
+        set_camera(&camera);
+        clear_background(BLACK);
+        draw_texture(&texture, 0., 0., WHITE);
+        set_default_camera();
+        let image = target.texture.get_texture_data();
+        compare(
+            tick,
+            reference,
+            Readback {
+                bytes: &image.bytes,
+                stride: WIDTH * 4,
+                bottom_up: true,
+                bgra: false,
+            },
+        )
+        .expect("publication, x, y");
+    };
+    for tick in 1..=120 {
+        let frames = scenario.observe(&assets, tick);
+        let reference = frames.raster(&assets).unwrap();
+        if let Some(frame) = paint.update(&assets, frames, tick != 1).unwrap() {
+            texture.update_from_bytes(WIDTH as u32, HEIGHT as u32, &frame.rgba);
+        }
+        assert!(paint.update(&assets, frames, true).unwrap().is_none());
+        check(tick, &reference.rgba);
+        if matches!(tick, 35 | 65) {
+            let screen = if tick == 35 {
+                scenario.panel(&assets)
+            } else {
+                scenario.pause_restore(&assets, tick)
+            };
+            texture.update_from_bytes(WIDTH as u32, HEIGHT as u32, &screen.rgba);
+            check(tick, &screen.rgba);
+            let restored = paint
+                .update(&assets, scenario.retained(), false)
+                .unwrap()
+                .unwrap();
+            texture.update_from_bytes(WIDTH as u32, HEIGHT as u32, &restored.rgba);
+            check(tick, &reference.rgba);
+        }
+        if tick % 10 == 0 {
+            next_frame().await;
+        }
+    }
+    info!("audit comparisons=124 idle_reuses=120");
+    drop(camera);
+    drop(target);
+    for run in 0..=3 {
+        let mut scenario = Scenario::new(&assets, true);
+        let mut paint = BattlefieldPaint::default();
+        let mut intervals = Vec::with_capacity(120);
+        let (mut prep, mut submit, mut updates) = (0., 0., 0);
+        let mut tick = 0;
+        for frame in 0..120 {
+            let begin = get_time();
+            // One idle refresh followed by a two-tick catch-up every ten frames.
+            let advance = match frame % 10 {
+                5 => 0,
+                6 => 2,
+                _ => 1,
+            };
+            for _ in 1..advance {
+                tick += 1;
+                scenario.observe(&assets, tick);
+            }
+            let raster = if advance != 0 {
+                tick += 1;
+                paint
+                    .update(&assets, scenario.observe(&assets, tick), frame != 0)
+                    .unwrap()
+            } else {
+                paint.update(&assets, scenario.retained(), true).unwrap()
+            };
+            let ready = get_time();
+            if let Some(frame) = raster {
+                texture.update_from_bytes(WIDTH as u32, HEIGHT as u32, &frame.rgba);
+                updates += 1;
+            }
+            let scale = (screen_width() / w).min(screen_height() / h);
+            let size = vec2(w, h) * scale;
+            clear_background(BLACK);
+            draw_texture_ex(
+                &texture,
+                (screen_width() - size.x) / 2.,
+                (screen_height() - size.y) / 2.,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(size),
+                    ..Default::default()
+                },
+            );
+            set_default_camera();
+            prep += ready - begin;
+            submit += get_time() - ready;
+            next_frame().await;
+            intervals.push((get_time() - begin) * 1000.);
+        }
+        if run == 0 {
+            continue;
+        }
+        intervals.sort_by(f64::total_cmp);
+        info!("audit software run={} requested=vsync hz={:.2} prep_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} draws=120 updates={} bytes={} retained_texture_bytes={} gpu_time=unavailable",run,120000./intervals.iter().sum::<f64>(),prep*1000./120.,submit*1000./120.,intervals[59],intervals[113],intervals[118],updates,updates*WIDTH*HEIGHT*4,WIDTH*HEIGHT*4);
+    }
+    info!("audit complete");
+}

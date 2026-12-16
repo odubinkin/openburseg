@@ -50,3 +50,7 @@ incremental = false
 [profile.test]
 debug = "line-tables-only"
 incremental = false
+
+[[example]]
+name = "render_audit"
+required-features = ["graphical", "test-support"]

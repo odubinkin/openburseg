@@ -1,0 +1,40 @@
+# Rendering audit
+
+Use the browser prerequisites in the README. Run from the repository root.
+The example requires both test support and Macroquad. It generates its own
+mission from the same authored fixture family as the scheduler replay.
+The channel test uses only coordinates, XOR and an opaque alpha channel.
+Neither path reads game files or writes images.
+
+```sh
+cargo test --locked --features graphical,test-support --example render_audit
+cargo run --locked --release --features graphical,test-support --example render_audit
+cargo build --locked --release --features graphical,test-support --example render_audit --target wasm32-unknown-unknown
+python3 -B tools/build_web.py --output target/audit-loader
+node tools/render_audit.cjs target/audit-loader/mq_js_bundle.js
+```
+
+Reuse the matching loader on subsequent runs. The launcher intercepts all
+requests, serves only the example and loader, and records no trace or screenshot.
+A completion message is required. Chromium can use SwiftShader, so record
+the browser and graphics backend separately from physical GPU results.
+
+## Baseline protocol
+
+Compare the unscaled 320 × 224 RGBA8 target in memory after normalizing GL
+row order. The first failure identifies observation and location. Exercise
+120 observations including scroll, a production panel at 35, pause and
+in-memory save restoration at 65, and campaign reload at 81. Repaint after
+both screen replacements and check reuse on every idle redraw. This stage
+checks the software adapter and actual GPU transfer. Independent native
+composition requires a separate comparison against the same reference.
+
+Release timing excludes all readbacks. After one warm-up run, measure three
+120-refresh runs with one idle refresh and a two-observation catch-up each
+ten refreshes. Report milliseconds, nearest-rank frame percentiles, effective
+refresh rate, application draws and actual texture updates. Preparation
+includes the scheduler. Submission ends after flushing the draw. Cold time
+starts inside the graphics context. The software path allocates one RGBA
+raster per update and keeps one texture, with no additional render target
+during measurement. Driver allocation overhead and GPU timings are unknown.
+Use identical display settings, hardware, and build flags for comparisons.

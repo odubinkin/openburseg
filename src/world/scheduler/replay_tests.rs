@@ -71,101 +71,18 @@ struct Observation<'a> {
 fn run_replay(
     direct_entry: bool,
     extra_draw: Option<u64>,
+    omit_input: Option<u64>,
     mut observe: impl FnMut(Observation<'_>),
 ) -> Measurements {
     let assets = crate::test_fixtures::mission_return_assets();
-    let seed = GameRandom::new([0, 6, 0]);
-    let mut simulation = if direct_entry {
-        MissionSimulation::load_scenario(&assets, House::Atreides, 5, seed).unwrap()
-    } else {
-        let world = World::from_assets(&assets, House::Atreides, 5).unwrap();
-        MissionSimulation::new(world, seed, 0, u64::MAX)
-    };
-    simulation.world.mission.conditions.ending_flags = 0;
-    let mut camera = Camera::new(simulation.world());
-    simulation.enable_sound(Preferences::default());
-    let mut control = Control::default();
-    let navigation = Navigation::new((64, 64));
-    let mut frames = MissionFrames::default();
-    frames.seed_battlefield(
-        &assets,
-        simulation.world(),
-        camera,
-        &control,
-        &navigation,
-        0,
-        0,
-    );
-
+    let mut scenario = scenario::Scenario::new(&assets, direct_entry);
     let mut timing = Measurements::default();
     for tick in 1..=120 {
-        if direct_entry && tick == 81 {
-            simulation = simulation
-                .reload_scenario(&assets, House::Atreides, 6)
-                .unwrap();
-            simulation.world.mission.conditions.ending_flags = 0;
-            camera = Camera::new(simulation.world());
-            control = Control::default();
-            frames.seed_battlefield(
-                &assets,
-                simulation.world(),
-                camera,
-                &control,
-                &navigation,
-                0,
-                simulation.display_tick,
-            );
-        }
-        if direct_entry && (12..24).contains(&tick) {
-            camera.pan(simulation.world.map.region, 3, 1);
-        }
-        assert!(
-            simulation.sound_tick_projected(&assets, |world, credits, display_tick| {
-                frames.observe_battlefield(&assets, world, credits);
-                control.reconcile(world);
-                frames.prepare_observed_battlefield(
-                    &assets,
-                    world,
-                    camera,
-                    &control,
-                    &navigation,
-                    credits,
-                    display_tick,
-                );
-            }),
-            "display observation stopped before tick {tick}"
-        );
-        let command = match tick {
-            2 => Some(Input::A(Cell { x: 23, y: 26 })),
-            3 => Some(Input::A(Cell { x: 25, y: 26 })),
-            82 if direct_entry => Some(Input::A(Cell { x: 23, y: 26 })),
-            83 if direct_entry => Some(Input::A(Cell { x: 25, y: 26 })),
-            _ => None,
-        };
-        let input = command.map(|input| {
-            simulation
-                .apply_input(&assets, &mut control, input, camera.viewport())
-                .unwrap()
-        });
         let mut actor_order = Digest::default();
-        let progress = if direct_entry {
-            simulation.advance_observed(&assets, tick, camera.viewport(), |boundary| {
-                actor_order.words(actor_key(boundary));
-                false
-            })
-        } else {
-            let start = Instant::now();
-            let progress = simulation.advance(&assets, tick, camera.viewport());
-            timing.actor += start.elapsed();
-            progress
-        };
-        let Progress::Completed(report) = progress else {
-            panic!("tick {tick}: {progress:?}");
-        };
-        if extra_draw == Some(tick) {
-            simulation.random.next_byte();
-        }
-
+        let (report, input) = scenario.step(&assets, tick, extra_draw == Some(tick),
+            omit_input == Some(tick), &mut timing.actor,
+            |boundary| actor_order.words(actor_key(boundary)));
+        let scenario::Scenario { ref mut simulation, camera, ref frames, .. } = scenario;
         let picture = (direct_entry || tick % 10 == 0).then(|| {
             let start = (!direct_entry).then(Instant::now);
             let raster = frames.raster(&assets).unwrap();
@@ -209,7 +126,7 @@ fn actor_key(boundary: PassBoundary) -> [u64; 2] {
 
 fn replay() -> (Vec<Sample>, Measurements) {
     let mut samples = Vec::new();
-    let timing = run_replay(false, None, |step| {
+    let timing = run_replay(false, None, None, |step| {
         let world = step.simulation.world();
         samples.push(Sample {
             progress: Progress::Completed(step.report),
@@ -255,7 +172,7 @@ type Checkpoint = [u64; PHASES.len()];
 
 fn native_checkpoints(extra_draw: Option<u64>) -> Vec<Checkpoint> {
     let mut checkpoints = Vec::new();
-    run_replay(true, extra_draw, |step| {
+    run_replay(true, extra_draw, None, |step| {
         let mut digests = [Digest::default(); PHASES.len()];
         let [random, clock, actors, terrain, sound, display] = &mut digests;
         let simulation = step.simulation;
@@ -433,3 +350,29 @@ fn native_replay_matches_authored_reference_and_detects_a_changed_stream() {
 }
 
 mod workloads;
+
+#[test]
+fn dropped_command_diverges_at_first_input() {
+    let record = |drop| {
+        let mut inputs = Vec::new();
+        run_replay(true, None, drop, |step| inputs.push(step.input));
+        inputs
+    };
+    let baseline = record(None);
+    let altered = record(Some(2));
+    assert_eq!(baseline.iter().zip(&altered).position(|(a,b)| a != b).map(|i| i+1), Some(2));
+}
+
+#[test]
+fn retained_frame_survives_modal_and_save_boundaries() {
+    let assets = crate::test_fixtures::mission_return_assets();
+    let mut scenario = scenario::Scenario::new(&assets, true);
+    let mut paint = crate::presentation::live::BattlefieldPaint::default();
+    let frames = scenario.observe(&assets, 1);
+    let reference = paint.update(&assets, frames, false).unwrap().unwrap();
+    assert!(paint.update(&assets, frames, true).unwrap().is_none());
+    assert_eq!(scenario.panel(&assets).width, reference.width);
+    assert_eq!(scenario.pause_restore(&assets, 1).width, reference.width);
+    let restored = paint.update(&assets, &scenario.frames, false).unwrap().unwrap();
+    assert!(reference.rgba == restored.rgba);
+}
