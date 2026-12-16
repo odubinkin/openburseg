@@ -522,14 +522,7 @@ impl GameRandom {
     /// Returns `lower` plus the masked offset. A span of 256 wraps to zero in
     /// byte arithmetic, so `range(0, 255)` always returns zero and still consumes a byte.
     pub fn range(&mut self, lower: u8, upper: u8) -> u8 {
-        let size = upper.wrapping_sub(lower).wrapping_add(1);
-        let mut value = self.next_byte();
-        let mut mask = u8::MAX;
-        while value >= size && value != 0 {
-            mask >>= 1;
-            value &= mask;
-        }
-        lower.wrapping_add(value)
+        range_from_byte(self.next_byte(), lower, upper)
     }
     /// Next team scheduling deadline; the time base is provided by the game.
     ///
@@ -539,6 +532,23 @@ impl GameRandom {
     pub fn team_deadline(&mut self, now: u64) -> u64 {
         u64::from((now as u32).wrapping_add(u32::from(self.next_byte() & 7) + 5))
     }
+}
+
+/// Apply the inclusive wrapping range mapping to an already drawn byte.
+///
+/// - `value` One sampled byte.
+/// - `lower` The inclusive start bound.
+/// - `upper` The inclusive end bound.
+///
+/// Returns the masked offset added to the lower bound.
+fn range_from_byte(mut value: u8, lower: u8, upper: u8) -> u8 {
+    let size = upper.wrapping_sub(lower).wrapping_add(1);
+    let mut mask = u8::MAX;
+    while value >= size && value != 0 {
+        mask >>= 1;
+        value &= mask;
+    }
+    lower.wrapping_add(value)
 }
 
 /// The team clock maintained across observations.
@@ -611,6 +621,45 @@ pub fn common_callback(
 mod tests {
     use super::*;
     use crate::resources::EmcScript;
+
+    #[test]
+    fn byte_range_mapping_matches_all_bounds_and_samples() {
+        for lower in 0..=u8::MAX {
+            for upper in 0..=u8::MAX {
+                let span = (256 + u16::from(upper) - u16::from(lower) + 1) % 256;
+                for byte in 0..=u8::MAX {
+                    let mut period = 256;
+                    let byte_word = u16::from(byte);
+                    while period > 1 && byte_word % period >= span {
+                        period /= 2;
+                    }
+                    let expected = lower.wrapping_add((byte_word % period) as u8);
+                    assert_eq!(range_from_byte(byte, lower, upper), expected, "{lower}, {upper}, {byte}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn logical_range_consumes_exactly_one_byte_even_for_degenerate_bounds() {
+        let mut random = GameRandom::new([58, 174, 109]);
+        let mut expected = random;
+        assert_eq!(random.range(86, 86), 86);
+        expected.next_byte();
+        assert_eq!(random, expected);
+        assert_eq!(random.range(0, 255), 0);
+        expected.next_byte();
+        assert_eq!(random, expected);
+        assert_eq!(random.range(1, 0), 1);
+        expected.next_byte();
+        assert_eq!(random, expected);
+        for (start, end) in [(250, 7), (0, 26), (9, 127), (231, 252)] {
+            let byte = expected.next_byte();
+            assert_eq!(random.range(start, end), range_from_byte(byte, start, end));
+            assert_eq!(random, expected);
+        }
+    }
+
     #[test]
     fn callback_context_clear_does_not_consume_an_empty_instruction() {
         for (module, policy, budget) in [
