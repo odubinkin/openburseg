@@ -156,7 +156,7 @@ impl<'a> Player<'a> {
         music_enabled: bool,
         palette: [u16; 64],
     ) -> Result<Self> {
-        Self::with_preferences(assets, Preferences { music: music_enabled, effects: true }, palette)
+        Self::with_preferences(assets, Preferences { mode: Default::default(), music: music_enabled, effects: true }, palette)
     }
 
     /// Construct or update the player with the supplied preferences.
@@ -843,6 +843,7 @@ mod tests {
         let mut player = Player::with_preferences(
             &assets.tutorial,
             Preferences {
+                mode: Default::default(),
                 music: false,
                 effects: false,
             },

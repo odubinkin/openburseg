@@ -1,6 +1,8 @@
 //! Render score commands in stereo using audio banks from the local asset pack.
 //! Device callbacks and offline tests use the same deterministic mixer.
 mod fm;
+mod output;
+use super::dispatch::SoundMode;
 mod psg;
 pub use fm::{carrier_level, FmPatch, OperatorPatch};
 pub use psg::PsgPatch;
@@ -101,6 +103,8 @@ pub fn psg_period(tuning: &Tuning, pitch: i32) -> u16 {
 
 /// The wave tables used by the synth module.
 struct WaveTables {
+    mode: SoundMode,
+    substep: usize,
     /// The sine stored for this wave tables.
     sine: [f32; 4096],
     /// The attenuation stored for this wave tables.
@@ -114,6 +118,8 @@ impl WaveTables {
     /// Returns the constructed wave tables.
     fn new() -> Self {
         Self {
+            mode: SoundMode::default(),
+            substep: 0,
             sine: std::array::from_fn(|i| (i as f32 * std::f32::consts::TAU / 4096.0).sin()),
             attenuation: std::array::from_fn(|i| 10.0f32.powf(-(i as f32) * 0.09375 / 20.0)),
             psg_gain: std::array::from_fn(|i| 10.0f32.powf(-(i as f32) * 2.0 / 20.0)),
@@ -125,7 +131,12 @@ impl WaveTables {
     ///
     /// Returns the sine.
     fn sine(&self, phase: f32) -> f32 {
-        self.sine[((phase.rem_euclid(1.0) * 4096.0) as usize).min(4095)]
+        let position = phase.rem_euclid(1.0) * 4096.0;
+        let i = position as usize & 4095;
+        match self.mode {
+            SoundMode::Classic => self.sine[i & !3],
+            SoundMode::Enhanced => self.sine[i] + position.fract() * (self.sine[(i + 1) & 4095] - self.sine[i]),
+        }
     }
     /// Obtain the amplitude for the wave tables.
     ///
@@ -136,7 +147,12 @@ impl WaveTables {
         if level >= 1023.0 {
             0.0
         } else {
-            self.attenuation[level.max(0.0) as usize]
+            let i = level.max(0.0) as usize;
+            let a = self.attenuation[i];
+            match self.mode {
+                SoundMode::Classic => a,
+                SoundMode::Enhanced => a + level.max(0.0).fract() * (self.attenuation[i + 1] - a),
+            }
         }
     }
 }
@@ -220,6 +236,8 @@ struct Mixer {
     tuning: Tuning,
     /// The tables stored for this mixer.
     tables: WaveTables,
+    reconstruction: output::Reconstruction,
+    output: output::Output,
     /// FM voices in allocation order (channels 1, 2, 4, 5, 6, 3).
     /// Channel 6 shares its slot with PCM. Channel 3 supports per-operator pitch.
     fm: [Option<FmVoice>; 6],
@@ -248,6 +266,8 @@ impl Mixer {
             bank,
             tuning,
             tables: WaveTables::new(),
+            reconstruction: output::Reconstruction::new(),
+            output: output::Output::new(),
             fm: std::array::from_fn(|_| None),
             tones: std::array::from_fn(|_| None),
             noise: None,
@@ -262,14 +282,18 @@ impl Mixer {
     ///
     /// Returns the frame values in the order shown by the signature.
     fn frame(&mut self) -> [f32; 2] {
-        let mut fm = [0.0, 0.0];
+        let mut fm = [[0.0; 2]; 4];
         self.lfo_phase = (self.lfo_phase + self.lfo_step).fract();
         let lfo = (self.lfo_step != 0.0).then_some(1.0 - 4.0 * (self.lfo_phase - 0.5).abs());
         // Even a silent envelope can retain its logical channel age.
         for voice in self.fm.iter_mut().flatten().filter(|voice| !voice.finished()) {
-            let stereo = voice.sample(lfo, &self.tables);
-            fm[0] += stereo[0];
-            fm[1] += stereo[1];
+            let steps = if self.tables.mode == SoundMode::Enhanced { 4 } else { 1 };
+            for (step, bus) in fm[..steps].iter_mut().enumerate() {
+                self.tables.substep = step;
+                let stereo = voice.sample(lfo, &self.tables);
+                bus[0] += stereo[0];
+                bus[1] += stereo[1];
+            }
         }
         let mut psg = 0.0;
         for slot in self
@@ -290,9 +314,12 @@ impl Mixer {
                 let data = sample.data();
                 let index = (voice.phase / voice.sample_period) as usize;
                 if let Some(value) = data.get(index) {
-                    // The source holds each unsigned DAC byte until the
-                    // next sample. No additional data or interpolation.
-                    pcm = (f32::from(*value) - 128.0) / 128.0;
+                    pcm = match self.tables.mode {
+                        SoundMode::Classic => (f32::from(*value) - 128.0) / 128.0,
+                        SoundMode::Enhanced => self.reconstruction.sample(
+                            data, index, voice.phase % voice.sample_period, voice.sample_period,
+                        ),
+                    };
                     voice.phase += PAL_MASTER_HZ;
                 }
                 if voice.phase >= data.len() as u64 * voice.sample_period {
@@ -305,10 +332,7 @@ impl Mixer {
         // Output headroom; the analogue relative gains are not a source
         // waveform measurement. Both stereo channels share PCM and PSG.
         let shared = psg * 0.07 + pcm * 0.30;
-        [
-            (fm[0] * 0.12 + shared).clamp(-1.0, 1.0),
-            (fm[1] * 0.12 + shared).clamp(-1.0, 1.0),
-        ]
+        self.output.mix(self.tables.mode, fm, shared)
     }
 
     /// Release the PSG owner.
@@ -504,6 +528,7 @@ impl AudioSink for Mixer {
     }
     /// Apply the synth reset operation to the mixer.
     fn synth_reset(&mut self) {
+        self.output.clear();
         self.fm = std::array::from_fn(|_| None);
         self.tones = std::array::from_fn(|_| None);
         self.noise = None;
@@ -544,6 +569,13 @@ impl AudioEngine {
     ///
     /// Returns whether the accept test or action succeeded.
     pub fn accept(&mut self, command: Command) -> bool {
+        if let Command::SetMode(mode) = command {
+            if self.mixer.tables.mode != mode {
+                self.mixer.tables.mode = mode;
+                self.mixer.output.switch_mode();
+            }
+            return true;
+        }
         self.scheduler.accept(command, &mut self.mixer)
     }
     /// Reset the audio engine.
@@ -648,6 +680,39 @@ mod tests {
         assert!(checked_words > 0);
         assert!(audible > 0);
         eprintln!("game sequence 9: {retunes} retained-pitch display blocks, {audible} audible");
+    }
+
+    #[test]
+    fn switching_changes_output_without_restarting_the_score() {
+        let (bank, tuning) = audio_fixture();
+        let mut engine = AudioEngine::new(&bank, &tuning);
+        let mut reference = AudioEngine::new(&bank, &tuning);
+        assert_eq!(engine.mixer.tables.mode, SoundMode::Enhanced);
+        let mut a = [0.0; 2 * FRAMES_PER_DISPLAY * 3];
+        let mut b = a;
+        assert!(engine.accept(Command::Start(0)));
+        assert!(reference.accept(Command::Start(0)));
+        engine.render(&mut a);
+        reference.render(&mut b);
+        assert_eq!(a, b);
+        for mode in [SoundMode::Classic, SoundMode::Enhanced] {
+            let phase = engine.mixer.pcm.as_ref().unwrap().phase;
+            assert!(engine.accept(Command::SetMode(mode)));
+            assert_eq!(phase, engine.mixer.pcm.as_ref().unwrap().phase);
+            engine.render(&mut a);
+            reference.render(&mut b);
+            assert_eq!(engine.stats(), reference.stats());
+            assert!(a.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
+            assert!(a.iter().any(|v| v.abs() > 0.001));
+            if mode == SoundMode::Classic {
+                assert_ne!(a, b);
+            }
+        }
+        engine.accept(Command::SetMode(SoundMode::Classic));
+        engine.reset();
+        engine.render(&mut a);
+        assert_eq!(engine.mixer.tables.mode, SoundMode::Classic);
+        assert!(a.iter().all(|&v| v == 0.0));
     }
 
     #[test]

@@ -285,8 +285,12 @@ impl Operator {
         if self.stage == Stage::Silent {
             return 0.0;
         }
-        self.envelope();
-        self.phase = (self.phase + self.phase_step * pitch_lfo).fract();
+        // Envelope and feedback clocks remain at the output frame rate.
+        if tables.substep == 0 {
+            self.envelope();
+        }
+        let scale = if tables.mode == super::SoundMode::Enhanced { 0.25 } else { 1.0 };
+        self.phase = (self.phase + self.phase_step * pitch_lfo * scale).fract();
         let attenuation = self.attenuation
             + 8.0 * f32::from(self.level)
             + if self.patch.amplitude_modulation {
@@ -295,7 +299,11 @@ impl Operator {
                 0.0
             };
         let phase = self.phase + modulation * 4.0;
-        tables.sine(phase) * tables.amplitude(attenuation)
+        let value = tables.sine(phase) * tables.amplitude(attenuation);
+        match tables.mode {
+            super::SoundMode::Classic => (value * 8192.0).round() / 8192.0,
+            super::SoundMode::Enhanced => value,
+        }
     }
 }
 
@@ -427,7 +435,9 @@ impl FmVoice {
             operator.sample(modulation, pitch_lfo, amplitude_lfo, tables)
         };
         let x = op(a, feedback);
-        self.previous = [self.previous[1], x];
+        if tables.mode == super::SoundMode::Classic || tables.substep == 3 {
+            self.previous = [self.previous[1], x];
+        }
         let mono = match self.patch.algorithm {
             0 => {
                 let y = op(b, x);
@@ -457,6 +467,11 @@ impl FmVoice {
             5 => op(b, x) + op(c, x) + op(d, x),
             6 => op(b, x) + op(c, 0.0) + op(d, 0.0),
             _ => x + op(b, 0.0) + op(c, 0.0) + op(d, 0.0),
+        };
+        // Approximate the signed nine-bit FM output before summing channels.
+        let mono = match tables.mode {
+            super::SoundMode::Classic => (mono * 256.0).round().clamp(-256.0, 255.0) / 256.0,
+            super::SoundMode::Enhanced => mono,
         };
         [
             if self.patch.left { mono } else { 0.0 },

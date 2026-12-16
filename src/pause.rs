@@ -605,6 +605,19 @@ impl PauseMenu {
         self.phase = 0;
         self.blink_bright = false;
     }
+    /// Split the spacer before Password without moving the original rows.
+    pub(crate) fn option_rows(assets: &GameAssets) -> [i16; 9] {
+        let mut rows = [36; 9];
+        let mut y = rows[0];
+        for (row, &gap) in [1, 2, 3, 4, 6, 7, 8].into_iter().zip(&assets.screens.menu.scroll) {
+            y += gap as i16;
+            rows[row] = y;
+        }
+        // Cursor movement advances four pixels per tick.
+        rows[5] = rows[4] + (rows[6] - rows[4]) / 8 * 4;
+        rows
+    }
+
     /// Choose the option.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -615,11 +628,12 @@ impl PauseMenu {
         if self.option_motion != 0 {
             return None;
         }
-        let last = if self.startup { 5 } else { 7 };
+        let last = if self.startup { 6 } else { 8 };
+        let rows = Self::option_rows(assets);
         match key {
             Key::Up if self.option == 0 => {
                 self.option = last;
-                self.cursor_y = if self.startup { 132 } else { 164 };
+                self.cursor_y = rows[usize::from(last)];
             }
             Key::Down if self.option == last => {
                 self.option = 0;
@@ -627,11 +641,11 @@ impl PauseMenu {
             }
             Key::Up => {
                 self.option -= 1;
-                self.option_motion = -(assets.screens.menu.scroll[usize::from(self.option)] as i16);
+                self.option_motion = rows[usize::from(self.option)] - self.cursor_y;
             }
             Key::Down => {
-                self.option_motion = assets.screens.menu.scroll[usize::from(self.option)] as i16;
                 self.option += 1;
+                self.option_motion = rows[usize::from(self.option)] - self.cursor_y;
             }
             _ => return Some(self.option),
         }
@@ -712,7 +726,12 @@ impl PauseMenu {
                     self.feedback = Some(sequence);
                     simulation.pause_cue(assets, Cue::Direct(sequence));
                 }
-                5 if confirm => {
+                5 if toggle => {
+                    preferences.mode = preferences.mode.toggle();
+                    simulation.pause_preferences(preferences);
+                    self.feedback(assets, simulation, 40);
+                }
+                6 if confirm => {
                     self.feedback(assets, simulation, 40);
                     self.stop_preview(assets, simulation);
                     let mut shadow = settings_colors(assets);
@@ -722,11 +741,11 @@ impl PauseMenu {
                     ));
                     return Outcome::Active;
                 }
-                6 | 7 if confirm => {
+                7 | 8 if confirm => {
                     self.feedback(assets, simulation, 40);
                     // The original waits on the Settings image before
                     // dimming its palette and preparing the question.
-                    self.confirmation_wait = Some(ConfirmationWait::Open(if index == 6 {
+                    self.confirmation_wait = Some(ConfirmationWait::Open(if index == 7 {
                         Confirmation::Restart
                     } else {
                         Confirmation::AnotherHouse

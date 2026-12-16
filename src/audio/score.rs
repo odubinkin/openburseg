@@ -274,6 +274,7 @@ impl<'a> ScorePlayer<'a> {
     pub fn accept(&mut self, command: super::dispatch::Command) -> bool {
         use super::dispatch::Command;
         match command {
+            Command::SetMode(_) => return true, // Only the renderer changes.
             Command::Start(id) => {
                 let Some(sequence) = self.bank.sequence(id) else {
                     return false;

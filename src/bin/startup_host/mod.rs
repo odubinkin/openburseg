@@ -8,7 +8,7 @@ use super::{
 };
 use openburseg::{
     assets::{AssetError, GameAssets, Result},
-    audio::{dispatch::Command, Bank},
+    audio::{dispatch::{Command, SoundMode}, Bank},
     mission::House,
     pause::{Outcome, PauseOpening},
     presentation::{
@@ -63,13 +63,19 @@ fn frame(clock: &mut FrameClock, audio: &mut HostAudio, edges: &mut u8) -> (u8, 
 /// - `bank` The resource or memory bank to use.
 ///
 /// Returns success after the operation completes, or the error that interrupted it.
-async fn switch(assets: &GameAssets, audio: &mut HostAudio, bank: Bank) -> Result<()> {
+async fn switch(
+    assets: &GameAssets,
+    audio: &mut HostAudio,
+    bank: Bank,
+    mode: SoundMode,
+) -> Result<()> {
     audio.stop_before_bank_switch()?;
     let bank = match bank {
         Bank::Title => &assets.audio.title,
         Bank::Game => &assets.audio.game,
     };
     *audio = HostAudio::load(bank, &assets.audio.tuning).await?;
+    audio.accept(Command::SetMode(mode));
     Ok(())
 }
 
@@ -138,7 +144,7 @@ async fn title(
         }
         display(texture, opening.raster()).await;
     }
-    switch(assets, audio, Bank::Title).await?;
+    switch(assets, audio, Bank::Title, simulation.sound_preferences().mode).await?;
     let mut title = Title::new(
         &assets.screens, cold, simulation.sound_preferences(), previous_buttons,
     );
@@ -173,7 +179,7 @@ async fn title(
             }
             if let Some(choice) = choice {
                 let outgoing = presentation::startup::title(&assets.screens, &title)?;
-                switch(assets, audio, Bank::Game).await?;
+                switch(assets, audio, Bank::Game, simulation.sound_preferences().mode).await?;
                 return Ok((choice, title.palette, outgoing));
             }
         }
@@ -391,7 +397,7 @@ pub(super) async fn run(
                     *simulation = startup::new_session(assets, House::Atreides, 1)?;
                     // Reinitialization drops queued audio from the old
                     // session before the silent boot logo starts.
-                    switch(assets, audio, Bank::Game).await?;
+                    switch(assets, audio, Bank::Game, simulation.sound_preferences().mode).await?;
                     previous_buttons = 0;
                     cold = true;
                     opening = boot(assets, texture, audio, simulation).await?;
@@ -418,7 +424,7 @@ pub(super) async fn restart(
     texture: &Texture2D,
 ) -> Result<Destination> {
     *simulation = startup::new_session(assets, House::Atreides, 1)?;
-    switch(assets, audio, Bank::Game).await?;
+    switch(assets, audio, Bank::Game, simulation.sound_preferences().mode).await?;
     run(assets, simulation, audio, texture).await
 }
 

@@ -89,6 +89,7 @@ fn input_key(input: Option<Input>) -> [u64; 2] {
 
 fn sound_key(command: Command) -> [u64; 3] {
     match command {
+        Command::SetMode(mode) => [3, mode as u64, 0],
         Command::Start(sequence) => [0, u64::from(sequence), 0],
         Command::Stop(sequence) => [1, u64::from(sequence), 0],
         Command::MuteTrack { sequence, track } => [2, u64::from(sequence), u64::from(track)],

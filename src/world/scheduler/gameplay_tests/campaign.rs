@@ -525,6 +525,7 @@ fn native_campaign_defeat_repeats_original_scenario() {
         let viewport = Camera::new(&world).viewport();
         let mut sim = MissionSimulation::new(world, GameRandom::new([0, 6, 0]), 0, u64::MAX);
         sim.enable_sound(Preferences {
+            mode: Default::default(),
             music: false,
             effects: true,
         });

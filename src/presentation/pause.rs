@@ -268,6 +268,23 @@ pub fn pause(
                 &small.bytes,
                 1980,
             )?;
+            let mode = match simulation.sound_preferences().mode {
+                crate::audio::dispatch::SoundMode::Enhanced => b"Enhanced".as_slice(),
+                crate::audio::dispatch::SoundMode::Classic => b"Classic".as_slice(),
+            };
+            let top = PauseMenu::option_rows(assets)[5] as usize + 4;
+            for (left, text, palette) in [(32, b"Sound mode".as_slice(), 0x6000), (176, mode, 0x4000)] {
+                for (i, &ch) in text.iter().enumerate() {
+                    let tile = TileRef(palette | u16::from(ch));
+                    for y in 0..8 {
+                        for x in 0..8 {
+                            if let Some((_, index)) = sample(&art.settings_font, tile, x, y)? {
+                                image.put(left + i * 8 + x, top + y, color_rgb(colors[index]));
+                            }
+                        }
+                    }
+                }
+            }
             if matches!(menu.screen, Screen::Confirmation(_)) {
                 if !menu.closing() {
                     sprite(

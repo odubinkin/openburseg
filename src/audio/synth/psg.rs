@@ -241,11 +241,24 @@ impl PsgVoice {
         } else {
             tables.psg_gain[usize::from(level)]
         };
-        if high {
-            gain
-        } else {
-            -gain
+        let square = if high { 1.0 } else { -1.0 };
+        if tables.mode == super::SoundMode::Classic || self.patch.noise_mode.is_some() {
+            return gain * square;
         }
+        if self.step >= 0.5 {
+            return 0.0;
+        }
+        // PolyBLEP corrects both discontinuities of the square wave.
+        let edge = |phase: f64| {
+            if phase < self.step {
+                -(phase / self.step - 1.0).powi(2)
+            } else if phase > 1.0 - self.step {
+                ((phase - 1.0) / self.step + 1.0).powi(2)
+            } else {
+                0.0
+            }
+        };
+        gain * (square + (edge(self.phase) - edge((self.phase + 0.5).fract())) as f32)
     }
 }
 

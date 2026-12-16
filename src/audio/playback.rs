@@ -321,6 +321,7 @@ impl ScoreScheduler {
     /// Returns whether the accept test or action succeeded.
     pub fn accept(&mut self, command: Command, sink: &mut impl PcmSink) -> bool {
         match command {
+            Command::SetMode(_) => return true, // Only the renderer changes.
             Command::Start(id) => {
                 let Some(sequence) = self.bank.sequence(id) else {
                     return false;

@@ -14,16 +14,16 @@ fn host_routes_menu_hover_without_overriding_keyboard_when_the_pointer_stops() {
     observe(&mut host, graphics::Frame { elapsed: 0.0, ..restart });
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 0);
     observe(&mut host, restart);
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 6);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 7);
     observe(&mut host, graphics::Frame { keys: &[KeyCode::Down], ..restart });
     for _ in 0..8 {
         observe(&mut host, restart);
     }
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 7);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 8);
     observe(&mut host, graphics::Frame { mouse: (20.0, 148.0), ..frame });
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 7);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 8);
     observe(&mut host, restart);
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 6);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 7);
     observe(&mut host, graphics::Frame { keys: &[KeyCode::Enter], ..restart });
     observe(&mut host, frame);
     assert_eq!(host.pause_menu.as_ref().unwrap().screen, Screen::Confirmation(Confirmation::Restart));

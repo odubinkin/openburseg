@@ -339,7 +339,7 @@ fn session_random_stream_continues_through_menu_direct_entry_and_reload() {
     }
 
     for music in [false, true] {
-        let preferences = Preferences { music, effects: true };
+        let preferences = Preferences { mode: Default::default(), music, effects: true };
         let mut expected = GameRandom::cold_start();
         let mut menu = new_session(&assets, owner, 2).unwrap();
         menu.enable_sound(preferences);

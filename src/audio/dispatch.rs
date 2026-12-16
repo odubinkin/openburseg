@@ -24,9 +24,27 @@ pub enum Cue {
         track: u8 },
 }
 
+/// Output voicing, independent of score timing and channel allocation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SoundMode {
+    #[default]
+    Enhanced,
+    Classic,
+}
+
+impl SoundMode {
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::Enhanced => Self::Classic,
+            Self::Classic => Self::Enhanced,
+        }
+    }
+}
+
 /// The possible command values used by dispatch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
+    SetMode(SoundMode),
     /// The start alternative for command.
     Start(u8),
     /// The stop alternative for command.
@@ -42,6 +60,7 @@ pub enum Command {
 /// The preferences used by the dispatch module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Preferences {
+    pub mode: SoundMode,
     /// Whether music applies to this preferences.
     pub music: bool,
     /// Whether effects applies to this preferences.
@@ -54,6 +73,7 @@ impl Default for Preferences {
     /// Returns the constructed preferences.
     fn default() -> Self {
         Self {
+            mode: SoundMode::default(),
             music: true,
             effects: true,
         }
@@ -105,6 +125,13 @@ impl Dispatcher {
     /// Returns the pending if it is available.
     pub fn pending(&self) -> Option<u8> {
         self.pending
+    }
+
+    pub(crate) fn update_preferences(&mut self, preferences: Preferences) {
+        if self.preferences.mode != preferences.mode {
+            self.commands.push(Command::SetMode(preferences.mode));
+        }
+        self.preferences = preferences;
     }
 
     /// Take the commands.

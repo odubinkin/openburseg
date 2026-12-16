@@ -16,13 +16,9 @@ impl PauseMenu {
         let (x, y) = point;
         match self.screen {
             Screen::Options if (12..308).contains(&x) => {
-                let count = if self.startup { 6 } else { 8 };
-                let offsets = assets.screens.menu.scroll.iter().scan(36, |row, &gap| {
-                    *row += gap as i16;
-                    Some(*row)
-                });
-                if let Some((index, row)) = std::iter::once(36)
-                    .chain(offsets)
+                let count = if self.startup { 7 } else { 9 };
+                if let Some((index, row)) = Self::option_rows(assets)
+                    .into_iter()
                     .take(count)
                     .enumerate()
                     .filter(|&(_, row)| (i32::from(row) - 4..i32::from(row) + 12).contains(&y))

@@ -320,6 +320,7 @@ fn native_checkpoints(extra_draw: Option<u64>) -> Vec<Checkpoint> {
         }
         for command in step.sound {
             match command {
+                Command::SetMode(mode) => sound.words([3, mode as u64]),
                 Command::Start(sequence) => sound.words([0, u64::from(sequence)]),
                 Command::Stop(sequence) => sound.words([1, u64::from(sequence)]),
                 Command::MuteTrack { sequence, track } => {

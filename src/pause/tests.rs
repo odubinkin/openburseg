@@ -101,6 +101,21 @@ fn settings_toggle_effects_and_radar_and_wrap_the_two_preview_lists_independentl
     press(&mut menu, &mut sim, 64);
     assert_eq!(menu.preview, None);
     assert_eq!(menu.feedback, Some(17));
+
+    use crate::audio::dispatch::{Command, SoundMode};
+    assert_eq!(sim.sound_preferences().mode, SoundMode::Enhanced);
+    press(&mut menu, &mut sim, 2);
+    assert_eq!(menu.option, 5);
+    press(&mut menu, &mut sim, 4);
+    assert_eq!(sim.sound_preferences().mode, SoundMode::Classic);
+    assert!(sim.take_sound_commands().contains(&Command::SetMode(SoundMode::Classic)));
+    press(&mut menu, &mut sim, 2);
+    assert_eq!(menu.option, 6);
+    let y = i32::from(PauseMenu::option_rows(&assets)[5]);
+    menu.step_with_pointer(&assets, &mut sim, 64, Some((180, y))).unwrap();
+    assert_eq!(menu.option, 5);
+    assert_eq!(sim.sound_preferences().mode, SoundMode::Enhanced);
+    assert!(sim.take_sound_commands().contains(&Command::SetMode(SoundMode::Enhanced)));
     assert_eq!(sim.tick(), 0);
 }
 
@@ -143,7 +158,7 @@ fn confirmations_wait_to_open_release_and_restore_the_palette() {
         assert_eq!(menu.step(&assets, sim, held).unwrap(), Outcome::Active);
     };
     step(&mut menu, &mut sim, 1);
-    assert_eq!((menu.option, menu.cursor_y), (7, 164));
+    assert_eq!((menu.option, menu.cursor_y), (8, 164));
     step(&mut menu, &mut sim, 64);
     assert_eq!(menu.screen, Screen::Options);
     step(&mut menu, &mut sim, 0);
@@ -181,7 +196,7 @@ fn confirmations_wait_to_open_release_and_restore_the_palette() {
         }
         step(&mut menu, &mut sim, 0);
     }
-    assert_eq!(menu.option, 6);
+    assert_eq!(menu.option, 7);
     step(&mut menu, &mut sim, 64);
     step(&mut menu, &mut sim, 0);
     assert_eq!(menu.screen, Screen::Confirmation(Confirmation::Restart));
@@ -261,6 +276,7 @@ fn pause_preserves_mission_and_reloads() {
     )));
     press(&mut menu, &mut simulation, 2);
     press(&mut menu, &mut simulation, 64);
+    press(&mut menu, &mut simulation, 2);
     press(&mut menu, &mut simulation, 2);
     press(&mut menu, &mut simulation, 64);
     while menu.moving() {
@@ -352,7 +368,7 @@ fn native_startup_settings_wrap_and_password_without_owner() {
     );
     assert!(!simulation.sound_preferences().music);
     menu.step(&assets, &mut simulation, 1).unwrap();
-    assert_eq!((menu.option, menu.cursor_y), (5, 132));
+    assert_eq!((menu.option, menu.cursor_y), (6, 124));
     menu.step(&assets, &mut simulation, 2).unwrap();
     assert_eq!((menu.option, menu.cursor_y), (0, 36));
     menu.step(&assets, &mut simulation, 1).unwrap();

@@ -199,7 +199,7 @@ impl MissionSimulation {
     /// - `preferences` The preferences used by this operation.
     pub fn enable_sound(&mut self, preferences: Preferences) {
         let mut audio = Dispatcher::default();
-        audio.preferences = preferences;
+        audio.update_preferences(preferences);
         self.preferences = preferences;
         self.audio = Some(audio);
     }
@@ -254,7 +254,7 @@ impl MissionSimulation {
     pub(crate) fn pause_preferences(&mut self, preferences: Preferences) {
         self.preferences = preferences;
         if let Some(audio) = self.audio.as_mut() {
-            audio.preferences = preferences;
+            audio.update_preferences(preferences);
         }
     }
     /// The stock PLAYTESTER password controls the selected-house damage gate.

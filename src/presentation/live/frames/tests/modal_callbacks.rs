@@ -37,7 +37,7 @@ fn returning_to_settings_drains_pending_images_before_clearing_the_screen() {
         }
         panic!("settings transition did not complete"); // coverage-exclude: This diagnostic runs only when the test fails.
     };
-    for option in 1..=5 {
+    for option in 1..=6 {
         step_until(&mut menu, &mut simulation, DOWN, |menu| !menu.moving());
         assert_eq!(menu.option, option);
         step_until(&mut menu, &mut simulation, 0, |menu| !menu.moving());

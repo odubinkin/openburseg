@@ -313,7 +313,7 @@ fn choosing_another_house_defers_mission_load_until_after_the_briefing() {
             ..idle
         },
     );
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 7);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 8);
     observe(&mut host, accept);
     observe(&mut host, idle);
     assert_eq!(
@@ -466,7 +466,7 @@ fn password_cancel_returns_to_settings_and_an_accepted_password_opens_its_briefi
     let frozen = host.simulation.tick();
     let open_password = |host: &mut Host| {
         assert_eq!(host.pause_menu.as_ref().unwrap().option, 0);
-        for option in 1..=5 {
+        for option in 1..=6 {
             observe(host, down);
             observe(host, idle);
             for _ in 0..32 {

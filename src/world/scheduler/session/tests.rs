@@ -104,6 +104,7 @@ fn pause_reveal_restores_an_active_frigate_without_restarting_disabled_music() {
     assert_eq!(silent.random(), random);
 
     sim.enable_sound(Preferences {
+        mode: Default::default(),
         music: false,
         effects: true,
     });
@@ -136,6 +137,7 @@ fn beginning_house_choice_queues_its_ungated_effect_before_the_music() {
     let mut sim =
         MissionSimulation::load_scenario(&assets, HOUSE, 5, GameRandom::cold_start()).unwrap();
     sim.enable_sound(Preferences {
+        mode: Default::default(),
         music: true,
         effects: false,
     });
