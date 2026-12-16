@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160839-QPZTH1",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T11:05:53.691Z",
+  "verdict": "pass",
+  "summary": "Version-one random stream preserves draw contracts and session continuity.",
+  "evaluated_sha": "afa4ed52519d4321d33d14e6cbaa79c71cefc4f4",
+  "blueprint_digest": "679517ccb0326415a0b07616413877194906f4fead3352e5543394d57e3d245d",
+  "findings": [
+    "SplitMix64 bytes and complete rollback state are explicit. Existing range mapping, independent controlled branches, and normal WASM smoke pass. Only expected native replay phases were rebaselined."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160839-QPZTH1/README.md",
+    "target/refactoring-02-prng/full-root.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

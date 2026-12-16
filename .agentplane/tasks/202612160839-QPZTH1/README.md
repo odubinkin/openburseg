@@ -4,7 +4,7 @@ title: "Switch to a portable versioned mission generator"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 7
 origin:
   system: "manual"
 depends_on:
@@ -23,11 +23,27 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T11:05:53.199Z"
+  updated_by: "CODER"
+  note: "Source checker, full workspace, graphical host, ignored extractor, public browser, and full native and Chromium checks passed. Native coverage ran 712 library and 81 host tests. Independent byte vectors, exact range enumeration, multi-seed frequencies, audio on/off session continuity, and the intentional replay rebaseline passed."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T11:05:53.691Z"
+  updated_by: "EVALUATOR"
+  note: "Version-one random stream preserves draw contracts and session continuity."
+  evaluated_sha: "afa4ed52519d4321d33d14e6cbaa79c71cefc4f4"
+  blueprint_digest: "679517ccb0326415a0b07616413877194906f4fead3352e5543394d57e3d245d"
+  evidence_refs:
+    - ".agentplane/tasks/202612160839-QPZTH1/README.md"
+    - ".agentplane/tasks/202612160839-QPZTH1/quality/20261216-110553691-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612160839-QPZTH1/quality/20261216-110553691-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612160839-QPZTH1/quality/20261216-110553691-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612160839-QPZTH1/blueprint/resolved-snapshot.json"
+    - "target/refactoring-02-prng/full-root.log"
+  findings:
+    - "SplitMix64 bytes and complete rollback state are explicit. Existing range mapping, independent controlled branches, and normal WASM smoke pass. Only expected native replay phases were rebaselined."
 commit: null
 comments:
   -
@@ -41,8 +57,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-16T11:05:53.199Z"
+    author: "CODER"
+    state: "ok"
+    note: "Source checker, full workspace, graphical host, ignored extractor, public browser, and full native and Chromium checks passed. Native coverage ran 712 library and 81 host tests. Independent byte vectors, exact range enumeration, multi-seed frequencies, audio on/off session continuity, and the intentional replay rebaseline passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T10:55:42.441Z"
+doc_updated_at: "2026-12-16T11:05:53.257Z"
 doc_updated_by: "CODER"
 description: "Separate old seed input from snapshots, switch byte generation independently, preserve GameRandom::range and transaction snapshots, and prove direct loading, menu and campaign continuation with or without audio."
 sections:
@@ -60,6 +82,36 @@ sections:
     3. Run source checker, workspace, graphical host, ignored extractor, public browser and full local checks. Keep the existing WASM build and smoke checks and record the new native golden replay.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T11:05:53.199Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Source checker, full workspace, graphical host, ignored extractor, public browser, and full native and Chromium checks passed. Native coverage ran 712 library and 81 host tests. Independent byte vectors, exact range enumeration, multi-seed frequencies, audio on/off session continuity, and the intentional replay rebaseline passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T10:55:42.441Z, excerpt_hash=sha256:7e99b86055787ca0feefcff58aea0a6cd7db71772c55e9c4e36db5039c58621a
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160839-QPZTH1/blueprint/resolved-snapshot.json
+    - old_digest: 679517ccb0326415a0b07616413877194906f4fead3352e5543394d57e3d245d
+    - current_digest: 679517ccb0326415a0b07616413877194906f4fead3352e5543394d57e3d245d
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160839-QPZTH1
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612160839-QPZTH1
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -91,6 +143,36 @@ Separate legacy seed input from full state, then switch to a versioned explicit 
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T11:05:53.199Z — VERIFY — ok
+
+By: CODER
+
+Note: Source checker, full workspace, graphical host, ignored extractor, public browser, and full native and Chromium checks passed. Native coverage ran 712 library and 81 host tests. Independent byte vectors, exact range enumeration, multi-seed frequencies, audio on/off session continuity, and the intentional replay rebaseline passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T10:55:42.441Z, excerpt_hash=sha256:7e99b86055787ca0feefcff58aea0a6cd7db71772c55e9c4e36db5039c58621a
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160839-QPZTH1/blueprint/resolved-snapshot.json
+- old_digest: 679517ccb0326415a0b07616413877194906f4fead3352e5543394d57e3d245d
+- current_digest: 679517ccb0326415a0b07616413877194906f4fead3352e5543394d57e3d245d
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160839-QPZTH1
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612160839-QPZTH1
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -99,8 +181,3 @@ Separate legacy seed input from full state, then switch to a versioned explicit 
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
-
-- Version 1 expands the three authored seed bytes into a little-endian 64-bit state. The stream emits each SplitMix64 word low byte first. Rollback copies include the state, remaining byte count, and unread bytes. Portable vectors cover zero and nonzero inputs across a word boundary.
-- The existing inclusive range contract still passed all 16,777,216 byte and bound combinations. Across 262,144 trials from 32 authored seeds, the favored stock indexes retained their doubled weight. The 100–120 price band occurred at 40.791%, the mean multiplier was 109.948%, and the idle turn share was 18.893%.
-- Menu, direct load and warm reload passed with audio enabled and disabled. Authored byte inputs also separate music retry, arrivals, stock selection and other branch tests from the new stream. The native checkpoint intentionally changed the RNG and actor digests in both intervals and sound in the first interval. The clock, terrain and display digests stayed identical.
-- The full native run passed 712 library and 81 graphical host tests. Public packaging and browser smoke used the existing local file selection path. No game data was added to sources, tests or the default web distribution.
