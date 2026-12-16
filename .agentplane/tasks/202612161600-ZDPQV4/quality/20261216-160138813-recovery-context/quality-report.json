@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161600-ZDPQV4",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T16:01:38.813Z",
+  "verdict": "pass",
+  "summary": "The fast-forward contains the entire saves history and preserves its source tree.",
+  "evaluated_sha": "5ae08b0a60f8f64cb242d117dc160840850cf272",
+  "blueprint_digest": "fdb2b22f253b7b35b105a8ebba603b188d411ca2ee0cbc721b868a1832ffad69",
+  "findings": [
+    "The checked-out main contains the saves tip. Its only tree differences are the scoped AgentPlane task records. Doctor and policy routing checks passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161600-ZDPQV4/README.md",
+    "git merge-base --is-ancestor saves HEAD",
+    "git diff --exit-code saves HEAD with the current task subtree excluded",
+    "ap doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
