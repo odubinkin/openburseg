@@ -207,3 +207,24 @@ fn one_second_stall_keeps_the_native_camera_and_display_clock_replayable() {
     }
     assert_eq!(replay(), replay());
 }
+
+#[test]
+fn password_accepts_text_events_and_reserves_escape_for_back() {
+    use openburseg::pause::Screen;
+
+    let mut host = authored_mission();
+    let mut menu = PauseMenu::open(&host.assets, &mut host.simulation, 0).unwrap();
+    menu.screen = Screen::Password;
+    host.pause_menu = Some(menu);
+    let idle = graphics::Frame::default();
+    observe(&mut host, graphics::Frame { keys: &[KeyCode::P], text: "pAx", ..idle });
+    let menu = host.pause_menu.as_ref().unwrap();
+    assert_eq!(menu.screen, Screen::Password);
+    assert_eq!(&menu.password.buffer[..3], b"PAX");
+    observe(&mut host, graphics::Frame { keys: &[KeyCode::Backspace], ..idle });
+    assert_eq!(&host.pause_menu.as_ref().unwrap().password.buffer[..3], b"PA\0");
+    observe(&mut host, graphics::Frame { keys: &[KeyCode::Enter], ..idle });
+    let editor = &host.pause_menu.as_ref().unwrap().password;
+    assert!(editor.submit_selected());
+    assert_eq!(&editor.buffer[..3], b"PA\0");
+}

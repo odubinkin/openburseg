@@ -7,6 +7,8 @@ use super::*;
 pub struct PasswordEditor {
     /// Whether Back has focus instead of a keyboard key.
     pub(crate) back_selected: bool,
+    /// Whether physical Enter should submit the typed password.
+    pub(super) typed: bool,
     /// The buffer stored for this password editor.
     pub buffer: [u8; 10],
     /// The current pointer position or cursor state.
@@ -90,9 +92,39 @@ impl PasswordEditor {
             Key::Right => self.column += 1,
             _ => return false,
         }
+        self.typed = false;
         self.normalize();
         true
     }
+    /// Apply text from a physical keyboard to the password buffer.
+    ///
+    /// - `characters` Characters received from the platform text input queue.
+    /// - `erase` Whether Backspace was pressed.
+    /// Returns whether the displayed password changed.
+    pub(super) fn type_text(
+        &mut self, characters: impl IntoIterator<Item = char>, erase: bool,
+    ) -> bool {
+        let mut changed = false;
+        if erase && self.cursor != 0 {
+            self.cursor -= 1;
+            let cursor = usize::from(self.cursor);
+            self.buffer.copy_within(cursor + 1.., cursor);
+            self.buffer[9] = 0;
+            self.version_visible = false;
+            changed = true;
+        }
+        for character in characters {
+            if character.is_ascii_alphabetic() {
+                changed |= self.edit(character.to_ascii_uppercase() as u8);
+            }
+        }
+        if changed {
+            self.typed = true;
+            self.back_selected = false;
+        }
+        changed
+    }
+
     /// The source cursor can edit inside the existing buffer. A left
     /// arrow does not discard the characters to its right.
     ///

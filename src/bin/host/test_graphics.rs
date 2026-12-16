@@ -16,6 +16,7 @@ pub(super) struct Frame {
     pub window: (f32, f32),
     pub mouse: (f32, f32),
     pub keys: &'static [KeyCode],
+    pub text: &'static str,
     pub buttons: &'static [MouseButton],
 }
 
@@ -26,6 +27,7 @@ impl Default for Frame {
             window: (960.0, 672.0),
             mouse: (-1.0, -1.0),
             keys: &[],
+            text: "",
             buttons: &[],
         }
     }
@@ -157,6 +159,14 @@ pub(super) async fn next_frame() {
 
 pub(super) fn get_frame_time() -> f32 {
     STATE.with_borrow(|state| state.frame.elapsed)
+}
+
+pub(super) fn get_char_pressed() -> Option<char> {
+    STATE.with_borrow_mut(|state| {
+        let character = state.frame.text.chars().next()?;
+        state.frame.text = &state.frame.text[character.len_utf8()..];
+        Some(character)
+    })
 }
 
 pub(super) fn screen_width() -> f32 {

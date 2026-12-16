@@ -579,6 +579,15 @@ fn finish_input_pass(
 ///
 /// Returns the packed controller bits.
 pub(super) fn modal_buttons(pressed: bool, mouse_inside: bool) -> u8 {
+    menu_buttons(pressed, mouse_inside, false)
+}
+
+/// Sample menu buttons, giving the password editor exclusive use of P.
+/// - `pressed` Whether to sample edges instead of held buttons.
+/// - `mouse_inside` Whether the pointer is over the game picture.
+/// - `password` Whether the password editor is visible.
+/// Returns the button mask for the menu controller.
+pub(super) fn menu_buttons(pressed: bool, mouse_inside: bool, password: bool) -> u8 {
     let key = |k| {
         if pressed {
             is_key_pressed(k)
@@ -598,8 +607,20 @@ pub(super) fn modal_buttons(pressed: bool, mouse_inside: bool) -> u8 {
         | u8::from(key(KeyCode::Left)) << 2
         | u8::from(key(KeyCode::Right)) << 3
         | u8::from(mouse(MouseButton::Right)) << 4
-        | u8::from(key(KeyCode::Enter) || key(KeyCode::Space) || mouse(MouseButton::Left)) << 6
-        | u8::from(key(KeyCode::Escape) || key(KeyCode::P)) << 7
+        | if password && key(KeyCode::Enter) { openburseg::pause::PASSWORD_ENTER } else { 0 }
+        | u8::from((!password && key(KeyCode::Enter)) || key(KeyCode::Space) || mouse(MouseButton::Left)) << 6
+        | u8::from(key(KeyCode::Escape) || (!password && key(KeyCode::P))) << 7
+}
+
+/// Route the current window's text events to the active password menu.
+///
+/// - `assets` Loaded resources for the editing sound.
+/// - `simulation` Paused mission receiving the editing sound.
+/// - `menu` The settings menu that owns the password editor.
+pub(super) fn password_text(assets: &GameAssets, simulation: &mut MissionSimulation, menu: &mut PauseMenu) {
+    menu.type_password(
+        assets, simulation, std::iter::from_fn(get_char_pressed), is_key_pressed(KeyCode::Backspace),
+    );
 }
 
 /// Pack the four direction keys into the controller direction bits.

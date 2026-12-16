@@ -293,7 +293,12 @@ const types = {
     await hoverSettingsRow(120); // Password
     await page.keyboard.press("Enter", {delay: 80});
     const password = await capture();
-    await hear("p", "Settings reopening after password cancel");
+    await page.keyboard.type("pAx");
+    await page.keyboard.press("Backspace");
+    assert.notEqual(await capture(), password, "the password buffer ignored typed text");
+    await waitForQuiet("typing a password");
+    await hear("Enter", "submitting a typed password");
+    await hear("Escape", "Settings reopening after password cancel");
     const settings = await capture();
     assert.notEqual(settings, password, "Start did not return from Password to Settings");
     await page.keyboard.down("p");
@@ -314,7 +319,7 @@ const types = {
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("PASS: WASM assets, live battlefield and camera input");
     console.log(`PASS: ${boot.bootCallbacks} silent boot audio callbacks before the title bank`);
-    console.log("PASS: Password cancellation reopens Settings with audible feedback");
+    console.log("PASS: Escape on Password reopens Settings with audible feedback");
     console.log(`PASS: Web Audio Settings FM and PCM through ${stats.callbacks} stereo callbacks (${stats.audible} audible)`);
   } finally {
     if (browser) await browser.close();

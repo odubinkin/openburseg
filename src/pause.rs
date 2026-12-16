@@ -67,6 +67,9 @@ impl Key {
     }
 }
 
+/// Physical Enter, distinct from a pointer click or virtual key confirmation.
+pub const PASSWORD_ENTER: u8 = 32;
+
 /// The controller used by the pause module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Controller {
@@ -704,6 +707,23 @@ impl PauseMenu {
         self.blink_tick();
     }
 
+    /// Apply platform text input while the password editor is available.
+    ///
+    /// - `assets` Loaded resources used for the editing sound.
+    /// - `simulation` Paused mission receiving the sound cue.
+    /// - `characters` Platform text events for this frame.
+    /// - `erase` Whether Backspace was pressed.
+    pub fn type_password(
+        &mut self, assets: &GameAssets, simulation: &mut MissionSimulation,
+        characters: impl IntoIterator<Item = char>, erase: bool,
+    ) {
+        if self.screen == Screen::Password && !self.moving()
+            && self.password.type_text(characters, erase)
+        {
+            simulation.pause_cue(assets, Cue::Direct(40));
+        }
+    }
+
     /// Exactly one observed menu tick. The mission scheduler is not called,
     /// and its deadline, actor contexts, camera and credit clock are retained.
     ///
@@ -842,10 +862,15 @@ impl PauseMenu {
         {
             Key::Idle
         } else {
-            self.controller.sample(
-                held,
-                if self.screen == Screen::Password { 0xf0 } else { 0xff },
-            )
+            let password = self.screen == Screen::Password;
+            let edges = self.controller.sample_buttons(held, if password { 0xf0 } else { 0xff });
+            let key = Key::from_buttons(edges);
+            if password && key == Key::Accept && edges & PASSWORD_ENTER != 0
+                && self.password.typed && !self.password.back_selected
+            {
+                self.password.point_at(2, 8);
+            }
+            key
         };
         let outcome = match self.confirmation_wait.take() {
             Some(ConfirmationWait::Open(kind)) => {

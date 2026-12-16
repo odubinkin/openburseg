@@ -487,7 +487,7 @@ fn password_cancel_returns_to_settings_and_an_accepted_password_opens_its_briefi
         panic!("password screen never finished opening"); // coverage-exclude: This diagnostic runs only when the test fails.
     };
     open_password(&mut host);
-    observe(&mut host, start);
+    observe(&mut host, graphics::Frame { keys: &[KeyCode::Escape], ..idle });
     for _ in 0..120 {
         let menu = host.pause_menu.as_ref().unwrap();
         if menu.screen == Screen::Options && !menu.moving() {

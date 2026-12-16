@@ -118,7 +118,13 @@ impl Host {
             self.clock.clear();
             self.pause_clock.add_frame(frame_time);
             self.menu_pointer.observe(view);
-            self.pause_edges |= modal_buttons(true, view.mouse_inside);
+            let password = self.pause_menu.as_ref()
+                .is_some_and(|menu| menu.screen == openburseg::pause::Screen::Password);
+            let held = if password { menu_buttons(false, view.mouse_inside, true) } else { held };
+            self.pause_edges |= menu_buttons(true, view.mouse_inside, password);
+            if let Some(menu) = self.pause_menu.as_mut().filter(|_| password) {
+                password_text(&self.assets, &mut self.simulation, menu);
+            }
             if self
                 .pause_menu
                 .as_ref()

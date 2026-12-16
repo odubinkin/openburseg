@@ -315,6 +315,23 @@ fn sprite(
     Ok(())
 }
 
+/// Shade the Back arrow with the existing password cursor pulse.
+///
+/// - `settings` Palette used by the settings arrow.
+/// - `password` Current password palette, including its blinking cursor color.
+///
+/// Returns a cursor palette that preserves the password screen's fade.
+fn password_back_palette(settings: &[u16], password: &[u16; 64]) -> [u16; 64] {
+    let mut colors = *password;
+    let brightness = (password[49] >> 1) & 7;
+    for (color, &base) in colors[24..28].iter_mut().zip(&settings[24..28]) {
+        *color = [1, 5, 9].into_iter().map(|shift| {
+            (((base >> shift) & 7) * brightness / 7) << shift
+        }).fold(0, |word, channel| word | channel);
+    }
+    colors
+}
+
 /// Draw transparent settings text using the loaded UI font.
 ///
 /// - `image` Raster to draw on.
@@ -421,7 +438,7 @@ pub fn pause(
                     &mut image,
                     &art.settings_cursor,
                     (back_x as i16 - 20, back_y as i16 - 4),
-                    colors,
+                    &password_back_palette(&art.settings_palette, colors),
                     &glyphs,
                     &small.bytes,
                     1980,
@@ -628,6 +645,21 @@ mod tests {
         test_fixtures,
         world::{scripts::GameRandom, World},
     };
+
+    #[test]
+    fn password_back_cursor_uses_the_keyboard_cursor_pulse() {
+        let mut settings = [0; 64];
+        settings[24] = 0xeee;
+        let mut password = [0; 64];
+        password[8] = 0xaaa;
+        assert_eq!(password_back_palette(&settings, &password)[24], 0);
+        password[49] = 0x666;
+        let dim = password_back_palette(&settings, &password);
+        assert_eq!(dim[24], 0x666);
+        assert_eq!(dim[8], password[8]);
+        password[49] = 0xeee;
+        assert_eq!(password_back_palette(&settings, &password)[24], 0xeee);
+    }
 
     #[test]
     fn settings_backdrop_replaces_only_the_baked_glyph_and_its_shadow() {
