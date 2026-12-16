@@ -330,18 +330,22 @@ impl WorldMap {
     /// - `units` The units used by this operation.
     pub(in crate::world) fn refresh_field_keys(&mut self, battlefield: &BattlefieldAssets, units: &ActorRecords<Unit>) {
         let sprites = &battlefield.sprites;
-        for unit in units.iter().filter(|u| u.allocated()) {
-            // Hidden payloads keep the source coordinate of their last
-            // placement attempt or facility interior, without map occupancy.
-            let y = unit.script_position().y;
-            let class = unit.sprite_priority_class;
-            if let Some((frame, _)) = sprites.field_frame(unit.sprite) {
-                self.sprite_residency.update_key(MissionSprite::Body(unit.id), SpritePriority::for_frame(class, y, frame));
-            }
-            if unit.kind.id() == 16 {
-                if let Some(frame) = unit.spice.terrain_sprite.frame(sprites) {
-                    self.sprite_residency.update_key(MissionSprite::Secondary(unit.id), SpritePriority::for_frame(class, y, frame));
-                }
+        for (&identity, key) in &mut self.sprite_residency.keys {
+            let id = match identity {
+                MissionSprite::Body(id) | MissionSprite::Secondary(id) => id,
+                _ => continue,
+            };
+            let Some(unit) = units.get(id.0).filter(|u| u.allocated()) else {
+                continue;
+            };
+            let frame = match identity {
+                MissionSprite::Body(_) => sprites.field_frame(unit.sprite).map(|(frame, _)| frame),
+                MissionSprite::Secondary(_) if unit.kind.id() == 16 => unit.spice.terrain_sprite.frame(sprites),
+                _ => None,
+            };
+            if let Some(frame) = frame {
+                // Retain the last coordinate of hidden payloads.
+                *key = SpritePriority::for_frame(unit.sprite_priority_class, unit.script_position().y, frame);
             }
         }
     }

@@ -106,7 +106,7 @@ impl World {
             field_allocations: Default::default(),
             field_relation_order: Vec::new(),
             buildings: ActorRecords::default(),
-            map_admissions: [None; allocation::BUILD_ADMISSION_COUNT],
+            map_admissions: allocation::MapAdmissions::default(),
             build_roster: Vec::new(),
             terrain_admissions: Default::default(),
             terrain_type_counts: Default::default(),

@@ -543,7 +543,7 @@ impl World {
     /// - `owner` The house that owns or controls the entity.
     pub(in crate::world) fn stagger_build_scripts(&mut self, owner: House) {
         let mut delay = 16;
-        for admission in self.map_admissions[..GENERAL_BUILD_ADMISSIONS].iter().copied() {
+        for admission in self.map_admissions.iter().take(GENERAL_BUILD_ADMISSIONS).copied() {
             let (last_owner, refinery, live) = match admission {
                 Some(MapAdmission::Placed(id)) => {
                     let b = &self.buildings[id.0];

@@ -71,11 +71,9 @@ fn native_rival_predicate_includes_reserved_and_cancelled_structure_admissions()
     // the existing yard does not satisfy the predicate on its own.
     let isolate = |world: &World| {
         let mut trial = world.clone();
-        for (i, entry) in trial.map_admissions.iter_mut().enumerate() {
-            if i != rank {
-                *entry = None;
-            }
-        }
+        let retained = trial.map_admissions[rank];
+        trial.map_admissions = MapAdmissions::default();
+        trial.map_admissions[rank] = retained;
         trial
     };
     assert!(matches!(
@@ -481,4 +479,33 @@ fn vacant_building_operands_fall_back_to_the_first_unissued_admission() {
     assert_eq!(world.retained_structure_target(0), Some(first));
     assert_eq!(world.retained_structure_target(7), Some(first));
     assert!(world.building(first).is_none());
+}
+
+#[test]
+fn unissued_admissions_are_addressable_without_allocating_backing_records() {
+    let mut fields = FieldAllocations::default();
+    let ground = FieldKind::from_id(9).unwrap();
+    let first = UnitId(12);
+    let second = UnitId(13);
+    let rank = Category::Ground.admission_offset();
+    assert!(fields.seats.iter().all(Vec::is_empty));
+    assert!(fields.has_admission_index(rank));
+    assert_eq!(fields.retained_field_at_index(rank), None);
+
+    assert_eq!(fields.reserve(ground, first), Ok(None));
+    assert_eq!(fields.global_rank(first), Some(rank));
+    assert_eq!(fields.seats[Category::Ground as usize].len(), 1);
+    assert!(fields.release(ground, first));
+    assert_eq!(fields.retained_field_at_index(rank), Some(first));
+    assert_eq!(fields.reserve(ground, second), Ok(Some(first)));
+    assert_eq!(fields.global_rank(second), Some(rank));
+    assert_eq!(fields.retained_field_for_issued(first), Some(second));
+
+    let mut structures = MapAdmissions::default();
+    assert!(structures.records.is_empty());
+    assert_eq!(structures.iter().count(), BUILD_ADMISSION_COUNT);
+    assert!(structures[BUILD_ADMISSION_COUNT - 1].is_none());
+    structures[BUILD_ADMISSION_COUNT - 1] = Some(MapAdmission::HitBeforeIssue { health: 10 });
+    assert_eq!(structures.records.len(), 1);
+    assert!(structures[0].is_none());
 }

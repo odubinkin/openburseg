@@ -4,11 +4,11 @@
 //! not just the number of live actors. No ROM addresses or memory layout.
 mod admission;
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::{Index, IndexMut}};
 
 use super::{
     traversal::{BuildingAccess, Target},
-    Building, BuildingId, Category, Unit, UnitId, World,
+    ActorRecords, Building, BuildingId, Category, Unit, UnitId, World,
 };
 use crate::{
     assets::GameAssets,
@@ -94,7 +94,7 @@ pub(super) struct FieldAllocations {
     /// The seats stored for this field allocations.
     seats: [Vec<FieldSeat>; 6],
     /// The issued admissions stored for this field allocations.
-    issued_admissions: BTreeMap<UnitId, (Category, usize)>,
+    issued_admissions: ActorRecords<Option<(Category, usize)>>,
     /// The active order stored for this field allocations.
     active_order: Vec<UnitId>,
     /// The availability stored for this field allocations.
@@ -107,8 +107,8 @@ pub(super) struct FieldAllocations {
 /// The possible field seat values used by allocation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FieldSeat {
-    /// The vacant alternative for field seat.
-    Vacant(Option<UnitId>),
+    /// A reusable admission whose last issued actor is still addressable.
+    Retired(UnitId),
     /// The occupied alternative for field seat.
     Occupied(UnitId),
 }
@@ -119,12 +119,10 @@ impl Default for FieldAllocations {
     /// Returns the constructed field allocations.
     fn default() -> Self {
         Self {
-            seats: std::array::from_fn(|i| {
-                vec![FieldSeat::Vacant(None); Category::ALL[i].capacity()]
-            }),
+            seats: std::array::from_fn(|_| Vec::new()),
             availability: FieldAvailability::default(),
             type_tally_adjustments: [[0; FIELD_COUNT]; 6],
-            issued_admissions: BTreeMap::new(),
+            issued_admissions: ActorRecords::default(),
             active_order: Vec::new(),
         }
     }
@@ -137,9 +135,10 @@ impl FieldAllocations {
     ///
     /// Returns true when the field allocations has space.
     pub(super) fn has_space(&self, kind: FieldKind) -> bool {
-        self.seats[Category::for_kind(kind) as usize]
-            .iter()
-            .any(|seat| matches!(seat, FieldSeat::Vacant(_)))
+        let category = Category::for_kind(kind);
+        let records = &self.seats[category as usize];
+        records.len() < category.capacity()
+            || records.iter().any(|seat| matches!(seat, FieldSeat::Retired(_)))
     }
     /// A null allocation still updates the two stock category signals.
     /// Callers rejecting before the allocation scan do not invoke this.
@@ -155,18 +154,26 @@ impl FieldAllocations {
             .iter()
             .enumerate()
             .find_map(|(rank, &seat)| match seat {
-                FieldSeat::Vacant(previous) => Some((rank, previous)),
+                FieldSeat::Retired(previous) => Some((rank, Some(previous))),
                 FieldSeat::Occupied(_) => None,
-            });
-        let nonterminal = free.is_some_and(|(rank, _)| rank + 1 < seats.len());
+            })
+            .or_else(|| (seats.len() < category.capacity()).then_some((seats.len(), None)));
+        let nonterminal = free.is_some_and(|(rank, _)| rank + 1 < category.capacity());
         match category {
             Category::Aircraft => self.availability.aircraft_open = nonterminal,
             Category::Ground => self.availability.ground_blocked = !nonterminal,
             _ => {}
         }
         let (rank, previous) = free.ok_or(())?;
-        seats[rank] = FieldSeat::Occupied(id);
-        self.issued_admissions.insert(id, (category, rank));
+        if rank == seats.len() {
+            seats.push(FieldSeat::Occupied(id));
+        } else {
+            seats[rank] = FieldSeat::Occupied(id);
+        }
+        while self.issued_admissions.len() <= id.0 {
+            self.issued_admissions.push(None);
+        }
+        self.issued_admissions[id.0] = Some((category, rank));
         self.active_order.push(id);
         Ok(previous)
     }
@@ -182,7 +189,7 @@ impl FieldAllocations {
         let Some(rank) = seats.iter().position(|q| *q == FieldSeat::Occupied(id)) else {
             return false;
         };
-        seats[rank] = FieldSeat::Vacant(Some(id));
+        seats[rank] = FieldSeat::Retired(id);
         self.active_order.retain(|&q| q != id);
         match category {
             Category::Aircraft => self.availability.aircraft_open = true,
@@ -200,7 +207,7 @@ impl FieldAllocations {
             .flatten()
             .filter_map(|&seat| match seat {
                 FieldSeat::Occupied(id) => Some(id),
-                FieldSeat::Vacant(_) => None,
+                FieldSeat::Retired(_) => None,
             })
             .collect();
     }
@@ -223,7 +230,9 @@ impl FieldAllocations {
     ///
     /// Returns the global rank if it is available.
     pub(super) fn global_rank(&self, id: UnitId) -> Option<usize> {
-        self.seats.iter().flatten().position(|seat| *seat == FieldSeat::Occupied(id))
+        let (category, rank) = (*self.issued_admissions.get(id.0)?)?;
+        (self.seats[category as usize].get(rank) == Some(&FieldSeat::Occupied(id)))
+            .then(|| category.admission_offset() + rank)
     }
 
     /// Obtain the issued global rank for the field allocations.
@@ -232,8 +241,8 @@ impl FieldAllocations {
     ///
     /// Returns the issued global rank if it is available.
     pub(super) fn issued_global_rank(&self, id: UnitId) -> Option<usize> {
-        let &(category, rank) = self.issued_admissions.get(&id)?;
-        Some(self.seats[..category as usize].iter().map(Vec::len).sum::<usize>() + rank)
+        let (category, rank) = (*self.issued_admissions.get(id.0)?)?;
+        Some(category.admission_offset() + rank)
     }
 
     /// Obtain the retained field at index for the field allocations.
@@ -242,9 +251,9 @@ impl FieldAllocations {
     ///
     /// Returns the retained field at index if it is available.
     pub(super) fn retained_field_at_index(&self, index: usize) -> Option<UnitId> {
-        match *self.seats.iter().flatten().nth(index)? {
-            FieldSeat::Occupied(id) => Some(id),
-            FieldSeat::Vacant(previous) => previous,
+        let (category, rank) = Category::from_admission_index(index)?;
+        match *self.seats[category as usize].get(rank)? {
+            FieldSeat::Occupied(id) | FieldSeat::Retired(id) => Some(id),
         }
     }
 
@@ -254,7 +263,7 @@ impl FieldAllocations {
     ///
     /// Returns true when the field allocations has admission index.
     pub(super) fn has_admission_index(&self, index: usize) -> bool {
-        self.seats.iter().flatten().nth(index).is_some()
+        Category::from_admission_index(index).is_some()
     }
 
     /// Obtain the retained field for issued for the field allocations.
@@ -263,10 +272,9 @@ impl FieldAllocations {
     ///
     /// Returns the retained field for issued if it is available.
     fn retained_field_for_issued(&self, id: UnitId) -> Option<UnitId> {
-        let &(category, rank) = self.issued_admissions.get(&id)?;
+        let (category, rank) = (*self.issued_admissions.get(id.0)?)?;
         match self.seats[category as usize][rank] {
-            FieldSeat::Occupied(id) => Some(id),
-            FieldSeat::Vacant(previous) => previous,
+            FieldSeat::Occupied(id) | FieldSeat::Retired(id) => Some(id),
         }
     }
 }
@@ -277,6 +285,58 @@ const GENERAL_BUILD_ADMISSIONS: usize = 70;
 pub(super) const TERRAIN_ADMISSION_COUNT: usize = 3;
 /// Build admission count used to bound this operation.
 pub(super) const BUILD_ADMISSION_COUNT: usize = GENERAL_BUILD_ADMISSIONS + TERRAIN_ADMISSION_COUNT;
+
+/// BUILD admission records stored only when the corresponding rank is used.
+/// Unissued ranks remain addressable to the scripts' logical rules.
+#[derive(Debug, Default, Clone)]
+pub(super) struct MapAdmissions {
+    /// Issued or otherwise modified records, indexed by logical admission.
+    records: BTreeMap<usize, Option<MapAdmission>>,
+}
+
+impl MapAdmissions {
+    /// Read a BUILD admission at a logical rank.
+    ///
+    /// - `rank` The admission rank.
+    ///
+    /// Returns the record slot for a valid rank, including vacant slots.
+    pub(super) fn get(&self, rank: usize) -> Option<&Option<MapAdmission>> {
+        (rank < BUILD_ADMISSION_COUNT).then(|| self.records.get(&rank).unwrap_or(&None))
+    }
+
+    /// Enumerate the BUILD admission ranks in gameplay order.
+    ///
+    /// Returns all logical slots, including ranks never used or modified.
+    pub(super) fn iter(&self) -> impl Iterator<Item = &Option<MapAdmission>> {
+        (0..BUILD_ADMISSION_COUNT).map(move |rank| &self[rank])
+    }
+}
+
+impl Index<usize> for MapAdmissions {
+    /// Optional admission at the specified logical rank.
+    type Output = Option<MapAdmission>;
+
+    /// Read a valid admission rank.
+    ///
+    /// - `rank` The admission rank.
+    ///
+    /// Returns the slot, panicking if the rank is outside the gameplay table.
+    fn index(&self, rank: usize) -> &Self::Output {
+        self.get(rank).expect("invalid BUILD admission rank")
+    }
+}
+
+impl IndexMut<usize> for MapAdmissions {
+    /// Materialize an admission record for a write to its logical rank.
+    ///
+    /// - `rank` The admission rank.
+    ///
+    /// Returns the mutable slot, panicking if its rank is outside the gameplay table.
+    fn index_mut(&mut self, rank: usize) -> &mut Self::Output {
+        assert!(rank < BUILD_ADMISSION_COUNT, "invalid BUILD admission rank");
+        self.records.entry(rank).or_insert(None)
+    }
+}
 
 /// The terrain admission used by the allocation module.
 #[derive(Debug, Clone, Default)]

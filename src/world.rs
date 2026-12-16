@@ -302,7 +302,7 @@ pub struct World {
     /// The buildings stored for this mission world.
     buildings: ActorRecords<Building>,
     /// Logical first-free admissions, including the last owner/type of retired orders.
-    map_admissions: [Option<allocation::MapAdmission>; allocation::BUILD_ADMISSION_COUNT],
+    map_admissions: allocation::MapAdmissions,
     /// BUILD walks admissions in constructor order. Terrain constructors can
     /// append the same admission more than once, independently of identity.
     build_roster: Vec<usize>,
@@ -441,6 +441,29 @@ impl Category {
             6 => Self::Saboteur,
             _ => Self::Ground,
         }
+    }
+
+    /// Compute the first logical script rank for this category.
+    ///
+    /// Returns the offset implied by the preceding gameplay quotas.
+    fn admission_offset(self) -> usize {
+        Self::ALL[..self as usize].iter().map(|category| category.capacity()).sum()
+    }
+
+    /// Identify the category and its local rank for a script admission index.
+    ///
+    /// - `index` The global FIELD admission index.
+    ///
+    /// Returns the category and local rank if the index is valid.
+    fn from_admission_index(mut index: usize) -> Option<(Self, usize)> {
+        for category in Self::ALL {
+            let capacity = category.capacity();
+            if index < capacity {
+                return Some((category, index));
+            }
+            index -= capacity;
+        }
+        None
     }
 
     /// Obtain the capacity for the category.
