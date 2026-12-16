@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160441-AFMMB3",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T05:22:05.633Z",
+  "verdict": "pass",
+  "summary": "fit host windows with a shared pointer transform",
+  "evaluated_sha": "f7e8a7844ad5267361e01a988120a7492bfe753d",
+  "blueprint_digest": "36dfbeb8299ea5333f63343f114cd5f75af43cb3c19fa33ad200e3d2025de5f0",
+  "findings": [
+    "The full release workspace passed 809 tests including ignored cases. A synthetic viewport test covers fractional fit, pixel boundaries, letterboxing and tiny windows. WASM packaging and Node audio tests passed. Chromium timed out while observing one preview on the first contended run and passed on retry with the same build. git diff --check passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160441-AFMMB3/README.md",
+    "src/bin/host/mod.rs",
+    "f7e8a7844ad5267361e01a988120a7492bfe753d"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
