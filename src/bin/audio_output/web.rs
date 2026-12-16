@@ -1,5 +1,5 @@
-//! Browser device boundary. Web Audio pulls the same interleaved stream
-//! as the desktop adapter, using the browser's single WASM thread.
+//! Browser PCM producer. A Web Audio worklet consumes buffered blocks
+//! from the interleaved WASM stream.
 use super::*;
 use openburseg::audio::synth::{AudioEngine, SAMPLE_RATE};
 use std::{cell::RefCell, ptr};
@@ -27,6 +27,8 @@ extern "C" {
     ///
     /// Returns the browser bridge's integer status.
     fn dune2_web_audio_open(rate: u32, frames: u32) -> i32;
+    /// Discard blocks produced before the engine reset.
+    fn dune2_web_audio_reset();
     /// Disconnect the browser audio sink and release its buffers.
     fn dune2_web_audio_close();
 }
@@ -46,14 +48,14 @@ pub extern "C" fn dune2_web_audio_crate_version() -> u32 {
 /// Returns the dune2 web audio render.
 #[no_mangle]
 pub extern "C" fn dune2_web_audio_render(frames: u32) -> *const f32 {
-    if frames != BUFFER_FRAMES {
+    if frames == 0 || frames > BUFFER_FRAMES {
         return ptr::null();
     }
     STREAM.with_borrow_mut(|stream| {
         let Some(stream) = stream.as_mut() else {
             return ptr::null();
         };
-        stream.engine.render(&mut stream.samples);
+        stream.engine.render(&mut stream.samples[..frames as usize * 2]);
         // JavaScript copies the samples before it returns to its event loop.
         stream.samples.as_ptr()
     })
@@ -110,6 +112,8 @@ impl HostAudio {
     pub fn reset(&mut self) {
         if self.owns_stream {
             STREAM.with_borrow_mut(|stream| stream.as_mut().unwrap().engine.reset());
+            // SAFETY: the browser drops queued samples after the borrow ends.
+            unsafe { dune2_web_audio_reset() };
         }
     }
 

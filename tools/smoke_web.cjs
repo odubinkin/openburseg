@@ -2,7 +2,6 @@
 // and build target/web first; no assets or browser binaries enter Git.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
-const http = require("node:http");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const root = path.resolve(__dirname, "..");
@@ -11,34 +10,77 @@ const dist = path.join(root, "target/web");
 const types = {
   "index.html": "text/html",
   "mq_js_bundle.js": "application/javascript",
+  "audio-worklet.js": "application/javascript",
   "openburseg.wasm": "application/wasm",
   "assets.pack": "application/octet-stream",
 };
 
 (async () => {
-  const server = http.createServer(async (req, res) => {
-    try {
-      const name = req.url === "/" ? "index.html" : req.url.slice(1);
-      if (!(name in types)) {
-        res.writeHead(name === "favicon.ico" ? 204 : 404).end();
-        return;
-      }
-      res.writeHead(200, {"Content-Type": types[name], "Cache-Control": "no-store"});
-      res.end(await fs.readFile(path.join(dist, name)));
-    } catch (e) {
-      res.writeHead(500).end(String(e));
-    }
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   let browser;
   try {
     browser = await chromium.launch({headless: true, args: ["--enable-unsafe-swiftshader"]});
     const page = await browser.newPage({viewport: {width: 960, height: 720}});
-    await page.addInitScript(() => {
+    const origin = "https://openburseg.invalid";
+    await page.route("**/*", async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
+      if (!Object.hasOwn(types, name)) {
+        return route.fulfill({status: name === "favicon.ico" ? 204 : 404});
+      }
+      return route.fulfill({path: path.join(dist, name), contentType: types[name]});
+    });
+    const workletSource = await fs.readFile(path.join(dist, "audio-worklet.js"), "utf8");
+    await page.addInitScript(source => {
+      // Chromium's worklet fetch bypasses Playwright routing. Load the
+      // packaged script through a local blob so the test needs no server.
+      const addModule = AudioWorklet.prototype.addModule;
+      AudioWorklet.prototype.addModule = function (requested, options) {
+        if (new URL(requested).pathname !== "/audio-worklet.js") {
+          throw new Error("Unexpected worklet module: " + requested);
+        }
+        const url = URL.createObjectURL(new Blob([source], {type: "application/javascript"}));
+        return addModule.call(this, url, options).finally(() => URL.revokeObjectURL(url));
+      };
       const stats = window.dune2AudioProbe = {
-        rate: 0, opened: 0, closed: 0, callbacks: 0, audible: 0, quiet: 0,
+        rate: 0, opened: 0, closed: 0, worklets: 0, callbacks: 0, audible: 0, quiet: 0,
         bootCallbacks: 0, bootAudible: 0
       };
+      function observe(stream, audible) {
+        stats.callbacks += 1;
+        stats.audible += Number(audible);
+        stats.quiet = audible ? 0 : stats.quiet + 1;
+        if (stream === 1) {
+          stats.bootCallbacks += 1;
+          stats.bootAudible += Number(audible);
+        }
+      }
+      if (typeof AudioWorkletNode === "function") {
+        window.AudioWorkletNode = class extends AudioWorkletNode {
+          constructor(context, processor, options) {
+            super(context, processor, options);
+            const stream = ++stats.opened;
+            stats.worklets += 1;
+            stats.rate = context.sampleRate;
+            const meter = context.createAnalyser();
+            meter.fftSize = 1024;
+            this.connect(meter);
+            const samples = new Float32Array(meter.fftSize);
+            const timer = setInterval(() => {
+              if (context.state === "running") {
+                meter.getFloatTimeDomainData(samples);
+                observe(stream, samples.some(sample => Math.abs(sample) > 0.001));
+              }
+            }, 20);
+            const disconnect = this.disconnect.bind(this);
+            this.disconnect = () => {
+              stats.closed += 1;
+              clearInterval(timer);
+              disconnect();
+            };
+          }
+        };
+      }
       const createProcessor = AudioContext.prototype.createScriptProcessor;
       AudioContext.prototype.createScriptProcessor = function (...args) {
         const processor = createProcessor.apply(this, args);
@@ -53,24 +95,18 @@ const types = {
         queueMicrotask(() => processor.addEventListener("audioprocess", ({outputBuffer}) => {
           const channels = [outputBuffer.getChannelData(0), outputBuffer.getChannelData(1)];
           const audible = channels.some(channel => channel.some(sample => Math.abs(sample) > 0.001));
-          stats.callbacks += 1;
-          stats.audible += Number(audible);
-          stats.quiet = audible ? 0 : stats.quiet + 1;
-          if (stream === 1) {
-            stats.bootCallbacks += 1;
-            stats.bootAudible += Number(audible);
-          }
+          observe(stream, audible);
         }));
         return processor;
       };
-    });
+    }, workletSource);
     const errors = [];
     page.on("pageerror", e => errors.push(String(e)));
     page.on("console", msg => {
       if (msg.type() === "error") errors.push(msg.text());
     });
     const pack = page.waitForResponse(r => r.url().endsWith("/assets.pack"), {timeout: 30000});
-    await page.goto("http://127.0.0.1:" + server.address().port);
+    await page.goto(origin);
     const response = await pack;
     assert.equal(response.status(), 200);
     await response.finished();
@@ -172,6 +208,7 @@ const types = {
 
     const stats = await sound();
     assert.equal(stats.rate, 48000);
+    assert.equal(stats.worklets, stats.opened, "Chromium must play each bank through the worklet");
     assert.ok(stats.callbacks > stats.audible && stats.audible > 0, "expected audible and silent buffers");
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("PASS: WASM assets, live battlefield and camera input");
@@ -180,6 +217,5 @@ const types = {
     console.log(`PASS: Web Audio Settings FM and PCM through ${stats.callbacks} stereo callbacks (${stats.audible} audible)`);
   } finally {
     if (browser) await browser.close();
-    server.close();
   }
 })().catch(e => { console.error(e); process.exitCode = 1; });

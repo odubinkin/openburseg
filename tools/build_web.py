@@ -99,7 +99,8 @@ def main():
         shutil.copyfile(binary, args.output / "openburseg.wasm")
         web_audio = (ROOT / "web" / "audio.js").read_bytes()
         (args.output / "mq_js_bundle.js").write_bytes(gl + b"\n;\n" + web_audio)
-        shutil.copyfile(ROOT / "web" / "index.html", args.output / "index.html")
+        for name in ("index.html", "audio-worklet.js"):
+            shutil.copyfile(ROOT / "web" / name, args.output / name)
         (args.output / "licenses").mkdir(exist_ok=True)
         for notice in ("LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/MIT.txt",
                        "licenses/Additional.txt", "licenses/Math.txt"):

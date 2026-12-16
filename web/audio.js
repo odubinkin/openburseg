@@ -1,10 +1,14 @@
 (function () {
     "use strict";
+    const workletUrl = new URL("audio-worklet.js", document.currentScript?.src || document.baseURI);
+    const workletFrames = 512;
+    const capacity = 3;
     let context = null;
+    let workletReady = null;
     let stream = null;
 
     function resume() {
-        if (context && context.state === "suspended") {
+        if (context?.state === "suspended") {
             // Autoplay may require another user activation.
             context.resume().catch(() => {});
         }
@@ -13,12 +17,118 @@
     window.addEventListener("keydown", resume, { capture: true });
     window.addEventListener("pointerdown", resume, { capture: true });
 
+    function render(frames) {
+        const pointer = wasm_exports.dune2_web_audio_render(frames);
+        return pointer
+            ? new Float32Array(wasm_exports.memory.buffer, pointer, frames * 2)
+            : null;
+    }
+
+    function fill(active) {
+        if (active !== stream || !active.node?.port || context.state !== "running") {
+            return;
+        }
+        while (active.inFlight < capacity) {
+            const view = render(workletFrames);
+            if (!view) {
+                return;
+            }
+            // Transfer a copy before making another call that may grow
+            // WASM memory or overwrite its reusable output buffer.
+            const samples = view.slice();
+            active.node.port.postMessage({ generation: active.generation, samples }, [samples.buffer]);
+            active.inFlight += 1;
+        }
+    }
+
+    function disconnect(active) {
+        const node = active.node;
+        active.node = null;
+        if (node?.port) {
+            node.port.onmessage = null;
+            node.port.close();
+            node.onprocessorerror = null;
+        } else if (node) {
+            node.onaudioprocess = null;
+        }
+        node?.disconnect();
+    }
+
     function close() {
         if (stream) {
-            const processor = stream;
+            const ended = stream;
             stream = null;
-            processor.onaudioprocess = null;
-            processor.disconnect();
+            disconnect(ended);
+        }
+    }
+
+    function reset() {
+        const active = stream;
+        if (!active?.node?.port) {
+            return;
+        }
+        active.generation += 1;
+        active.inFlight = 0;
+        active.node.port.postMessage({ reset: true, generation: active.generation });
+        // Rust's reset import returns before the next render call.
+        queueMicrotask(() => fill(active));
+    }
+
+    function connectFallback(active) {
+        const node = context.createScriptProcessor(active.fallbackFrames, 0, 2);
+        active.node = node;
+        node.onaudioprocess = ({ outputBuffer }) => {
+            if (active !== stream || node !== active.node) {
+                return;
+            }
+            const count = outputBuffer.length;
+            const samples = render(count);
+            if (!samples) {
+                return;
+            }
+            const left = outputBuffer.getChannelData(0);
+            const right = outputBuffer.getChannelData(1);
+            for (let frame = 0; frame < count; frame += 1) {
+                left[frame] = samples[frame * 2];
+                right[frame] = samples[frame * 2 + 1];
+            }
+        };
+        node.connect(context.destination);
+    }
+
+    function connectWorklet(active) {
+        const node = new AudioWorkletNode(context, "openburseg-pcm", {
+            numberOfInputs: 0,
+            numberOfOutputs: 1,
+            outputChannelCount: [2],
+            processorOptions: { capacity },
+        });
+        active.node = node;
+        node.port.onmessage = ({ data }) => {
+            if (active === stream && node === active.node && data.generation === active.generation) {
+                active.inFlight -= data.consumed;
+                fill(active);
+            }
+        };
+        node.onprocessorerror = () => {
+            if (active === stream && node === active.node) {
+                fallback(active);
+            }
+        };
+        node.connect(context.destination);
+        fill(active);
+    }
+
+    function fallback(active) {
+        if (active !== stream) {
+            return;
+        }
+        try {
+            disconnect(active);
+            connectFallback(active);
+        } catch (error) {
+            close();
+            console.error("OpenBurseg Web Audio:", error);
         }
     }
 
@@ -29,32 +139,29 @@
         try {
             if (!context) {
                 context = new AudioContext({ sampleRate: rate });
+                context.addEventListener("statechange", () => {
+                    if (stream) {
+                        fill(stream);
+                    }
+                });
+                if (context.audioWorklet && typeof AudioWorkletNode === "function") {
+                    workletReady = context.audioWorklet.addModule(workletUrl);
+                }
             }
             if (context.sampleRate !== rate) {
                 throw new Error(`audio sample rate ${context.sampleRate}, expected ${rate}`);
             }
-            // The renderer lives in the main WASM instance. The Web Audio
-            // callback on that thread copies into the device's planar buffer.
-            const processor = context.createScriptProcessor(frames, 0, 2);
-            processor.onaudioprocess = ({ outputBuffer }) => {
-                if (processor !== stream) {
-                    return;
-                }
-                const count = outputBuffer.length;
-                const pointer = wasm_exports.dune2_web_audio_render(count);
-                if (!pointer) {
-                    return;
-                }
-                const interleaved = new Float32Array(wasm_exports.memory.buffer, pointer, count * 2);
-                const left = outputBuffer.getChannelData(0);
-                const right = outputBuffer.getChannelData(1);
-                for (let frame = 0; frame < count; frame += 1) {
-                    left[frame] = interleaved[2 * frame];
-                    right[frame] = interleaved[2 * frame + 1];
-                }
-            };
-            stream = processor;
-            stream.connect(context.destination);
+            const active = { node: null, generation: 0, inFlight: 0, fallbackFrames: frames };
+            stream = active;
+            if (workletReady) {
+                workletReady.then(() => {
+                    if (active === stream) {
+                        connectWorklet(active);
+                    }
+                }).catch(() => fallback(active));
+            } else {
+                connectFallback(active);
+            }
             if (navigator.userActivation?.hasBeenActive) {
                 resume();
             }
@@ -71,6 +178,7 @@
         version: 1,
         register_plugin(imports) {
             imports.env.dune2_web_audio_open = open;
+            imports.env.dune2_web_audio_reset = reset;
             imports.env.dune2_web_audio_close = close;
         },
     });
