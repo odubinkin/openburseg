@@ -15,5 +15,5 @@ fn main() -> io::Result<()> {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }
-    windows_resources::link_icon("openburseg-extractor", PNG, false)
+    windows_resources::configure_executable("openburseg-extractor", PNG, false)
 }

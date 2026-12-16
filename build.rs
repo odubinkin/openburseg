@@ -18,5 +18,5 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
 
-    windows_resources::link_icon("openburseg", PNG, true)
+    windows_resources::configure_executable("openburseg", PNG, true)
 }

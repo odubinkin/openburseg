@@ -1,13 +1,13 @@
-//! Shared build-time Windows executable icon packaging.
+//! Shared build-time configuration for Windows executables.
 
 use std::{env, fs, io, path::Path, process::Command};
 
-/// Compile and link the Windows icon for a Cargo binary.
+/// Compile the Windows icon and set linker options for a Cargo binary.
 /// - `binary` Cargo binary target that receives the resources.
 /// - `png_path` Source artwork, encoded as a 64 by 64 PNG.
 /// - `embed_png` Include the raw PNG as a separate resource for window icons.
 /// Returns a resource preparation or compiler error.
-pub fn link_icon(binary: &str, png_path: &str, embed_png: bool) -> io::Result<()> {
+pub fn configure_executable(binary: &str, png_path: &str, embed_png: bool) -> io::Result<()> {
     let out = env::var_os("OUT_DIR").expect("Cargo supplies OUT_DIR");
     let out = Path::new(&out);
     let png = fs::read(png_path)?;
@@ -60,6 +60,17 @@ pub fn link_icon(binary: &str, png_path: &str, embed_png: bool) -> io::Result<()
         "cargo:rustc-link-arg-bin={binary}={}",
         out.join(object).display()
     );
+    // Startup can exhaust the default Windows stack reserve.
+    const STACK_RESERVE: usize = 16 * 1024 * 1024;
+    if msvc {
+        println!("cargo:rustc-link-arg-bin={binary}=/STACK:{STACK_RESERVE}");
+    } else {
+        println!("cargo:rustc-link-arg-bin={binary}=-Wl,--stack,{STACK_RESERVE}");
+        if env::var("CARGO_CFG_TARGET_ABI").as_deref() == Ok("llvm") {
+            // LLVM MinGW otherwise imports libunwind.dll from outside the package.
+            println!("cargo:rustc-link-arg-bin={binary}=-static");
+        }
+    }
     Ok(())
 }
 

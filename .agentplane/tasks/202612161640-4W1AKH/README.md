@@ -4,7 +4,7 @@ title: "Set Windows desktop linker defaults for portable builds"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 6
 origin:
   system: "manual"
 depends_on: []
@@ -36,7 +36,7 @@ events:
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
 doc_version: 3
-doc_updated_at: "2026-12-16T16:40:24.135Z"
+doc_updated_at: "2026-12-16T16:42:19.274Z"
 doc_updated_by: "CODER"
 description: "Reserve a 16 MiB stack for the Windows game and extractor and link the LLVM MinGW unwind runtime statically through the standard desktop build."
 sections:
@@ -58,7 +58,10 @@ sections:
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: |-
+    - Observation: The first Windows packager run produced the correct stack reserve, but its PE imports still included libunwind.dll when only the linker driver received -static.
+      Impact: A driver-only setting leaves Rust's preselected unwind runtime import in the portable package.
+      Resolution: Enable crt-static for the LLVM MinGW target in Cargo configuration and repeat the same offline package and PE checks.
 id_source: "generated"
 ---
 ## Summary
@@ -93,3 +96,7 @@ Use the Windows build-time module shared by the game and extractor to emit the l
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+- Observation: The first Windows packager run produced the correct stack reserve, but its PE imports still included libunwind.dll when only the linker driver received -static.
+  Impact: A driver-only setting leaves Rust's preselected unwind runtime import in the portable package.
+  Resolution: Enable crt-static for the LLVM MinGW target in Cargo configuration and repeat the same offline package and PE checks.

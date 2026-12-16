@@ -2,3 +2,7 @@
 [build]
 target-dir = "target/cargo"
 incremental = false
+
+# Select the static unwind runtime when Rust links Windows with LLVM MinGW.
+[target.'cfg(all(target_os = "windows", target_env = "gnu", target_abi = "llvm"))']
+rustflags = ["-C", "target-feature=+crt-static"]
