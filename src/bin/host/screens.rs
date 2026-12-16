@@ -112,6 +112,15 @@ impl Host {
             view.finish_frame(false).await;
             return FrameFlow::Next;
         }
+        #[cfg(not(test))]
+        if self.pause_menu.as_ref().is_some_and(|m|m.screen==openburseg::pause::Screen::Options&&!m.revealing_mission())
+            && self.renderer.settings(view.window_mouse,held) {
+            self.pause_edges=0;
+            self.pause_clock.clear();
+            self.pending_mouse=None;
+            view.finish_frame(false).await;
+            return FrameFlow::Next;
+        }
         if self.pause_menu.is_some() || self.house_chooser.is_some() || self.briefing_flow.is_some()
         {
             // Pause and campaign selection own display ticks, not mission ticks.
@@ -509,6 +518,10 @@ impl Host {
                     ..Default::default()
                 },
             );
+            #[cfg(not(test))]
+            if self.pause_menu.as_ref().is_some_and(|m|m.screen==openburseg::pause::Screen::Options&&!m.revealing_mission()){
+                self.renderer.shortcut();
+            }
             view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }

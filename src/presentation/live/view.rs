@@ -274,3 +274,92 @@ mod tests {
         assert!(small.cell((0., 540.)).is_none());
     }
 }
+
+/// Anchorage shared by Extended HUD drawing and consumption of pointer input.
+#[derive(Clone, Copy, Debug)]
+pub struct Hud {
+    /// Window point dimensions.
+    pub window: Pair,
+    /// Points per glyph pixel.
+    pub scale: f64,
+}
+
+impl View {
+    /// Returns the UI layout, independent of the world zoom and map margins.
+    pub fn hud(self) -> Hud {
+        Hud {
+            window: (
+                self.size.0 + 2. * self.offset.0,
+                self.size.1 + 2. * self.offset.1,
+            ),
+            scale: self.ui,
+        }
+    }
+}
+impl Hud {
+    /// Position a HUD tile using the authored anchor group.
+    ///
+    /// - `role` Screen-space role.
+    /// - `at` Original logical tile position.
+    ///
+    /// Returns its top-left corner in window points.
+    pub fn place(self, role: super::projection::UiRole, at: (i32, i32)) -> Pair {
+        use super::projection::UiRole::*;
+        let (x, y) = (at.0 as f64 * self.scale, at.1 as f64 * self.scale);
+        let right = self.window.0 - 320. * self.scale;
+        let bottom = self.window.1 - 224. * self.scale;
+        match role {
+            Radar | RadarCursor => (right + x, bottom + y),
+            Notice => (right * 0.5 + x, bottom * 0.5 + y),
+            _ => (right + x, y),
+        }
+    }
+    /// Resolve the radar before map picking and edge scroll.
+    ///
+    /// - `p` Pointer in window points.
+    /// - `visible` Whether the retained radar is visible.
+    ///
+    /// Returns radar coordinates when the pixel belongs to the map inset.
+    pub fn radar(self, p: Pair, visible: bool) -> Option<(i32, i32)> {
+        let origin = self.place(super::projection::UiRole::Radar, (240, 144));
+        let (x, y) = ((p.0 - origin.0) / self.scale, (p.1 - origin.1) / self.scale);
+        (visible && (0.0..64.).contains(&x) && (0.0..64.).contains(&y))
+            .then_some((x.floor() as i32, y.floor() as i32))
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn radar_corners_and_ui_independence() {
+    let make = |zoom, ui| {
+        View::new(
+            (1920., 1080.),
+            1.,
+            Camera { x: 700, y: 700 },
+            Region::Full,
+            Mode::Extended(zoom),
+            false,
+            ui,
+        )
+        .unwrap()
+    };
+    for scale in [1., 2., 3.] {
+        let hud = make(3., scale).hud();
+        let start = hud.place(super::projection::UiRole::Radar, (240, 144));
+        assert_eq!(
+            start,
+            make(5., scale)
+                .hud()
+                .place(super::projection::UiRole::Radar, (240, 144))
+        );
+        for x in [0, 63] {
+            for y in [0, 63] {
+                let p = (start.0 + scale * x as f64, start.1 + scale * y as f64);
+                assert_eq!(hud.radar(p, true), Some((x, y)));
+                assert_eq!(hud.radar(p, false), None);
+            }
+        }
+        assert_eq!(hud.radar((start.0 + 64. * scale, start.1), true), None);
+        assert_eq!(make(3., scale).capture(), make(3., 1.).capture());
+    }
+}

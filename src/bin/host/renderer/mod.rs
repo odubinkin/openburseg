@@ -5,6 +5,8 @@ mod battle;
 mod device;
 #[cfg(not(test))]
 mod land;
+#[cfg(not(test))]
+mod video;
 
 use openburseg::{
     assets::{GameAssets, Result},
@@ -33,6 +35,27 @@ pub(super) struct Renderer {
     /// Projection shared by picking and the next device presentation.
     #[cfg(not(test))]
     pub(super) view: Option<openburseg::presentation::live::view::View>,
+    /// Preferred HUD pixel scale.
+    #[cfg(not(test))]
+    ui_scale: f64,
+    /// Last selected zoom.
+    #[cfg(not(test))]
+    world_scale: f64,
+    /// Snap the projection to drawable pixels.
+    #[cfg(not(test))]
+    integer: bool,
+    /// Settings controller latch.
+    #[cfg(not(test))]
+    video_held: u8,
+    /// Whether display settings own input.
+    #[cfg(not(test))]
+    video_open: bool,
+    /// Focused control.
+    #[cfg(not(test))]
+    focus: usize,
+    /// Last observed settings pointer.
+    #[cfg(not(test))]
+    video_pointer: Option<macroquad::prelude::Vec2>,
     /// Requested backend for this graphics context.
     backend: Backend,
     /// Scratch masks and retained software publication.
@@ -51,6 +74,11 @@ impl Renderer {
     /// Returns a renderer with experimental selection confined to development.
     pub(super) fn new() -> Self {
         let mut renderer = Self::default();
+        #[cfg(not(test))]
+        {
+            renderer.ui_scale = 2.;
+            renderer.world_scale = 3.;
+        }
         if cfg!(debug_assertions) && option_env!("OPENBURSEG_RENDERER") == Some("macroquad") {
             renderer.backend = Backend::Macroquad;
             #[cfg(not(test))]
@@ -92,14 +120,15 @@ impl Renderer {
         if wheel != 0. {
             *zoom = (*zoom + f64::from(wheel.signum()) * 0.25).clamp(1., 8.);
         }
+        self.world_scale = *zoom;
         self.view = View::new(
             (screen_width().into(), screen_height().into()),
             screen_dpi_scale().into(),
             camera,
             region,
             Mode::Extended(*zoom),
-            false,
-            2.,
+            self.integer,
+            self.ui_scale,
         );
         if let Some(view) = self.view {
             frame.mouse = frame.window_mouse.and_then(|p| {
@@ -148,6 +177,16 @@ impl Renderer {
             return None;
         }
         Some(&self.gpu.as_ref()?.color.target.texture)
+    }
+
+    /// Present the retained UI after the resolved world.
+    ///
+    /// - `cursor` Screen hotspot for the current controller or pointer.
+    #[cfg(not(test))]
+    pub(super) fn overlay(&self, cursor: Option<macroquad::prelude::Vec2>) {
+        if let Some(gpu) = &self.gpu {
+            gpu.overlay(cursor);
+        }
     }
 
     /// Materialize the actual outgoing publication only on panel entry.

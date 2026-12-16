@@ -72,3 +72,12 @@ The logical camera, including its 11 by 8 script checks, stays unchanged.
 An arrival outside that logical viewport may be visible in the extra area
 when shroud permits. Resize immediately reprojects the retained observation.
 Newly exposed areas can remain black until the next publication.
+
+## Display controls
+
+During a mission, open pause options and choose **F2 Display** with the
+pointer or press F2. Use Up and Down to focus a row, Left and Right to adjust
+it, Enter to select, and Escape to return. Changes last for the session.
+Extended selects the native renderer. World zoom and HUD size are independent.
+Radar clicks move the logical camera, and visible status pieces consume hits
+before the world. Reset restores Classic with the original fit.

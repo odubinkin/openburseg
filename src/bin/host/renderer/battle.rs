@@ -3,7 +3,12 @@ use super::{device::*, land::Land};
 use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
-    presentation::live::{scene::Scene, view::View, HEIGHT, WIDTH},
+    presentation::live::{
+        projection::{DescriptorId, UiRole},
+        scene::Scene,
+        view::View,
+        HEIGHT, WIDTH,
+    },
 };
 
 /// Device objects retained across publication and presentation boundaries.
@@ -12,6 +17,10 @@ pub struct Battle {
     view: Option<View>,
     /// Current target dimensions.
     size: (u32, u32),
+    /// Runtime glyph images in HUD order.
+    hud: Vec<(UiRole, Region, (i32, i32))>,
+    /// Transparent glyph palette lookup.
+    hud_shader: Material,
     /// One generation of decoded graphics.
     pub atlas: Atlas,
     /// Terrain and opaque priority.
@@ -42,6 +51,8 @@ impl Battle {
         Ok(Self {
             view: None,
             size,
+            hud: Vec::new(),
+            hud_shader: shader(HUD, &["Palette"])?,
             index: shader(INDEX, &[])?,
             resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
             atlas: Atlas::new(assets.battlefield.atlas.palette),
@@ -84,12 +95,15 @@ impl Battle {
     /// Returns a capacity error if the published graphics cannot fit.
     fn collect(&mut self, assets: &GameAssets, scene: &Scene) -> Result<(), &'static str> {
         self.pieces.clear();
+        self.hud.clear();
         for (i, item) in scene.sprites().pieces().iter().enumerate().rev() {
             let p = item.piece;
             let start = self.pieces.len();
+            let ui_start = self.hud.len();
             for offset in 0..p.rows() * p.columns() {
                 let Some(tile) = scene.sprite_tile(assets, i, offset) else {
                     self.pieces.truncate(start);
+                    self.hud.truncate(ui_start);
                     break;
                 };
                 let (col, row) = (offset / p.rows(), offset % p.rows());
@@ -107,10 +121,51 @@ impl Battle {
                     item.position.0 + 8 * x as i32,
                     item.position.1 + 8 * y as i32,
                 );
-                self.pieces.push((self.atlas.region(tile)?, at));
+                let region = self.atlas.region(tile)?;
+                match (self.view, item.id) {
+                    (Some(_), DescriptorId::Ui(role)) if role != UiRole::Selection => {
+                        let xy = if role == UiRole::Cursor {
+                            (
+                                at.0 - item.position.0 + p.x as i32,
+                                at.1 - item.position.1 + p.y as i32,
+                            )
+                        } else {
+                            at
+                        };
+                        self.hud.push((role, region, xy));
+                    }
+                    _ => self.pieces.push((region, at)),
+                }
             }
         }
         Ok(())
+    }
+
+    /// Composite the HUD using the exact layout used for input.
+    ///
+    /// - `cursor` In-game pointer hotspot in window coordinates.
+    pub fn overlay(&self, cursor: Option<Vec2>) {
+        let Some(view) = self.view else {
+            return;
+        };
+        self.atlas.bind_palette(&self.hud_shader);
+        gl_use_material(&self.hud_shader);
+        for (role, region, at) in &self.hud {
+            let (point, scale) = if *role == UiRole::Cursor {
+                let Some(point) = cursor else {
+                    continue;
+                };
+                (
+                    point + vec2(at.0 as f32, at.1 as f32) * view.scale as f32,
+                    view.scale,
+                )
+            } else {
+                let p = view.hud().place(*role, *at);
+                (vec2(p.0 as f32, p.1 as f32), view.ui)
+            };
+            self.atlas.scaled(region, point, scale as f32, false);
+        }
+        gl_use_default_material();
     }
 
     /// Composite the highest-ranked opaque sprite before terrain occlusion.

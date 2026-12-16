@@ -571,7 +571,7 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
     gpu.render(assets, &scene).unwrap();
     let image = gpu.color.target.texture.get_texture_data();
     assert_eq!((image.width, image.height), (1920, 1080));
-    let original = frames.raster(assets).unwrap();
+    let original = scene.world_reference(assets).unwrap();
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
             let at = view.project((
@@ -595,5 +595,19 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
         gpu.render(assets, &scene).unwrap();
         assert_eq!(gpu.render(assets, &scene).unwrap(), 0);
     }
-    info!("audit Extended overlap and resize passed");
+    let hud = device::Surface::new(view.extent()).unwrap();
+    hud.pass(None, || gpu.overlay(Some(vec2(500., 400.))));
+    let first = hud.target.texture.get_texture_data();
+    assert!(
+        first.bytes.chunks_exact(4).any(|p| p[3] != 0),
+        "HUD must contain visible glyphs"
+    );
+    let mut large = view;
+    large.ui = 3.;
+    gpu.configure(Some(large)).unwrap();
+    gpu.render(assets, &scene).unwrap();
+    hud.pass(None, || gpu.overlay(Some(vec2(500., 400.))));
+    assert!(first.bytes != hud.target.texture.get_texture_data().bytes);
+    assert!(image.bytes == gpu.color.target.texture.get_texture_data().bytes);
+    info!("audit Extended overlap, HUD independence and resize passed");
 }

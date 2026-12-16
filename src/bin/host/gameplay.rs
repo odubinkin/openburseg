@@ -45,6 +45,54 @@ impl Host {
                 self.renderer
                     .layout(&mut sample, camera, self.simulation.world().map.region);
                 self.sprite_frames.request_view(self.renderer.view);
+                if let (Some(v), Some(p), Some(frame)) = (
+                    self.renderer.view,
+                    sample.window_mouse,
+                    self.sprite_frames.published(),
+                ) {
+                    use live::projection::{DescriptorId, UiRole};
+                    let visible = frame
+                        .pieces()
+                        .iter()
+                        .any(|item| item.id == DescriptorId::Ui(UiRole::Radar));
+                    let point = (p.x.into(), p.y.into());
+                    let radar = v.hud().radar(point, visible);
+                    let hit = frame.pieces().iter().any(|item| {
+                        let DescriptorId::Ui(role) = item.id else {
+                            return false;
+                        };
+                        if matches!(
+                            role,
+                            UiRole::Cursor
+                                | UiRole::Selection
+                                | UiRole::RadarCursor
+                                | UiRole::Radar
+                        ) {
+                            return false;
+                        }
+                        let (x, y) = v.hud().place(role, item.position);
+                        (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
+                            && (y..y + item.piece.rows() as f64 * 8. * v.ui).contains(&point.1)
+                    });
+                    if hit || radar.is_some() {
+                        sample.mouse_inside = false;
+                        sample.mouse = None;
+                    }
+                    if let Some((x, y)) =
+                        radar.filter(|_| is_mouse_button_pressed(MouseButton::Left))
+                    {
+                        let region = self.simulation.world().map.region;
+                        let (min, step) = match region {
+                            openburseg::mission::Region::Full => (32, 32),
+                            openburseg::mission::Region::Centered => (512, 16),
+                        };
+                        self.camera.pan(
+                            region,
+                            min + x * step - self.camera.x - 160,
+                            min + y * step - self.camera.y - 112,
+                        );
+                    }
+                }
             }
             sample
         };
@@ -816,6 +864,27 @@ impl Host {
                                 ..Default::default()
                             },
                         );
+                        let cursor = if self.navigation.relative() {
+                            let (x, y) = self.navigation.point();
+                            let (x, y) = project
+                                .project(((x + self.camera.x) as f64, (y + self.camera.y) as f64));
+                            Some(vec2(x as f32, y as f32))
+                        } else if self
+                            .control
+                            .ready_placement(self.simulation.world())
+                            .is_some()
+                        {
+                            view.window_mouse
+                                .and_then(|p| project.cell((p.x.into(), p.y.into())))
+                                .map(|cell| {
+                                    let (x, y) =
+                                        project.project((cell.x as f64 * 32., cell.y as f64 * 32.));
+                                    vec2(x as f32, y as f32)
+                                })
+                        } else {
+                            view.window_mouse
+                        };
+                        self.renderer.overlay(cursor);
                     } else {
                         draw_live(color, left, top, scale);
                     }

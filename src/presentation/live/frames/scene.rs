@@ -65,6 +65,20 @@ impl Scene {
     pub fn sprites(&self) -> &SpriteFrameSnapshot {
         &self.frame.sprites
     }
+    /// Build the software overlap oracle before relocated HUD elements.
+    ///
+    /// - `assets` Original resources.
+    ///
+    /// Returns Classic world pixels excluding independently positioned HUD pieces.
+    #[cfg(feature = "test-support")]
+    pub fn world_reference(&self, assets: &GameAssets) -> Result<Raster> {
+        let mut sprites = self.sprites().clone();
+        sprites
+            .pieces
+            .retain(|item| !matches!(item.id,DescriptorId::Ui(role) if role!=UiRole::Selection));
+        sprites.raster(assets, self.terrain())
+    }
+
     /// Returns captured coverage, animation phases and retained terrain state.
     pub fn terrain(&self) -> &TerrainSnapshot {
         &self.frame.terrain

@@ -306,15 +306,31 @@ impl Atlas {
     /// - `at` Upper left destination in logical space.
     /// - `backdrop` Paint the opaque background of covered terrain.
     pub fn draw(&self, region: &Region, at: (i32, i32), backdrop: bool) {
+        self.scaled(region, vec2(at.0 as f32, at.1 as f32), 1., backdrop)
+    }
+    /// Bind the color row for a separate interface pass.
+    ///
+    /// - `material` Indexed HUD material.
+    pub fn bind_palette(&self, material: &Material) {
+        material.set_texture("Palette", self.palette.clone());
+    }
+    /// Draw one nearest-sampled glyph or tile.
+    ///
+    /// - `region` Published image.
+    /// - `at` Destination corner.
+    /// - `scale` Points per tile pixel.
+    /// - `backdrop` Whether this is the opaque ground backdrop.
+    pub fn scaled(&self, region: &Region, at: Vec2, scale: f32, backdrop: bool) {
         let tile = region.attributes;
         let flags = Color::from_rgba(tile.palette(), tile.priority() as u8, backdrop as u8, 255);
         draw_texture_ex(
             &self.pages[*region.slot / (ROW * ROW)],
-            at.0 as f32,
-            at.1 as f32,
+            at.x,
+            at.y,
             flags,
             DrawTextureParams {
                 source: Some(region.rect()),
+                dest_size: Some(Vec2::splat(8. * scale)),
                 flip_x: tile.flip_x(),
                 flip_y: tile.flip_y(),
                 ..Default::default()
@@ -342,3 +358,16 @@ impl Atlas {
         });
     }
 }
+
+/// Resolve individual HUD glyphs after the world has been presented.
+pub const HUD: &str = r#"#version 100
+precision highp float;
+varying highp vec2 uv;
+varying lowp vec4 flags;
+uniform sampler2D Texture;
+uniform sampler2D Palette;
+void main(){
+ float ink=floor(texture2D(Texture,uv).r*255.0+0.5);
+ if(ink<0.5) discard;
+ gl_FragColor=texture2D(Palette,vec2((flags.r*16.0+ink+0.5)/64.0,0.5));
+}"#;
