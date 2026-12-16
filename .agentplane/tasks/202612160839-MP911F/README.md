@@ -1,10 +1,11 @@
 ---
 id: "202612160839-MP911F"
 title: "Eliminate redundant mission world snapshots"
-status: "DOING"
+result_summary: "Removed nested scheduler copies and preserved standalone transactions and MCV registration behavior."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "9d3b1d41e03d; clone counter fixtures; native replay; complete public and local tests"
   findings:
     - "Standalone transactions retain rollback, the live TEAM script exchange is unchanged, and the MCV query clears a cell copy using the shared registration rule. No production counters or sensitive test data were added."
-commit: null
+commit:
+  hash: "9d3b1d41e03da8376705604a000da1ae6b92c67f"
+  message: "🧩 MP911F code: reuse actor transactions and a local MCV placement view"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Removed one clone per affected call with actor retry parity and the full test suite."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Three native fixture checks counted one fewer clone in each affected path and verified the building rollback and successful retry. Team command/resumption, both replacement refusal branches, occupied/shared/edge placement, and native replay passed. Source checker, workspace, graphical host, ignored extractor, public browser and full local 696 library/81 host tests and browser smoke all passed."
+  -
+    type: "status"
+    at: "2026-12-16T10:06:49.134Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Removed one clone per affected call with actor retry parity and the full test suite."
 doc_version: 3
-doc_updated_at: "2026-12-16T10:06:45.895Z"
+doc_updated_at: "2026-12-16T10:06:49.135Z"
 doc_updated_by: "CODER"
 description: "Remove redundant scheduler economy and team callback trial copies and the read-only MCV placement clone. Preserve standalone rollback, nested script exchange, contact order, target clearing and order replacement transaction semantics."
 sections:
