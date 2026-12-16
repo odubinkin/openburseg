@@ -1,10 +1,11 @@
 ---
 id: "202612161224-M3E9W2"
 title: "Use the pixel dune artwork as the desktop application icon"
-status: "DOING"
+result_summary: "Load the standalone OpenBurseg desktop icon PNG"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 14
+revision: 16
 origin:
   system: "manual"
 depends_on: []
@@ -21,7 +22,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T12:30:41.451Z"
+  updated_at: "2026-12-16T12:31:12.879Z"
   updated_by: "CODER"
   note: "Load the standalone OpenBurseg desktop icon PNG"
   attempts: 0
@@ -43,11 +44,16 @@ quality_review:
     - "98b2961 and passing native macOS launch smoke"
   findings:
     - "Reviewed the committed PNG, archive inclusion, loader, and tests for all three sizes and optional files."
-commit: null
+commit:
+  hash: "98b2961275f5612eb76cd812f4cb43a84bbc52bd"
+  message: "🧩 M3E9W2 code: load the desktop icon from a PNG asset"
 comments:
   -
     author: "CODER"
     body: "Start: convert the approved pixel dune artwork and configure the native window and Dock icon."
+  -
+    author: "CODER"
+    body: "Verified: the standalone icon loads in the native graphical configuration and all public and native launch checks passed."
 events:
   -
     type: "status"
@@ -89,8 +95,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Load the standalone OpenBurseg desktop icon PNG"
+  -
+    type: "verify"
+    at: "2026-12-16T12:31:12.879Z"
+    author: "CODER"
+    state: "ok"
+    note: "Load the standalone OpenBurseg desktop icon PNG"
+  -
+    type: "status"
+    at: "2026-12-16T12:31:12.976Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: the standalone icon loads in the native graphical configuration and all public and native launch checks passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T12:30:41.515Z"
+doc_updated_at: "2026-12-16T12:31:12.976Z"
 doc_updated_by: "CODER"
 description: "Convert the approved Sand Horizon ImageGen artwork to a small source-form pixel asset and use it in the native graphics configuration without game data or new dependencies."
 sections:
@@ -183,6 +202,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612161224-M3E9W2 --result verified-202612161224-M3E9W2 --commit 98b2961275f5612eb76cd812f4cb43a84bbc52bd
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-16T12:31:12.879Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Load the standalone OpenBurseg desktop icon PNG
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:30:41.515Z, excerpt_hash=sha256:b6484a20020830ee42025b4ee785feb51d82dde169ba72acd9e7ca1ce41f06f9
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161224-M3E9W2/blueprint/resolved-snapshot.json
+    - old_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+    - current_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161224-M3E9W2
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612161224-M3E9W2 --result verified-202612161224-M3E9W2 --commit 7ae33c267af1327d163d269db83ecb4ce2ea544d
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -297,6 +346,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612161224-M3E9W2 --result verified-202612161224-M3E9W2 --commit 98b2961275f5612eb76cd812f4cb43a84bbc52bd
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-16T12:31:12.879Z — VERIFY — ok
+
+By: CODER
+
+Note: Load the standalone OpenBurseg desktop icon PNG
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:30:41.515Z, excerpt_hash=sha256:b6484a20020830ee42025b4ee785feb51d82dde169ba72acd9e7ca1ce41f06f9
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161224-M3E9W2/blueprint/resolved-snapshot.json
+- old_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+- current_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161224-M3E9W2
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612161224-M3E9W2 --result verified-202612161224-M3E9W2 --commit 7ae33c267af1327d163d269db83ecb4ce2ea544d
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
