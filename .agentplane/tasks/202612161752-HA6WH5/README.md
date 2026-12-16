@@ -1,10 +1,11 @@
 ---
 id: "202612161752-HA6WH5"
 title: "Rendering 11 - Qualify renderer defaults and recovery"
-status: "DOING"
+result_summary: "Verified Macroquad Classic as requested with public and full suites, desktop and browser comparisons, fallback injection and documented hardware limits."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "docs/render-audit.md"
   findings:
     - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 11."
-commit: null
+commit:
+  hash: "3010c67581953f45b3bab5d41a26e9ab0c7b92e3"
+  message: "🧩 HA6WH5 code: default to Macroquad Classic and qualify recovery and output"
 comments:
   -
     author: "CODER"
     body: "Start: Implement and validate Qualify renderer defaults and recovery with synthetic resources."
+  -
+    author: "CODER"
+    body: "Verified: Verified Macroquad Classic as requested with public and full suites, desktop and browser comparisons, fallback injection and documented hardware limits."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified Macroquad Classic as requested with public and full suites, desktop and browser comparisons, fallback injection and documented hardware limits."
+  -
+    type: "status"
+    at: "2026-12-16T19:09:04.329Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Verified Macroquad Classic as requested with public and full suites, desktop and browser comparisons, fallback injection and documented hardware limits."
 doc_version: 3
-doc_updated_at: "2026-12-16T19:09:00.447Z"
+doc_updated_at: "2026-12-16T19:09:04.330Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 11. Run section 11 matrix, public browser and full local suites, compare release performance and fault recovery. Preserve data-free distribution."
 sections:
