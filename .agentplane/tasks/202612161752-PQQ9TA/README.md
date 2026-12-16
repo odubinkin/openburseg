@@ -1,10 +1,11 @@
 ---
 id: "202612161752-PQQ9TA"
 title: "Rendering 01 - Build frame audit and replay baseline"
-status: "DOING"
+result_summary: "Desktop and WebGL transfer checks passed with replay, injected faults and reuse verified."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -40,11 +41,16 @@ quality_review:
     - "examples/render_audit.rs"
   findings:
     - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 1."
-commit: null
+commit:
+  hash: "4ba23919d01b71747a9ceba96c245c2d8a16f99a"
+  message: "🧩 PQQ9TA code: audit synthetic publications on desktop and WebGL"
 comments:
   -
     author: "CODER"
     body: "Start: Build data-free render comparisons and measure baseline behavior."
+  -
+    author: "CODER"
+    body: "Verified: Desktop and WebGL transfer checks passed with replay, injected faults and reuse verified."
 events:
   -
     type: "status"
@@ -59,8 +65,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Desktop and Chromium each passed 124 comparisons and 120 reuse checks. Fault injection and replay passed."
+  -
+    type: "status"
+    at: "2026-12-16T17:59:28.853Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Desktop and WebGL transfer checks passed with replay, injected faults and reuse verified."
 doc_version: 3
-doc_updated_at: "2026-12-16T17:59:03.595Z"
+doc_updated_at: "2026-12-16T17:59:28.854Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 01. Detect pixel and input faults, confirm publication reuse and benchmark desktop and browser contexts. Preserve data-free distribution."
 sections:
