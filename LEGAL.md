@@ -20,7 +20,7 @@ or rights in the original game or franchise.
 | --- | --- | --- |
 | Cartridge image | `rom/` | A raw dump can have the same `.md` suffix as documentation. |
 | Extracted game data | `assets/` or a custom destination | Includes game scripts, scenarios, maps, artwork, fonts, audio, text and tables. Converting them to another format does not put them under MIT. |
-| Browser build | `target/web/` by default | The browser downloads `assets.pack`. A public server would distribute the game data. |
+| Local browser pack | `target/local-assets/assets.pack` by default | The user selects this file on their device. Keep it outside every served directory. |
 | Captures and exports | User-selected paths and `target/` | Map previews, audio exports and screenshots can reproduce game content. Check attachments, logs and build artifacts too. |
 
 Use a dump only where your rights and applicable law allow copying and
@@ -28,6 +28,10 @@ extraction. The project supplies no permission to obtain or redistribute
 these materials. Use the default directories or put custom output under
 `target/`. Ignore rules cannot recognize every copy, renamed file or
 alternate output directory.
+
+The public browser build writes application files and license notices to a
+new or empty directory. The pack command produces a separate user-supplied
+runtime input. Share only the verified browser distribution inventory.
 
 ## Source provenance
 
@@ -71,7 +75,7 @@ test expectations.
 ## Third-party notices
 
 - The [notice inventory](THIRD_PARTY_NOTICES.md) covers the locked Rust
-  dependencies and the ProggyClean font embedded by macroquad. The local
+  dependencies and the ProggyClean font embedded by macroquad. The
   browser builder copies these notices and license texts alongside the
   application. It includes miniquad's `js/gl.js` in `mq_js_bundle.js`.
 - When dependencies change, use `Cargo.lock` and

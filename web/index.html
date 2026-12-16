@@ -7,15 +7,28 @@
   <style>
     html, body { width: 100%; height: 100%; margin: 0; background: #000; overflow: hidden; }
     canvas { display: block; width: 100%; height: 100%; outline: none; }
+    #pack-picker {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      box-sizing: border-box; width: min(36rem, calc(100% - 2rem)); padding: 1.5rem;
+      background: #211e19; color: #f4ece0; border: 1px solid #746652; font: 1rem system-ui;
+    }
+    #pack-picker h1 { margin: 0 0 1rem; }
+    #pack-picker label { display: block; margin: 1rem 0 .35rem; }
   </style>
 </head>
 <body>
   <canvas id="glcanvas" tabindex="0" aria-label="OpenBurseg game canvas"></canvas>
+  <main id="pack-picker">
+    <h1>OpenBurseg</h1>
+    <p id="pack-status" role="status">Starting OpenBurseg…</p>
+    <label for="local-pack">Local asset pack</label>
+    <input id="local-pack" type="file" accept=".pack" aria-describedby="pack-status" disabled>
+  </main>
   <script src="mq_js_bundle.js"></script>
+  <script src="pack-picker.js"></script>
   <script>
     const gameCanvas = document.getElementById("glcanvas");
     gameCanvas.addEventListener("mouseleave", () => wasm_exports?.mouse_move(-1, -1));
-    gameCanvas.focus();
     load("openburseg.wasm");
   </script>
 </body>

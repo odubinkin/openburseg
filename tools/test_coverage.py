@@ -18,7 +18,7 @@ MAC_AUDIO_TEST = "audio_output::platform::tests::audioqueue_processes_silent_buf
 
 
 def check_full_inputs():
-    from build_web import resources
+    from pack_local import resources
 
     try:
         resources(ROOT / "assets")
@@ -219,13 +219,53 @@ def run_rust(mode, offline, force):
         write_report(output, profiles, objects, profdata, cov)
 
 
-def run_browser():
-    subprocess.run([sys.executable, "tools/build_web.py"], check=True)
+def verify_web_inventory(directory):
+    expected = {
+        "LICENSE", "THIRD_PARTY_NOTICES.md", "audio-worklet.js", "index.html",
+        "licenses/Additional.txt", "licenses/MIT.txt", "licenses/Math.txt",
+        "mq_js_bundle.js", "openburseg.wasm", "pack-picker.js",
+    }
+    inventory = {path.relative_to(directory).as_posix()
+                 for path in directory.rglob("*") if path.is_file()}
+    if inventory != expected:
+        raise ValueError(f"Unexpected browser distribution inventory: {inventory ^ expected}")
+
+
+def run_browser(mode):
     env = os.environ.copy()
     env.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(ROOT / "target/web-smoke/browsers"))
-    with TemporaryDirectory(prefix="browser-", dir=COVERAGE / "full") as directory:
+    with TemporaryDirectory(prefix="browser-", dir=COVERAGE / mode) as directory:
         env.update(TMPDIR=directory, TMP=directory, TEMP=directory)
-        subprocess.run(["node", "tools/smoke_web.cjs"], env=env, check=True)
+        work = Path(directory)
+        dist = work / "distribution"
+        build = [sys.executable, "tools/build_web.py", "--output"]
+        subprocess.run([*build, str(dist)], check=True)
+        verify_web_inventory(dist)
+        if mode == "public":
+            repeated = work / "repeat"
+            repeated.mkdir()
+            subprocess.run([*build, str(repeated)], check=True)
+            verify_web_inventory(repeated)
+            stale = work / "stale"
+            stale.mkdir()
+            marker = stale / "assets.pack"
+            invented = b"stale package sentinel"
+            marker.write_bytes(invented)
+            rejected = subprocess.run([*build, str(stale)], capture_output=True, text=True)
+            if (rejected.returncode != 2 or "new or empty directory" not in rejected.stderr
+                    or set(stale.iterdir()) != {marker} or marker.read_bytes() != invented):
+                raise ValueError("Web build failed to reject and preserve a stale pack destination.")
+            print("PASS: both web inventories are data-free and a stale pack destination was preserved.")
+        oversized = work / "oversized.pack"
+        with oversized.open("xb") as file:
+            file.truncate((32 << 20) + 1)
+        smoke = ["node", "tools/smoke_web.cjs", str(dist), str(oversized)]
+        if mode == "full":
+            local_pack = work / "assets.pack"
+            subprocess.run([sys.executable, "tools/pack_local.py", "--output", str(local_pack),
+                            "--web-root", str(dist)], check=True)
+            smoke.append(str(local_pack))
+        subprocess.run(smoke, env=env, check=True)
 
 
 def main():
@@ -234,6 +274,8 @@ def main():
     parser.add_argument("--offline", action="store_true", help="Use only locally cached Cargo dependencies.")
     parser.add_argument("--force", action="store_true",
                         help="For full, skip the asset check and continue through failures in covered packages.")
+    parser.add_argument("--browser", action="store_true",
+                        help="Run the data-free browser checks with the public suite.")
     args = parser.parse_args()
     if args.force and args.mode != "full":
         parser.error("--force requires full mode")
@@ -242,8 +284,8 @@ def main():
         if args.mode == "full" and not args.force:
             check_full_inputs()
         run_rust(args.mode, args.offline, args.force)
-        if args.mode == "full":
-            run_browser()
+        if args.mode == "full" or args.browser:
+            run_browser(args.mode)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Test run failed: {error}\n")
 

@@ -24,6 +24,8 @@ mod graphics {
 }
 mod host;
 mod startup_host;
+#[cfg(target_arch = "wasm32")]
+mod web_pack;
 
 use audio_output::HostAudio;
 
@@ -46,18 +48,7 @@ fn config() -> Conf {
 /// Returns the loaded assets, starting house, mission number, and direct-entry flag, or the load error.
 #[cfg(target_arch = "wasm32")]
 async fn load_mission() -> Result<(GameAssets, House, u8, bool), AssetError> {
-    use openburseg::assets::bundle;
-    let bytes = macroquad::file::load_file("assets.pack")
-        .await
-        .map_err(|e| AssetError::invalid(format!(
-            "assets.pack: {e}. Check the local server. If game data is missing, run openburseg-extractor with your local ROM and rebuild the web bundle."
-        )))?;
-    Ok((
-        GameAssets::load_from(&bundle::decode(&bytes)?)?,
-        House::Atreides,
-        1,
-        false,
-    ))
+    Ok((web_pack::select().await, House::Atreides, 1, false))
 }
 /// Load the game resources and choose the initial mission and entry mode.
 ///

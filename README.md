@@ -84,20 +84,22 @@ Install the LLVM coverage tools for the active Rust toolchain:
 rustup component add llvm-tools-preview
 ```
 
-Run the public suite used by CI, or run the full suite with a local copy of
-the extracted assets:
+Run the asset-independent Rust suite or the full suite with locally extracted
+assets:
 
 ```sh
 python3 tools/test_coverage.py public
 python3 tools/test_coverage.py full
 ```
 
-- `public` runs the asset-independent Rust tests. On macOS this includes the
-  AudioQueue smoke test, which uses synthetic audio and requires an output
-  device.
+- `public` runs the asset-independent Rust tests. Pass `--browser` to also
+  check the data-free web distribution and file picker, as CI does. On macOS
+  the suite includes the AudioQueue smoke test, which uses synthetic audio
+  and requires an output device.
 - `full` runs the covered packages' Rust tests for the current platform,
   including tests marked ignored by Cargo, then runs the browser smoke test.
-  It checks the extracted `assets/` pack before running. It also requires an
+  It checks the extracted `assets/` directory and selects a temporary local
+  pack through the browser file picker. It also requires an
   available platform audio output, Node.js, Playwright, Chromium, and the
   `wasm32-unknown-unknown` Rust target. On macOS the native entry-point test
   opens the application window briefly in a graphical session.
@@ -118,7 +120,7 @@ Tests run on the host platform. CoreAudio runs on macOS, ALSA on Linux, and
 WinMM on Windows. A Linux container can run the native tests independently
 with the ALSA development package and an available PCM endpoint.
 
-Set up the browser portion of the full suite from the checkout:
+Set up the browser checks for either suite from the checkout:
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -126,6 +128,7 @@ cargo fetch --locked
 npm install --prefix target/web-smoke --no-audit --no-fund playwright@1.66.0
 PLAYWRIGHT_BROWSERS_PATH="$PWD/target/web-smoke/browsers" \
   target/web-smoke/node_modules/.bin/playwright install --only-shell chromium
+python3 tools/test_coverage.py public --browser
 ```
 
 Each mode writes text and JSON summaries plus a per-line `lines.lcov` report
@@ -192,7 +195,18 @@ python3 tools/build_web.py
 python3 -m http.server --bind 127.0.0.1 --directory target/web 8000
 ```
 
-Open <http://127.0.0.1:8000>. A keyboard or pointer gesture activates audio.
-The build puts the extracted game data in `target/web/assets.pack`. Anyone
-who can reach the server can download that file. Keep the server bound to
-loopback and exclude the entire build directory from public hosting.
+The build requires an empty or new output directory. Use `--output` to choose
+a fresh directory for another build. The output contains the application and
+its notices. It can be built without a cartridge or extracted assets.
+
+To play, extract resources locally and create a separate pack:
+
+```sh
+python3 tools/pack_local.py
+```
+
+Open <http://127.0.0.1:8000> and select `target/local-assets/assets.pack` using
+the file picker. The browser reads the file on your device. A keyboard or
+pointer gesture activates audio. Keep the pack outside the served directory.
+For custom paths, use `--output` and pass the distribution path as `--web-root`
+to the pack command.

@@ -4,7 +4,7 @@ title: "Split browser distribution from local resource packs"
 status: "DOING"
 priority: "high"
 owner: "CODER"
-revision: 5
+revision: 6
 origin:
   system: "manual"
 depends_on: []
@@ -43,7 +43,7 @@ events:
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
 doc_version: 3
-doc_updated_at: "2026-12-16T08:27:46.673Z"
+doc_updated_at: "2026-12-16T08:40:19.470Z"
 doc_updated_by: "CODER"
 description: "Implement the web packaging boundary in P0 of docs/specs/refactoring-02.md, including a data-free fresh allowlisted build, a separate validated local pack command, bounded explicit browser selection with retry, public and local browser coverage, documentation and a clean-checkout build gate."
 sections:
@@ -66,7 +66,7 @@ sections:
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: "The first Coverage public build exposed Cargo auto-discovery of a helper at src/bin/web_pack.rs. Moving that helper to src/bin/web_pack/mod.rs corrected the target inventory; all final Rust and browser runs passed. The earlier target/web was removed on user request. All subsequent browser runs used fresh paths; the local gameplay test kept screenshots in memory only. The hosted-runner cache policy was exercised locally by setting the runner environment marker. Hosted CI itself was not run."
 id_source: "generated"
 ---
 ## Summary
@@ -102,3 +102,5 @@ Split local manifest verification and archive encoding from the public browser b
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+The first Coverage public build exposed Cargo auto-discovery of a helper at src/bin/web_pack.rs. Moving that helper to src/bin/web_pack/mod.rs corrected the target inventory; all final Rust and browser runs passed. The earlier target/web was removed on user request. All subsequent browser runs used fresh paths; the local gameplay test kept screenshots in memory only. The hosted-runner cache policy was exercised locally by setting the runner environment marker. Hosted CI itself was not run.

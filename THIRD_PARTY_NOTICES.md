@@ -2,8 +2,8 @@
 
 Keep this file, the three text files in the [licenses directory](licenses/)
 and the OpenBurseg [license](LICENSE) together when packaging the software.
-These notices grant no rights to the cartridge image or extracted game data,
-including the browser's local `assets.pack`.
+These notices grant no rights to the cartridge image or extracted game data.
+The user-created browser pack stays separate from the distribution.
 
 ## Bundled components
 

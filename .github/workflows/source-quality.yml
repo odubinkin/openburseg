@@ -12,12 +12,22 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: llvm-tools-preview
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - name: Check source layout and Rustdoc
         run: cargo run --locked -p openburseg-source-check
       - name: Install ALSA development headers
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
-      - name: Run public tests and measure coverage
-        run: python3 tools/test_coverage.py public
+      - name: Prepare the data-free browser checks
+        run: |
+          cargo fetch --locked
+          npm install --prefix target/web-smoke --no-audit --no-fund playwright@1.66.0
+          PLAYWRIGHT_BROWSERS_PATH="$PWD/target/web-smoke/browsers" \
+            target/web-smoke/node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - name: Run public tests, browser checks and coverage
+        run: python3 tools/test_coverage.py public --browser
       - name: Upload public coverage
         uses: actions/upload-artifact@v4
         with:

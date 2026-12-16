@@ -1,18 +1,18 @@
-// Optional local browser smoke test. Install Playwright in target/web-smoke
-// and build target/web first; no assets or browser binaries enter Git.
+// Browser smoke checks for a distribution and explicitly selected local files.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const root = path.resolve(__dirname, "..");
 const { chromium } = require(path.join(root, "target/web-smoke/node_modules/playwright"));
-const dist = path.join(root, "target/web");
+const [dist, oversized, localPack] = process.argv.slice(2);
+assert.ok(dist && oversized, "Pass a distribution path and an oversized synthetic file.");
 const types = {
   "index.html": "text/html",
   "mq_js_bundle.js": "application/javascript",
   "audio-worklet.js": "application/javascript",
   "openburseg.wasm": "application/wasm",
-  "assets.pack": "application/octet-stream",
+  "pack-picker.js": "application/javascript",
 };
 
 (async () => {
@@ -21,6 +21,14 @@ const types = {
     browser = await chromium.launch({headless: true, args: ["--enable-unsafe-swiftshader"]});
     const page = await browser.newPage({viewport: {width: 960, height: 720}});
     const origin = "https://openburseg.invalid";
+    const unexpectedRequests = [];
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if (!["http:", "https:"].includes(url.protocol)) return;
+      const allowed = url.pathname === "/" || url.pathname === "/favicon.ico" ||
+        Object.hasOwn(types, url.pathname.slice(1));
+      if (url.origin !== origin || !allowed) unexpectedRequests.push(url.pathname);
+    });
     await page.route("**/*", async route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
@@ -63,8 +71,21 @@ const types = {
         return addModule.call(this, url, options).finally(() => URL.revokeObjectURL(url));
       };
       const stats = window.dune2AudioProbe = {
-        rate: 0, opened: 0, closed: 0, worklets: 0, callbacks: 0, audible: 0, quiet: 0,
+        rate: 0, contexts: 0, opened: 0, closed: 0, worklets: 0, callbacks: 0, audible: 0, quiet: 0,
         bootCallbacks: 0, bootAudible: 0
+      };
+      window.packReads = 0;
+      const read = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = function () {
+        window.packReads += 1;
+        return read.call(this);
+      };
+      const Context = window.AudioContext;
+      window.AudioContext = class extends Context {
+        constructor(options) {
+          super(options);
+          stats.contexts += 1;
+        }
       };
       function observe(stream, audible) {
         stats.callbacks += 1;
@@ -128,22 +149,48 @@ const types = {
     page.on("console", msg => {
       if (msg.type() === "error") errors.push(msg.text());
     });
-    const pack = page.waitForResponse(r => r.url().endsWith("/assets.pack"), {timeout: 30000});
     await page.goto(origin);
-    const response = await pack;
-    assert.equal(response.status(), 200);
-    await response.finished();
+    const picker = page.getByLabel("Local asset pack");
+    const status = page.getByRole("status");
+    const sound = () => page.evaluate(() => window.dune2AudioProbe);
+    const reads = () => page.evaluate(() => window.packReads);
+    const ready = async message => {
+      await status.filter({hasText: message}).waitFor();
+      assert.ok(await picker.isEnabled(), "the picker did not allow retry");
+    };
+    await ready("Choose a local asset pack to continue.");
+    await picker.dispatchEvent("cancel");
+    await ready("Selection canceled.");
+    await picker.setInputFiles(oversized);
+    await ready("exceeds the asset pack size limit");
+    assert.equal(await reads(), 0, "an oversized file was read");
+    await picker.setInputFiles({
+      name: "malformed.pack",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from("invented invalid archive"),
+    });
+    await ready("not a valid OpenBurseg asset pack");
+    assert.equal(await reads(), 1, "the malformed file was not passed to the decoder");
+    assert.equal((await sound()).contexts, 0, "audio opened before resource validation");
+    assert.deepEqual(unexpectedRequests, [], "the page requested an unlisted file");
+    assert.deepEqual(errors, [], "browser runtime errors while selecting a pack");
+    console.log("PASS: no pack requests, cancellation, oversized file rejection, and malformed file retry");
+    if (!localPack) return;
+
+    await picker.setInputFiles(localPack);
+    await picker.waitFor({state: "hidden"});
+    assert.equal(await reads(), 2, "the valid retry did not use the local file");
     const canvas = page.locator("#glcanvas");
     await canvas.evaluate(element => {
       element.addEventListener("contextmenu", event => event.preventDefault());
     });
     await canvas.focus();
-    const sound = () => page.evaluate(() => window.dune2AudioProbe);
     const pressA = async () => {
       await page.keyboard.press("Enter", {delay: 80});
       await page.waitForTimeout(140);
     };
     await page.waitForFunction(() => window.dune2AudioProbe.opened >= 1, null, {timeout: 30000});
+    assert.equal((await sound()).contexts, 1, "the successful retry must open one audio context");
     await page.keyboard.press("Shift", {delay: 80}); // Unlock audio without issuing a game button.
     await page.waitForFunction(() => window.dune2AudioProbe.opened >= 2, null, {timeout: 30000});
     const boot = await sound();
@@ -169,18 +216,18 @@ const types = {
     await page.waitForTimeout(700);
     await canvas.click({button: "right", delay: 100});
 
-    async function capture(name) {
+    async function capture() {
       // Render loop draws independently; allow the WASM asset decoder and
       // first texture upload to finish before capturing the visible canvas.
       await page.waitForTimeout(700);
-      const pixels = await canvas.screenshot({path: path.join(root, "target/web-smoke", name + ".png")});
+      const pixels = await canvas.screenshot();
       return createHash("sha256").update(pixels).digest("hex");
     }
-    const mission = await capture("mission-live");
+    const mission = await capture();
     await page.keyboard.down("ArrowRight");
     await page.waitForTimeout(900);
     await page.keyboard.up("ArrowRight");
-    const scrolled = await capture("mission-scrolled");
+    const scrolled = await capture();
     assert.notEqual(mission, scrolled, "live battlefield did not scroll");
 
     async function waitForQuiet(label) {
@@ -189,7 +236,6 @@ const types = {
           () => window.dune2AudioProbe.quiet >= 12, null, {timeout: 8000}
         );
       } catch (error) {
-        await capture("settings-audio");
         throw new Error(`Audio did not settle after ${label}: ${JSON.stringify(await sound())}`, {cause: error});
       }
     }
@@ -222,24 +268,25 @@ const types = {
 
     await hear("ArrowDown", "returning to Password");
     await page.keyboard.press("Enter", {delay: 80});
-    const password = await capture("password-open");
+    const password = await capture();
     await hear("p", "Settings reopening after password cancel");
-    const settings = await capture("settings-reopened");
+    const settings = await capture();
     assert.notEqual(settings, password, "Start did not return from Password to Settings");
     await page.keyboard.down("p");
     await page.waitForTimeout(2000);
-    const resumed = await capture("mission-resumed");
+    const resumed = await capture();
     await page.keyboard.up("p");
     assert.notEqual(resumed, settings, "holding Start did not return from Settings");
     await page.keyboard.down("ArrowLeft");
     await page.waitForTimeout(900);
     await page.keyboard.up("ArrowLeft");
-    assert.notEqual(await capture("mission-resumed-scrolled"), resumed, "resumed battlefield did not scroll");
+    assert.notEqual(await capture(), resumed, "resumed battlefield did not scroll");
 
     const stats = await sound();
     assert.equal(stats.rate, 48000);
     assert.equal(stats.worklets, stats.opened, "Chromium must play each bank through the worklet");
     assert.ok(stats.callbacks > stats.audible && stats.audible > 0, "expected audible and silent buffers");
+    assert.deepEqual(unexpectedRequests, [], "the page requested an unlisted file");
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("PASS: WASM assets, live battlefield and camera input");
     console.log(`PASS: ${boot.bootCallbacks} silent boot audio callbacks before the title bank`);
