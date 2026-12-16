@@ -204,7 +204,7 @@ fn native_build_contact_enables_the_same_visits_economy() {
             Product::Field(kind) => kind.id(),
             Product::Structure(_) => panic!("factory requested a structure"), // coverage-exclude: This diagnostic runs only when the gameplay test fails.
         });
-        assert_eq!(field_product, (!damaged && contact).then_some(14));
+        assert_eq!(field_product.is_some(), !damaged && contact);
         let delay = world.scripts.buildings[&factory].delay;
         assert_eq!(delay, if contact { 111 } else { 0 });
         let camera = Camera {

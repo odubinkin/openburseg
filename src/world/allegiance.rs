@@ -460,16 +460,16 @@ mod tests {
         let enemy = w.units()[1].id;
         let immune = w.units()[2].id;
         let count = w.houses[House::Harkonnen.id()].unit_count;
-        let mut rng = GameRandom::new([0, 0, 1]);
-        let before = rng.state();
+        let mut rng = GameRandom::controlled(0, 0, 0);
+        let before = rng;
         assert!(!w
             .acquire_control(&a, immune, House::Ordos, &mut rng)
             .unwrap());
-        assert_eq!(rng.state(), before);
+        assert_eq!(rng, before);
         assert!(w.acquire_control(&a, id, House::Ordos, &mut rng).unwrap());
-        let before = rng.state();
+        let before = rng;
         assert!(!w.acquire_control(&a, id, House::Ordos, &mut rng).unwrap());
-        assert_eq!(rng.state(), before);
+        assert_eq!(rng, before);
         assert_eq!(w.unit(id).unwrap().control_timer, 120);
         let mut field = w.clone();
         field

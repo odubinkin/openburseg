@@ -649,7 +649,7 @@ fn a_nonconverging_music_selector_freezes_the_gameplay_display() {
 fn mission_with_repeating_music(deadline: u16) -> Host {
     let (mut assets, audio) = stock_graphics_with_silent_audio();
     let world = openburseg::world::World::from_assets(&assets, House::Atreides, 1).unwrap();
-    let seed = GameRandom::new([0x55; 3]);
+    let seed = GameRandom::controlled(0, 0, 0);
     assets.audio.maps.music[8].sequence = Some(0);
     assets.audio.maps.music[8].deadline = Some(deadline);
     let simulation = MissionSimulation::new(world, seed, 0, u64::MAX);

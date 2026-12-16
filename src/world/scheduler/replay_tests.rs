@@ -400,20 +400,20 @@ fn native_replay_matches_authored_reference_and_detects_a_changed_stream() {
         }
         observed[interval] = rolling.map(|digest| digest.0);
     }
-    // provenance: Digests measured from the authored direct-entry and campaign-reload fixture.
+    // provenance: Digests from the authored fixture under random stream version 1.
     let expected = [
         [
-            4327037719994703236,
+            12439246731440156521,
             9134953085614575711,
-            10800637979791653137,
+            17131323803844131287,
             14995759275540679913,
-            17290598418538242468,
+            9003814389122893039,
             7484757489352029227,
         ],
         [
-            7744262761842642535,
+            13123245717297792677,
             14091641680820601878,
-            14148520948008398523,
+            12372534926534001450,
             11427023768792377685,
             18242793507865052238,
             7770348721690338717,

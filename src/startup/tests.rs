@@ -303,6 +303,63 @@ fn new_session_keeps_the_mission_still_through_the_last_boot_observation() {
 }
 
 #[test]
+fn session_random_stream_continues_through_menu_direct_entry_and_reload() {
+    use crate::{audio::dispatch::Preferences, resources::ScenarioRecord};
+
+    let mut assets = crate::test_fixtures::assets();
+    let owner = House::Atreides;
+    let kind = 9;
+    assets.catalog.fields[kind].movement_class = 1;
+    for stage in [2, 3] {
+        let name = crate::assets::scenario_name('A', stage).unwrap();
+        assets.scenarios.get_mut(&name).unwrap().records.push(ScenarioRecord {
+            key: 0x0a07,
+            values: vec![owner.id() as u16, kind as u16, 3, 27 << 8],
+        });
+    }
+
+    for music in [false, true] {
+        let preferences = Preferences { music, effects: true };
+        let mut expected = GameRandom::cold_start();
+        let mut menu = new_session(&assets, owner, 2).unwrap();
+        menu.enable_sound(preferences);
+        assert_eq!(menu.random(), expected);
+
+        let mut direct = MissionSimulation::load_scenario(&assets, owner, 2, menu.random()).unwrap();
+        expected.next_byte(); // The authored ground reinforcement's birth trait.
+        assert_eq!(direct.random(), expected);
+        direct.enable_sound(preferences);
+        direct.finish_mission_entry(&assets, true).unwrap();
+        assert_eq!(direct.random(), expected);
+
+        direct.world_mut().unwrap().camera_effects.request_shake(5);
+        expected.range(0, 4); // The expired music selector is dispatched before input.
+        let before_camera = expected;
+        let expected_camera = (
+            i32::from(expected.range(0, 4)),
+            i32::from(expected.range(0, 4)),
+        );
+        let observed = direct.observe_gameplay_tick(&assets, |simulation| {
+            let before = simulation.random();
+            let delta = simulation.camera_displacement((80, 64), false);
+            (before, delta)
+        });
+        assert_eq!(observed, Some((before_camera, Some(expected_camera))));
+        assert_eq!(direct.random(), expected);
+
+        let mut reload = direct.reload_scenario(&assets, owner, 3).unwrap();
+        expected.next_byte(); // The new scenario constructor continues the previous stream.
+        assert_eq!(reload.random(), expected);
+        let mut audio = reload.sound().unwrap().clone();
+        let selector = u16::from(expected.range(0, 4)) + 8;
+        assert!(audio.music(&assets.audio.maps, selector, &mut expected));
+        reload.finish_mission_entry(&assets, false).unwrap();
+        assert_eq!(reload.random(), expected);
+        assert_eq!(reload.sound(), Some(&audio));
+    }
+}
+
+#[test]
 fn startup_routes_to_house_selection_or_the_requested_mission_briefing() {
     let assets = crate::test_fixtures::assets();
     let mut simulation = new_session(&assets, House::Atreides, 1).unwrap();

@@ -57,7 +57,7 @@ fn a_new_harvest_order_reopens_spice_search_and_waiting_spends_one_draw() {
     assert!(world.map.change_spice(&assets, cell, 1));
     world.unit_mut(harvester).unwrap().spice.waiting = true;
     let terrain = world.map.at(cell).ground;
-    let mut random = GameRandom::new([35, 119, 81]);
+    let mut random = GameRandom::controlled(1, 1, 0);
     let mut expected = random;
     for keep_waiting in [true, false] {
         assert_eq!(expected.next_byte() & 3 != 0, keep_waiting);

@@ -127,14 +127,14 @@ fn a_carryall_can_deliver_to_a_starport_without_a_market_frigate() {
 
 #[test]
 fn market_flight_restarts_at_the_edge_selected_by_its_direction_draw() {
-    for (seed, back) in [([129, 33, 66], false), ([193, 33, 66], true)] {
+    for back in [false, true] {
         let mut animation = MarketAnimation {
             flight: 179,
             crane_timer: 2,
             map_timers: [2, 2],
             ..MarketAnimation::default()
         };
-        let mut rng = GameRandom::new(seed);
+        let mut rng = GameRandom::controlled(3, 1, u8::from(back));
         let mut expected = rng;
         let flip = expected.range(0, 3);
         assert_eq!(expected.next_byte() & 1 != 0, back);

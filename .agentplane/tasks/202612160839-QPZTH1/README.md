@@ -99,3 +99,8 @@ Separate legacy seed input from full state, then switch to a versioned explicit 
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+- Version 1 expands the three authored seed bytes into a little-endian 64-bit state. The stream emits each SplitMix64 word low byte first. Rollback copies include the state, remaining byte count, and unread bytes. Portable vectors cover zero and nonzero inputs across a word boundary.
+- The existing inclusive range contract still passed all 16,777,216 byte and bound combinations. Across 262,144 trials from 32 authored seeds, the favored stock indexes retained their doubled weight. The 100–120 price band occurred at 40.791%, the mean multiplier was 109.948%, and the idle turn share was 18.893%.
+- Menu, direct load and warm reload passed with audio enabled and disabled. Authored byte inputs also separate music retry, arrivals, stock selection and other branch tests from the new stream. The native checkpoint intentionally changed the RNG and actor digests in both intervals and sound in the first interval. The clock, terrain and display digests stayed identical.
+- The full native run passed 712 library and 81 graphical host tests. Public packaging and browser smoke used the existing local file selection path. No game data was added to sources, tests or the default web distribution.

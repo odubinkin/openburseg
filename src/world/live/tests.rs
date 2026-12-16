@@ -215,7 +215,7 @@ fn native_combat_fremen_reaction_health_threshold() {
                 if reacts { Order::Deploy } else { Order::Guard },
                 "kind {kind}, health {health}" // coverage-exclude: This diagnostic runs only when the test fails.
             );
-            assert_eq!(rng.state(), [147, 91, 130]);
+            assert_eq!(rng, GameRandom::new([147, 91, 130]));
         }
     }
 }
@@ -737,12 +737,12 @@ fn native_arrival_crush_sabotage_and_birth_trait() {
     let hp = w.unit(p).unwrap().health;
     motion(&mut w, p, dest);
     w.unit_mut(p).unwrap().birth_trait = true;
-    let mut rng = GameRandom::new([0, 0, 0]);
+    let mut rng = GameRandom::controlled(0, 0, 0);
     let mut expect = rng;
     assert_eq!(expect.next_byte() & 3, 0);
     w.move_unit(&a, p, 32, &mut rng).unwrap();
     assert_eq!(w.unit(p).unwrap().health, hp - 1);
-    assert_eq!(rng.state(), expect.state());
+    assert_eq!(rng, expect);
     let mut w = fixture(
         &a,
         &[

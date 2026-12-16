@@ -105,6 +105,11 @@ python3 tools/test_coverage.py full
   opens the application window briefly in a graphical session.
 
 Both modes cover the game, including the native host, and the source checker.
+The native mission replay pins version 1 of the random stream. It expands the
+three seed bytes in little-endian order and reads each SplitMix64 word from
+its low byte first. Inclusive range selection preserves the original weights
+and spends one byte per call.
+
 Run the extractor's existing tests separately with
 `cargo test --locked -p openburseg-extractor`. Include its ignored tests with
 `-- --include-ignored` when the extracted assets and local ROM are available.

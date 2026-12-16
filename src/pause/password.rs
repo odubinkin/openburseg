@@ -308,8 +308,8 @@ mod tests {
 
         let assets = test_fixtures::assets();
         let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
-        for (seed, cue) in [(39, 68), (201, 67)] {
-            let random = GameRandom::new([seed, 89, 181]);
+        for (byte, cue) in [(0, 68), (1, 67)] {
+            let random = GameRandom::controlled(byte, 0, byte);
             let mut sim = MissionSimulation::new(world.clone(), random, 0, u64::MAX);
             sim.enable_sound(Preferences::default());
             let mut editor = PasswordEditor::default();

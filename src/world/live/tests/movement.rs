@@ -72,7 +72,7 @@ fn a_lethal_arrival_injury_can_retire_the_actor_through_terrain_aftermath() {
     contact.revealed = true;
     assert_eq!(contact.unit, Some(id));
     assert_eq!(world.map.spice_class(&assets, cell), 14);
-    let mut random = GameRandom::new([0, 0, 0]);
+    let mut random = GameRandom::controlled(0, 0, 0);
     let mut expected_first_draw = random;
     assert_eq!(expected_first_draw.next_byte() & 3, 0);
     let step = world.move_unit(&assets, id, 32, &mut random).unwrap();
