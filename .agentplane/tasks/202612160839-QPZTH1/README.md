@@ -1,10 +1,11 @@
 ---
 id: "202612160839-QPZTH1"
 title: "Switch to a portable versioned mission generator"
-status: "DOING"
+result_summary: "Versioned SplitMix64 mission bytes with complete rollback snapshots and preserved inclusive range behavior"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -44,11 +45,16 @@ quality_review:
     - "target/refactoring-02-prng/full-root.log"
   findings:
     - "SplitMix64 bytes and complete rollback state are explicit. Existing range mapping, independent controlled branches, and normal WASM smoke pass. Only expected native replay phases were rebaselined."
-commit: null
+commit:
+  hash: "afa4ed52519d4321d33d14e6cbaa79c71cefc4f4"
+  message: "🧩 QPZTH1 code: switch to a portable versioned mission random stream"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: deterministic byte vectors, frequencies, session continuity and the full native and browser suites passed."
 events:
   -
     type: "status"
@@ -63,8 +69,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Source checker, full workspace, graphical host, ignored extractor, public browser, and full native and Chromium checks passed. Native coverage ran 712 library and 81 host tests. Independent byte vectors, exact range enumeration, multi-seed frequencies, audio on/off session continuity, and the intentional replay rebaseline passed."
+  -
+    type: "status"
+    at: "2026-12-16T11:06:01.218Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: deterministic byte vectors, frequencies, session continuity and the full native and browser suites passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T11:05:53.257Z"
+doc_updated_at: "2026-12-16T11:06:01.219Z"
 doc_updated_by: "CODER"
 description: "Separate old seed input from snapshots, switch byte generation independently, preserve GameRandom::range and transaction snapshots, and prove direct loading, menu and campaign continuation with or without audio."
 sections:
