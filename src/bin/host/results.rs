@@ -14,10 +14,11 @@ impl Host {
             left, top, scale, ..
         } = view;
         if let Some(scene) = self.finale.as_mut() {
+            show_mouse(true);
             self.clock.clear();
             self.finale_clock.add_frame(frame_time);
-            self.finale_edges |= modal_buttons(true);
-            let held = modal_buttons(false);
+            self.finale_edges |= modal_buttons(true, view.mouse_inside);
+            let held = modal_buttons(false, view.mouse_inside);
             while scene.phase != FinalePhase::ResetRequested && self.finale_clock.take_tick() {
                 if let Err(e) = self.simulation.advance_finale(
                     &self.assets,
@@ -55,12 +56,13 @@ impl Host {
             return FrameFlow::Next;
         }
         if let Some(result) = self.ending.as_mut() {
+            show_mouse(true);
             if is_key_pressed(KeyCode::Escape) {
                 return FrameFlow::Stop;
             }
             // Retain a single input edge until a logical display tick, and
             // never reuse the banner acknowledgement in a later screen.
-            self.result_edges |= modal_buttons(true);
+            self.result_edges |= modal_buttons(true, view.mouse_inside);
             if matches!(
                 result.phase,
                 ResultPhase::Banner(_) | ResultPhase::Message(_)
@@ -80,14 +82,14 @@ impl Host {
                         // Text return restores the gameplay edge mask: B
                         // repeats while held, whereas Start/A/C are edges.
                         let b = message.awaiting_ack
-                            && (modal_buttons(false) & 0x10 != 0
+                            && (modal_buttons(false, view.mouse_inside) & 0x10 != 0
                                 || is_key_down(KeyCode::Backspace));
                         Key::from_buttons(pressed | (u8::from(b) << 4)) == Key::Accept
                     }
                     ResultPhase::Statistics(stats)
                         if stats.progress != StatisticsProgress::Returned =>
                     {
-                        let held = modal_buttons(false)
+                        let held = modal_buttons(false, view.mouse_inside)
                             | u8::from(is_key_down(KeyCode::C)) << 5
                             | u8::from(is_key_down(KeyCode::Backspace)) << 4;
                         statistics_buttons = pressed | held;

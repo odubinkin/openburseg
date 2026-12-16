@@ -1,6 +1,11 @@
 //! Startup screens own display ticks, not a mission scheduler. The
 //! selected destination is handed to the existing campaign entry path.
-use super::{frame_clock::FrameClock, graphics::*, host::modal_buttons, HostAudio, HEIGHT, WIDTH};
+use super::{
+    frame_clock::FrameClock,
+    graphics::*,
+    host::{modal_buttons, FrameView},
+    HostAudio, HEIGHT, WIDTH,
+};
 use openburseg::{
     assets::{AssetError, GameAssets, Result},
     audio::{dispatch::Command, Bank},
@@ -62,8 +67,9 @@ fn frame(clock: &mut FrameClock, audio: &mut HostAudio, edges: &mut u8) -> u8 {
     let elapsed = get_frame_time().max(0.0);
     audio.advance(Duration::from_secs_f32(elapsed));
     clock.add_frame(elapsed);
-    *edges |= modal_buttons(true);
-    modal_buttons(false)
+    let inside = FrameView::sample().mouse_inside;
+    *edges |= modal_buttons(true, inside);
+    modal_buttons(false, inside)
 }
 
 /// Obtain the switch for the mod.

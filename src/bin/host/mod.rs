@@ -30,6 +30,8 @@ use super::{audio_output::HostAudio, frame_clock::FrameClock, startup_host};
 
 mod entry;
 mod gameplay;
+#[cfg(all(target_os = "macos", not(test)))]
+mod macos_pointer;
 mod results;
 mod screens;
 
@@ -119,6 +121,8 @@ struct Host {
     sprite_frames: live::MissionFrames,
     /// Pointer position, controller edges, and relative cursor motion.
     navigation: Navigation,
+    /// Last logical position observed inside the game picture.
+    last_mouse: Option<(i32, i32)>,
     /// Battlefield viewport in the game's logical pixel coordinates.
     camera: Camera,
     /// Current selection, input mode, and active structure panel.
@@ -133,15 +137,55 @@ struct Host {
 
 /// Projection of the logical picture and pointer into one host frame.
 #[derive(Clone, Copy)]
-struct FrameView {
+pub(super) struct FrameView {
     /// The left stored for this frame view.
     left: f32,
     /// The top stored for this frame view.
     top: f32,
     /// The scale stored for this frame view.
     scale: f32,
-    /// The mouse position within the logical screen, if present.
+    /// The last mouse position within the logical screen, if present.
     mouse: Option<(i32, i32)>,
+    /// Whether the mouse is currently over the picture.
+    pub(super) mouse_inside: bool,
+}
+
+impl FrameView {
+    /// Sample the game picture's projection and the current mouse position.
+    /// Returns the view before restoring any retained mouse position.
+    pub(super) fn sample() -> Self {
+        let width = screen_width();
+        let height = screen_height();
+        // A native host may scale the original screen but never alter its
+        // logical pixel layout. Letterbox outside the actual picture only.
+        let scale = (width / WIDTH as f32).min(height / HEIGHT as f32);
+        let scale = if scale >= 1.0 {
+            scale.floor()
+        } else {
+            scale.max(0.01)
+        };
+        let left = (width - WIDTH as f32 * scale) * 0.5;
+        let top = (height - HEIGHT as f32 * scale) * 0.5;
+        #[cfg(all(target_os = "macos", not(test)))]
+        let (mx, my) = macos_pointer::position(height);
+        #[cfg(not(all(target_os = "macos", not(test))))]
+        let (mx, my) = mouse_position();
+        let mouse = if (0.0..width).contains(&mx) && (0.0..height).contains(&my) {
+            live::screen_cursor(
+                ((mx - left) / scale).floor() as i32,
+                ((my - top) / scale).floor() as i32,
+            )
+        } else {
+            None
+        };
+        Self {
+            left,
+            top,
+            scale,
+            mouse,
+            mouse_inside: mouse.is_some(),
+        }
+    }
 }
 
 /// Control decision returned by a host frame phase.
@@ -231,7 +275,7 @@ async fn start(
     let panel_palette_pending = false;
     let return_loading: Option<MissionReturnLoading> = None;
     let fade_clock = FrameClock::default();
-    show_mouse(false);
+    show_mouse(true);
     if !direct {
         match startup_host::run(&assets, &mut simulation, &mut audio, &texture).await {
             Ok(destination) => match openburseg::startup::route_destination(&assets, &mut simulation, destination) {
@@ -259,6 +303,7 @@ async fn start(
         control,
         camera,
         navigation,
+        last_mouse: None,
         sprite_frames,
         gameplay_edges,
         pending_mouse,
@@ -327,7 +372,10 @@ impl Host {
             match self.step_frame().await {
                 FrameFlow::Proceed | FrameFlow::Next => {}
                 FrameFlow::Stop => break,
-                FrameFlow::Abort => return,
+                FrameFlow::Abort => {
+                    show_mouse(true);
+                    return;
+                }
             }
         }
         self.audio.reset();
@@ -350,32 +398,15 @@ impl Host {
             self.audio
                 .advance(Duration::from_secs_f32(frame_time.max(0.0)));
         }
-        // A native host may scale the original screen but never alter its
-        // logical pixel layout. Letterbox outside the actual picture only.
-        let scale = (screen_width() / WIDTH as f32).min(screen_height() / HEIGHT as f32);
-        let scale = if scale >= 1.0 {
-            scale.floor()
-        } else {
-            scale.max(0.01)
-        };
-        let left = (screen_width() - WIDTH as f32 * scale) * 0.5;
-        let top = (screen_height() - HEIGHT as f32 * scale) * 0.5;
-        let (mx, my) = mouse_position();
-        let px = ((mx - left) / scale).floor() as i32;
-        let py = ((my - top) / scale).floor() as i32;
-        let mouse = live::screen_cursor(px, py);
-        let view = FrameView {
-            left,
-            top,
-            scale,
-            mouse,
-        };
+        let mut view = FrameView::sample();
+        self.last_mouse = view.mouse.or(self.last_mouse);
+        view.mouse = self.last_mouse;
         let mut flow = self.step_entry(frame_time, view, restarting).await;
         if matches!(flow, FrameFlow::Proceed) {
             flow = self.step_results(frame_time, view).await;
         }
         if matches!(flow, FrameFlow::Proceed) {
-            let held = modal_buttons(false);
+            let held = modal_buttons(false, view.mouse_inside);
             flow = self.step_screens(frame_time, view, held).await;
             if matches!(flow, FrameFlow::Proceed) {
                 flow = self.step_gameplay(frame_time, view, held).await;
@@ -499,9 +530,10 @@ fn finish_input_pass(
 /// Map keyboard and mouse controls to the original modal controller buttons.
 ///
 /// - `pressed` The newly pressed buttons or the flag selecting input edges.
+/// - `mouse_inside` Whether mouse buttons can act on the game picture.
 ///
 /// Returns the packed controller bits.
-pub(super) fn modal_buttons(pressed: bool) -> u8 {
+pub(super) fn modal_buttons(pressed: bool, mouse_inside: bool) -> u8 {
     let key = |k| {
         if pressed {
             is_key_pressed(k)
@@ -510,7 +542,7 @@ pub(super) fn modal_buttons(pressed: bool) -> u8 {
         }
     };
     let mouse = |b| {
-        if pressed {
+        mouse_inside && if pressed {
             is_mouse_button_pressed(b)
         } else {
             is_mouse_button_down(b)

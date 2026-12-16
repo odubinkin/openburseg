@@ -20,6 +20,7 @@ impl Host {
             left, top, scale, ..
         } = view;
         if let Some((fade, opening_buttons, assets_left)) = self.settings_fade.as_mut() {
+            show_mouse(true);
             self.clock.clear();
             self.pause_clock.add_frame(frame_time);
             let mut ready = false;
@@ -71,6 +72,7 @@ impl Host {
             return FrameFlow::Next;
         }
         if let Some(opening) = self.settings_opening.as_mut() {
+            show_mouse(true);
             self.pause_clock.add_frame(frame_time);
             let mut ready = false;
             while self.pause_clock.take_tick() {
@@ -107,10 +109,11 @@ impl Host {
         }
         if self.pause_menu.is_some() || self.house_chooser.is_some() || self.briefing_flow.is_some()
         {
+            show_mouse(true);
             // Pause and campaign selection own display ticks, not mission ticks.
             self.clock.clear();
             self.pause_clock.add_frame(frame_time);
-            self.pause_edges |= modal_buttons(true);
+            self.pause_edges |= modal_buttons(true, view.mouse_inside);
             if self
                 .pause_menu
                 .as_ref()

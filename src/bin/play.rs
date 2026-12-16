@@ -426,13 +426,13 @@ mod tests {
             ..frame
         };
         assert_eq!(graphics::step(task.as_mut(), frame).0, Poll::Ready(()));
-        assert_eq!(host::modal_buttons(true), 0xd1);
-        assert_eq!(host::modal_buttons(false), 0xd1);
+        assert_eq!(host::modal_buttons(true, true), 0xd1);
+        assert_eq!(host::modal_buttons(false, true), 0xd1);
 
         let mut task = pin!(graphics::next_frame());
         assert_eq!(graphics::step(task.as_mut(), frame).0, Poll::Pending);
-        assert_eq!(host::modal_buttons(true), 0);
-        assert_eq!(host::modal_buttons(false), 0xd1);
+        assert_eq!(host::modal_buttons(true, true), 0);
+        assert_eq!(host::modal_buttons(false, true), 0xd1);
     }
 
     pub(super) fn won_mission(stage: u8) -> (GameAssets, MissionSimulation, HostAudio) {

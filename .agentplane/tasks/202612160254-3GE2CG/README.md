@@ -4,7 +4,7 @@ title: "Restore the mouse pointer and retain offscreen hover"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 6
 origin:
   system: "manual"
 depends_on: []
@@ -20,10 +20,10 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T03:01:44.076Z"
+  updated_by: "CODER"
+  note: "All 77 graphical host tests pass with local assets. Source and patch checks passed, and the macOS and WebAssembly targets compiled."
   attempts: 0
 commit: null
 comments:
@@ -38,8 +38,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-16T03:01:44.076Z"
+    author: "CODER"
+    state: "ok"
+    note: "All 77 graphical host tests pass with local assets. Source and patch checks passed, and the macOS and WebAssembly targets compiled."
 doc_version: 3
-doc_updated_at: "2026-12-16T02:55:02.829Z"
+doc_updated_at: "2026-12-16T03:01:44.133Z"
 doc_updated_by: "CODER"
 description: "Show the standard pointer when a gameplay cursor is absent and preserve the last in-picture hover after leaving the picture or window without accepting offscreen clicks."
 sections:
@@ -60,6 +66,61 @@ sections:
     3. Run `git diff --check` to check the task patch for whitespace errors.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T03:01:44.076Z — VERIFY — ok
+
+    By: CODER
+
+    Note: All 77 graphical host tests pass with local assets. Source and patch checks passed, and the macOS and WebAssembly targets compiled.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T02:55:02.829Z, excerpt_hash=sha256:f9707ace37f178f2940a1ed0e49d0deeea7cc81b4303bb491cca70a8085e9323
+
+    Details:
+
+    - Command: cargo test --offline --locked -p openburseg --features graphical --bin openburseg
+      Result: pass
+      Evidence: 15 tests passed and 62 asset-dependent tests were skipped by the default harness.
+      Scope: Graphical host unit checks and test compilation.
+    - Command: cargo test --offline --locked -p openburseg --features graphical --bin openburseg -- --include-ignored --quiet
+      Result: pass
+      Evidence: All 77 tests passed with locally extracted assets.
+      Scope: Host regressions for continued edge scroll after exit, reentry, click gating, target cursor and construction cursor visibility.
+    - Command: cargo run --offline --locked -p openburseg-source-check
+      Result: pass
+      Evidence: Checked 392 project paths and 227 production Rust files.
+      Scope: Source layout, size, and documentation.
+    - Command: git diff --check
+      Result: pass
+      Evidence: No whitespace diagnostics.
+      Scope: Task patch.
+    - Command: cargo build --offline --locked -p openburseg --features graphical --bin openburseg
+      Result: pass
+      Evidence: The macOS executable compiled and linked.
+      Scope: Native AppKit pointer sampling and Rust host.
+    - Command: cargo check --offline --locked -p openburseg --features graphical --bin openburseg --target wasm32-unknown-unknown
+      Result: pass
+      Evidence: The WebAssembly host compiled. A separate Node check confirmed that the canvas leave handler forwards coordinates outside the picture.
+      Scope: Browser host and canvas leave adapter.
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160254-3GE2CG/blueprint/resolved-snapshot.json
+    - old_digest: bf158bc03a7515c7c307dc4b0627b3337dbc0aff833b0dd43c56df21694ed05e
+    - current_digest: bf158bc03a7515c7c307dc4b0627b3337dbc0aff833b0dd43c56df21694ed05e
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160254-3GE2CG
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612160254-3GE2CG
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -93,6 +154,61 @@ Show the standard pointer when a gameplay cursor is absent and preserve the last
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T03:01:44.076Z — VERIFY — ok
+
+By: CODER
+
+Note: All 77 graphical host tests pass with local assets. Source and patch checks passed, and the macOS and WebAssembly targets compiled.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T02:55:02.829Z, excerpt_hash=sha256:f9707ace37f178f2940a1ed0e49d0deeea7cc81b4303bb491cca70a8085e9323
+
+Details:
+
+- Command: cargo test --offline --locked -p openburseg --features graphical --bin openburseg
+  Result: pass
+  Evidence: 15 tests passed and 62 asset-dependent tests were skipped by the default harness.
+  Scope: Graphical host unit checks and test compilation.
+- Command: cargo test --offline --locked -p openburseg --features graphical --bin openburseg -- --include-ignored --quiet
+  Result: pass
+  Evidence: All 77 tests passed with locally extracted assets.
+  Scope: Host regressions for continued edge scroll after exit, reentry, click gating, target cursor and construction cursor visibility.
+- Command: cargo run --offline --locked -p openburseg-source-check
+  Result: pass
+  Evidence: Checked 392 project paths and 227 production Rust files.
+  Scope: Source layout, size, and documentation.
+- Command: git diff --check
+  Result: pass
+  Evidence: No whitespace diagnostics.
+  Scope: Task patch.
+- Command: cargo build --offline --locked -p openburseg --features graphical --bin openburseg
+  Result: pass
+  Evidence: The macOS executable compiled and linked.
+  Scope: Native AppKit pointer sampling and Rust host.
+- Command: cargo check --offline --locked -p openburseg --features graphical --bin openburseg --target wasm32-unknown-unknown
+  Result: pass
+  Evidence: The WebAssembly host compiled. A separate Node check confirmed that the canvas leave handler forwards coordinates outside the picture.
+  Scope: Browser host and canvas leave adapter.
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160254-3GE2CG/blueprint/resolved-snapshot.json
+- old_digest: bf158bc03a7515c7c307dc4b0627b3337dbc0aff833b0dd43c56df21694ed05e
+- current_digest: bf158bc03a7515c7c307dc4b0627b3337dbc0aff833b0dd43c56df21694ed05e
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160254-3GE2CG
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612160254-3GE2CG
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan

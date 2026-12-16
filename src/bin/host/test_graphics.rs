@@ -43,6 +43,7 @@ struct State {
     frame: Frame,
     previous: Frame,
     draw: Option<Draw>,
+    mouse_visible: bool,
 }
 
 thread_local! {
@@ -102,7 +103,13 @@ pub(super) fn clear_background(_color: Color) {
     STATE.with_borrow_mut(|state| state.draw = None);
 }
 
-pub(super) fn show_mouse(_visible: bool) {}
+pub(super) fn show_mouse(visible: bool) {
+    STATE.with_borrow_mut(|state| state.mouse_visible = visible);
+}
+
+pub(super) fn mouse_visible() -> bool {
+    STATE.with_borrow(|state| state.mouse_visible)
+}
 
 pub(super) async fn next_frame() {
     let mut yielded = false;

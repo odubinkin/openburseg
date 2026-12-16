@@ -9,6 +9,7 @@ use std::{pin::pin, task::Poll};
 mod frame_recovery;
 mod camera_pass;
 mod panel_returns;
+mod pointer;
 mod screen_boundaries;
 
 fn direct_mission() -> Host {

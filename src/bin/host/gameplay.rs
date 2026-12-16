@@ -1,6 +1,10 @@
 //! Mission frame input, production panels, simulation, and presentation.
 
 use super::*;
+use live::{
+    cursor::CursorImage,
+    projection::{DescriptorId, UiRole},
+};
 
 impl Host {
     /// Observe battlefield input, advance the simulation, and publish the rendered frame.
@@ -21,8 +25,8 @@ impl Host {
             top,
             scale,
             mouse,
+            mouse_inside: inside,
         } = view;
-        let inside = mouse.is_some();
         // Source modal transitions suspend all normal input, simulation,
         // credit and idle RNG work while still observing display interrupts.
         let mut switch_ready = false;
@@ -78,6 +82,7 @@ impl Host {
             }
             // coverage-exclude-end
             if !switch_ready {
+                show_mouse(true);
                 clear_background(BLACK);
                 next_frame().await;
                 return FrameFlow::Next;
@@ -162,6 +167,7 @@ impl Host {
                 } else {
                     fade.raster()
                 };
+                show_mouse(true);
                 present_live(&self.texture, &raster, left, top, scale);
                 next_frame().await;
                 return FrameFlow::Next;
@@ -180,6 +186,7 @@ impl Host {
             self.navigation.reset_buttons(gameplay_actions(false));
             if switch_ready && self.control.panel.is_none() {
                 self.return_loading = Some(self.simulation.return_loading(&self.assets));
+                show_mouse(true);
                 clear_background(BLACK);
                 next_frame().await;
                 return FrameFlow::Next;
@@ -212,10 +219,10 @@ impl Host {
             }
         }
         if !transition_only {
-            let mouse_click = is_mouse_button_pressed(MouseButton::Left)
-                || is_mouse_button_pressed(MouseButton::Right);
+            let left_click = inside && is_mouse_button_pressed(MouseButton::Left);
+            let right_click = inside && is_mouse_button_pressed(MouseButton::Right);
             if self.control.panel.is_none() {
-                self.navigation.mouse(mouse, mouse_click);
+                self.navigation.mouse(mouse, left_click || right_click);
             }
             self.control.reconcile(self.simulation.world());
             if is_key_pressed(KeyCode::Escape) && self.halted && self.control.panel.is_none() {
@@ -253,7 +260,7 @@ impl Host {
                     let modal = self.ordinary_panel.get_or_insert_with(|| {
                         ProductModal::new(
                             self.simulation.session_display_tick(),
-                            modal_buttons(false),
+                            modal_buttons(false, inside),
                             positions[0],
                         )
                     });
@@ -291,18 +298,17 @@ impl Host {
                     let hit = mouse.and_then(|(x, y)| {
                         self.assets.live.panel_hit_kind(x, y, grid.len(), starport)
                     });
-                    let click = is_mouse_button_pressed(MouseButton::Left);
                     // The native absolute pointer is an explicit adapter, not a
                     // manufactured controller direction. A stationary pointer
                     // must not undo keyboard navigation.
-                    if !modal.moving() && (mouse != self.ordinary_mouse || click) {
+                    if !modal.moving() && (mouse != self.ordinary_mouse || left_click) {
                         self.ordinary_pointer = hit;
                     }
                     self.ordinary_mouse = mouse;
                     if (!self.panel_palette_pending || self.halted)
                         && !modal.moving()
                         && (is_key_pressed(KeyCode::Escape)
-                            || is_mouse_button_pressed(MouseButton::Right))
+                            || right_click)
                     {
                         // Desktop exit shortcut; source controllers confirm
                         // the exit card instead.
@@ -324,11 +330,11 @@ impl Host {
                                 }
                             };
                             let left = if pressed {
-                                click
+                                left_click
                             } else {
-                                is_mouse_button_down(MouseButton::Left)
+                                inside && is_mouse_button_down(MouseButton::Left)
                             };
-                            (modal_buttons(pressed) & 0x8f)
+                            (modal_buttons(pressed, inside) & 0x8f)
                                 | (u8::from(
                                     key(KeyCode::Enter)
                                         || key(KeyCode::Space)
@@ -437,9 +443,9 @@ impl Host {
                 self.clock.clear();
             } else {
                 if !self.halted && self.control.panel.is_none() {
-                    let action = if inside && is_mouse_button_pressed(MouseButton::Left) {
+                    let action = if left_click {
                         Some(Button::A)
-                    } else if is_mouse_button_pressed(MouseButton::Right) {
+                    } else if right_click {
                         Some(Button::B)
                     } else {
                         None
@@ -459,7 +465,7 @@ impl Host {
                     }
                 }
                 if !self.halted && self.control.panel.is_none() {
-                    self.gameplay_edges |= gameplay_actions(true) | (modal_buttons(true) & 128);
+                    self.gameplay_edges |= gameplay_actions(true) | (modal_buttons(true, inside) & 128);
                     self.clock.add_frame(frame_time);
                     // One observed tick at a time. Never manufacture an actor
                     // return or skip a pending call to keep a picture moving.
@@ -699,6 +705,7 @@ impl Host {
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
+            show_mouse(true);
             present_live(&self.texture, &fade.raster(), left, top, scale);
             next_frame().await;
             return FrameFlow::Next;
@@ -744,7 +751,7 @@ impl Host {
                 let positions = self.assets.live.modal_positions(starport);
                 self.ordinary_panel = Some(ProductModal::new(
                     self.simulation.session_display_tick(),
-                    modal_buttons(false),
+                    modal_buttons(false, inside),
                     positions[0],
                 ));
                 self.selection = 0;
@@ -754,6 +761,7 @@ impl Host {
                 self.last_palette,
                 FadeDirection::Black,
             );
+            show_mouse(true);
             present_live(&self.texture, &fade.raster(), left, top, scale);
             self.panel_fade = Some(fade);
             self.fade_clock.clear();
@@ -765,6 +773,7 @@ impl Host {
         if published_panel_entry {
             // This wait publishes the initialized panel; the first poll
             // prepares geometry for the following display observation.
+            show_mouse(true);
             present_live(&self.texture, &self.last_live, left, top, scale);
             next_frame().await;
             return FrameFlow::Next;
@@ -779,7 +788,7 @@ impl Host {
                 let positions = self.assets.live.modal_positions(starport);
                 self.ordinary_panel = Some(ProductModal::new(
                     self.simulation.session_display_tick(),
-                    modal_buttons(false),
+                    modal_buttons(false, inside),
                     positions[0],
                 ));
                 self.selection = 0;
@@ -877,12 +886,24 @@ impl Host {
                 self.last_palette,
                 FadeDirection::Reveal,
             );
+            show_mouse(true);
             present_live(&self.texture, &fade.raster(), left, top, scale);
             self.panel_fade = Some(fade);
             self.fade_clock.clear();
         } else if self.panel_palette_pending {
+            show_mouse(true);
             clear_background(BLACK);
         } else {
+            let game_cursor = self.shown_panel.is_none()
+                && self.sprite_frames.published().is_some_and(|frame| {
+                    frame.cursor_banks().is_some_and(|banks| {
+                        !matches!(banks.0[0], CursorImage::Blank | CursorImage::Slot(0))
+                    }) && frame
+                        .pieces()
+                        .iter()
+                        .any(|piece| piece.id == DescriptorId::Ui(UiRole::Cursor))
+                });
+            show_mouse(!inside || !game_cursor);
             present_live(&self.texture, &self.last_live, left, top, scale);
         }
         next_frame().await;

@@ -131,7 +131,7 @@ fn a_victory_discovered_during_gameplay_suspends_the_next_actor_pass() {
 
 #[test]
 #[ignore = "requires locally extracted battlefield art and a native audio device"]
-fn right_click_outside_the_picture_waits_for_a_gameplay_tick_then_restores_selection() {
+fn only_a_right_click_inside_the_picture_queues_selection_restore() {
     use openburseg::world::control::Selection;
 
     let mut host = direct_mission();
@@ -153,24 +153,23 @@ fn right_click_outside_the_picture_waits_for_a_gameplay_tick_then_restores_selec
     host.control.previous_building = Some(yard.id);
     host.clock.clear();
     let tick = host.simulation.tick();
-    let frame = graphics::Frame {
+    let inside = graphics::Frame {
         elapsed: 0.0,
-        mouse: (-30.0, 19.0),
+        mouse: (450.0, 275.0),
         ..Default::default()
     };
-    observe(
-        &mut host,
-        graphics::Frame {
-            buttons: &[MouseButton::Left],
-            ..frame
-        },
-    );
-    assert!(host.pending_mouse.is_none());
+    let outside = graphics::Frame { mouse: (-30.0, 19.0), ..inside };
+    for buttons in [&[MouseButton::Left][..], &[MouseButton::Right][..]] {
+        observe(&mut host, inside);
+        observe(&mut host, graphics::Frame { buttons, ..outside });
+        assert!(host.pending_mouse.is_none());
+    }
+    observe(&mut host, inside);
     observe(
         &mut host,
         graphics::Frame {
             buttons: &[MouseButton::Right],
-            ..frame
+            ..inside
         },
     );
     assert_eq!(host.pending_mouse, Some(Input::B));
@@ -179,7 +178,7 @@ fn right_click_outside_the_picture_waits_for_a_gameplay_tick_then_restores_selec
 
     let idle = graphics::Frame {
         elapsed: 0.080,
-        ..frame
+        ..outside
     };
     let mut frames = 0;
     while frames < 4 && host.control.selection != restored {
@@ -488,7 +487,10 @@ fn mouse_confirmation_ends_placement_after_the_yard_delivers_its_structure() {
         mouse: (3.0 * point.0 as f32, 3.0 * point.1 as f32),
         ..Default::default()
     };
-    observe(&mut host, hover);
+    for _ in 0..6 {
+        observe(&mut host, hover);
+    }
+    assert!(!graphics::mouse_visible());
     assert_eq!(
         host.control.ready_placement(host.simulation.world()),
         Some((yard, kind))
@@ -904,6 +906,7 @@ fn gameplay_stops_if_the_completed_mission_score_has_no_rank() {
         top: 0.0,
         scale: 1.0,
         mouse: None,
+        mouse_inside: false,
     };
     {
         let mut task = pin!(host.step_gameplay(0.0, view, 0));
@@ -942,6 +945,7 @@ fn results_reject_an_invalid_campaign_handoff_without_loading_another_mission() 
         top: 0.0,
         scale: 1.0,
         mouse: None,
+        mouse_inside: false,
     };
     for invalid_finale in [false, true] {
         let mut invalid = result.clone();
