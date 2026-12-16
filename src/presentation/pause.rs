@@ -288,7 +288,15 @@ pub fn pause(
             };
             let toggle = |on| if on { "ON" } else { "OFF" };
             for (i, item) in menu.items().iter().enumerate() {
+                let entry;
                 let (label, value) = match item {
+                    Slot => {
+                        let offset = menu.load_page.unwrap() * PauseMenu::PAGE_SIZE;
+                        entry = menu.saves[offset + i].label();
+                        (entry.as_str(), "")
+                    }
+                    NextPage => ("NEXT PAGE", ""),
+                    PreviousPage => ("PREVIOUS PAGE", ""),
                     Sound => ("SOUND", ""),
                     Radar => ("RADAR", toggle(simulation.world().radar_enabled)),
                     Save => ("SAVE GAME", ""),
@@ -309,6 +317,9 @@ pub fn pause(
             }
             if let Some(message) = menu.message {
                 draw(32, 184, message, 0x4000)?;
+            } else if let Some(page) = menu.load_page {
+                let footer = format!("LOAD GAME   {}/{}   UTC", page + 1, menu.pages());
+                draw(32, 184, &footer, 0x4000)?;
             }
             if matches!(menu.screen, Screen::Confirmation(_)) {
                 if !menu.closing() {

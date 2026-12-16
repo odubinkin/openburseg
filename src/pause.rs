@@ -219,12 +219,14 @@ fn password_colors(assets: &GameAssets) -> [u16; 64] {
 pub(crate) enum Item {
     Sound, Radar, Save, Load, Password, Restart, House,
     Music, Effects, MusicTest, EffectTest, Mix, Back,
+    Slot, NextPage, PreviousPage,
 }
 
 /// The pause menu used by the pause module.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PauseMenu {
     pub sound_menu: bool,
+    pub(crate) load_page: Option<usize>,
     pub saves: Vec<crate::save::Entry>,
     pub message: Option<&'static str>,
     /// Whether startup applies to this pause menu.
@@ -474,6 +476,7 @@ impl PauseMenu {
             startup,
             screen: Screen::Options,
             sound_menu: false,
+            load_page: None,
             saves: Vec::new(),
             message: None,
             option: 0,
@@ -624,9 +627,23 @@ impl PauseMenu {
         std::array::from_fn(|i| 36 + i as i16 * 16)
     }
 
+    pub(crate) const PAGE_SIZE: usize = 6;
+
+    pub(crate) fn pages(&self) -> usize {
+        self.saves.len().div_ceil(Self::PAGE_SIZE)
+    }
+
     pub(crate) fn items(&self) -> &'static [Item] {
         use Item::*;
-        if self.sound_menu {
+        if let Some(page) = self.load_page {
+            let count = (self.saves.len() - page * Self::PAGE_SIZE).min(Self::PAGE_SIZE);
+            let rows: &'static [Item] = if self.pages() > 1 {
+                &[Slot, Slot, Slot, Slot, Slot, Slot, NextPage, PreviousPage, Back]
+            } else {
+                &[Slot, Slot, Slot, Slot, Slot, Slot, Back]
+            };
+            &rows[Self::PAGE_SIZE - count..]
+        } else if self.sound_menu {
             &[Music, Effects, MusicTest, EffectTest, Mix, Back]
         } else if self.startup {
             &[Sound, Radar, Load, Password]
@@ -635,7 +652,8 @@ impl PauseMenu {
         }
     }
 
-    fn switch_sound(&mut self, sound: bool) {
+    fn switch_page(&mut self, sound: bool, load: Option<usize>) {
+        self.load_page = load;
         self.sound_menu = sound;
         self.option = 0;
         self.highlighted = 0;
@@ -701,19 +719,36 @@ impl PauseMenu {
             use Item::*;
             let item = self.items()[usize::from(index)];
             if key != Key::Idle { self.message = None; }
-            if self.sound_menu && (key == Key::Start || (item == Back && confirm)) {
+            if (self.sound_menu || self.load_page.is_some())
+                && (key == Key::Start || (item == Back && confirm))
+            {
                 self.stop_preview(assets, simulation);
-                self.switch_sound(false);
+                self.switch_page(false, None);
                 return Outcome::Active;
             }
+            if let Some(page) = self.load_page {
+                if matches!(key, Key::Left | Key::Right)
+                    || (confirm && matches!(item, NextPage | PreviousPage))
+                {
+                    let pages = self.pages();
+                    let forward = key == Key::Right || (confirm && item == NextPage);
+                    let next = if forward { page + 1 } else { page + pages - 1 };
+                    self.switch_page(false, Some(next % pages));
+                    return Outcome::Active;
+                }
+                if confirm && item == Slot {
+                    return Outcome::Load(self.saves[page * Self::PAGE_SIZE + usize::from(index)].millis);
+                }
+            }
             match item {
-                Sound if confirm => self.switch_sound(true),
+                Sound if confirm => self.switch_page(true, None),
                 Save if confirm => return Outcome::Save,
                 Load if confirm => {
-                    if let Some(entry) = self.saves.first() {
-                        return Outcome::Load(entry.millis);
+                    if self.saves.is_empty() {
+                        self.message = Some("NO SAVED GAMES");
+                    } else {
+                        self.switch_page(false, Some(0));
                     }
-                    self.message = Some("NO SAVED GAMES");
                 }
                 Music if toggle => {
                     self.feedback(assets, simulation, 40);

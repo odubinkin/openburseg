@@ -527,6 +527,35 @@ fn only_running_missions_can_save_and_both_menus_can_load() {
         assert_eq!(menu.message, Some("NO SAVED GAMES"));
         menu.saves.push(crate::save::Entry { millis: 123, house: House::Ordos, stage: 3 });
         menu.step(&assets, &mut sim, 0).unwrap();
+        assert_eq!(menu.step(&assets, &mut sim, 64).unwrap(), Outcome::Active);
+        assert_eq!(menu.load_page, Some(0));
+        menu.step(&assets, &mut sim, 0).unwrap();
         assert_eq!(menu.step(&assets, &mut sim, 64).unwrap(), Outcome::Load(123));
     }
+}
+
+#[test]
+fn save_picker_pages_by_mouse_and_keyboard_and_loads_the_selected_record() {
+    use crate::world::{scripts::GameRandom, World};
+    let assets = crate::test_fixtures::assets();
+    let world = World::from_assets(&assets, House::Ordos, 3).unwrap();
+    let mut sim = MissionSimulation::new(world, GameRandom::cold_start(), 0, u64::MAX);
+    let mut menu = PauseMenu::open(&assets, &mut sim, 0).unwrap();
+    menu.saves = (1..=8).rev().map(|millis| crate::save::Entry {
+        millis, house: House::Ordos, stage: 3,
+    }).collect();
+    let mut press = |menu: &mut PauseMenu, key, y| {
+        menu.step(&assets, &mut sim, 0).unwrap();
+        menu.step_with_pointer(&assets, &mut sim, key, Some((60, y))).unwrap()
+    };
+    assert_eq!(press(&mut menu, 64, 88), Outcome::Active);
+    assert_eq!(menu.load_page, Some(0));
+    assert_eq!(press(&mut menu, 64, 136), Outcome::Active);
+    assert_eq!(menu.load_page, Some(1));
+    assert_eq!(press(&mut menu, 64, 56), Outcome::Load(1));
+    assert_eq!(press(&mut menu, 4, 40), Outcome::Active);
+    assert_eq!(menu.load_page, Some(0));
+    assert_eq!(press(&mut menu, 64, 40), Outcome::Load(8));
+    assert_eq!(press(&mut menu, 128, 40), Outcome::Active);
+    assert_eq!(menu.load_page, None);
 }

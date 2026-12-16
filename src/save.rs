@@ -172,6 +172,56 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// Short UTC time, shared by the desktop and browser save lists.
+    pub fn label(&self) -> String {
+        let minutes = self.millis / 60_000;
+        let mut days = minutes / 1440;
+        // Gregorian leap years repeat every 400 years.
+        let mut year = 1970 + 400 * (days / 146097);
+        days %= 146097;
+        let leap =
+            |y: u64| y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
+        loop {
+            let length = 365 + u64::from(leap(year));
+            if days < length {
+                break;
+            }
+            days -= length;
+            year += 1;
+        }
+        let mut month = 1;
+        for length in [
+            31,
+            28 + u64::from(leap(year)),
+            31,
+            30,
+            31,
+            30,
+            31,
+            31,
+            30,
+            31,
+            30,
+            31,
+        ] {
+            if days < length {
+                break;
+            }
+            days -= length;
+            month += 1;
+        }
+        format!(
+            "{:<9} L{}  {:02}.{:02}.{:02} {:02}:{:02}",
+            format!("{:?}", self.house).to_ascii_uppercase(),
+            self.stage,
+            days + 1,
+            month,
+            year % 100,
+            minutes / 60 % 24,
+            minutes % 60
+        )
+    }
+
     pub fn inspect(bytes: &[u8]) -> Option<Self> {
         if bytes.len() > MAX_BYTES || !bytes.starts_with(MAGIC) {
             return None;
@@ -232,6 +282,20 @@ impl Snapshot {
 mod tests {
     use super::*;
     use crate::world::{scripts::GameRandom, World};
+    #[test]
+    fn short_save_labels_cover_leap_days_and_year_rollover() {
+        let mut entry = Entry {
+            millis: 0,
+            house: House::Harkonnen,
+            stage: 9,
+        };
+        assert_eq!(entry.label(), "HARKONNEN L9  01.01.70 00:00");
+        entry.millis = 951827696000;
+        assert_eq!(entry.label(), "HARKONNEN L9  29.02.00 12:34");
+        entry.millis = 1735689600000;
+        assert_eq!(entry.label(), "HARKONNEN L9  01.01.25 00:00");
+    }
+
     #[test]
     fn round_trip_paused_mission() {
         let assets = crate::test_fixtures::assets();
