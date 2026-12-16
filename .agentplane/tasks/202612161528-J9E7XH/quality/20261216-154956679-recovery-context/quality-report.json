@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161528-J9E7XH",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T15:49:56.679Z",
+  "verdict": "pass",
+  "summary": "Verified settings artwork, navigation, and direct password input",
+  "evaluated_sha": "8f274a123cb0106f08cbd2ac45e7f7c29088776e",
+  "blueprint_digest": "65e09b250b33bb0b7b81de62cdccb981901d56837bd43748e410555a1d66fa7f",
+  "findings": [
+    "Desktop tests and Chromium confirm menu behavior and entry through both password routes. No storage paths or game data were changed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161528-J9E7XH/README.md",
+    "8f274a123cb0106f08cbd2ac45e7f7c29088776e",
+    "cargo test --offline --locked -p openburseg --features graphical",
+    "tools/smoke_web.cjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
