@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161305-2BWR08",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T13:15:04.070Z",
+  "verdict": "pass",
+  "summary": "OpenBurseg 0.2.1 supports pointer hover for the audited arrow-key menu choices. The offline workspace checks, source provenance and the graphical WebAssembly build passed.",
+  "evaluated_sha": "3bcc93829b9924c6ddce210cc24a9266b0116e52",
+  "blueprint_digest": "5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5",
+  "findings": [
+    "Pointer events use the existing logical viewport and stop when the pointer stays still. Existing keyboard entry points remain covered by the workspace suite."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161305-2BWR08/README.md",
+    "3bcc93829b9924c6ddce210cc24a9266b0116e52",
+    "target/2BWR08-tests.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Screen activation and pointer behavior were verified with authored fixtures. The asset-dependent tests remained ignored."
+  ]
+}

@@ -4,7 +4,7 @@ title: "Enable pointer selection in menus for OpenBurseg 0.2.1"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -24,10 +24,27 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T13:14:34.212Z"
+  updated_at: "2026-12-16T13:15:11.437Z"
   updated_by: "CODER"
-  note: "757 asset-independent workspace tests passed, including six synthetic regressions for menu hover. Source layout, provenance, whitespace, package version, and the graphical WebAssembly build checks passed."
+  note: "verified-202612161305-2BWR08"
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T13:15:04.070Z"
+  updated_by: "EVALUATOR"
+  note: "OpenBurseg 0.2.1 supports pointer hover for the audited arrow-key menu choices. The offline workspace checks, source provenance and the graphical WebAssembly build passed."
+  evaluated_sha: "3bcc93829b9924c6ddce210cc24a9266b0116e52"
+  blueprint_digest: "5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5"
+  evidence_refs:
+    - ".agentplane/tasks/202612161305-2BWR08/README.md"
+    - ".agentplane/tasks/202612161305-2BWR08/quality/20261216-131504070-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612161305-2BWR08/quality/20261216-131504070-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612161305-2BWR08/quality/20261216-131504070-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612161305-2BWR08/blueprint/resolved-snapshot.json"
+    - "3bcc93829b9924c6ddce210cc24a9266b0116e52"
+    - "target/2BWR08-tests.log"
+  findings:
+    - "Pointer events use the existing logical viewport and stop when the pointer stays still. Existing keyboard entry points remain covered by the workspace suite."
 commit: null
 comments:
   -
@@ -47,8 +64,14 @@ events:
     author: "CODER"
     state: "ok"
     note: "757 asset-independent workspace tests passed, including six synthetic regressions for menu hover. Source layout, provenance, whitespace, package version, and the graphical WebAssembly build checks passed."
+  -
+    type: "verify"
+    at: "2026-12-16T13:15:11.437Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612161305-2BWR08"
 doc_version: 3
-doc_updated_at: "2026-12-16T13:14:34.266Z"
+doc_updated_at: "2026-12-16T13:15:11.488Z"
 doc_updated_by: "CODER"
 description: "Enable pointer hover on choices already reachable by arrow keys across startup and campaign screens while preserving keyboard behavior. Bump the local application version to 0.2.1 and verify with synthetic data."
 sections:
@@ -99,6 +122,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-16T13:15:11.437Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612161305-2BWR08
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T13:14:34.266Z, excerpt_hash=sha256:36e94fee2d30b298c5be094e57691fb77bb6823e8c840f88b555522d3e35eb7d
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161305-2BWR08/blueprint/resolved-snapshot.json
+    - old_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+    - current_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161305-2BWR08
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612161305-2BWR08 --result verified-202612161305-2BWR08 --commit 3bcc93829b9924c6ddce210cc24a9266b0116e52
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -172,6 +225,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-16T13:15:11.437Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612161305-2BWR08
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T13:14:34.266Z, excerpt_hash=sha256:36e94fee2d30b298c5be094e57691fb77bb6823e8c840f88b555522d3e35eb7d
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161305-2BWR08/blueprint/resolved-snapshot.json
+- old_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+- current_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161305-2BWR08
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612161305-2BWR08 --result verified-202612161305-2BWR08 --commit 3bcc93829b9924c6ddce210cc24a9266b0116e52
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
