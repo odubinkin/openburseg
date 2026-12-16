@@ -1,10 +1,11 @@
 ---
 id: "202612161752-THJ7X4"
 title: "Rendering 07 - Capture Extended terrain and world pieces"
-status: "DOING"
+result_summary: "Extended matched aligned Classic pixels on desktop and WebGL. Four margins, replay, zoom and resize checks passed."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "examples/render_audit.rs"
   findings:
     - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 7."
-commit: null
+commit:
+  hash: "5f2eaab105cffa9d69bd873e2171325c45249ab0"
+  message: "🧩 THJ7X4 code: capture Extended terrain and sprites and pick absolute world cells"
 comments:
   -
     author: "CODER"
     body: "Start: Implement and validate Capture Extended terrain and world pieces with synthetic resources."
+  -
+    author: "CODER"
+    body: "Verified: Extended matched aligned Classic pixels on desktop and WebGL. Four margins, replay, zoom and resize checks passed."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Extended matched aligned Classic pixels on desktop and WebGL. Four margins, replay, zoom and resize checks passed."
+  -
+    type: "status"
+    at: "2026-12-16T18:16:33.990Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Extended matched aligned Classic pixels on desktop and WebGL. Four margins, replay, zoom and resize checks passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T18:16:30.112Z"
+doc_updated_at: "2026-12-16T18:16:33.991Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 07. Verify 640 by 360 coverage at 3x, four margins, clipping, zoom and picking. Preserve data-free distribution."
 sections:
