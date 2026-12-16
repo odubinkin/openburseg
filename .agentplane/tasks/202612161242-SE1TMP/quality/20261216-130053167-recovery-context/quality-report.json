@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161242-SE1TMP",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T13:00:53.167Z",
+  "verdict": "pass",
+  "summary": "The CI workflow passes in local Ubuntu x86_64 both before and after the scoped OpenBurseg 0.2.0 bump.",
+  "evaluated_sha": "52c4e1c503584b0828becaadd22d6526930c1172",
+  "blueprint_digest": "a6f20446ae5569e973d82ee10724e5f901fe2ba2fa7d1e1b7ad126b1e8af35f9",
+  "findings": [
+    "The complete coverage validator passed with 242 valid exclusions and two stale Palace annotations removed. Browser WASM linked against explicit env imports and passed the Playwright smoke test with an isolated source-check cache.",
+    "The application version alone changed in Cargo metadata and the version bump passed the repeated full suite."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161242-SE1TMP/README.md",
+    "target/local-ci/linux-0.1.0-clean.log",
+    "target/local-ci/linux-0.2.0.log",
+    "target/local-ci/coverage-0.2.0/summary.json",
+    "ap doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
