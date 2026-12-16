@@ -178,12 +178,27 @@ impl<K: Copy + Ord> DescriptorOrder<K> {
     ///
     /// Returns the bounded.
     pub fn reconcile_bounded(&mut self, descriptors: &[(K, Priority)], capacity: usize) -> &[K] {
-        let keys: BTreeMap<_, _> = descriptors.iter().copied().collect();
-        self.ids.retain(|id| keys.contains_key(id));
+        let mut keys: BTreeMap<_, _> = descriptors
+            .iter()
+            .map(|&(id, priority)| (id, (priority, false)))
+            .collect();
+        self.ids.retain(|id| {
+            if let Some((_, admitted)) = keys.get_mut(id) {
+                *admitted = true;
+                true
+            } else {
+                false
+            }
+        });
         for &(id, key) in descriptors {
-            if self.ids.contains(&id) || self.ids.len() >= capacity {
+            if self.ids.len() >= capacity {
+                break;
+            }
+            let (_, admitted) = keys.get_mut(&id).expect("descriptor has an index entry");
+            if *admitted {
                 continue;
             }
+            *admitted = true;
             if self.ids.is_empty() {
                 self.ids.push(id);
                 continue;
@@ -191,10 +206,10 @@ impl<K: Copy + Ord> DescriptorOrder<K> {
             let mut i = 1;
             self.ids.insert(i, id);
             loop {
-                if i + 1 < self.ids.len() && key <= keys[&self.ids[i + 1]] {
+                if i + 1 < self.ids.len() && key <= keys[&self.ids[i + 1]].0 {
                     self.ids.swap(i, i + 1);
                     i += 1;
-                } else if i > 0 && key > keys[&self.ids[i - 1]] {
+                } else if i > 0 && key > keys[&self.ids[i - 1]].0 {
                     self.ids.swap(i, i - 1);
                     i -= 1;
                 } else {
