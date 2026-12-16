@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160826-8V6P8G",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T09:13:31.513Z",
+  "verdict": "pass",
+  "summary": "The data boundary and semantic fixtures passed public, full and separate provenance checks.",
+  "evaluated_sha": "8defa9c607f1a2cf804abf3bdf5e0c666a50c174",
+  "blueprint_digest": "7732919ddaa0696c7f0827f1d50dcb75acb5d7154781947ebef67a8a00c8a2ba",
+  "findings": [
+    "Authored geometry is validated through the same boundaries as local assets. The clean release and test inventory has no confirmed copied game fragment, with matching geometry, format headers, independently generated fixtures and linked third-party constants reviewed in context."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160826-8V6P8G/README.md",
+    "python3 -B tools/provenance.py public",
+    "python3 tools/test_coverage.py full --offline"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

@@ -4,7 +4,7 @@ title: "Replace data-shaped fixtures and audit source provenance"
 status: "DOING"
 priority: "high"
 owner: "CODER"
-revision: 6
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -25,11 +25,28 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T09:13:31.014Z"
+  updated_by: "CODER"
+  note: "Passed the locked source checker, Rust workspace, graphical host and extractor including ignored tests. Public --browser passed from a clean Git snapshot without assets or ROM alongside a native release build and the data-free WASM build. The local source audit compared 5586 literals, the separate generated fixture audit compared 1292 buffers, and the release and test inventory audit compared 19 files. Reviewed the material location groups against independent geometry, authenticated local inputs, source format schemas and exact constants found in dependency archives. Full offline coverage passed on the stable revision with 684 library tests, 81 native host tests, Chromium file retry, live camera input and FM/PCM playback. Five data-free provenance regression tests and git diff --check passed."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T09:13:31.513Z"
+  updated_by: "EVALUATOR"
+  note: "The data boundary and semantic fixtures passed public, full and separate provenance checks."
+  evaluated_sha: "8defa9c607f1a2cf804abf3bdf5e0c666a50c174"
+  blueprint_digest: "7732919ddaa0696c7f0827f1d50dcb75acb5d7154781947ebef67a8a00c8a2ba"
+  evidence_refs:
+    - ".agentplane/tasks/202612160826-8V6P8G/README.md"
+    - ".agentplane/tasks/202612160826-8V6P8G/quality/20261216-091331513-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612160826-8V6P8G/quality/20261216-091331513-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612160826-8V6P8G/quality/20261216-091331513-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612160826-8V6P8G/blueprint/resolved-snapshot.json"
+    - "python3 -B tools/provenance.py public"
+    - "python3 tools/test_coverage.py full --offline"
+  findings:
+    - "Authored geometry is validated through the same boundaries as local assets. The clean release and test inventory has no confirmed copied game fragment, with matching geometry, format headers, independently generated fixtures and linked third-party constants reviewed in context."
 commit: null
 comments:
   -
@@ -43,8 +60,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-16T09:13:31.014Z"
+    author: "CODER"
+    state: "ok"
+    note: "Passed the locked source checker, Rust workspace, graphical host and extractor including ignored tests. Public --browser passed from a clean Git snapshot without assets or ROM alongside a native release build and the data-free WASM build. The local source audit compared 5586 literals, the separate generated fixture audit compared 1292 buffers, and the release and test inventory audit compared 19 files. Reviewed the material location groups against independent geometry, authenticated local inputs, source format schemas and exact constants found in dependency archives. Full offline coverage passed on the stable revision with 684 library tests, 81 native host tests, Chromium file retry, live camera input and FM/PCM playback. Five data-free provenance regression tests and git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T09:06:28.686Z"
+doc_updated_at: "2026-12-16T09:13:31.069Z"
 doc_updated_by: "CODER"
 description: "Implement the fixture and provenance requirements in P0 of docs/specs/refactoring-02.md. Derive fixed geometry from grid semantics, validate authored configurable inputs, add data-independent source checks and a transient local comparison audit with synthetic regression cases."
 sections:
@@ -64,6 +87,36 @@ sections:
     5. Run git diff --check and review the staged path inventory.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T09:13:31.014Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Passed the locked source checker, Rust workspace, graphical host and extractor including ignored tests. Public --browser passed from a clean Git snapshot without assets or ROM alongside a native release build and the data-free WASM build. The local source audit compared 5586 literals, the separate generated fixture audit compared 1292 buffers, and the release and test inventory audit compared 19 files. Reviewed the material location groups against independent geometry, authenticated local inputs, source format schemas and exact constants found in dependency archives. Full offline coverage passed on the stable revision with 684 library tests, 81 native host tests, Chromium file retry, live camera input and FM/PCM playback. Five data-free provenance regression tests and git diff --check passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T09:06:28.686Z, excerpt_hash=sha256:7906ee37d883ff79483d18b3530c5f311889781367bdf3dc8138deecb0aacef2
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160826-8V6P8G/blueprint/resolved-snapshot.json
+    - old_digest: 7732919ddaa0696c7f0827f1d50dcb75acb5d7154781947ebef67a8a00c8a2ba
+    - current_digest: 7732919ddaa0696c7f0827f1d50dcb75acb5d7154781947ebef67a8a00c8a2ba
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160826-8V6P8G
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612160826-8V6P8G
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -106,6 +159,36 @@ Derive geometry invariants from axis signs, rotations, and grid dimensions, and 
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T09:13:31.014Z — VERIFY — ok
+
+By: CODER
+
+Note: Passed the locked source checker, Rust workspace, graphical host and extractor including ignored tests. Public --browser passed from a clean Git snapshot without assets or ROM alongside a native release build and the data-free WASM build. The local source audit compared 5586 literals, the separate generated fixture audit compared 1292 buffers, and the release and test inventory audit compared 19 files. Reviewed the material location groups against independent geometry, authenticated local inputs, source format schemas and exact constants found in dependency archives. Full offline coverage passed on the stable revision with 684 library tests, 81 native host tests, Chromium file retry, live camera input and FM/PCM playback. Five data-free provenance regression tests and git diff --check passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T09:06:28.686Z, excerpt_hash=sha256:7906ee37d883ff79483d18b3530c5f311889781367bdf3dc8138deecb0aacef2
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160826-8V6P8G/blueprint/resolved-snapshot.json
+- old_digest: 7732919ddaa0696c7f0827f1d50dcb75acb5d7154781947ebef67a8a00c8a2ba
+- current_digest: 7732919ddaa0696c7f0827f1d50dcb75acb5d7154781947ebef67a8a00c8a2ba
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160826-8V6P8G
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612160826-8V6P8G
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
