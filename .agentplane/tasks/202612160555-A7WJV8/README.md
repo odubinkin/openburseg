@@ -1,10 +1,11 @@
 ---
 id: "202612160555-A7WJV8"
 title: "Use the system pointer and reuse unchanged production frames"
-status: "DOING"
+result_summary: "present the system pointer in production panels"
+status: "DONE"
 priority: "high"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "dd940f40d0d3e69d8e1192720bca747c6ddb55a0"
   findings:
     - "The construction-yard regression verifies a visible system pointer, the same displayed pixels and zero uploads before the next 20 ms observation, followed by one upload and the selected card. Exit and battlefield cursor restoration work. Seven panel recovery cases and the full release workspace pass (823 tests, including local-data cases, plus doctest targets). Offline WASM build, all three Node worklet tests, and Chromium gameplay, camera and FM/PCM smoke pass. Default graphical build and source checker pass."
-commit: null
+commit:
+  hash: "dd940f40d0d3e69d8e1192720bca747c6ddb55a0"
+  message: "🧩 A7WJV8 code: present the system pointer in production panels"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: The construction-yard regression verifies a visible system pointer, the same displayed pixels and zero uploads before the next 20 ms observation, followed by one upload and the selected card. Exit and battlefield cursor restoration work. Seven panel recovery cases and the full release workspace pass (823 tests, including local-data cases, plus doctest targets). Offline WASM build, all three Node worklet tests, and Chromium gameplay, camera and FM/PCM smoke pass. Default graphical build and source checker pass."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "The construction-yard regression verifies a visible system pointer, the same displayed pixels and zero uploads before the next 20 ms observation, followed by one upload and the selected card. Exit and battlefield cursor restoration work. Seven panel recovery cases and the full release workspace pass (823 tests, including local-data cases, plus doctest targets). Offline WASM build, all three Node worklet tests, and Chromium gameplay, camera and FM/PCM smoke pass. Default graphical build and source checker pass."
+  -
+    type: "status"
+    at: "2026-12-16T05:59:15.051Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: The construction-yard regression verifies a visible system pointer, the same displayed pixels and zero uploads before the next 20 ms observation, followed by one upload and the selected card. Exit and battlefield cursor restoration work. Seven panel recovery cases and the full release workspace pass (823 tests, including local-data cases, plus doctest targets). Offline WASM build, all three Node worklet tests, and Chromium gameplay, camera and FM/PCM smoke pass. Default graphical build and source checker pass."
 doc_version: 3
-doc_updated_at: "2026-12-16T05:59:11.284Z"
+doc_updated_at: "2026-12-16T05:59:15.052Z"
 doc_updated_by: "CODER"
 description: "Address pointer latency reported in structure menus during the approved frame-publication refactor. Keep the animated selector and the existing modal input and sound path."
 sections:
