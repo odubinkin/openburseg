@@ -1,10 +1,11 @@
 ---
 id: "202612161752-82JGP5"
 title: "Rendering 09 - Retain panel and campaign scenes through fades"
-status: "DOING"
+result_summary: "Matched retained screen and fade observations, field publications and host phase tests without storing any captured data."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "examples/render_audit/screens.rs"
   findings:
     - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 9."
-commit: null
+commit:
+  hash: "1b2538d9e134fd538c833e41470752a360e5236a"
+  message: "🧩 82JGP5 code: retain screen layers through panel and campaign transitions"
 comments:
   -
     author: "CODER"
     body: "Start: Implement and validate Retain panel and campaign scenes through fades with synthetic resources."
+  -
+    author: "CODER"
+    body: "Verified: Matched retained screen and fade observations, field publications and host phase tests without storing any captured data."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Matched retained screen and fade observations, field publications and host phase tests without storing any captured data."
+  -
+    type: "status"
+    at: "2026-12-16T18:29:48.882Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Matched retained screen and fade observations, field publications and host phase tests without storing any captured data."
 doc_version: 3
-doc_updated_at: "2026-12-16T18:29:44.706Z"
+doc_updated_at: "2026-12-16T18:29:48.883Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 09. Compare all fade steps and routes, timing and restored state without raster snapshots. Preserve data-free distribution."
 sections:
