@@ -63,7 +63,9 @@ impl WorldMap {
         if previous.revealed && !(rules.fog[0] - 1..=rules.fog[15]).contains(&previous.overlay) {
             return false;
         }
-        self.at_mut(c).revealed = true;
+        if !previous.revealed {
+            self.at_mut(c).revealed = true;
+        }
         // 01A9A8: direct field observation precedes the structure mask
         // update, then center/east/west/north/south edge refreshes.
         // Do not deduplicate: the source applies its own observer gates.
@@ -112,6 +114,7 @@ impl WorldMap {
                 });
                 if let Some(overlay) =
                     self.plan_shroud_refresh(n, rules, exterior.is_some(), marked)
+                        .filter(|&overlay| overlay != self.at(n).overlay)
                 {
                     self.at_mut(n).overlay = overlay;
                 }

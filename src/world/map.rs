@@ -14,7 +14,7 @@ use crate::{
     catalog::TypeCatalog,
     mission::{Cell, House, MissionDefinition, Region, Setup, StructureSpawn},
 };
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 mod effects;
 mod spice;
@@ -245,10 +245,10 @@ pub struct WorldMap {
     pending_contacts: Vec<MapContact>,
     /// The terrain display changes stored for this world map.
     terrain_display_changes: Vec<TerrainDisplayChange>,
-    /// The cells stored for this world map.
-    cells: Vec<TerrainCell>,
-    /// The original ground stored for this world map.
-    original_ground: Vec<u8>,
+    /// The terrain cells, shared until a transaction changes them.
+    cells: Arc<Vec<TerrainCell>>,
+    /// The restoration layer, shared independently of the live terrain.
+    original_ground: Arc<Vec<u8>>,
 }
 
 /// An edge impact can repaint a wrapped cell without changing its terrain.
@@ -498,7 +498,7 @@ impl WorldMap {
     ///
     /// Returns the at mut.
     pub(super) fn at_mut(&mut self, c: Cell) -> &mut TerrainCell {
-        &mut self.cells[c.index()]
+        &mut Arc::make_mut(&mut self.cells)[c.index()]
     }
 
     /// Take the contacts.
@@ -654,8 +654,8 @@ impl WorldMap {
             owner_marker_stamps: BTreeMap::new(),
             pending_contacts: Vec::new(),
             terrain_display_changes: Vec::new(),
-            original_ground: ground.to_vec(),
-            cells: ground
+            original_ground: Arc::new(ground.to_vec()),
+            cells: Arc::new(ground
                 .into_iter()
                 .enumerate()
                 .map(|(i, v)| {
@@ -673,7 +673,7 @@ impl WorldMap {
                         shared: None,
                     }
                 })
-                .collect(),
+                .collect()),
         })
     }
 

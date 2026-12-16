@@ -169,10 +169,16 @@ impl WorldMap {
     /// - `rank` The rank used by this operation.
     /// - `current` The current used by this operation.
     pub(in crate::world) fn rebind_field_markers(&mut self, previous: Option<UnitId>, rank: usize, current: UnitId) {
-        for tile in &mut self.cells {
-            if tile.shared == Some(SharedRegistration::Both(rank))
-                || previous.is_some_and(|id| tile.unit == Some(id))
-            {
+        let matches = |tile: &TerrainCell| {
+            tile.unit != Some(current)
+                && (tile.shared == Some(SharedRegistration::Both(rank))
+                    || previous.is_some_and(|id| tile.unit == Some(id)))
+        };
+        let Some(first) = self.cells.iter().position(matches) else {
+            return;
+        };
+        for tile in &mut Arc::make_mut(&mut self.cells)[first..] {
+            if matches(tile) {
                 tile.unit = Some(current);
             }
         }
@@ -183,8 +189,15 @@ impl WorldMap {
     /// - `rank` The rank used by this operation.
     /// - `current` The current, if supplied.
     pub(in crate::world) fn rebind_structure_markers(&mut self, rank: usize, current: Option<BuildingId>) {
-        for tile in &mut self.cells {
-            if matches!(tile.shared, Some(SharedRegistration::Both(r) | SharedRegistration::BuildingAtAdmission(r)) if r == rank) {
+        let matches = |tile: &TerrainCell| {
+            tile.building != current
+                && matches!(tile.shared, Some(SharedRegistration::Both(r) | SharedRegistration::BuildingAtAdmission(r)) if r == rank)
+        };
+        let Some(first) = self.cells.iter().position(matches) else {
+            return;
+        };
+        for tile in &mut Arc::make_mut(&mut self.cells)[first..] {
+            if matches(tile) {
                 tile.building = current;
             }
         }
@@ -196,16 +209,17 @@ impl WorldMap {
     /// - `id` The identity of the field unit involved in the operation.
     /// - `admission` The admission, if supplied.
     pub(in crate::world) fn place_field_marker(&mut self, c: Cell, id: UnitId, admission: Option<(usize, Option<BuildingId>)>) {
-        let t = self.at_mut(c);
-        if !t.has_registered_object() {
-            if let Some((rank, building)) = admission.filter(|_| t.has_building_registration()) {
-                t.shared = Some(SharedRegistration::Both(rank));
-                t.building = building;
-            } else {
-                t.shared = None;
-                t.building = None;
-            }
-            t.unit = Some(id);
+        if self.at(c).has_registered_object() {
+            return;
         }
+        let t = self.at_mut(c);
+        if let Some((rank, building)) = admission.filter(|_| t.has_building_registration()) {
+            t.shared = Some(SharedRegistration::Both(rank));
+            t.building = building;
+        } else {
+            t.shared = None;
+            t.building = None;
+        }
+        t.unit = Some(id);
     }
 }

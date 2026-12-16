@@ -326,17 +326,25 @@ impl World {
     /// - `current` The current used by this operation.
     pub(super) fn rebind_building_operands(&mut self, rank: usize, current: BuildingId) {
         let buildings = &self.buildings;
-        let rebind = |target: &mut Option<Target>| {
-            let Some(Target::Building(previous)) = *target else {
-                return;
+        let should_rebind = |target: Option<Target>| {
+            let Some(Target::Building(previous)) = target else {
+                return false;
             };
-            let admission = previous.dormant_admission_rank()
-                .or_else(|| buildings.get(previous.0)?.admission);
-            if admission == Some(rank) {
+            previous != current
+                && previous.dormant_admission_rank()
+                    .or_else(|| buildings.get(previous.0)?.admission) == Some(rank)
+        };
+        let rebind = |target: &mut Option<Target>| {
+            if should_rebind(*target) {
                 *target = Some(Target::Building(current));
             }
         };
-        for unit in self.units.matching_mut(Unit::allocated) {
+        for unit in self.units.matching_mut(|unit| {
+            unit.allocated()
+                && [unit.movement_target, unit.attack_target, unit.transport.link]
+                    .into_iter()
+                    .any(should_rebind)
+        }) {
             rebind(&mut unit.movement_target);
             rebind(&mut unit.attack_target);
             rebind(&mut unit.transport.link);

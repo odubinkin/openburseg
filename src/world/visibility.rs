@@ -800,7 +800,9 @@ impl World {
                     .plan_shroud_refresh(neighbor, &assets.world_rules, false, exterior)
             {
                 self.publish_map_contacts(assets)?;
-                self.map.at_mut(neighbor).overlay = overlay;
+                if self.map.at(neighbor).overlay != overlay {
+                    self.map.at_mut(neighbor).overlay = overlay;
+                }
             }
         }
         Ok(())

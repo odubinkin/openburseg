@@ -1,6 +1,33 @@
 use super::*;
 
 #[test]
+fn failed_terrain_transaction_restores_both_shared_layers_and_rng() {
+    let assets = crate::test_fixtures::assets();
+    let world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+    let cell = (0..64u8).flat_map(|y| (0..64u8).map(move |x| crate::mission::Cell { x, y }))
+        .find(|&cell| world.map.active(cell) && world.map.spice_class(&assets, cell) == 0)
+        .unwrap();
+    let cells = world.map.cells().as_ptr();
+    let ground = world.map.original_ground(cell);
+    let rng = GameRandom::new([64, 193, 47]);
+    let mut sim = MissionSimulation::new(world, rng, 0, u64::MAX);
+    let blocked = BlockReason::Host(HostError::Live(LiveError::Pending(PendingEffect::Damage)));
+    assert_eq!(
+        sim.transaction(|world, random| {
+            assert!(world.map.change_spice(&assets, cell, 1));
+            assert_ne!(world.map.cells().as_ptr(), cells);
+            assert_ne!(world.map.original_ground(cell), ground);
+            random.next_byte();
+            Err::<(), _>(blocked)
+        }),
+        Err(blocked)
+    );
+    assert_eq!(sim.world().map.cells().as_ptr(), cells);
+    assert_eq!(sim.world().map.original_ground(cell), ground);
+    assert_eq!(sim.random(), rng);
+}
+
+#[test]
 fn building_credit_block_commits_only_after_a_returned_script() {
     use crate::{
         emc::Module,

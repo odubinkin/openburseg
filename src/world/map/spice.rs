@@ -1,6 +1,7 @@
 //! Native resource layer: the visible metatile and its restoration backing
 //! are updated together except for the source's thick-to-thin transition.
 use super::{WorldMap, CELL_COUNT};
+use std::sync::Arc;
 use crate::{
     assets::GameAssets,
     mission::{Cell, Region},
@@ -68,8 +69,13 @@ impl WorldMap {
     /// - `c` The relevant map cell.
     /// - `tile` The tile index or descriptor to inspect or draw.
     fn paint_spice(&mut self, c: Cell, tile: u16) {
-        self.at_mut(c).ground = tile;
-        self.original_ground[c.index()] = tile as u8;
+        if self.at(c).ground != tile {
+            self.at_mut(c).ground = tile;
+        }
+        let index = c.index();
+        if self.original_ground[index] != tile as u8 {
+            Arc::make_mut(&mut self.original_ground)[index] = tile as u8;
+        }
     }
 
     /// Refresh one source connection mask (north, east, south, west).

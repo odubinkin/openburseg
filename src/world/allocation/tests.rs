@@ -350,6 +350,28 @@ fn cancelled_product_words_resolve_to_new_residents_only_after_readmission() {
     world.request_unit_destination(&assets, courier, Some(Target::Cell(marker))).unwrap();
     assert_eq!(world.unit(courier).unwrap().movement_target, old);
 
+    let shared = world.clone();
+    world.rebind_building_operands(rank, first);
+    assert!(std::ptr::eq(world.unit(courier).unwrap(), shared.unit(courier).unwrap()));
+
+    let reserve = |world: &mut World, random: &mut GameRandom| {
+        world.create_transport_actor(
+            &assets,
+            owner,
+            FieldKind::from_id(0).unwrap(),
+            UnitLocation::Reserve,
+            Heading::from_byte(87),
+            random,
+        ).unwrap().unwrap()
+    };
+    // Advance past the courier's page while keeping the live population fixed.
+    for _ in 0..32 {
+        let retired = reserve(&mut world, &mut random);
+        world.release_unit_slot(&assets, retired).unwrap();
+    }
+    let unrelated = reserve(&mut world, &mut random);
+    let shared = world.clone();
+
     assert_eq!(
         world.request_production(&assets, yard, Product::Structure(refinery), &mut random),
         Ok(true)
@@ -365,6 +387,8 @@ fn cancelled_product_words_resolve_to_new_residents_only_after_readmission() {
     assert_eq!(actor.attack_target, updated);
     assert_eq!(actor.transport.link, updated);
     assert_eq!(actor.home, old);
+    assert!(!std::ptr::eq(actor, shared.unit(courier).unwrap()));
+    assert!(std::ptr::eq(world.unit(unrelated).unwrap(), shared.unit(unrelated).unwrap()));
     assert_eq!(
         world.remembered_structure_record(first),
         Some((owner, refinery, Some(second)))
