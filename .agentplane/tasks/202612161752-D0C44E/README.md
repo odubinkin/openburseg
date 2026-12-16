@@ -1,10 +1,11 @@
 ---
 id: "202612161752-D0C44E"
 title: "Rendering 02 - Expose immutable publications and software adapter"
-status: "DOING"
+result_summary: "Six scheduler tests and 32 host tests passed including pinned scenes, redraw reuse and modal returns."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "src/presentation/live/frames/scene.rs"
   findings:
     - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 2."
-commit: null
+commit:
+  hash: "e25ab3e5a738416e3d2fcbeb83153b7b913dae0f"
+  message: "🧩 D0C44E code: pin immutable battlefield scenes and adapt software presentation"
 comments:
   -
     author: "CODER"
     body: "Start: Implement and validate Expose immutable publications and software adapter with synthetic resources."
+  -
+    author: "CODER"
+    body: "Verified: Six scheduler tests and 32 host tests passed including pinned scenes, redraw reuse and modal returns."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Six scheduler tests and 32 host tests passed including pinned scenes, redraw reuse and modal returns."
+  -
+    type: "status"
+    at: "2026-12-16T18:01:53.773Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Six scheduler tests and 32 host tests passed including pinned scenes, redraw reuse and modal returns."
 doc_version: 3
-doc_updated_at: "2026-12-16T18:01:50.135Z"
+doc_updated_at: "2026-12-16T18:01:53.774Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 02. Compare retained A after preparing B, modal invalidation and headless replay. Preserve data-free distribution."
 sections:
