@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160441-AKSQJD",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T04:46:32.663Z",
+  "verdict": "pass",
+  "summary": "avoid a nested team world snapshot",
+  "evaluated_sha": "a10ae27b530ca5849dceec0ef7c57bd7aca6d25d",
+  "blueprint_digest": "c98ffa6ca3beebff39a1886a97c317abc0d3b1f4812fb4127ad4634112b43f26",
+  "findings": [
+    "cargo test --offline --locked --lib world::scheduler passed 49 tests (16 requiring local resources ignored). The generated TEAM wait fails at its callback, preserves the VM and RNG, and resumes without replaying fields. cargo test --offline --locked --lib world::teams passed 12 tests. git diff --check passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160441-AKSQJD/README.md",
+    "src/world/teams.rs",
+    "a10ae27b530ca5849dceec0ef7c57bd7aca6d25d"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
