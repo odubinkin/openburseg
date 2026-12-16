@@ -1,10 +1,11 @@
 ---
 id: "202612160839-733P4Q"
 title: "Simplify equivalent mission and presentation arithmetic"
-status: "DOING"
+result_summary: "Simplified equivalent fixed-point, distance, orientation, cargo and campaign time calculations."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "307bccde6c4d; exhaustive boundary tests; native replay; warmed kernel observations; full suite and browser smoke"
   findings:
     - "Health and production keep coordinated upward divisor reduction and word carry. Native timings are isolated and unchanged logical inputs match; the stable coverage result here is the test outcome rather than the optimized LLVM percentage."
-commit: null
+commit:
+  hash: "307bccde6c4dcc33b49de7234453a6bca2d0e8ba"
+  message: "🧩 733P4Q code: simplify exact integer arithmetic and preserve word rounding"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Integer boundaries, per-credit production, native replay and the complete local and public suite passed."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Integer edge and exhaustive comparisons, all factory visits, release kernel checks and native replay checkpoints passed. Source checker, workspace, graphical host, ignored extractor, data-free public browser and complete local suite passed; the optimized instrumented run passed 692 library and 81 graphical tests. LLVM reported 39 mismatched function counters in the optimized coverage report."
+  -
+    type: "status"
+    at: "2026-12-16T09:57:38.440Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Integer boundaries, per-credit production, native replay and the complete local and public suite passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T09:57:35.317Z"
+doc_updated_at: "2026-12-16T09:57:38.440Z"
 doc_updated_by: "CODER"
 description: "Independently verify and simplify fixed-point health and production credit scaling, cargo HUD scaling, distinct cell distances, orientation advance and campaign elapsed time. Preserve spending, wrapping, legacy overflow and signed deadlines."
 sections:
