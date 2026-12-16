@@ -307,7 +307,7 @@ fn choosing_another_house_defers_mission_load_until_after_the_briefing() {
     }
     assert!(host.pause_menu.is_some());
     let frozen = host.simulation.tick();
-    for _ in 0..3 {
+    for _ in 0..4 {
         observe(&mut host, graphics::Frame { keys: &[KeyCode::Up], ..idle });
         for _ in 0..8 {
             observe(&mut host, idle);
@@ -980,7 +980,7 @@ fn pause_exit_stops_the_frame_loop() {
     let mut task = pin!(host.step_frame());
     let input = graphics::Frame {
         keys: &[KeyCode::Enter],
-        mouse: (90.0, 168.0),
+        mouse: (90.0, 184.0),
         window: (320.0, 224.0),
         ..Default::default()
     };

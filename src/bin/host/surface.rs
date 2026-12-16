@@ -6,6 +6,10 @@ use std::cell::RefCell;
 /// Own the current screen without allocating a startup framebuffer eagerly.
 #[derive(Default)]
 pub(crate) struct ScreenTexture {
+    /// Effect cached separately from the original screen.
+    filter: RefCell<super::renderer::filter::Chain>,
+    /// Changed source since the last draw.
+    changed: std::cell::Cell<bool>,
     /// Optional device composition targets.
     screens: RefCell<Option<Screens>>,
     /// Software fallback storage only.
@@ -29,6 +33,13 @@ impl ScreenTexture {
             })();
             match result {
                 Ok(texture) => {
+                    let swapped = self
+                        .current
+                        .borrow()
+                        .as_ref()
+                        .is_none_or(|old| old != &texture);
+                    self.changed
+                        .set(self.changed.get() || swapped || cache.as_ref().unwrap().changed);
                     self.current.replace(Some(texture));
                     return;
                 }
@@ -40,6 +51,7 @@ impl ScreenTexture {
                 }
             }
         }
+        self.changed.set(true);
         let mut software = self.software.borrow_mut();
         if let Some(texture) = software.as_ref() {
             texture.update_from_bytes(frame.width.into(), frame.height.into(), &frame.rgba);
@@ -58,7 +70,11 @@ impl ScreenTexture {
     /// - `scale` Authored pixel scale.
     pub(super) fn draw(&self, left: f32, top: f32, scale: f32) {
         if let Some(texture) = self.current.borrow().as_ref() {
-            draw_live(texture, left, top, scale);
+            let output = self
+                .filter
+                .borrow_mut()
+                .apply(texture, self.changed.replace(false));
+            draw_live(&output, left, top, scale);
         } else {
             clear_background(BLACK);
         }

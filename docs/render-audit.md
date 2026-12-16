@@ -78,9 +78,28 @@ Newly exposed areas can remain black until the next publication.
 
 ## Display controls
 
-During a mission, open pause options and choose **F2 Display** with the
-pointer or press F2. Use Up and Down to focus a row, Left and Right to adjust
+During a mission, open pause options and choose **Graphics** above
+Exit Game using the usual cursor or pointer. Use Up and Down to focus a row, Left and Right to adjust
 it, Enter to select, and Escape to return. Changes last for the session.
 Extended selects the native renderer. World zoom and HUD size are independent.
 Radar clicks move the logical camera, and visible status pieces consume hits
 before the world. Reset restores Classic with the original fit.
+
+## Output sampling
+
+Pixel alignment snaps Classic scale in drawable pixels and permits fractional
+downscaling on smaller windows. Sampling selects nearest (default) or linear on
+the final color image. Effects operate once before fit on Classic including HUD,
+or before the separate HUD pass in Extended. No optional CPU library is used.
+
+The optional pass uses clamped source neighbors, opaque 8-bit RGB and a single
+distinct output. Scale2x and Scale3x select neighbors by exact color equality.
+Sharpen uses five times the center minus its four axial neighbors, saturated
+to byte range. Smooth averages the same neighbors with center weight four,
+rounding half up. Scanlines darken odd source rows to three quarters. CRT
+then attenuates two channels by three quarters on each column, cycling the
+bright channel from red at the left edge. Each attenuation rounds down.
+These discrete kernels use no external tables. The audit requires zero error
+against synthetic byte results, including repeated colors and edges.
+Extents above 4096 per side or failed shaders bypass the effect and restore
+nearest sampling. Select Off to avoid the additional target.

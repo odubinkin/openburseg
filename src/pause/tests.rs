@@ -170,7 +170,7 @@ fn confirmations_wait_to_open_release_and_restore_the_palette() {
     let step = |menu: &mut PauseMenu, sim: &mut MissionSimulation, held| {
         assert_eq!(menu.step(&assets, sim, held).unwrap(), Outcome::Active);
     };
-    for _ in 0..3 {
+    for _ in 0..4 {
         step(&mut menu, &mut sim, 1);
         step(&mut menu, &mut sim, 0);
         while menu.moving() {
@@ -599,4 +599,38 @@ fn back_and_escape_close_both_main_settings_pages() {
             assert_eq!(finish_exit_fade(&assets, &mut menu, &mut sim), Outcome::Resume);
         }
     }
+}
+
+#[test]
+fn graphics_uses_the_options_cursor_and_returns_without_resuming() {
+    let assets = crate::test_fixtures::assets();
+    let mut sim = crate::startup::new_session(&assets, House::Atreides, 1).unwrap();
+    let mut menu = PauseMenu::options(&assets, Controller::new(0), false);
+    let preferences = sim.sound_preferences();
+    let rows = PauseMenu::option_rows(&assets);
+    let choose = |menu: &mut PauseMenu, sim: &mut MissionSimulation, index: usize| {
+        menu.step(&assets, sim, 0).unwrap();
+        let point = Some((42, i32::from(rows[index]) + 5));
+        assert_eq!(menu.step_with_pointer(&assets, sim, 64, point).unwrap(), Outcome::Active);
+    };
+    choose(&mut menu, &mut sim, 8);
+    assert!(menu.graphics_menu);
+    assert_eq!((menu.cursor_y, menu.option), (rows[1], 1));
+    menu.step(&assets, &mut sim, 64).unwrap();
+    assert!(!menu.graphics.native);
+    choose(&mut menu, &mut sim, 2);
+    assert!(menu.graphics.native && menu.graphics.extended);
+    choose(&mut menu, &mut sim, 3);
+    assert_eq!(menu.graphics.zoom, 13);
+    choose(&mut menu, &mut sim, 7);
+    assert_eq!(menu.graphics.effect, 1);
+    menu.step(&assets, &mut sim, 4).unwrap();
+    assert_eq!(menu.graphics.effect, 0);
+    choose(&mut menu, &mut sim, 8);
+    assert!(!menu.graphics.extended);
+    assert_eq!(menu.graphics.zoom, 12);
+    assert_eq!(menu.step(&assets, &mut sim, 128).unwrap(), Outcome::Active);
+    assert!(!menu.graphics_menu);
+    assert_eq!(sim.sound_preferences(), preferences);
+    assert_eq!(menu.items().last(), Some(Item::Exit));
 }

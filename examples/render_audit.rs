@@ -1,10 +1,16 @@
 //! In-memory release workload. Only an explicit desktop flag reads a local pack.
-#[path="../src/bin/host/renderer/screen.rs"] mod screen;
-#[path="render_audit/screens.rs"] mod screens;
 #[path = "../src/bin/host/renderer/battle.rs"]
 mod battle;
 #[path = "../src/bin/host/renderer/device.rs"]
 mod device;
+#[path = "render_audit/effects.rs"]
+mod effects;
+#[path = "../src/bin/host/renderer/filter.rs"]
+mod filter;
+#[path = "../src/bin/host/renderer/screen.rs"]
+mod screen;
+#[path = "render_audit/screens.rs"]
+mod screens;
 use macroquad::prelude::*;
 use openburseg::{
     presentation::live::{BattlefieldPaint, HEIGHT, WIDTH},
@@ -114,6 +120,7 @@ async fn main() {
         return;
     }
     sampling();
+    effects::run();
     let start = get_time();
     let assets = openburseg::authored_host_assets();
     let (w, h) = (WIDTH as f32, HEIGHT as f32);

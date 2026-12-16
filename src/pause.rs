@@ -3,6 +3,8 @@
 mod password;
 mod pointer;
 mod options;
+mod graphics;
+pub use graphics::{Graphics,EFFECTS};
 pub use password::PasswordEditor;
 mod house;
 pub use house::HouseChooser;
@@ -226,6 +228,10 @@ fn password_colors(assets: &GameAssets) -> [u16; 64] {
 /// One selectable settings row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Item {
+    /// Open session display preferences.
+    Graphics,
+    /// A row on the graphics page.
+    Display(graphics::Row),
     /// Open audio preferences and previews.
     Sound,
     /// Toggle the battlefield radar.
@@ -267,6 +273,10 @@ pub(crate) enum Item {
 pub struct PauseMenu {
     /// Whether audio controls are visible.
     pub sound_menu: bool,
+    /// Whether the Graphics subpage is open.
+    pub graphics_menu: bool,
+    /// Session preferences supplied by the host.
+    pub graphics: Graphics,
     /// Zero-based page of the open save list.
     pub(crate) load_page: Option<usize>,
     /// Available missions sorted newest first.
@@ -520,6 +530,8 @@ impl PauseMenu {
             startup,
             screen: Screen::Options,
             sound_menu: false,
+            graphics_menu:false,
+            graphics:Graphics::default(),
             load_page: None,
             saves: Vec::new(),
             message: None,

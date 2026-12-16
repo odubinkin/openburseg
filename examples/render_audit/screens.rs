@@ -17,6 +17,9 @@ use openburseg::{
     startup::{BootLogo, Title},
 };
 
+/// Compare the device screen publications to software originals.
+///
+/// - `a` Resources loaded by the selected scenario.
 pub(super) fn run(a: &GameAssets) {
     let mut gpu = Screens::new().unwrap();
     let mut n = 0;
@@ -65,8 +68,21 @@ pub(super) fn run(a: &GameAssets) {
     pair(&|| scenario.panel(a), true);
     let house = House::Atreides;
     let mut sim = openburseg::startup::new_session(a, house, 1).unwrap();
-    let menu = PauseOpening::new(a, 0, false);
+    let mut menu = PauseOpening::new(a, 0, false);
+    while !menu.observe(&mut sim) {}
     pair(&|| p::pause::pause(a, menu.menu(), &sim).unwrap(), true);
+    let mut options = menu.menu().clone();
+    options
+        .step_with_pointer(a, &mut sim, 64, Some((48, 168)))
+        .unwrap();
+    assert!(options.graphics_menu);
+    for _ in 0..openburseg::pause::EFFECTS.len() {
+        options.step(a, &mut sim, 0).unwrap();
+        options
+            .step_with_pointer(a, &mut sim, 64, Some((48, 152)))
+            .unwrap();
+        pair(&|| p::pause::pause(a, &options, &sim).unwrap(), false);
+    }
     pair(
         &|| p::pause::house_choice(a, &HouseChooser::new(0)).unwrap(),
         false,

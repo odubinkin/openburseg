@@ -855,7 +855,7 @@ impl Host {
                     if let Some(project) = projection {
                         clear_background(BLACK);
                         draw_texture_ex(
-                            color,
+                            &color,
                             project.offset.0 as f32,
                             project.offset.1 as f32,
                             WHITE,
@@ -886,7 +886,7 @@ impl Host {
                         };
                         self.renderer.overlay(cursor);
                     } else {
-                        draw_live(color, left, top, scale);
+                        draw_live(&color, left, top, scale);
                     }
                     self.shown_panel = None;
                     self.last_palette = self.assets.battlefield.atlas.palette;

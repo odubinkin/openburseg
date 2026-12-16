@@ -25,6 +25,8 @@ pub struct Screens {
     index: Material,
     /// Final priority shader.
     resolve: Material,
+    /// Whether the latest call wrote a new resolved picture.
+    pub changed: bool,
     /// Last completed content and palette revision.
     last: Option<(Arc<Picture>, u8)>,
 }
@@ -40,6 +42,7 @@ impl Screens {
             planes: Surface::new(size)?,
             sprites: Surface::new(size)?,
             color: Surface::new(size)?,
+            changed: false,
             last: None,
         })
     }
@@ -73,7 +76,8 @@ impl Screens {
             .last
             .as_ref()
             .is_some_and(|(old, _)| Arc::ptr_eq(old, list) || old == list);
-        if same && self.last.as_ref().unwrap().1 == frame.fade {
+        self.changed = !same || self.last.as_ref().unwrap().1 != frame.fade;
+        if !self.changed {
             return Ok(self.color.target.texture.clone());
         }
         let colors = list.colors.map(|mut word| {

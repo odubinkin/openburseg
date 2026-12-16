@@ -497,6 +497,12 @@ pub fn pause(
                     }
                     NextPage => ("NEXT PAGE", ""),
                     PreviousPage => ("PREVIOUS PAGE", ""),
+                    Graphics => ("GRAPHICS",""),
+                    Display(row) => {
+                        let (label,value)=menu.graphics.label(row);
+                        entry=value;
+                        (label,entry.as_str())
+                    }
                     Sound => ("SOUND", ""),
                     Radar => ("RADAR", toggle(simulation.world().radar_enabled)),
                     Save => ("SAVE GAME", ""),
@@ -540,12 +546,15 @@ pub fn pause(
                     0x4000,
                 )?;
             }
-            if let Some(message) = menu.message {
+            let hint=if menu.graphics_menu{
+                menu.graphics.warning.or(Some("EXTENDED SHOWS MORE ARRIVALS"))
+            }else{None};
+            if let Some(message) = menu.message.or(hint) {
                 settings_text(
                     &mut image,
                     &art.settings_font,
                     colors,
-                    (LABEL_LEFT, 184),
+                    (LABEL_LEFT, if menu.items().count()>9 {200}else{184}),
                     message,
                     0x4000,
                 )?;

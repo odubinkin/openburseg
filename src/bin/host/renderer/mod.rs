@@ -4,6 +4,8 @@ mod battle;
 #[cfg(not(test))]
 mod device;
 #[cfg(not(test))]
+pub(super) mod filter;
+#[cfg(not(test))]
 mod land;
 #[cfg(not(test))]
 pub(super) mod screen;
@@ -43,21 +45,9 @@ pub(super) struct Renderer {
     /// Last selected zoom.
     #[cfg(not(test))]
     world_scale: f64,
-    /// Snap the projection to drawable pixels.
+    /// Postprocess the resolved world before presentation.
     #[cfg(not(test))]
-    integer: bool,
-    /// Settings controller latch.
-    #[cfg(not(test))]
-    video_held: u8,
-    /// Whether display settings own input.
-    #[cfg(not(test))]
-    video_open: bool,
-    /// Focused control.
-    #[cfg(not(test))]
-    focus: usize,
-    /// Last observed settings pointer.
-    #[cfg(not(test))]
-    video_pointer: Option<macroquad::prelude::Vec2>,
+    filter: filter::Chain,
     /// Requested backend for this graphics context.
     backend: Backend,
     /// Scratch masks and retained software publication.
@@ -67,7 +57,6 @@ pub(super) struct Renderer {
     /// Current context resources, allocated only after an explicit selection.
     #[cfg(not(test))]
     gpu: Option<battle::Battle>,
-
 }
 
 impl Renderer {
@@ -76,6 +65,7 @@ impl Renderer {
         let mut renderer = Self::default();
         #[cfg(not(test))]
         {
+            filter::SETTINGS.set(Default::default());
             renderer.ui_scale = 2.;
             renderer.world_scale = 3.;
         }
@@ -86,18 +76,19 @@ impl Renderer {
                 renderer.zoom = Some(3.);
             }
         }
-        openburseg::presentation::retained::select(renderer.backend==Backend::Macroquad);
+        openburseg::presentation::retained::select(renderer.backend == Backend::Macroquad);
         renderer
     }
 
     /// Drop retained state without changing the requested backend.
     pub(super) fn invalidate(&mut self) {
-        openburseg::presentation::retained::select(self.backend==Backend::Macroquad);
+        openburseg::presentation::retained::select(self.backend == Backend::Macroquad);
         self.generation = self.generation.wrapping_add(1);
         self.software = BattlefieldPaint::default();
         #[cfg(not(test))]
         {
             self.gpu = None;
+            self.filter = Default::default();
         }
     }
 
@@ -129,7 +120,7 @@ impl Renderer {
             camera,
             region,
             Mode::Extended(*zoom),
-            self.integer,
+            filter::SETTINGS.get().integer,
             self.ui_scale,
         );
         if let Some(view) = self.view {
@@ -155,7 +146,7 @@ impl Renderer {
         &mut self,
         assets: &GameAssets,
         frames: &MissionFrames,
-    ) -> Option<&macroquad::texture::Texture2D> {
+    ) -> Option<macroquad::texture::Texture2D> {
         if self.backend != Backend::Macroquad {
             return None;
         }
@@ -178,7 +169,10 @@ impl Renderer {
             self.invalidate();
             return None;
         }
-        Some(&self.gpu.as_ref()?.color.target.texture)
+        Some(
+            self.filter
+                .apply(&self.gpu.as_ref()?.color.target.texture, result.ok()? != 0),
+        )
     }
 
     /// Present the retained UI after the resolved world.

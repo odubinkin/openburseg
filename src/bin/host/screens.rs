@@ -112,15 +112,6 @@ impl Host {
             view.finish_frame(false).await;
             return FrameFlow::Next;
         }
-        #[cfg(not(test))]
-        if self.pause_menu.as_ref().is_some_and(|m|m.screen==openburseg::pause::Screen::Options&&!m.revealing_mission())
-            && self.renderer.settings(view.window_mouse,held) {
-            self.pause_edges=0;
-            self.pause_clock.clear();
-            self.pending_mouse=None;
-            view.finish_frame(false).await;
-            return FrameFlow::Next;
-        }
         if self.pause_menu.is_some() || self.house_chooser.is_some() || self.briefing_flow.is_some()
         {
             // Pause and campaign selection own display ticks, not mission ticks.
@@ -148,6 +139,8 @@ impl Host {
                 let buttons = held | std::mem::take(&mut self.pause_edges);
                 let pointer = self.menu_pointer.take();
                 if let Some(menu) = self.pause_menu.as_mut() {
+                    #[cfg(not(test))]
+                    { menu.graphics=self.renderer.graphics(); }
                     let revealing = menu.revealing_mission();
                     let password_gameplay = menu.password_gameplay_wait();
                     let outcome = self.sprite_frames.step_pause_with_pointer(
@@ -157,6 +150,8 @@ impl Host {
                         buttons,
                         pointer,
                     );
+                    #[cfg(not(test))]
+                    self.renderer.configure(menu.graphics);
                     if (revealing || password_gameplay) && outcome.is_ok() {
                         let directions = [
                             gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D]),
@@ -505,10 +500,6 @@ impl Host {
                 return FrameFlow::Next;
             }
             draw_screen(&self.texture,left,top,scale);
-            #[cfg(not(test))]
-            if self.pause_menu.as_ref().is_some_and(|m|m.screen==openburseg::pause::Screen::Options&&!m.revealing_mission()){
-                self.renderer.shortcut();
-            }
             view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }

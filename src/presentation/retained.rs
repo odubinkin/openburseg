@@ -51,6 +51,7 @@ pub struct Picture {
 }
 
 impl Default for Picture {
+    /// Returns a blank composition with the palette backdrop enabled.
     fn default() -> Self {
         Self {
             colors: [0; 64],

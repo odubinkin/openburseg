@@ -7,7 +7,7 @@ impl PauseMenu {
 
     /// Returns the shared cursor and label positions for settings pages.
     /// - `_assets` Settings resource context.
-    pub(crate) fn option_rows(_assets: &GameAssets) -> [i16; 9] {
+    pub(crate) fn option_rows(_assets: &GameAssets) -> [i16; 10] {
         std::array::from_fn(|i| 36 + i as i16 * 16)
     }
 
@@ -31,6 +31,8 @@ impl PauseMenu {
                 &[]
             };
             (&slots[..=count], controls)
+        } else if self.graphics_menu {
+            (&graphics::ITEMS,&[])
         } else if self.sound_menu {
             (&[Back, Music, Effects, MusicTest, EffectTest, Mix], &[])
         } else if self.startup {
@@ -38,7 +40,7 @@ impl PauseMenu {
         } else {
             (
                 &[
-                    Back, Save, Load, Sound, Radar, Password, Restart, House, Exit,
+                    Back, Save, Load, Sound, Radar, Password, Restart, House, Graphics, Exit,
                 ],
                 &[],
             )
@@ -53,6 +55,7 @@ impl PauseMenu {
     fn switch_page(&mut self, assets: &GameAssets, sound: bool, load: Option<usize>) {
         self.load_page = load;
         self.sound_menu = sound;
+        self.graphics_menu=false;
         self.option = Self::DEFAULT_OPTION;
         self.highlighted = self.option;
         self.cursor_y = Self::option_rows(assets)[usize::from(self.option)];
@@ -100,7 +103,7 @@ impl PauseMenu {
     ///
     /// Returns the menu action shared by Back and Escape.
     fn back(&mut self, assets: &GameAssets, simulation: &mut MissionSimulation) -> Outcome {
-        if self.sound_menu || self.load_page.is_some() {
+        if self.graphics_menu || self.sound_menu || self.load_page.is_some() {
             self.stop_preview(assets, simulation);
             self.switch_page(assets, false, None);
             Outcome::Active
@@ -159,6 +162,14 @@ impl PauseMenu {
             }
             match item {
                 Back if confirm => return self.back(assets, simulation),
+                Graphics if confirm => {
+                    self.switch_page(assets,false,None);
+                    self.graphics_menu=true;
+                }
+                Display(row) if toggle => {
+                    self.graphics.adjust(row,key);
+                    self.feedback(assets,simulation,40);
+                }
                 Sound if confirm => self.switch_page(assets, true, None),
                 Exit if confirm => return Outcome::Exit,
                 Save if confirm => return Outcome::Save,
