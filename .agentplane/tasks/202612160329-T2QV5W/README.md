@@ -1,10 +1,11 @@
 ---
 id: "202612160329-T2QV5W"
 title: "Hide the white arrow behind the stock square cursor"
-status: "DOING"
+result_summary: "Suppress the white arrow for the stock square cursor"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -23,9 +24,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-16T03:32:29.796Z"
+  updated_at: "2026-12-16T03:32:51.132Z"
   updated_by: "CODER"
-  note: "The reported overlap was reproduced and the new case passes after checking published cursor tiles for visible artwork. All 78 graphical tests passed."
+  note: "Suppress the white arrow for the stock square cursor"
   attempts: 0
 quality_review:
   state: "pass"
@@ -45,11 +46,16 @@ quality_review:
     - "Native build and WebAssembly check passed"
   findings:
     - "The stock-square test reproduced the overlap before the fix and passed afterwards. The full graphical suite verifies fallback on transparent tiles, targeting, construction, and retained scrolling."
-commit: null
+commit:
+  hash: "83ed3bf128728d1a357d0f3d1a1c45a29728a8d2"
+  message: "🧩 T2QV5W code: suppress the white arrow for the stock square cursor"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: the stock square reproducer passed after the fix, and all 78 graphical host tests passed."
 events:
   -
     type: "status"
@@ -64,8 +70,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "The reported overlap was reproduced and the new case passes after checking published cursor tiles for visible artwork. All 78 graphical tests passed."
+  -
+    type: "verify"
+    at: "2026-12-16T03:32:51.132Z"
+    author: "CODER"
+    state: "ok"
+    note: "Suppress the white arrow for the stock square cursor"
+  -
+    type: "status"
+    at: "2026-12-16T03:32:51.230Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: the stock square reproducer passed after the fix, and all 78 graphical host tests passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T03:32:29.881Z"
+doc_updated_at: "2026-12-16T03:32:51.230Z"
 doc_updated_by: "CODER"
 description: "Follow up on the approved single-pointer behavior. Identify every rendered battlefield cursor by its published artwork, including the stock square, and keep the white fallback for frames without cursor artwork."
 sections:
@@ -139,6 +158,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-16T03:32:51.132Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Suppress the white arrow for the stock square cursor
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T03:32:29.881Z, excerpt_hash=sha256:5bbc36ef53e83df6d311c68f7d8fda449cd72cd83e32716df2682a7b1dfb93e2
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160329-T2QV5W/blueprint/resolved-snapshot.json
+    - old_digest: 07c1fe620062aecb6dc3244323c3e9af21f6e79132491ab4c14ec9b9ece3789b
+    - current_digest: 07c1fe620062aecb6dc3244323c3e9af21f6e79132491ab4c14ec9b9ece3789b
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160329-T2QV5W
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612160329-T2QV5W --result verified-202612160329-T2QV5W --commit feafa939f7228e8ed60f4c2d6937c628acfa9201
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -227,6 +276,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-16T03:32:51.132Z — VERIFY — ok
+
+By: CODER
+
+Note: Suppress the white arrow for the stock square cursor
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T03:32:29.881Z, excerpt_hash=sha256:5bbc36ef53e83df6d311c68f7d8fda449cd72cd83e32716df2682a7b1dfb93e2
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160329-T2QV5W/blueprint/resolved-snapshot.json
+- old_digest: 07c1fe620062aecb6dc3244323c3e9af21f6e79132491ab4c14ec9b9ece3789b
+- current_digest: 07c1fe620062aecb6dc3244323c3e9af21f6e79132491ab4c14ec9b9ece3789b
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160329-T2QV5W
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612160329-T2QV5W --result verified-202612160329-T2QV5W --commit feafa939f7228e8ed60f4c2d6937c628acfa9201
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
