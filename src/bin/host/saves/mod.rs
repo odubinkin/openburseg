@@ -48,27 +48,38 @@ pub(crate) fn load(assets: &GameAssets, id: u64) -> Option<Snapshot> {
     Snapshot::decode(assets, &store::read(id)?)
 }
 
+/// Write a snapshot with a timestamp newer than the current saves.
+/// - `snapshot` Mission state to store.
+/// Returns whether the record was written.
+fn persist(snapshot: &Snapshot) -> bool {
+    let id = store::now().max(
+        store::ids()
+            .into_iter()
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1),
+    );
+    snapshot
+        .encode(id)
+        .is_some_and(|bytes| store::write(id, &bytes))
+}
+
 impl Host {
-    /// Capture the paused battlefield and report the storage result in the menu.
-    pub(super) fn save_game(&mut self) {
-        let snapshot = Snapshot {
+    /// Returns the game state used by manual saves and campaign checkpoints.
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
             simulation: self.simulation.clone(),
-            control: self.control.clone(),
+            control: self.control,
             camera: self.camera,
             navigation: self.navigation.clone(),
             tick: self.tick,
             selection: self.selection,
-        };
-        let id = store::now().max(
-            store::ids()
-                .into_iter()
-                .max()
-                .unwrap_or(0)
-                .saturating_add(1),
-        );
-        let saved = snapshot
-            .encode(id)
-            .is_some_and(|bytes| store::write(id, &bytes));
+        }
+    }
+
+    /// Capture the paused battlefield and report the storage result in the menu.
+    pub(super) fn save_game(&mut self) {
+        let saved = persist(&self.snapshot());
         let menu = self.pause_menu.as_mut().unwrap();
         if saved {
             menu.saves = entries();
@@ -76,14 +87,36 @@ impl Host {
         menu.message = Some(if saved { "GAME SAVED" } else { "SAVE FAILED" });
     }
 
-    /// Restore the paused input pass and rebuild the battlefield display.
+    /// Record the next mission as soon as the current mission is won.
+    pub(super) fn autosave_victory(&self) {
+        if self.simulation.next_victory_stage().is_some() && !persist(&self.snapshot()) {
+            eprintln!("OpenBurseg: could not save the next mission");
+        }
+    }
+
+    /// Restore a paused battlefield or open the briefing after a campaign victory.
     /// - `snapshot` Decoded mission to resume.
     /// Returns whether the mission resumed.
     pub(super) fn restore(&mut self, mut snapshot: Snapshot) -> bool {
         snapshot.simulation.take_sound_commands();
-        if !snapshot.simulation.resume_pause(&self.assets) {
-            return false;
-        }
+        let briefing = match snapshot.simulation.next_victory_stage() {
+            Some(stage) => {
+                let house = snapshot.simulation.world().mission.house;
+                match BriefingFlow::begin_campaign(&self.assets, &mut snapshot.simulation, house, stage) {
+                    Ok(flow) => Some(flow),
+                    Err(error) => {
+                        eprintln!("OpenBurseg: could not restore the next mission: {error}");
+                        return false;
+                    }
+                }
+            }
+            None => {
+                if !snapshot.simulation.resume_pause(&self.assets) {
+                    return false;
+                }
+                None
+            }
+        };
         self.audio.reset();
         self.audio
             .accept(openburseg::audio::dispatch::Command::SetMode(
@@ -98,7 +131,7 @@ impl Host {
         self.cold_entry = false;
         self.mission_entry = None;
         self.house_chooser = None;
-        self.briefing_flow = None;
+        self.briefing_flow = briefing;
         self.finale = None;
         self.ending = None;
         self.pause_menu = None;
@@ -133,6 +166,10 @@ impl Host {
             &self.control,
             &self.navigation,
         );
+        if self.briefing_flow.is_some() {
+            self.halted = true;
+            return true;
+        }
         self.halted = finish_input_pass(
             &self.assets,
             &mut self.simulation,

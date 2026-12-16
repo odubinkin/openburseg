@@ -7,6 +7,7 @@ use openburseg::{audio::dispatch::Preferences, mission::House, world::scripts::G
 use std::{pin::pin, task::Poll};
 
 mod frame_recovery;
+mod autosave;
 mod camera_pass;
 mod panel_returns;
 mod pointer;

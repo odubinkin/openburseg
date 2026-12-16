@@ -74,6 +74,9 @@ build the [local web bundle](#browser-build) from the complete pack.
 Use the arrow keys to scroll, WASD or the mouse to move the cursor, Enter
 or left click to confirm, and Backspace or right click to cancel.
 
+A campaign victory automatically saves the next mission if one follows.
+Continue or Load Game opens that mission at its briefing.
+
 Git ignores `rom/`, `assets/` and `target/` at the repository root. Put
 custom export directories under `target/` too. Other paths can expose
 game data to Git, including ROMs with a Markdown-like `.md` extension.

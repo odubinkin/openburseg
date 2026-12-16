@@ -253,12 +253,19 @@ impl MissionSimulation {
     /// Returns the after result.
     pub fn reload_after_result(&self, assets: &GameAssets) -> crate::assets::Result<Self> {
         let stage = self.world.mission.stage;
-        let next = match self.result {
-            MissionOutcome::Defeat => stage,
-            MissionOutcome::Victory if stage < 9 => stage + 1,
-            _ => return Err(crate::assets::AssetError::invalid("no following scenario")),
+        let next = if self.result == MissionOutcome::Defeat {
+            stage
+        } else {
+            self.next_victory_stage()
+                .ok_or_else(|| crate::assets::AssetError::invalid("no following scenario"))?
         };
         self.reload_scenario(assets, self.world.mission.house, next)
+    }
+
+    /// Returns the next campaign stage after a non-final victory.
+    pub fn next_victory_stage(&self) -> Option<u8> {
+        let stage = self.world.mission.stage;
+        (self.result == MissionOutcome::Victory && stage < 9).then(|| stage + 1)
     }
 
     /// The pause restart and campaign-code paths share the normal named

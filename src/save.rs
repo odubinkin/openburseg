@@ -203,7 +203,7 @@ use crate::{
 };
 use std::io::{Read, Write};
 
-/// A snapshot taken at the settings boundary before the input pass completes.
+/// Mission state captured at the settings boundary or after a victory.
 #[derive(save_derive::Save)]
 pub struct Snapshot {
     /// World, script contexts, random stream and scheduler clocks.
@@ -220,8 +220,10 @@ pub struct Snapshot {
     pub selection: usize,
 }
 
-/// File signature and positional schema revision.
-const MAGIC: &[u8; 4] = b"OBS1";
+/// File signature for manual saves taken while paused.
+const PAUSED_MAGIC: &[u8; 4] = b"OBS1";
+/// File signature for checkpoints whose header names the next mission.
+const CHECKPOINT_MAGIC: &[u8; 4] = b"OBS2";
 /// Upper bound for both stored and inflated snapshots.
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 
@@ -291,7 +293,8 @@ impl Entry {
     /// Returns a checked header for a supported save.
     /// - `bytes` Complete encoded record.
     pub fn inspect(bytes: &[u8]) -> Option<Self> {
-        if bytes.len() > MAX_BYTES || !bytes.starts_with(MAGIC) {
+        let checkpoint = bytes.starts_with(CHECKPOINT_MAGIC);
+        if bytes.len() > MAX_BYTES || !(checkpoint || bytes.starts_with(PAUSED_MAGIC)) {
             return None;
         }
         let (data, check) = bytes.split_last_chunk::<4>()?;
@@ -304,7 +307,8 @@ impl Entry {
             house: House::read(&mut input)?,
             stage: u8::read(&mut input)?,
         };
-        (entry.house.id() < 3 && (1..=9).contains(&entry.stage) && !input.is_empty())
+        let first_stage = if checkpoint { 2 } else { 1 };
+        (entry.house.id() < 3 && (first_stage..=9).contains(&entry.stage) && !input.is_empty())
             .then_some(entry)
     }
 }
@@ -312,11 +316,15 @@ impl Snapshot {
     /// Returns a compressed snapshot with a checksum if it fits.
     /// - `millis` Creation time in Unix milliseconds.
     pub fn encode(&self, millis: u64) -> Option<Vec<u8>> {
-        let mut data = MAGIC.to_vec();
-        millis.write(&mut data);
         let mission = &self.simulation.world().mission;
+        let (magic, stage) = match self.simulation.next_victory_stage() {
+            Some(stage) => (CHECKPOINT_MAGIC, stage),
+            None => (PAUSED_MAGIC, mission.stage),
+        };
+        let mut data = magic.to_vec();
+        millis.write(&mut data);
         mission.house.write(&mut data);
-        mission.stage.write(&mut data);
+        stage.write(&mut data);
         let mut raw = Vec::new();
         self.write(&mut raw);
         if raw.len() > MAX_BYTES {
@@ -333,6 +341,7 @@ impl Snapshot {
     /// - `bytes` Complete encoded record.
     pub fn decode(assets: &GameAssets, bytes: &[u8]) -> Option<Self> {
         let entry = Entry::inspect(bytes)?;
+        let checkpoint = bytes.starts_with(CHECKPOINT_MAGIC);
         let mut raw = Vec::new();
         flate2::read::ZlibDecoder::new(&bytes[14..bytes.len() - 4])
             .take(MAX_BYTES as u64 + 1)
@@ -343,7 +352,17 @@ impl Snapshot {
         }
         let mut input = raw.as_slice();
         let snapshot = Self::read(&mut input)?;
-        let mission = MissionDefinition::from_assets(assets, entry.house, entry.stage).ok()?;
+        let following = snapshot.simulation.next_victory_stage();
+        if checkpoint {
+            if following != Some(entry.stage) {
+                return None;
+            }
+            MissionDefinition::from_assets(assets, entry.house, entry.stage).ok()?;
+        } else if following.is_some() {
+            return None;
+        }
+        let saved_stage = entry.stage - u8::from(checkpoint);
+        let mission = MissionDefinition::from_assets(assets, entry.house, saved_stage).ok()?;
         if !input.is_empty() || snapshot.simulation.world().mission != mission {
             return None;
         }

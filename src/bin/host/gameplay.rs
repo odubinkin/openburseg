@@ -624,6 +624,7 @@ impl Host {
             return FrameFlow::Next;
         }
         if self.simulation.outcome() != openburseg::world::economy::MissionOutcome::Running {
+            self.autosave_victory();
             match CampaignEnding::begin_at_with_control(
                 &self.assets,
                 &mut self.simulation,
