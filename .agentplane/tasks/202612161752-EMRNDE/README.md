@@ -4,7 +4,7 @@ title: "Rendering 08 - Scale HUD and expose display settings"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 4
+revision: 7
 origin:
   system: "manual"
 depends_on:
@@ -21,11 +21,27 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T18:20:11.583Z"
+  updated_by: "CODER"
+  note: "Desktop and WebGL changed HUD scale without changing world pixels. Radar edge, focus, restore and replay tests passed."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T18:20:12.860Z"
+  updated_by: "EVALUATOR"
+  note: "Desktop and WebGL changed HUD scale without changing world pixels. Radar edge, focus, restore and replay tests passed."
+  evaluated_sha: "6f098bef92671556d21342a627e1f2ef579bfe97"
+  blueprint_digest: "91c4eb7ae8903af35ab54dc90d1eb5a801b5f97a4744ff6578110f47c72e8576"
+  evidence_refs:
+    - ".agentplane/tasks/202612161752-EMRNDE/README.md"
+    - ".agentplane/tasks/202612161752-EMRNDE/quality/20261216-182012860-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612161752-EMRNDE/quality/20261216-182012860-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612161752-EMRNDE/quality/20261216-182012860-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612161752-EMRNDE/blueprint/resolved-snapshot.json"
+    - "src/bin/host/renderer/video.rs"
+  findings:
+    - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 8."
 commit: null
 comments:
   -
@@ -39,8 +55,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Implement and validate Scale HUD and expose display settings with synthetic resources."
+  -
+    type: "verify"
+    at: "2026-12-16T18:20:11.583Z"
+    author: "CODER"
+    state: "ok"
+    note: "Desktop and WebGL changed HUD scale without changing world pixels. Radar edge, focus, restore and replay tests passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T18:16:37.932Z"
+doc_updated_at: "2026-12-16T18:20:11.631Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 08. Check radar, independent scaling, focus, saves and paused switching. Preserve data-free distribution."
 sections:
@@ -61,11 +83,55 @@ sections:
     3. Check radar, independent scaling, focus, saves and paused switching per block 8 of docs/specs/refactoring-03.md. Record measured coverage and failures separately.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T18:20:11.583Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Desktop and WebGL changed HUD scale without changing world pixels. Radar edge, focus, restore and replay tests passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T18:20:11.225Z, excerpt_hash=sha256:a4a327683e4df2e38bc5cb7490b836d6ecb149e02a7ca7bb5de33c5d9035861b
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161752-EMRNDE/blueprint/resolved-snapshot.json
+    - old_digest: 91c4eb7ae8903af35ab54dc90d1eb5a801b5f97a4744ff6578110f47c72e8576
+    - current_digest: 91c4eb7ae8903af35ab54dc90d1eb5a801b5f97a4744ff6578110f47c72e8576
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161752-EMRNDE
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612161752-EMRNDE
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: |-
+    Command: python3 -B tools/provenance.py public
+    Result: pass
+    Evidence: source inventory and staged review
+    Scope: data-free distribution
+
+    Command: cargo test --locked -p openburseg --lib scheduler::replay_tests
+    Result: pass
+    Evidence: deterministic replay and fault checks
+    Scope: scheduler, audio and publication history
+
+    Command: target/cargo/release/examples/render_audit && node tools/render_audit.cjs target/linux-coverage/vendor/miniquad-0.4.11/js/gl.js
+    Result: pass
+    Scope: macOS desktop and Chromium WebGL release synthetic workload
+    Evidence: Two distinct UI scales with identical world targets. Compared aligned world against software excluding relocated UI. Three layout tests, eight replay tests and 32 host tests passed. Physical controller operation not verified independently.
 id_source: "generated"
 ---
 ## Summary
@@ -94,6 +160,36 @@ Implement docs/specs/refactoring-03.md block 08. Check radar, independent scalin
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T18:20:11.583Z — VERIFY — ok
+
+By: CODER
+
+Note: Desktop and WebGL changed HUD scale without changing world pixels. Radar edge, focus, restore and replay tests passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T18:20:11.225Z, excerpt_hash=sha256:a4a327683e4df2e38bc5cb7490b836d6ecb149e02a7ca7bb5de33c5d9035861b
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161752-EMRNDE/blueprint/resolved-snapshot.json
+- old_digest: 91c4eb7ae8903af35ab54dc90d1eb5a801b5f97a4744ff6578110f47c72e8576
+- current_digest: 91c4eb7ae8903af35ab54dc90d1eb5a801b5f97a4744ff6578110f47c72e8576
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161752-EMRNDE
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612161752-EMRNDE
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -102,3 +198,18 @@ Implement docs/specs/refactoring-03.md block 08. Check radar, independent scalin
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+Command: python3 -B tools/provenance.py public
+Result: pass
+Evidence: source inventory and staged review
+Scope: data-free distribution
+
+Command: cargo test --locked -p openburseg --lib scheduler::replay_tests
+Result: pass
+Evidence: deterministic replay and fault checks
+Scope: scheduler, audio and publication history
+
+Command: target/cargo/release/examples/render_audit && node tools/render_audit.cjs target/linux-coverage/vendor/miniquad-0.4.11/js/gl.js
+Result: pass
+Scope: macOS desktop and Chromium WebGL release synthetic workload
+Evidence: Two distinct UI scales with identical world targets. Compared aligned world against software excluding relocated UI. Three layout tests, eight replay tests and 32 host tests passed. Physical controller operation not verified independently.
