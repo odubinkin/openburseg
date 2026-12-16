@@ -619,7 +619,7 @@ impl LiveAssets {
                     icon: 340 + i as u16 % 12,
                 })
                 .collect(),
-            credit: crate::test_fixtures::tiles(147, 10).bytes,
+            credit: crate::test_fixtures::tiles(147, 11).bytes,
             minus: vec![0x29; 32],
             fills: [0x55555555; 8],
             edges: [0x66666666; 8],

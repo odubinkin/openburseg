@@ -534,3 +534,6 @@ mod tests;
 
 #[cfg(test)]
 mod gameplay_tests;
+
+#[cfg(test)]
+mod replay_tests;
