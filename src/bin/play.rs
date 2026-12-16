@@ -12,6 +12,9 @@ use openburseg::{
 #[cfg(all(test, not(target_arch = "wasm32")))]
 use openburseg::presentation::live::{HEIGHT, WIDTH};
 
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "host/app_icon.rs"]
+mod app_icon;
 mod audio_output;
 mod frame_clock;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -39,6 +42,8 @@ fn config() -> Conf {
         window_height: 672,
         high_dpi: true,
         window_resizable: true,
+        #[cfg(not(target_arch = "wasm32"))]
+        icon: app_icon::load(),
         ..Default::default()
     }
 }
@@ -153,6 +158,24 @@ mod tests {
         assert_eq!(window.window_width as usize, WIDTH * 3);
         assert_eq!(window.window_height as usize, HEIGHT * 3);
         assert!(window.high_dpi && window.window_resizable);
+    }
+
+    #[test]
+    fn native_window_uses_the_sand_horizon_icon() {
+        let icon = config().icon.expect("OpenBurseg has an application icon");
+        for (pixels, side) in [
+            (&icon.small[..], 16),
+            (&icon.medium[..], 32),
+            (&icon.big[..], 64),
+        ] {
+            let at = |x: usize, y: usize| {
+                let offset = (y * side + x) * 4;
+                &pixels[offset..offset + 4]
+            };
+            assert_eq!(at(0, 0), &[13, 1, 37, 255]);
+            assert_eq!(at(side * 5 / 16, side * 5 / 16), &[251, 182, 29, 255]);
+            assert_eq!(at(side * 11 / 16, side * 10 / 16), &[250, 161, 79, 255]);
+        }
     }
 
     #[test]

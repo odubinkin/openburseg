@@ -4,7 +4,7 @@ title: "Use the pixel dune artwork as the desktop application icon"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -16,14 +16,35 @@ verify:
   - "python3 tools/test_coverage.py public --offline --browser"
 plan_approval:
   state: "approved"
-  updated_at: "2026-12-16T12:24:27.004Z"
+  updated_at: "2026-12-16T12:27:29.991Z"
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T12:29:01.081Z"
+  updated_by: "CODER"
+  note: |-
+    Command: git diff --check
+    Result: pass
+    Evidence: no whitespace errors in the implementation or documentation diff.
+    Scope: native configuration, PNG loader, and source archive documentation.
+
+    Command: cargo run --locked --offline -p openburseg-source-check
+    Result: pass
+    Evidence: checked 651 project paths and 239 production Rust files.
+    Scope: source inventory and Rustdoc requirements.
+
+    Command: python3 tools/test_coverage.py public --offline --browser
+    Result: pass
+    Evidence: native application icon and optional-file tests passed, along with public provenance, Rust tests, and Chromium package smoke checks. The log is target/app-icon-M3E9W2-public.log.
+    Scope: native configuration and browser build compatibility.
+
+    Command: cargo test --locked --offline -p openburseg --features graphical --test check_cli native_graphical_entry_reports_missing_assets_and_returns -- --ignored --exact
+    Result: pass
+    Evidence: the macOS graphical process launched and handled the deliberately missing game data normally.
+    Scope: native application entry point.
+
+    Visual check: reviewed 16, 32, and 64 pixel center-sampled previews. All three preserve the amber sun, orange dune silhouettes, and dark backdrop. The standalone PNG is 64 by 64 RGB.
   attempts: 0
 commit: null
 comments:
@@ -38,30 +59,110 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: convert the approved pixel dune artwork and configure the native window and Dock icon."
+  -
+    type: "verify"
+    at: "2026-12-16T12:29:01.081Z"
+    author: "CODER"
+    state: "ok"
+    note: |-
+      Command: git diff --check
+      Result: pass
+      Evidence: no whitespace errors in the implementation or documentation diff.
+      Scope: native configuration, PNG loader, and source archive documentation.
+
+      Command: cargo run --locked --offline -p openburseg-source-check
+      Result: pass
+      Evidence: checked 651 project paths and 239 production Rust files.
+      Scope: source inventory and Rustdoc requirements.
+
+      Command: python3 tools/test_coverage.py public --offline --browser
+      Result: pass
+      Evidence: native application icon and optional-file tests passed, along with public provenance, Rust tests, and Chromium package smoke checks. The log is target/app-icon-M3E9W2-public.log.
+      Scope: native configuration and browser build compatibility.
+
+      Command: cargo test --locked --offline -p openburseg --features graphical --test check_cli native_graphical_entry_reports_missing_assets_and_returns -- --ignored --exact
+      Result: pass
+      Evidence: the macOS graphical process launched and handled the deliberately missing game data normally.
+      Scope: native application entry point.
+
+      Visual check: reviewed 16, 32, and 64 pixel center-sampled previews. All three preserve the amber sun, orange dune silhouettes, and dark backdrop. The standalone PNG is 64 by 64 RGB.
 doc_version: 3
-doc_updated_at: "2026-12-16T12:24:31.244Z"
+doc_updated_at: "2026-12-16T12:29:01.132Z"
 doc_updated_by: "CODER"
 description: "Convert the approved Sand Horizon ImageGen artwork to a small source-form pixel asset and use it in the native graphics configuration without game data or new dependencies."
 sections:
   Summary: "Use the approved pixel-art Sand Horizon image as the OpenBurseg desktop application icon."
   Scope: |-
-    - Native graphical startup and its configuration test.
-    - The pixel grid and palette derived from the approved, original ImageGen preview.
-    - Browser branding, packaging, game assets, and dependency changes are outside this task.
+    - Keep the approved original pixel artwork in a standalone PNG in the branding directory.
+    - Load the PNG at native graphical startup, from beside a packaged executable or from the source checkout for Cargo builds. The icon is optional at runtime.
+    - Include the PNG in documented source archives and record its provenance. Browser branding, game assets, and dependency changes are outside this task.
   Plan: |-
-    1. Sample the approved preview into a small, visually inspectable palette-indexed raster and derive 16, 32, and 64 pixel RGBA variants.
-    2. Set the native window configuration icon and exercise it through the existing native window test.
-    3. Validate the visual output at each size, run the public suite and source checks offline, and commit the verified change.
+    1. Save the approved pixel artwork as a 64 by 64 PNG in the project branding directory.
+    2. Decode that file with the existing graphics dependency at native startup and supply the three platform icon sizes. Allow startup if the optional PNG is unavailable.
+    3. Document the asset and source archive entry, run the offline checks, and commit the verified change.
   Verify Steps: |-
     1. Compare the derived 16, 32, and 64 pixel images to the approved preview. Expect the amber sun and two dune ridges over the dark background to remain recognizable in all three.
     2. Run `cargo run --locked --offline -p openburseg-source-check`. Expect source and Rustdoc checks to pass.
-    3. Run `python3 tools/test_coverage.py public --offline --browser`. Expect the native configuration test, public provenance checks, Rust suite, and browser smoke checks to pass.
-    4. Run `git diff --check`. Expect no whitespace errors and review the scoped diff before committing.
+    3. Run `python3 tools/test_coverage.py public --offline --browser`. Expect the native PNG configuration and optional-icon tests, public provenance checks, Rust suite, and browser smoke checks to pass.
+    4. Run `git diff --check`. Expect no whitespace errors and review the scoped diff and asset before committing.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T12:29:01.081Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Command: git diff --check
+    Result: pass
+    Evidence: no whitespace errors in the implementation or documentation diff.
+    Scope: native configuration, PNG loader, and source archive documentation.
+
+    Command: cargo run --locked --offline -p openburseg-source-check
+    Result: pass
+    Evidence: checked 651 project paths and 239 production Rust files.
+    Scope: source inventory and Rustdoc requirements.
+
+    Command: python3 tools/test_coverage.py public --offline --browser
+    Result: pass
+    Evidence: native application icon and optional-file tests passed, along with public provenance, Rust tests, and Chromium package smoke checks. The log is target/app-icon-M3E9W2-public.log.
+    Scope: native configuration and browser build compatibility.
+
+    Command: cargo test --locked --offline -p openburseg --features graphical --test check_cli native_graphical_entry_reports_missing_assets_and_returns -- --ignored --exact
+    Result: pass
+    Evidence: the macOS graphical process launched and handled the deliberately missing game data normally.
+    Scope: native application entry point.
+
+    Visual check: reviewed 16, 32, and 64 pixel center-sampled previews. All three preserve the amber sun, orange dune silhouettes, and dark backdrop. The standalone PNG is 64 by 64 RGB.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:27:29.631Z, excerpt_hash=sha256:b6484a20020830ee42025b4ee785feb51d82dde169ba72acd9e7ca1ce41f06f9
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161224-M3E9W2/blueprint/resolved-snapshot.json
+    - old_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+    - current_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161224-M3E9W2
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612161224-M3E9W2
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the implementation commit to restore the previous window icon, then rerun public verification."
-  Findings: ""
+  Findings: |-
+    - Observation: The first public build of the superseded in-code version found Cargo auto-discovery treated a top-level helper in src/bin as a separate executable.
+      Impact: That implementation attempt did not compile.
+      Resolution: The user requested a standalone asset. Keep the PNG in branding and the loader in the existing graphical host module tree; rerun the full public checks.
 id_source: "generated"
 ---
 ## Summary
@@ -70,26 +171,76 @@ Use the approved pixel-art Sand Horizon image as the OpenBurseg desktop applicat
 
 ## Scope
 
-- Native graphical startup and its configuration test.
-- The pixel grid and palette derived from the approved, original ImageGen preview.
-- Browser branding, packaging, game assets, and dependency changes are outside this task.
+- Keep the approved original pixel artwork in a standalone PNG in the branding directory.
+- Load the PNG at native graphical startup, from beside a packaged executable or from the source checkout for Cargo builds. The icon is optional at runtime.
+- Include the PNG in documented source archives and record its provenance. Browser branding, game assets, and dependency changes are outside this task.
 
 ## Plan
 
-1. Sample the approved preview into a small, visually inspectable palette-indexed raster and derive 16, 32, and 64 pixel RGBA variants.
-2. Set the native window configuration icon and exercise it through the existing native window test.
-3. Validate the visual output at each size, run the public suite and source checks offline, and commit the verified change.
+1. Save the approved pixel artwork as a 64 by 64 PNG in the project branding directory.
+2. Decode that file with the existing graphics dependency at native startup and supply the three platform icon sizes. Allow startup if the optional PNG is unavailable.
+3. Document the asset and source archive entry, run the offline checks, and commit the verified change.
 
 ## Verify Steps
 
 1. Compare the derived 16, 32, and 64 pixel images to the approved preview. Expect the amber sun and two dune ridges over the dark background to remain recognizable in all three.
 2. Run `cargo run --locked --offline -p openburseg-source-check`. Expect source and Rustdoc checks to pass.
-3. Run `python3 tools/test_coverage.py public --offline --browser`. Expect the native configuration test, public provenance checks, Rust suite, and browser smoke checks to pass.
-4. Run `git diff --check`. Expect no whitespace errors and review the scoped diff before committing.
+3. Run `python3 tools/test_coverage.py public --offline --browser`. Expect the native PNG configuration and optional-icon tests, public provenance checks, Rust suite, and browser smoke checks to pass.
+4. Run `git diff --check`. Expect no whitespace errors and review the scoped diff and asset before committing.
 
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T12:29:01.081Z — VERIFY — ok
+
+By: CODER
+
+Note: Command: git diff --check
+Result: pass
+Evidence: no whitespace errors in the implementation or documentation diff.
+Scope: native configuration, PNG loader, and source archive documentation.
+
+Command: cargo run --locked --offline -p openburseg-source-check
+Result: pass
+Evidence: checked 651 project paths and 239 production Rust files.
+Scope: source inventory and Rustdoc requirements.
+
+Command: python3 tools/test_coverage.py public --offline --browser
+Result: pass
+Evidence: native application icon and optional-file tests passed, along with public provenance, Rust tests, and Chromium package smoke checks. The log is target/app-icon-M3E9W2-public.log.
+Scope: native configuration and browser build compatibility.
+
+Command: cargo test --locked --offline -p openburseg --features graphical --test check_cli native_graphical_entry_reports_missing_assets_and_returns -- --ignored --exact
+Result: pass
+Evidence: the macOS graphical process launched and handled the deliberately missing game data normally.
+Scope: native application entry point.
+
+Visual check: reviewed 16, 32, and 64 pixel center-sampled previews. All three preserve the amber sun, orange dune silhouettes, and dark backdrop. The standalone PNG is 64 by 64 RGB.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T12:27:29.631Z, excerpt_hash=sha256:b6484a20020830ee42025b4ee785feb51d82dde169ba72acd9e7ca1ce41f06f9
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161224-M3E9W2/blueprint/resolved-snapshot.json
+- old_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+- current_digest: 2e141f6de074387fab6b3f8a6bab21cc7fd30ce218cb0fdb151a0a096c382fcc
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161224-M3E9W2
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612161224-M3E9W2
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -97,3 +248,7 @@ Use the approved pixel-art Sand Horizon image as the OpenBurseg desktop applicat
 Revert the implementation commit to restore the previous window icon, then rerun public verification.
 
 ## Findings
+
+- Observation: The first public build of the superseded in-code version found Cargo auto-discovery treated a top-level helper in src/bin as a separate executable.
+  Impact: That implementation attempt did not compile.
+  Resolution: The user requested a standalone asset. Keep the PNG in branding and the loader in the existing graphical host module tree; rerun the full public checks.
