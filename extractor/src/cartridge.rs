@@ -5,6 +5,41 @@ use std::{fmt, fs::File, io::Read, path::Path};
 /// Required size of a raw cartridge dump in bytes.
 const ROM_BYTES: usize = 1 << 20;
 
+#[cfg(test)]
+pub(crate) fn local_stock_rom() -> Cartridge {
+    use std::path::PathBuf;
+
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let rom = std::env::var_os("OPENBURSEG_TEST_ROM")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("rom/Dune II - The Battle for Arrakis (Europe).md"));
+    Cartridge::load(checkout.join(rom)).unwrap()
+}
+
+#[cfg(test)]
+pub(crate) fn assert_distinct_from_stock(fixtures: impl IntoIterator<Item = Vec<u8>>) {
+    use std::{collections::BTreeMap, fs};
+
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/asset-manifest.tsv");
+    let data = fs::read_to_string(manifest).unwrap();
+    let mut rows = data.lines();
+    assert_eq!(rows.next(), Some("asset\tbytes\tsha256"));
+    let stock: BTreeMap<_, _> = rows
+        .map(|row| {
+            let (name, dimensions) = row.split_once('\t').unwrap();
+            let (size, hash) = dimensions.split_once('\t').unwrap();
+            ((size.parse::<usize>().unwrap(), hash), name)
+        })
+        .collect();
+    assert!(!stock.is_empty());
+    for bytes in fixtures {
+        let hash = sha256_hex(&bytes);
+        if let Some(name) = stock.get(&(bytes.len(), hash.as_str())) {
+            panic!("generated fixture matches stock resource {name}");
+        }
+    }
+}
+
 /// Errors encountered while opening or reading a supported cartridge dump.
 #[derive(Debug)]
 pub enum RomError {
@@ -53,6 +88,11 @@ pub struct Cartridge {
 }
 
 impl Cartridge {
+    #[cfg(test)]
+    pub(crate) fn from_test_bytes(bytes: Vec<u8>) -> Self {
+        Self { bytes }
+    }
+
     /// Read a raw cartridge dump and validate its size and Sega header.
     ///
     /// - `path` Path to the raw 1 MiB cartridge file.

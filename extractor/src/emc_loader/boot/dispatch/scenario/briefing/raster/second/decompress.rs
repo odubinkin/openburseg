@@ -186,6 +186,37 @@ pub fn apply_original_c32_from_rom(
         166,
         "ea40e3cbd512b04b18e883e2bec42647e11e50a53fc936a639eef44b1f79d865",
     )?;
+    decode_c32_stream(
+        rom,
+        ram,
+        source_rom,
+        destination_ram,
+        max_output,
+        original_d0,
+        original_d3,
+    )
+}
+
+/// Expand a C32 token stream after its caller has validated the decoder revision.
+///
+/// - `rom` The cartridge holding the compressed data.
+/// - `ram` The emulated RAM image updated on success.
+/// - `source_rom` The compressed stream offset.
+/// - `destination_ram` The start of the output region in RAM.
+/// - `max_output` The capacity of the output region in bytes.
+/// - `original_d0` The input D0 word reported to the caller.
+/// - `original_d3` The input D3 word subtracted from D0 in the return report.
+///
+/// Returns the consumed source extent, transfer counts and output length.
+fn decode_c32_stream(
+    rom: &Cartridge,
+    ram: &mut GenesisRam,
+    source_rom: usize,
+    destination_ram: u32,
+    max_output: usize,
+    original_d0: u16,
+    original_d3: u16,
+) -> Result<OriginalC32Decode, EmcLoaderError> {
     if max_output == 0 || max_output > crate::ram::RAM_BYTES {
         return Err(EmcLoaderError::Invalid(
             "invalid original 0x0C32 output capacity",
@@ -310,6 +341,71 @@ pub fn apply_original_c32_from_rom(
         original_d0_returned: u32::from(original_d0.wrapping_sub(original_d3)),
         helper_rts_pc: ORIGINAL_DECOMP_RTS_PC,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stream() -> Vec<u8> {
+        let mut stream = vec![0x83];
+        stream.extend_from_slice(b"qV9");
+        stream.extend([0x10, 3]); // Four bytes, three bytes back.
+        stream.extend([0xc1, 1, 0]); // Four bytes beginning at output byte one.
+        stream.extend([0xff, 2, 0, 4, 0]); // Two bytes beginning at output byte four.
+        stream.extend([0xfe, 3, 0, b'Z', 0x80]);
+        stream
+    }
+
+    #[test]
+    fn authored_c32_stream_copies_overlapping_bytes_and_reports_each_token() {
+        let data = stream();
+        let len = data.len();
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        let decoded = decode_c32_stream(
+            &Cartridge::from_test_bytes(data), &mut ram, 0, RAM_START, 32, 3, 5,
+        ).unwrap();
+        assert_eq!(ram.slice(RAM_START, 16).unwrap(), b"qV9qV9qV9qVV9ZZZ");
+        assert_eq!(decoded.destination_bytes_written, 16);
+        assert_eq!(decoded.source_rom_end_exclusive, len);
+        assert_eq!(decoded.original_d0_returned, 65534);
+        assert_eq!(decoded.token_counts, OriginalDecompTokenCounts {
+            short_relative_copies: 1,
+            raw_literals: 1,
+            short_absolute_copies: 1,
+            extended_absolute_copies: 1,
+            repeated_byte_fills: 1,
+            terminators: 1,
+        });
+    }
+
+    #[test]
+    fn c32_rejects_invalid_capacity_truncation_and_expansion_without_committing() {
+        for (data, size, expected) in [
+            (vec![0x80], 0, "output capacity"),
+            (vec![0x84, b'A', b'3'], 32, "outside"),
+            (vec![0x81, b'g', 0xfe, 0, 0, b'Q', 0x80], 32, "output limit"),
+        ] {
+            let mut ram = GenesisRam::zeroed_test_fixture();
+            ram.write(RAM_START, b"unchanged").unwrap();
+            let rom = Cartridge::from_test_bytes(data);
+            let error = decode_c32_stream(&rom, &mut ram, 0, RAM_START, size, 0, 0).unwrap_err();
+            assert!(error.to_string().contains(expected), "{error}");
+            assert_eq!(ram.slice(RAM_START, 9).unwrap(), b"unchanged");
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the local asset manifest to audit authored compressed data"]
+    fn authored_c32_stream_and_decoded_bytes_have_distinct_file_contents() {
+        let data = stream();
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        let decoded = decode_c32_stream(
+            &Cartridge::from_test_bytes(data.clone()), &mut ram, 0, RAM_START, 32, 3, 5,
+        ).unwrap();
+        let output = ram.slice(RAM_START, decoded.destination_bytes_written).unwrap();
+        crate::cartridge::assert_distinct_from_stock([data, output.to_vec()]);
+    }
 }
 
 /// Decode the briefing block at 0x09CF20 into RAM at 0xFF0000 with a

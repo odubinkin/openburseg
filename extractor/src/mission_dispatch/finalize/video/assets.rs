@@ -456,3 +456,125 @@ pub fn original_screen_assets_plan(
     *r = t;
     Ok(result)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cartridge::{assert_distinct_from_stock, local_stock_rom};
+
+    #[test]
+    #[ignore = "requires the local ROM for loader guards and the manifest for generated transfer verification"]
+    fn generated_tile_list_wraps_the_destination_and_snapshots_only_declared_bytes() {
+        let rom = local_stock_rom();
+        let list = 0xff3400;
+        let source = 0xff3500;
+        let payload = (0..68)
+            .map(|i| ((i * 193 + 81) % 251) as u8)
+            .collect::<Vec<_>>();
+        let words = [1u16, 0x00ff, 0x3501, 1, 0x00ff, 0x3521, 0];
+        let records = words
+            .into_iter()
+            .flat_map(u16::to_be_bytes)
+            .collect::<Vec<_>>();
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        ram.write(list, &records).unwrap();
+        ram.write(source, &payload).unwrap();
+        let mut trace = TraceConsumer::default();
+        let plan = run_list(&rom, &mut ram, Some(&mut trace), list, 0xffe9, Some(2)).unwrap();
+        trace.wait(&rom, &mut ram).unwrap();
+        assert_eq!(plan[0].destination, 0xffe9);
+        assert_eq!(plan[1].destination, 0x0009);
+        for (index, upload) in plan.iter().enumerate() {
+            let expected = &payload[index * 32..(index + 1) * 32];
+            assert_eq!(upload.bytes.as_ref(), expected);
+            assert_eq!(trace.transfers[index].payload, expected);
+            assert_eq!(upload.decoded_bytes, None);
+        }
+        assert_distinct_from_stock(
+            plan.iter()
+                .map(|upload| upload.bytes.to_vec())
+                .chain([payload, records]),
+        );
+
+        assert!(matches!(
+            original_tile_list_plan(&rom, &mut ram, list, 0, Some(3)),
+            Err(Error::Invalid(
+                "source tile list count differs from stock caller"
+            ))
+        ));
+        assert!(matches!(
+            original_tile_list_plan(&rom, &mut ram, list, 0, Some(1)),
+            Err(Error::Invalid("unterminated bounded source tile list"))
+        ));
+        ram.write_word(list, 129).unwrap();
+        assert!(matches!(
+            original_tile_list_plan(&rom, &mut ram, list, 0, None),
+            Err(Error::Invalid("tile count outside bounded 128-tile domain"))
+        ));
+        assert!(matches!(
+            original_compressed_upload_plan(&rom, &mut ram, source, 0, 32),
+            Err(Error::Invalid(
+                "compressed upload outside bounded ROM/scratch domain"
+            ))
+        ));
+    }
+
+    #[test]
+    #[ignore = "requires local stock C7D0E screen tables and compressed resources"]
+    fn stock_screen_plans_preserve_cropped_maps_and_trace_transfer_payloads() {
+        let rom = local_stock_rom();
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        assert!(matches!(
+            original_screen_assets_plan(&rom, &mut ram, 15),
+            Err(Error::Invalid("screen selector outside stock table"))
+        ));
+        let mut saw_palette = false;
+        let mut saw_font = false;
+        for selector in 0..15 {
+            let mut logical_ram = ram.clone();
+            let plan = original_screen_assets_plan(&rom, &mut logical_ram, selector).unwrap();
+            saw_palette |= plan.palette.is_some();
+            saw_font |= plan.font.is_some();
+            if matches!(selector, 9 | 11) {
+                assert!(plan.map.iter().any(|piece| {
+                    piece.decoded_bytes == Some(4096) && piece.bytes.len() == 3584
+                }));
+            }
+            let mut trace_ram = ram.clone();
+            let mut trace = TraceConsumer::default();
+            let traced = run_screen(&rom, &mut trace_ram, Some(&mut trace), selector).unwrap();
+            assert!(
+                plan == traced,
+                "screen plans differ for selector {selector}"
+            );
+            let mut remaining = trace.transfers.iter();
+            for piece in plan.tiles.iter().chain(&plan.map).chain(plan.font.iter()) {
+                let source = bus(piece.dma_source()) & !1;
+                let expected = if piece.decoded_bytes.is_none() {
+                    mapped(&rom, &trace_ram, source, piece.bytes.len()).unwrap()
+                } else {
+                    piece.bytes.to_vec()
+                };
+                let mut sent = 0;
+                while sent < expected.len() {
+                    let transfer = remaining
+                        .find(|transfer| {
+                            let from =
+                                u32::from_be_bytes(transfer.descriptor[2..6].try_into().unwrap());
+                            let to =
+                                u16::from_be_bytes(transfer.descriptor[6..8].try_into().unwrap());
+                            (bus(from) & !1) == source + sent as u32
+                                && to == piece.destination.wrapping_add(sent as u16)
+                                && expected[sent..].starts_with(&transfer.payload)
+                        })
+                        .unwrap_or_else(|| {
+                            panic!("selector {selector}, missing upload at {source:#x}+{sent}")
+                        });
+                    sent += transfer.payload.len();
+                }
+            }
+        }
+        assert!(saw_palette);
+        assert!(saw_font);
+    }
+}

@@ -92,6 +92,16 @@ impl TraceConsumer {
     /// Returns the computed index or count, or an error if the operation cannot complete.
     pub fn acknowledge(&mut self, rom: &Cartridge, r: &mut GenesisRam) -> Result<usize, Error> {
         queue::guard_queue(rom)?;
+        self.acknowledge_descriptors(rom, r)
+    }
+
+    /// Capture a bounded descriptor batch after validating the dispatch table.
+    ///
+    /// - `rom` The cartridge containing any ROM-backed transfer payloads.
+    /// - `r` Scratch RAM containing the queue and receiving its new read index.
+    ///
+    /// Returns the number of transfers acknowledged, or an error for an invalid batch.
+    fn acknowledge_descriptors(&mut self, rom: &Cartridge, r: &mut GenesisRam) -> Result<usize, Error> {
         let mut rd = word(r, ORIGINAL_QUEUE_READ_INDEX_RAM)?;
         let wr = word(r, ORIGINAL_QUEUE_WRITE_INDEX_RAM)?;
         if rd >= ORIGINAL_QUEUE_RING_BYTES
@@ -214,4 +224,68 @@ fn submit(
     }
     submit_original_descriptor_ram(rom, r, mode, control, source, 0)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_queue_does_not_acknowledge_a_partially_decoded_batch() {
+        let rom = Cartridge::from_test_bytes(Vec::new());
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        let mut sink = TraceConsumer::default();
+        let last = ORIGINAL_QUEUE_RING_BYTES - ORIGINAL_QUEUE_ENTRY_BYTES;
+        let valid = queue::Descriptor { mode: 0x0300, source: 0x4872, destination: 0x4211, count: 19 };
+        let invalid = queue::Descriptor { count: 0, ..valid };
+        ram.write_word(ORIGINAL_QUEUE_READ_INDEX_RAM, last).unwrap();
+        ram.write_word(ORIGINAL_QUEUE_WRITE_INDEX_RAM, 10).unwrap();
+        ram.write(ORIGINAL_QUEUE_DESCRIPTOR_RAM + u32::from(last), &valid.encode()).unwrap();
+        ram.write(ORIGINAL_QUEUE_DESCRIPTOR_RAM, &invalid.encode()).unwrap();
+        let saved = ram.clone();
+        assert_eq!(sink.acknowledge_descriptors(&rom, &mut ram), Err(Error::Invalid("unsupported DMA count")));
+        assert_eq!(ram, saved);
+        assert!(sink.batches.is_empty());
+        assert!(sink.transfers.is_empty());
+
+        ram.write(ORIGINAL_QUEUE_DESCRIPTOR_RAM, &valid.encode()).unwrap();
+        assert_eq!(sink.acknowledge_descriptors(&rom, &mut ram), Ok(2));
+        assert_eq!(sink.batches[0].transfers, 0..2);
+        assert!(!sink.batches[0].display_enabled);
+        assert_eq!(sink.acknowledge_descriptors(&rom, &mut ram), Ok(0));
+        assert_eq!(sink.batches.len(), 1);
+
+        ram.write_word(ORIGINAL_QUEUE_READ_INDEX_RAM, 1).unwrap();
+        assert_eq!(sink.acknowledge_descriptors(&rom, &mut ram), Err(Error::Invalid("invalid VDP ring indices")));
+        assert_eq!(sink.service_wait(&rom, &mut ram, 0), Err(Error::Invalid("FE4 latch changed before acknowledgment")));
+        assert!(submit(&rom, &mut ram, 0, 0, 0).is_err());
+    }
+
+    #[test]
+    #[ignore = "requires the locally supplied stock ROM to validate queue and wait routines and the manifest to audit fixture bytes"]
+    fn trace_wait_consumes_generated_transfers_and_clears_both_indices() {
+        use crate::cartridge::{assert_distinct_from_stock, local_stock_rom};
+
+        let rom = local_stock_rom();
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        let mut sink = TraceConsumer::default();
+        let payload = [0x23, 0x89, 0x12, 0xbe];
+        ram.write(0xff3100, &payload).unwrap();
+        ram.write_word(0xffe00c, 0x40).unwrap();
+        sink.wait(&rom, &mut ram).unwrap();
+        assert_eq!(sink.waits, 1);
+        assert!(sink.batches.is_empty());
+        submit(&rom, &mut ram, 0x0100, 0x1374_0002, 0xff3101).unwrap();
+        submit(&rom, &mut ram, 0x0300, 0x3218_0017, 0x8f47).unwrap();
+        assert_eq!(word(&ram, ORIGINAL_QUEUE_WRITE_INDEX_RAM).unwrap(), 20);
+        sink.wait(&rom, &mut ram).unwrap();
+        assert_eq!(sink.waits, 2);
+        assert_eq!(sink.batches, [TransferBatch { transfers: 0..2, display_enabled: true }]);
+        assert_eq!(sink.transfers[0].payload, payload);
+        assert_eq!(sink.transfers[1].kind, TransferKind::Fill { seed: 0x8f47 });
+        assert!(sink.transfers[1].payload.is_empty());
+        assert_eq!(word(&ram, ORIGINAL_QUEUE_READ_INDEX_RAM).unwrap(), 0);
+        assert_eq!(word(&ram, ORIGINAL_QUEUE_WRITE_INDEX_RAM).unwrap(), 0);
+        assert_distinct_from_stock(sink.transfers.iter().map(|t| t.descriptor.to_vec()).chain([payload.to_vec()]));
+    }
 }

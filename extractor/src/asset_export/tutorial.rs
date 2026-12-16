@@ -413,3 +413,105 @@ pub(super) fn extract(rom: &Cartridge, out: &mut Files) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const POINTER_TABLE: usize = 0x4190e;
+    const HANDLER_TABLE: usize = 0x4192e;
+    const SCRIPT: usize = 0x41bb0;
+    const PALETTE: usize = 0x44000;
+    const CAPTION: &[u8] = b"VIOLET PRACTICE CRATE";
+
+    fn put_word(image: &mut [u8], at: usize, value: u16) {
+        image[at..at + 2].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn put_long(image: &mut [u8], at: usize, value: u32) {
+        image[at..at + 4].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn scene_cartridge() -> Vec<u8> {
+        let mut image = vec![0; PALETTE + 128];
+        for (index, id) in SCENE_IDS.into_iter().enumerate() {
+            put_long(
+                &mut image,
+                POINTER_TABLE + usize::from(id) * 4,
+                (SCRIPT + index * 64) as u32,
+            );
+        }
+        for (opcode, entry) in [(2, 0x41ace), (4, 0x41ae0), (6, 0x419a8), (8, 0x41964)] {
+            put_word(
+                &mut image,
+                HANDLER_TABLE + opcode,
+                (entry - HANDLER_TABLE) as u16,
+            );
+        }
+        for (i, pair) in image[PALETTE..].chunks_exact_mut(2).enumerate() {
+            let color = ((i as u16 * 7 + 19) & 0xeee).to_be_bytes();
+            pair.copy_from_slice(&color);
+        }
+        let mut script = Vec::new();
+        for _ in 0..2 {
+            script.extend_from_slice(&2u16.to_be_bytes());
+            script.extend_from_slice(&(PALETTE as u32).to_be_bytes());
+        }
+        script.extend_from_slice(&4u16.to_be_bytes());
+        script.extend_from_slice(CAPTION);
+        script.resize((script.len() + 2) & !1, 0);
+        let wait = SCRIPT + script.len() + 6;
+        script.extend_from_slice(&6u16.to_be_bytes());
+        script.extend_from_slice(&(wait as u32).to_be_bytes());
+        script.extend([0, 8, 0, 19, 0, 0]);
+        image[SCRIPT..SCRIPT + script.len()].copy_from_slice(&script);
+        image
+    }
+
+    #[test]
+    fn tutorial_translation_deduplicates_palettes_and_resolves_generated_local_jumps() {
+        let rom = Cartridge::from_test_bytes(scene_cartridge());
+        let mut out = Files::default();
+        scenes(&rom, &mut out).unwrap();
+        let expected =
+            format!("{SCENE_HEADER}\npalette 0\npalette 0\ncaption 0\njump 4\nwait 19\nend\n");
+        assert_eq!(out.entries["tutorial/scene-0.txt"], expected.as_bytes());
+        assert_eq!(out.entries["tutorial/captions/00.txt"], CAPTION);
+        let index = format!("{INDEX_HEADER}\npalettes 1\ncaptions 1\n");
+        assert_eq!(out.entries["tutorial/index.txt"], index.as_bytes());
+        assert_eq!(out.entries["tutorial/palettes/00.bin"].len(), 128);
+    }
+
+    #[test]
+    fn tutorial_translation_rejects_invalid_bounds_handlers_palette_and_caption() {
+        let authored = scene_cartridge();
+        for (index, offset, word, message) in [
+            (0, POINTER_TABLE, 0, "invalid tutorial scene bounds"),
+            (1, SCRIPT, 5, "unsupported source tutorial opcode"),
+            (2, HANDLER_TABLE + 2, 5, "unreviewed tutorial handler"),
+            (3, PALETTE, 0x8001, "invalid palette"),
+        ] {
+            let mut image = authored.clone();
+            put_word(&mut image, offset, word);
+            if index == 0 {
+                put_long(&mut image, offset, (SCRIPT + 64) as u32);
+            }
+            let rom = Cartridge::from_test_bytes(image);
+            let error = scenes(&rom, &mut Files::default()).unwrap_err();
+            assert!(error.starts_with(message));
+        }
+        let mut image = authored;
+        image[SCRIPT + 14..SCRIPT + 64].fill(b'Q');
+        let error = scenes(&Cartridge::from_test_bytes(image), &mut Files::default()).unwrap_err();
+        assert_eq!(error, "unterminated source caption");
+    }
+
+    #[test]
+    #[ignore = "requires the local manifest to exclude stock identities from the generated tutorial fixtures"]
+    fn authored_tutorial_resources_have_distinct_file_contents() {
+        let rom = Cartridge::from_test_bytes(scene_cartridge());
+        let mut out = Files::default();
+        scenes(&rom, &mut out).unwrap();
+        crate::cartridge::assert_distinct_from_stock(out.entries.into_values());
+    }
+}

@@ -228,3 +228,98 @@ pub(super) fn begin(
     *ram = trial;
     Ok(progress)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_transfer_publishes_the_first_descriptor_before_waiting_for_room() {
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        let last = ORIGINAL_QUEUE_RING_BYTES - ORIGINAL_QUEUE_ENTRY_BYTES;
+        ram.write_word(ORIGINAL_QUEUE_WRITE_INDEX_RAM, last)
+            .unwrap();
+        ram.write_word(ORIGINAL_QUEUE_READ_INDEX_RAM, 10).unwrap();
+        ram.write_word(ORIGINAL_QUEUE_TICK_RAM, 121).unwrap();
+        let state = State {
+            mode: 0x0210,
+            control: 0x0120_0004,
+            source: 0xffab_fffc,
+            next: last,
+            saved_flag: 0x48,
+            entries: 0,
+            last_descriptor: None,
+            bounded: true,
+        };
+
+        let DescriptorSubmitProgress::Waiting(pending) = advance(&mut ram, state).unwrap() else {
+            panic!("the second descriptor should wait for the consumer");
+        };
+        assert_eq!(pending.latched_tick, 121);
+        assert_eq!(pending.state.entries, 1);
+        assert_eq!(ram.read_word(ORIGINAL_QUEUE_WRITE_INDEX_RAM).unwrap(), 0);
+        assert_eq!(ram.slice(ORIGINAL_QUEUE_FLAG_RAM, 1).unwrap(), &[255]);
+        assert_eq!(
+            ram.slice(ORIGINAL_QUEUE_DESCRIPTOR_RAM + u32::from(last), 10)
+                .unwrap(),
+            &[0x02, 0x10, 0x00, 0xab, 0xff, 0xfc, 0x01, 0x20, 0, 2]
+        );
+        assert_eq!(
+            ram.slice(ORIGINAL_QUEUE_DESCRIPTOR_RAM, 10).unwrap(),
+            &[0; 10]
+        );
+
+        ram.write_word(ORIGINAL_QUEUE_TICK_RAM, 122).unwrap();
+        ram.write_word(ORIGINAL_QUEUE_READ_INDEX_RAM, 20).unwrap();
+        assert_eq!(
+            advance(&mut ram, pending.state).unwrap(),
+            DescriptorSubmitProgress::Returned(DescriptorSubmission {
+                entries: 2,
+                final_index: 10,
+                control: 0x0124_0004,
+                source: 0xffac_0000,
+                last_descriptor: Some(0xffff_e02a),
+            })
+        );
+        assert_eq!(ram.read_word(ORIGINAL_QUEUE_WRITE_INDEX_RAM).unwrap(), 10);
+        assert_eq!(ram.slice(ORIGINAL_QUEUE_FLAG_RAM, 1).unwrap(), &[0x48]);
+        assert_eq!(
+            ram.slice(ORIGINAL_QUEUE_DESCRIPTOR_RAM, 10).unwrap(),
+            &[0x02, 0x10, 0x00, 0xac, 0, 0, 0x01, 0x24, 0, 2]
+        );
+    }
+
+    #[test]
+    fn raw_fill_wraps_the_write_index_without_doubling_its_length() {
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        let last = ORIGINAL_QUEUE_RING_BYTES - ORIGINAL_QUEUE_ENTRY_BYTES;
+        ram.write_word(ORIGINAL_QUEUE_WRITE_INDEX_RAM, last)
+            .unwrap();
+        ram.write_word(ORIGINAL_QUEUE_READ_INDEX_RAM, 20).unwrap();
+        let state = State {
+            mode: 0x0300,
+            control: 0x0055_0015,
+            source: 0xc5_0099,
+            next: last,
+            saved_flag: 5,
+            entries: 0,
+            last_descriptor: None,
+            bounded: false,
+        };
+        assert_eq!(
+            advance(&mut ram, state).unwrap(),
+            DescriptorSubmitProgress::Returned(DescriptorSubmission {
+                entries: 1,
+                final_index: 0,
+                control: 0x0055_0015,
+                source: 0xc5_0099,
+                last_descriptor: Some(0xffff_e02a + u32::from(last)),
+            })
+        );
+        assert_eq!(
+            ram.slice(ORIGINAL_QUEUE_DESCRIPTOR_RAM + u32::from(last), 10)
+                .unwrap(),
+            &[3, 0, 0, 0xc5, 0, 0x99, 0, 0x55, 0, 0x15]
+        );
+    }
+}

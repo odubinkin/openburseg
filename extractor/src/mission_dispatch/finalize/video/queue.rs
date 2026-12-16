@@ -169,3 +169,89 @@ pub(crate) fn guard_queue(rom: &Cartridge) -> Result<(), Error> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PAYLOAD: [u8; 8] = [0x35, 0x42, 0x61, 0x19, 0xc1, 0xc9, 0x27, 0x71];
+    const TABLE: u32 = 0xff2300;
+    const ALIGNED: u32 = 0xff2810;
+
+    fn descriptors() -> [Descriptor; 5] {
+        std::array::from_fn(|class| Descriptor {
+            mode: (class as u16) << 8 | 17,
+            source: match class {
+                0 | 2 => ALIGNED + 1,
+                1 => 3,
+                _ => 0x0103_fa32,
+            },
+            destination: 0x0352,
+            count: if class < 3 { 3 } else { 0x9021 },
+        })
+    }
+
+    #[test]
+    fn receipts_snapshot_aligned_memory_and_leave_device_local_payloads_empty() {
+        let rom = Cartridge::from_test_bytes(PAYLOAD.to_vec());
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        ram.write(ALIGNED, &PAYLOAD).unwrap();
+        let kinds = [
+            TransferKind::Memory { target: MemoryDestination::Vram, aligned_source: ALIGNED },
+            TransferKind::Memory { target: MemoryDestination::Cram, aligned_source: 2 },
+            TransferKind::Memory { target: MemoryDestination::Vsram, aligned_source: ALIGNED },
+            TransferKind::Fill { seed: 0xfa32 },
+            TransferKind::VramCopy { source: 0xfa32 },
+        ];
+        let snapshots = [&PAYLOAD[..6], &PAYLOAD[2..], &PAYLOAD[..6], &[], &[]];
+        for ((descriptor, expected_kind), expected_bytes) in
+            descriptors().into_iter().zip(kinds).zip(snapshots)
+        {
+            let bytes = descriptor.encode();
+            ram.write(TABLE, &bytes).unwrap();
+            let decoded = Descriptor::read(&ram, TABLE).unwrap();
+            assert_eq!(decoded, descriptor);
+            let receipt = decoded.receipt(&rom, &ram).unwrap();
+            assert_eq!(receipt.descriptor, bytes);
+            assert_eq!(receipt.kind, expected_kind);
+            assert_eq!(receipt.payload, expected_bytes);
+        }
+    }
+
+    #[test]
+    fn rejected_descriptors_cannot_capture_a_payload() {
+        let [valid, ..] = descriptors();
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        for (descriptor, reason) in [
+            (Descriptor { mode: 0x0510, ..valid }, "DMA class outside source jump table"),
+            (Descriptor { count: 0, ..valid }, "unsupported DMA count"),
+            (Descriptor { count: 0x8000, ..valid }, "unsupported DMA count"),
+            (
+                Descriptor { mode: 0x0210, source: 0x0100_a000, ..valid },
+                "DMA source outside producer address domain",
+            ),
+        ] {
+            ram.write(TABLE, &descriptor.encode()).unwrap();
+            assert!(matches!(Descriptor::read(&ram, TABLE), Err(Error::Invalid(msg)) if msg == reason));
+        }
+        let invalid_source = Descriptor { source: 0xff_ffff, ..valid };
+        let rom = Cartridge::from_test_bytes(PAYLOAD.to_vec());
+        assert!(invalid_source.receipt(&rom, &ram).is_err());
+        assert!(guard_queue(&rom).is_err());
+    }
+
+    #[test]
+    #[ignore = "requires the locally extracted stock asset manifest to audit fixture bytes"]
+    fn generated_transfer_fixtures_are_distinct_from_stock_resources() {
+        crate::cartridge::assert_distinct_from_stock(
+            descriptors().into_iter().map(|entry| entry.encode().to_vec())
+                .chain([PAYLOAD.to_vec(), PAYLOAD[..6].to_vec(), PAYLOAD[2..].to_vec()]),
+        );
+    }
+
+    #[test]
+    #[ignore = "requires the locally supplied stock European Mega Drive ROM"]
+    fn validates_the_stock_transfer_dispatch_table() {
+        guard_queue(&crate::cartridge::local_stock_rom()).unwrap();
+    }
+}

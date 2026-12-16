@@ -93,3 +93,83 @@ impl EmcModule {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn payload() -> Vec<u8> {
+        let order = [0x0002u16, 0x0000];
+        let code = [0x49, 0x2b, 0x48, 0x01, 0x49, 0x7a, 0x48, 0x01];
+        let mut data = b"FORM\0\0\0\0EMC2ORDR".to_vec();
+        data.extend(u32::try_from(order.len() * 2).unwrap().to_be_bytes());
+        data.extend(order.into_iter().flat_map(u16::to_be_bytes));
+        data.extend(b"DATA");
+        data.extend(u32::try_from(code.len()).unwrap().to_be_bytes());
+        data.extend(code);
+        data.extend([255; 4]);
+        let size = u32::try_from(data.len() - 4).unwrap();
+        data[4..8].copy_from_slice(&size.to_be_bytes());
+        data
+    }
+
+    #[test]
+    fn accepts_a_generated_container_and_rejects_inconsistent_blocks() {
+        let raw = payload();
+        let item = Resource {
+            name: "TEST-FORMAT.emc".into(),
+            directory_offset: 0,
+            name_offset: 0,
+            data_offset: 0,
+            next_payload_offset: Some(raw.len()),
+        };
+        let decoded =
+            EmcModule::from_resource(&Cartridge::from_test_bytes(raw.clone()), &item).unwrap();
+        assert_eq!((decoded.start, decoded.end), (0, raw.len()));
+        assert_eq!(decoded.order, [2, 0]);
+        assert_eq!(decoded.bytecode, &raw[decoded.data_start..decoded.end - 4]);
+
+        for (offset, error) in [
+            (0, "missing EMC FORM signature"),
+            (7, "FORM length does not match EMC child blocks"),
+            (8, "missing EMC2 format signature"),
+            (12, "missing EMC ORDR block"),
+            (19, "invalid EMC order-table length"),
+            (24, "missing EMC DATA block"),
+            (raw.len() - 1, "missing trailing EMC sentinel"),
+        ] {
+            let mut changed = raw.clone();
+            changed[offset] ^= 1;
+            assert!(matches!(
+                EmcModule::from_resource(&Cartridge::from_test_bytes(changed), &item),
+                Err(RomError::Invalid(reason)) if reason == error
+            ));
+        }
+        let rom = Cartridge::from_test_bytes(raw.clone());
+        let mut item = item;
+        item.next_payload_offset = Some(raw.len() - 1);
+        assert!(matches!(
+            EmcModule::from_resource(&rom, &item),
+            Err(RomError::Invalid("EMC container overlaps next resource"))
+        ));
+        item.name = "format.txt".into();
+        assert!(matches!(
+            EmcModule::from_resource(&rom, &item),
+            Err(RomError::Invalid("not an EMC resource"))
+        ));
+        item.name = "cut.emc".into();
+        assert!(matches!(
+            EmcModule::from_resource(
+                &Cartridge::from_test_bytes(raw[..raw.len() - 1].to_vec()),
+                &item
+            ),
+            Err(RomError::OutOfBounds { .. })
+        ));
+    }
+
+    #[test]
+    #[ignore = "requires the locally extracted stock asset manifest to audit fixture bytes"]
+    fn generated_emc_container_is_distinct_from_stock_resources() {
+        crate::cartridge::assert_distinct_from_stock([payload()]);
+    }
+}

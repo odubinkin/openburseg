@@ -66,6 +66,26 @@ fn bad_roms_leave_no_output_or_staging_directory() {
 }
 
 #[test]
+fn reports_a_missing_input_without_creating_output() {
+    let scratch = Scratch::new("missing-rom");
+    let input = scratch.0.join("missing.md");
+    let output = scratch.0.join("output");
+    let expected_error = fs::File::open(&input).unwrap_err();
+    let result = Command::new(EXTRACTOR)
+        .arg(input)
+        .arg(output)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8(result.stderr).unwrap().trim_end(),
+        expected_error.to_string()
+    );
+    assert_eq!(fs::read_dir(&scratch.0).unwrap().count(), 0);
+}
+
+#[test]
 fn rejects_populated_directories_and_files_without_modifying_them() {
     let scratch = Scratch::new("occupied-output");
     let input = scratch.0.join("input.md");

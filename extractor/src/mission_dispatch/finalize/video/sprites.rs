@@ -430,6 +430,23 @@ fn project(
     pool: crate::queue_pool::QueueGeometry,
 ) -> Result<usize, Error> {
     projection_guard(rom)?;
+    project_descriptors(rom, r, head, pool)
+}
+
+/// Resolve a bounded descriptor list after validating the cartridge revision.
+///
+/// - `rom` The cartridge containing any ROM-backed descriptor data.
+/// - `r` The scratch RAM containing the queue and receiving sprite records.
+/// - `head` The short pointer to the first queued node.
+/// - `pool` The geometry used to validate queue pointers.
+///
+/// Returns the number of sprite records committed to RAM, or an error.
+fn project_descriptors(
+    rom: &Cartridge,
+    r: &mut GenesisRam,
+    head: u16,
+    pool: crate::queue_pool::QueueGeometry,
+) -> Result<usize, Error> {
     let mut t = r.clone();
     let mut s = initialize(
         &mut t,
@@ -458,6 +475,154 @@ fn project(
                 *r = t;
                 return Ok(exit.emitted);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::queue_pool::{QueueGeometry, QUEUE_FIRST_NODE};
+
+    const PAYLOAD: u32 = 0xff3000;
+    const DESCRIPTOR: u32 = 0xff3800;
+    const TABLE: u32 = 0xffe428;
+
+    fn sprite_queue(node: u32, pieces: &[[u16; 6]]) -> GenesisRam {
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        ram.write(node, &PAYLOAD.to_be_bytes()).unwrap();
+        ram.write_word(node + 6, 0x1840).unwrap();
+        ram.write(node + 8, &DESCRIPTOR.to_be_bytes()).unwrap();
+        ram.write_word(PAYLOAD, 24).unwrap();
+        ram.write_word(PAYLOAD + 2, 28).unwrap();
+        ram.write_word(DESCRIPTOR, (pieces.len() - 1) as u16)
+            .unwrap();
+        for (index, piece) in pieces.iter().enumerate() {
+            let address = DESCRIPTOR + 2 + index as u32 * 12;
+            for (i, value) in piece.iter().enumerate() {
+                ram.write_word(address + i as u32 * 2, *value).unwrap();
+            }
+        }
+        ram
+    }
+
+    #[test]
+    fn projects_screen_coordinates_culls_pieces_and_terminates_the_link_chain() {
+        let first = QUEUE_FIRST_NODE;
+        let second = first + 16;
+        let mut ram = sprite_queue(
+            second,
+            &[
+                [16, 16, 0, 0x0500, 0x4123, 7],
+                [16, 16, 0, 0, 0x0123, 0x300],
+                [16, 16, 12, 0x0300, 0x0203, 11],
+            ],
+        );
+        ram.write(first + 7, &[128]).unwrap();
+        ram.write_word(first + 14, second as u16).unwrap();
+        let rom = Cartridge::from_test_bytes(Vec::new());
+        assert_eq!(
+            project_descriptors(&rom, &mut ram, first as u16, QueueGeometry::Mission).unwrap(),
+            2
+        );
+        let words =
+            |start| std::array::from_fn::<_, 4, _>(|i| word(&ram, start + 2 * i as u32).unwrap());
+        assert_eq!(words(TABLE), [156, 0x0501, 0x5923, 159]);
+        assert_eq!(words(TABLE + 8), [168, 0x0300, 0x1a03, 163]);
+    }
+
+    #[test]
+    fn caps_the_table_and_records_the_previous_rows_overflow() {
+        let first = QUEUE_FIRST_NODE;
+        let mut ram = sprite_queue(first, &[[8, 8, 0, 0x0500, 0x0047, 3]; 82]);
+        ram.write(0xffe007, &[1]).unwrap();
+        let node = ram.slice(first, 16).unwrap().to_vec();
+        let rom = Cartridge::from_test_bytes(Vec::new());
+        assert_eq!(
+            project_descriptors(&rom, &mut ram, first as u16, QueueGeometry::Mission).unwrap(),
+            80
+        );
+        assert_eq!(word(&ram, TABLE + 78 * 8 + 2).unwrap(), 0x054f);
+        assert_eq!(word(&ram, TABLE + 79 * 8 + 2).unwrap(), 0x0500);
+        assert_eq!(ram.slice(first, 16).unwrap(), &node);
+        assert_eq!(byte(&ram, 0xfff709).unwrap(), 225);
+        assert_eq!(byte(&ram, 0xfff719).unwrap(), 80 - 32);
+        assert_eq!(byte(&ram, 0xfff721).unwrap(), 80 - 16);
+    }
+
+    #[test]
+    fn descriptor_blink_reloads_its_delay_and_toggles_visibility() {
+        let node = QUEUE_FIRST_NODE;
+        let rom = Cartridge::from_test_bytes(Vec::new());
+        let mut ram = GenesisRam::zeroed_test_fixture();
+        ram.write(node + 4, &[1, 3, 0, 0x28]).unwrap();
+        assert!(visible(&rom, &mut ram, node).unwrap());
+        assert_eq!(byte(&ram, node + 4).unwrap(), 0);
+        assert!(!visible(&rom, &mut ram, node).unwrap());
+        assert_eq!(byte(&ram, node + 4).unwrap(), 3);
+        assert_eq!(byte(&ram, node + 7).unwrap(), 0x38);
+        for expected in (0..3).rev() {
+            assert!(!visible(&rom, &mut ram, node).unwrap());
+            assert_eq!(byte(&ram, node + 4).unwrap(), expected);
+        }
+        assert!(visible(&rom, &mut ram, node).unwrap());
+        assert_eq!(byte(&ram, node + 7).unwrap(), 0x28);
+    }
+
+    #[test]
+    fn row_gate_uses_retained_width_and_count_limits_with_signed_markers() {
+        let node = QUEUE_FIRST_NODE;
+        let at = DESCRIPTOR;
+        let rom = Cartridge::from_test_bytes(Vec::new());
+        for (marker, existing, width, count_limit, width_limit, allowed) in [
+            (0, 0, 0, 1, 1, true),
+            (31, 0, 0, 1, 1, false),
+            (225, 0, 0, 1, 1, true),
+            (31, 1, 2, 1, 2, true),
+            (225, 1, 2, 1, 1, false),
+            (225, 2, 1, 1, 1, true),
+            (225, 2, 1, 1, 2, false),
+        ] {
+            let mut ram = GenesisRam::zeroed_test_fixture();
+            ram.write(node + 7, &[2]).unwrap();
+            ram.write_word(at, 16).unwrap();
+            for (offset, value) in [
+                (0, existing),
+                (8, marker),
+                (16, width),
+                (24, width_limit),
+                (32, count_limit),
+            ] {
+                ram.write(0xfff701 + offset, &[value]).unwrap();
+            }
+            let mut registers = ProjectionRegisters::default();
+            assert_eq!(
+                row_gate(&rom, &mut ram, node, at, 128, &mut registers).unwrap(),
+                allowed
+            );
+            assert_eq!(byte(&ram, 0xfff701).unwrap(), existing + 1);
+            assert_eq!(byte(&ram, 0xfff711).unwrap(), width + 2);
+        }
+    }
+
+    #[test]
+    fn rejects_cycles_and_oversized_descriptors_without_committing_ram() {
+        let first = QUEUE_FIRST_NODE;
+        let rom = Cartridge::from_test_bytes(Vec::new());
+        let mut cycle = sprite_queue(first, &[[8, 8, 0, 0, 0x0047, 0]]);
+        cycle.write_word(first + 14, first as u16).unwrap();
+        let mut oversized = cycle.clone();
+        oversized.write_word(DESCRIPTOR, 1024).unwrap();
+        for (mut ram, error) in [
+            (cycle, "invalid or cyclic original sprite queue node"),
+            (oversized, "unbounded original sprite descriptor"),
+        ] {
+            let initial = ram.clone();
+            assert!(matches!(
+                project_descriptors(&rom, &mut ram, first as u16, QueueGeometry::Mission),
+                Err(Error::Invalid(message)) if message == error
+            ));
+            assert_eq!(ram, initial);
         }
     }
 }

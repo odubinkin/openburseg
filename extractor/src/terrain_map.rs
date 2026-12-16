@@ -132,6 +132,16 @@ pub fn original_map_template(
     level_word: u16,
 ) -> Result<OriginalMapTemplate, TerrainError> {
     verify_original_loader(rom)?;
+    read_template(rom, level_word)
+}
+
+/// Resolve a template pointer in the cartridge's terrain table.
+///
+/// - `rom` The cartridge containing the pointer table and template data.
+/// - `level_word` The one-based table index.
+///
+/// Returns the template bounds or an error for an invalid index or data range.
+fn read_template(rom: &Cartridge, level_word: u16) -> Result<OriginalMapTemplate, TerrainError> {
     if !(1..=MAP_POINTER_COUNT as u16).contains(&level_word) {
         return Err(TerrainError::Invalid(
             "original 68000 map level outside ROM template table",
@@ -155,4 +165,64 @@ pub fn original_map_template(
         shape,
         source_bytes,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn template(side: usize) -> Vec<u8> {
+        (0..side * side)
+            .map(|i| ((i / side) * 37 + (i % side) * 13 + side) as u8)
+            .collect()
+    }
+
+    #[test]
+    fn decodes_tagged_and_untagged_template_pointers_and_checks_their_ranges() {
+        let full_offset = 0x400usize;
+        let centered_offset = 0x1600usize;
+        let mut image = vec![0; MAP_POINTER_TABLE_ROM + MAP_POINTER_COUNT * 4];
+        image[full_offset..full_offset + TERRAIN_COUNT].copy_from_slice(&template(64));
+        image[centered_offset..centered_offset + 32 * 32].copy_from_slice(&template(32));
+        let centered_pointer = 0x8000_0000 | centered_offset as u32;
+        let truncated_pointer = u32::try_from(image.len() - 1).unwrap();
+        for (index, pointer) in [full_offset as u32, centered_pointer, truncated_pointer]
+            .into_iter()
+            .enumerate()
+        {
+            let start = MAP_POINTER_TABLE_ROM + index * 4;
+            image[start..start + 4].copy_from_slice(&pointer.to_be_bytes());
+        }
+        let rom = Cartridge::from_test_bytes(image);
+        let full = read_template(&rom, 1).unwrap();
+        assert_eq!(full.shape, OriginalMapShape::Full64);
+        assert_eq!(full.source_rom_offset, full_offset);
+        assert_eq!(full.source_bytes, TERRAIN_COUNT);
+        let centered = read_template(&rom, 2).unwrap();
+        assert_eq!(centered.shape, OriginalMapShape::Centered32);
+        assert_eq!(centered.tagged_source_pointer, centered_pointer);
+        assert_eq!(centered.source_rom_offset, centered_offset);
+        assert_eq!(centered.source_bytes, 32 * 32);
+        assert!(matches!(
+            read_template(&rom, 3),
+            Err(TerrainError::Rom(RomError::OutOfBounds { .. }))
+        ));
+        for level in [0, 28, u16::MAX] {
+            let error = read_template(&rom, level).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "original 68000 map level outside ROM template table"
+            );
+        }
+        assert_eq!(
+            original_map_template(&rom, 1).unwrap_err().to_string(),
+            "map loader or template pointer table changed"
+        );
+    }
+
+    #[test]
+    #[ignore = "requires the locally extracted stock asset manifest to audit fixture bytes"]
+    fn generated_templates_are_distinct_from_stock_resources() {
+        crate::cartridge::assert_distinct_from_stock([template(32), template(64)]);
+    }
 }

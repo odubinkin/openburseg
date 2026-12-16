@@ -84,3 +84,54 @@ impl From<crate::rom_cpu::OriginalCpuError> for PredicateError {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rom_cpu::OriginalCpuError;
+
+    #[test]
+    fn preserves_the_source_and_diagnostic_of_each_decoder_error() {
+        let bad_rom = || RomError::OutOfBounds { offset: 6, len: 4 };
+        let bad_ram = || RamError::OutOfRange {
+            address: 0,
+            length: 2,
+        };
+
+        for error in [
+            PredicateError::from(bad_rom()),
+            PredicateError::from(OriginalCpuError::Rom(bad_rom())),
+        ] {
+            assert!(matches!(
+                error,
+                PredicateError::Rom(RomError::OutOfBounds { offset: 6, len: 4 })
+            ));
+            assert_eq!(error.to_string(), "ROM address 0x000006 is outside 4 bytes");
+        }
+        for error in [
+            PredicateError::from(bad_ram()),
+            PredicateError::from(OriginalCpuError::Ram(bad_ram())),
+        ] {
+            assert!(matches!(
+                error,
+                PredicateError::Ram(RamError::OutOfRange {
+                    address: 0,
+                    length: 2
+                })
+            ));
+            assert_eq!(
+                error.to_string(),
+                "RAM access at 0x00000000 for 2 bytes is not in 0xFF0000..=0xFFFFFF"
+            );
+        }
+        let metadata = PredicateError::from(UnitMetadataError::from(bad_rom()));
+        assert!(matches!(
+            metadata,
+            PredicateError::Metadata(UnitMetadataError::Rom(_))
+        ));
+        assert_eq!(
+            metadata.to_string(),
+            "ROM address 0x000006 is outside 4 bytes"
+        );
+    }
+}
