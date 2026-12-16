@@ -62,6 +62,7 @@ fn bad(name: &str) -> AssetError {
 /// Returns the populated output array, or an error if the operation cannot complete.
 fn bytes<const N: usize>(root: &dyn AssetSource, name: &str) -> Result<[u8; N]> {
     read(root, &format!("ui/hud/{name}"))?
+        .as_ref()
         .try_into()
         .map_err(|_| bad(name))
 }

@@ -243,9 +243,9 @@ fn injected_asset_sources_enforce_named_resource_boundaries() {
     use crate::assets::{read, MAX_ASSET_BYTES};
     let mut source = MemoryAssets::default();
     source.insert("data/example".into(), vec![1, 2]).unwrap();
-    assert_eq!(read(&source, "data/example").unwrap(), [1, 2]);
+    assert_eq!(read(&source, "data/example").unwrap().as_ref(), [1, 2]);
     assert!(source.insert("data/example".into(), vec![3]).is_err());
-    assert_eq!(read(&source, "data/example").unwrap(), [1, 2]);
+    assert_eq!(read(&source, "data/example").unwrap().as_ref(), [1, 2]);
     for invalid in ["", "../escape", "/absolute", "x//y", "x/./y", "x\\y", "C:x"] {
         assert!(source.insert(invalid.into(), vec![]).is_err());
         assert!(read(&source, invalid).is_err());

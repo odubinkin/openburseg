@@ -131,7 +131,8 @@ impl SoundMaps {
             })
             .collect::<Result<Vec<_>>>()?;
         let voices = voices
-            .into_iter()
+            .iter()
+            .copied()
             .map(|id| {
                 if id == 255 {
                     Ok(None)
@@ -141,7 +142,8 @@ impl SoundMaps {
             })
             .collect::<Result<Vec<_>>>()?;
         let delivery = delivery
-            .into_iter()
+            .iter()
+            .copied()
             .map(|v| match v {
                 0 => Ok(Delivery::Deferred),
                 1 | 255 => Ok(Delivery::Direct),
@@ -151,7 +153,8 @@ impl SoundMaps {
         // Event 8 maps to source ID 84 even though the game bank has no
         // sequence for it. Preserve the command; do not fabricate a track.
         let events = events
-            .into_iter()
+            .iter()
+            .copied()
             .map(|id| match id {
                 0..=89 => Ok(Some(id)),
                 128..=255 => Ok(None),

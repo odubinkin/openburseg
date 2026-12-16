@@ -33,7 +33,7 @@ fn bytes(root: &dyn AssetSource, path: &str, size: usize) -> Result<Vec<u8>> {
     if data.len() != size {
         return Err(bad(format!("{path}: expected {size} bytes")));
     }
-    Ok(data)
+    Ok(data.into_owned())
 }
 /// Obtain the words for the screens.
 ///
@@ -146,7 +146,7 @@ impl TileBank {
             chunks.push(ChunkLength { declared, decoded });
         }
         Ok(Self {
-            bytes: data,
+            bytes: data.into_owned(),
             chunks,
         })
     }

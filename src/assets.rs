@@ -10,7 +10,7 @@ use crate::{
     tutorial::TutorialAssets,
     world::{geometry::Geometry, rules::WorldRules},
 };
-use std::{collections::BTreeMap, fmt, fs::File, io::Read, path::Path};
+use std::{borrow::Cow, collections::BTreeMap, fmt, fs::File, io::Read, path::Path};
 
 pub mod bundle;
 mod digest;
@@ -80,6 +80,15 @@ pub trait AssetSource {
     ///
     /// Returns the resulting byte buffer, or an error if the operation cannot complete.
     fn resource(&self, relative: &str) -> Result<Vec<u8>>;
+
+    /// Read a resource with borrowed storage when available.
+    ///
+    /// - `relative` The asset name relative to the source root.
+    ///
+    /// Returns the resource bytes or a source error.
+    fn resource_bytes(&self, relative: &str) -> Result<Cow<'_, [u8]>> {
+        self.resource(relative).map(Cow::Owned)
+    }
 }
 
 /// A filesystem adapter for desktop builds and offline extraction tests.
@@ -137,10 +146,19 @@ impl AssetSource for MemoryAssets {
     ///
     /// Returns the resulting byte buffer, or an error if the operation cannot complete.
     fn resource(&self, relative: &str) -> Result<Vec<u8>> {
+        self.resource_bytes(relative).map(Cow::into_owned)
+    }
+
+    /// Read directly from the bundle's in-memory storage.
+    ///
+    /// - `relative` The asset name relative to the source root.
+    ///
+    /// Returns a borrowed asset slice or a source error.
+    fn resource_bytes(&self, relative: &str) -> Result<Cow<'_, [u8]>> {
         validate_path(relative)?;
         self.files
             .get(relative)
-            .cloned()
+            .map(|bytes| Cow::Borrowed(bytes.as_slice()))
             .ok_or_else(|| AssetError::missing(relative))
     }
 }
@@ -183,9 +201,9 @@ fn validate_size(relative: &str, bytes: &[u8]) -> Result<()> {
 /// - `relative` The relative used by this operation.
 ///
 /// Returns the result of the read operation or its error.
-pub(crate) fn read(root: &dyn AssetSource, relative: &str) -> Result<Vec<u8>> {
+pub(crate) fn read<'a>(root: &'a dyn AssetSource, relative: &str) -> Result<Cow<'a, [u8]>> {
     validate_path(relative)?;
-    let data = root.resource(relative)?;
+    let data = root.resource_bytes(relative)?;
     validate_size(relative, &data)?;
     Ok(data)
 }
@@ -197,7 +215,7 @@ pub(crate) fn read(root: &dyn AssetSource, relative: &str) -> Result<Vec<u8>> {
 ///
 /// Returns the resulting text, or an error if the operation cannot complete.
 pub(crate) fn text(root: &dyn AssetSource, relative: &str) -> Result<String> {
-    String::from_utf8(read(root, relative)?)
+    String::from_utf8(read(root, relative)?.into_owned())
         .map_err(|_| AssetError::invalid(format!("invalid UTF-8: {relative}")))
 }
 /// Obtain the scenario name for the assets.
@@ -321,6 +339,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn memory_loaders_borrow_resource_bytes_but_owned_reads_remain_independent() {
+        let mut source = MemoryAssets::default();
+        let data = vec![7, 31, 209, 76];
+        let allocation = data.as_ptr();
+        source.insert("test/chunk.bin".into(), data).unwrap();
+
+        let borrowed = read(&source, "test/chunk.bin").unwrap();
+        assert!(matches!(borrowed, Cow::Borrowed(_)));
+        assert_eq!(borrowed.as_ptr(), allocation);
+        let mut owned = source.resource("test/chunk.bin").unwrap();
+        owned[0] = 55;
+        assert_eq!(borrowed.as_ref(), [7, 31, 209, 76]);
+        assert!(read(&source, "../test/chunk.bin").is_err());
+        assert!(read(&source, "test/missing.bin").is_err());
+    }
+
+    #[test]
     fn filesystem_assets_reject_directories_and_report_missing_resources() {
         let root = FileAssets(Path::new(env!("CARGO_MANIFEST_DIR")));
         let directory_error = root.resource("src").unwrap_err().to_string();
@@ -342,5 +377,6 @@ mod tests {
 
         let manifest = root.resource("Cargo.toml").unwrap();
         assert!(manifest.starts_with(b"[package]"));
+        assert!(matches!(read(&root, "Cargo.toml").unwrap(), Cow::Owned(_)));
     }
 }

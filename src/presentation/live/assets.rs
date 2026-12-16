@@ -104,7 +104,7 @@ pub(super) fn exact(root: &dyn AssetSource, name: &str, len: usize) -> Result<Ve
     if b.len() != len {
         return Err(bad(name));
     }
-    Ok(b)
+    Ok(b.into_owned())
 }
 /// Obtain the words for the assets.
 ///

@@ -385,6 +385,7 @@ struct FieldRegion {
 /// Returns the populated output array, or an error if the operation cannot complete.
 fn exact<const N: usize>(root: &dyn AssetSource, name: &str) -> Result<[u8; N]> {
     read(root, &format!("gameplay/movement/{name}"))?
+        .as_ref()
         .try_into()
         .map_err(|_| AssetError::invalid(format!("invalid movement table size: {name}")))
 }

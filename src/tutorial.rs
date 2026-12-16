@@ -330,7 +330,7 @@ impl TutorialAssets {
             if data.is_empty() || !data.len().is_multiple_of(32) {
                 return Err(invalid(format!("invalid tile data: {path}")));
             }
-            Ok(data)
+            Ok(data.into_owned())
         };
         let cursor_tiles = tiles("tutorial/cursor/tiles.4bpp")?;
         let cursor_seed = FrameSeed::decode(&read(root, "tutorial/cursor/frame-seed.bin")?)?;
@@ -340,7 +340,7 @@ impl TutorialAssets {
             if data.len() != 0xf2 {
                 return Err(invalid("invalid cursor shape length"));
             }
-            cursor_shapes.push(data);
+            cursor_shapes.push(data.into_owned());
         }
         let mut sets = BTreeMap::new();
         for id in SET_IDS {
@@ -422,7 +422,7 @@ impl TutorialAssets {
             cursor_tiles,
             cursor_seed,
             cursor_shapes,
-            glyph_tiles,
+            glyph_tiles: glyph_tiles.into_owned(),
         })
     }
     /// Obtain the scenes for the tutorial assets.

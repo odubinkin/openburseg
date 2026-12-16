@@ -35,7 +35,7 @@ fn exact(root: &dyn AssetSource, path: &str, len: usize) -> Result<Vec<u8>> {
     if data.len() != len {
         return Err(bad(path));
     }
-    Ok(data)
+    Ok(data.into_owned())
 }
 /// Obtain the word for the art.
 ///

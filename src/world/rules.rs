@@ -208,6 +208,7 @@ impl WorldRules {
     /// Returns the world rules on success, or the error that prevented it from being created.
     pub fn load(root: &dyn AssetSource) -> Result<Self> {
         let marker_bytes: [u8; FIELD_COUNT] = read(root, "gameplay/field-marker-types.bin")?
+            .as_ref()
             .try_into().map_err(|_| invalid("field sprite marker types"))?;
         let field_sprite_markers = marker_bytes.map(|v| v != 0);
         let flags = read(root, "gameplay/field-list-types.bin")?;
@@ -280,13 +281,14 @@ impl WorldRules {
             },
         )?;
         let mut wall_variants: [u8; 256] = read(root, "gameplay/construction/wall-mask-table.bin")?
+            .as_ref()
             .try_into()
             .map_err(|_| invalid("wall table size"))?;
         let remap = read(root, "gameplay/construction/wall-mask-remap.bin")?;
         if remap.len() != 74 {
             return Err(invalid("wall remap size"));
         }
-        for (i, key) in remap.into_iter().enumerate() {
+        for (i, key) in remap.iter().copied().enumerate() {
             wall_variants[usize::from(key)] = i as u8;
         }
         for (key, value) in [
@@ -417,9 +419,11 @@ impl WorldRules {
             },
         )?;
         let placement_weights = read(root, "gameplay/construction/placement-weights.bin")?
+            .as_ref()
             .try_into()
             .map_err(|_| invalid("placement weights"))?;
         let placement_neighbors = read(root, "gameplay/construction/placement-neighbors.bin")?
+            .as_ref()
             .try_into()
             .map_err(|_| invalid("placement neighbors"))?;
         let mut demolition_waves: [[Vec<i16>; 2]; 7] =
@@ -477,11 +481,13 @@ impl WorldRules {
             super::palace::Weapon::from_word(v[0]).ok_or_else(|| invalid("palace weapon"))
         })?;
         let types: [u8; 8] = read(root, "gameplay/effects/fremen-types.bin")?
+            .as_ref()
             .try_into()
             .map_err(|_| invalid("Fremen types"))?;
         let fremen_types =
             std::array::from_fn(|i| u16::from_be_bytes([types[2 * i], types[2 * i + 1]]));
         let fremen_counts: [u8; 16] = read(root, "gameplay/effects/fremen-counts.bin")?
+            .as_ref()
             .try_into()
             .map_err(|_| invalid("Fremen counts"))?;
         if fremen_types.iter().any(|&k| !matches!(k, 3 | 5)) || fremen_counts.iter().any(|&n| n > 5)

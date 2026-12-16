@@ -370,7 +370,7 @@ impl AudioBank {
                 if data.len() != size {
                     return Err(invalid("sample length"));
                 }
-                samples.push(Some(PcmSample::decode(flags, data)?));
+                samples.push(Some(PcmSample::decode(flags, data.into_owned())?));
             }
         }
         count(&mut lines, "sequences", nq)?;
@@ -386,7 +386,7 @@ impl AudioBank {
                 return Err(invalid("sequence ID or track count"));
             }
             let tracks = (0..n)
-                .map(|track| Track::decode(load(&format!("tracks/{id:02}-{track:02}.seq"))?))
+                .map(|track| Track::decode(load(&format!("tracks/{id:02}-{track:02}.seq"))?.into_owned()))
                 .collect::<Result<Vec<_>>>()?;
             sequences.push(Sequence { tracks });
         }

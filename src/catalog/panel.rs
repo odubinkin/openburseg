@@ -238,9 +238,9 @@ impl Background {
             return Err(invalid("window or font length"));
         }
         Ok(Self {
-            tiles,
+            tiles: tiles.into_owned(),
             window_map: words(&map).collect(),
-            font,
+            font: font.into_owned(),
             palette: palette(&load("palette.bin")?)?,
         })
     }
@@ -607,7 +607,7 @@ impl ProductionAssets {
             &field_labels,
             &building_labels,
         ])?)
-            .map(|id| read(root, &format!("ui/panels/icons/{id:02}.4bpp")))
+            .map(|id| read(root, &format!("ui/panels/icons/{id:02}.4bpp")).map(std::borrow::Cow::into_owned))
             .collect::<Result<Vec<_>>>()?;
         for (row, size) in [
             (&field_icons, 384),

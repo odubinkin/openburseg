@@ -44,7 +44,7 @@ fn exact(root: &dyn AssetSource, path: &str, len: usize) -> Result<Vec<u8>> {
     if bytes.len() != len {
         return Err(bad(path));
     }
-    Ok(bytes)
+    Ok(bytes.into_owned())
 }
 /// Obtain the words for the campaign.
 ///

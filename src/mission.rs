@@ -45,6 +45,7 @@ fn team_tag_table<const N: usize>(root: &dyn AssetSource, name: &str) -> Result<
         return Err(AssetError::invalid(format!("invalid team tag in {name}")));
     }
     bytes
+        .as_ref()
         .try_into()
         .map_err(|_| AssetError::invalid(format!("{name}: expected {N} tags")))
 }

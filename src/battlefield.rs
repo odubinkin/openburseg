@@ -35,7 +35,7 @@ pub(super) fn invalid(s: impl Into<String>) -> AssetError {
 /// - `name` The resource or item name to look up.
 ///
 /// Returns the result of the read operation or its error.
-pub(super) fn read(root: &dyn AssetSource, name: &str) -> Result<Vec<u8>> {
+pub(super) fn read<'a>(root: &'a dyn AssetSource, name: &str) -> Result<std::borrow::Cow<'a, [u8]>> {
     assets::read(root, &format!("battlefield/{name}"))
 }
 /// Obtain the exact for the battlefield.
@@ -50,7 +50,7 @@ pub(super) fn exact(root: &dyn AssetSource, name: &str, len: usize) -> Result<Ve
     if data.len() != len {
         return Err(invalid(format!("battlefield/{name}: expected {len} bytes")));
     }
-    Ok(data)
+    Ok(data.into_owned())
 }
 /// Obtain the word for the battlefield.
 ///
