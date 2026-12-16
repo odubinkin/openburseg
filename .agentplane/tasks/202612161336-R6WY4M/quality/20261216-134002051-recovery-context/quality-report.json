@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161336-R6WY4M",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T13:40:02.051Z",
+  "verdict": "pass",
+  "summary": "Three Enhanced mixes share the same synth and can be auditioned live.",
+  "evaluated_sha": "1a6e69e7b154d952e37fe2270201599f17b1fe0a",
+  "blueprint_digest": "8ac9c3574fdbe4231bc8a3d5f10a8de49c969083ae4254c2658f5b80d834a48b",
+  "findings": [
+    "Mode changes preserve score, filter history and sample position. Clear retains the prior Enhanced signal."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161336-R6WY4M/README.md",
+    "cargo test --offline -p openburseg --features graphical",
+    "target/audio-audition"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Tuning still requires subjective listening."
+  ]
+}
