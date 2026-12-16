@@ -1,5 +1,32 @@
 use super::*;
 
+#[test]
+fn hover_selects_password_keys_and_both_halves_of_submit() {
+    use crate::world::{scripts::GameRandom, World};
+
+    let assets = crate::test_fixtures::assets();
+    let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let mut sim = MissionSimulation::new(world, GameRandom::cold_start(), 0, u64::MAX);
+    let mut menu = PauseMenu::open_startup(&assets, &mut sim, 0);
+    menu.screen = Screen::Password;
+
+    menu.step_with_pointer(&assets, &mut sim, 0, Some((116, 68))).unwrap();
+    assert_eq!((menu.password.row, menu.password.column), (1, 2));
+    assert_eq!(menu.password.buffer, [0; 10]);
+    menu.step(&assets, &mut sim, 8).unwrap();
+    assert_eq!(menu.password.column, 3);
+    menu.step_with_pointer(&assets, &mut sim, 64, Some((116, 68))).unwrap();
+    assert_eq!(menu.password.buffer[0], b'D');
+    for x in [212, 228] {
+        menu.step_with_pointer(&assets, &mut sim, 0, Some((x, 84))).unwrap();
+        assert!(menu.password.submit_selected());
+        assert_eq!(menu.password.column, 8);
+    }
+    menu.step_with_pointer(&assets, &mut sim, 0, Some((236, 84))).unwrap();
+    assert!(menu.password.submit_selected());
+    assert_eq!(menu.password.cursor, 1);
+}
+
 fn finish_exit_fade(
     assets: &GameAssets,
     menu: &mut PauseMenu,

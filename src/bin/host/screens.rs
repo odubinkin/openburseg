@@ -116,6 +116,7 @@ impl Host {
             // Pause and campaign selection own display ticks, not mission ticks.
             self.clock.clear();
             self.pause_clock.add_frame(frame_time);
+            self.menu_pointer.observe(view);
             self.pause_edges |= modal_buttons(true, view.mouse_inside);
             if self
                 .pause_menu
@@ -129,14 +130,16 @@ impl Host {
             // A screen transition discards ticks left in this render frame.
             while self.pause_clock.take_tick() {
                 let buttons = held | std::mem::take(&mut self.pause_edges);
+                let pointer = self.menu_pointer.take();
                 if let Some(menu) = self.pause_menu.as_mut() {
                     let revealing = menu.revealing_mission();
                     let password_gameplay = menu.password_gameplay_wait();
-                    let outcome = self.sprite_frames.step_pause(
+                    let outcome = self.sprite_frames.step_pause_with_pointer(
                         &self.assets,
                         &mut self.simulation,
                         menu,
                         buttons,
+                        pointer,
                     );
                     if (revealing || password_gameplay) && outcome.is_ok() {
                         let directions = [
@@ -278,7 +281,9 @@ impl Host {
                         }
                     }
                 } else if let Some(chooser) = self.house_chooser.as_mut() {
-                    if let Some(house) = chooser.step(&self.assets, &mut self.simulation, buttons) {
+                    if let Some(house) = chooser.step_with_pointer(
+                        &self.assets, &mut self.simulation, buttons, pointer,
+                    ) {
                         self.house_cursor_x = chooser.x;
                         match BriefingFlow::begin_after_chooser(
                             &self.assets,
@@ -299,7 +304,9 @@ impl Host {
                     }
                 } else if let Some(flow) = self.briefing_flow.as_mut() {
                     let gameplay = flow.retains_gameplay_callback();
-                    let outcome = flow.step(&self.assets, &mut self.simulation, buttons);
+                    let outcome = flow.step_with_pointer(
+                        &self.assets, &mut self.simulation, buttons, pointer,
+                    );
                     if gameplay && outcome.is_ok() {
                         self.sprite_frames.project_settings_battlefield(
                             &self.assets,

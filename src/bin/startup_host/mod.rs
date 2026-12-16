@@ -3,7 +3,7 @@
 use super::{
     frame_clock::FrameClock,
     graphics::*,
-    host::{modal_buttons, FrameView},
+    host::{modal_buttons, FrameView, MenuPointer},
     HostAudio,
 };
 use openburseg::{
@@ -46,14 +46,14 @@ async fn display(texture: &Texture2D, raster: Raster) {
 /// - `audio` The audio to update.
 /// - `edges` The edges to update.
 ///
-/// Returns the frame.
-fn frame(clock: &mut FrameClock, audio: &mut HostAudio, edges: &mut u8) -> u8 {
+/// Returns the held controller buttons and the current view.
+fn frame(clock: &mut FrameClock, audio: &mut HostAudio, edges: &mut u8) -> (u8, FrameView) {
     let elapsed = get_frame_time().max(0.0);
     audio.advance(Duration::from_secs_f32(elapsed));
     clock.add_frame(elapsed);
-    let inside = FrameView::sample().mouse_inside;
-    *edges |= modal_buttons(true, inside);
-    modal_buttons(false, inside)
+    let view = FrameView::sample();
+    *edges |= modal_buttons(true, view.mouse_inside);
+    (modal_buttons(false, view.mouse_inside), view)
 }
 
 /// Obtain the switch for the mod.
@@ -148,14 +148,19 @@ async fn title(
         audio.accept(sound);
     }
     // coverage-exclude-end
+    let mut pointer = MenuPointer::default();
     loop {
-        let held = frame(&mut clock, audio, &mut edges);
+        let (held, view) = frame(&mut clock, audio, &mut edges);
+        pointer.observe(view);
         loop {
             let input = if title.waits_for_display() {
                 if !clock.take_tick() {
                     break;
                 }
                 simulation.observe_startup_display();
+                if let Some(point) = pointer.take() {
+                    title.point_at(&assets.screens, point);
+                }
                 held | std::mem::take(&mut edges)
             } else {
                 // Immediate palette/text writes do not spend a VBlank or
@@ -203,7 +208,7 @@ async fn tutorial(
     let mut clock = FrameClock::default();
     let mut edges = 0;
     loop {
-        let held = frame(&mut clock, audio, &mut edges);
+        let (held, _) = frame(&mut clock, audio, &mut edges);
         while clock.take_tick() {
             let previous_tick = player.ticks();
             let wait = player.step(Some(held | std::mem::take(&mut edges)))?;
@@ -304,10 +309,14 @@ async fn options(
     };
     clock.clear();
     edges = 0;
+    let mut pointer = MenuPointer::default();
     loop {
-        let held = frame(&mut clock, audio, &mut edges);
+        let (held, view) = frame(&mut clock, audio, &mut edges);
+        pointer.observe(view);
         while clock.take_tick() {
-            let outcome = menu.step(assets, simulation, held | std::mem::take(&mut edges))?;
+            let outcome = menu.step_with_pointer(
+                assets, simulation, held | std::mem::take(&mut edges), pointer.take(),
+            )?;
             for sound in simulation.take_sound_commands() {
                 audio.accept(sound);
             }
@@ -437,6 +446,42 @@ mod tests {
             assert_eq!(menu.step(&assets.screens, 0), None);
         }
         panic!("title menu never appeared"); // coverage-exclude: This diagnostic runs only when the test fails.
+    }
+
+    #[test]
+    fn startup_settings_confirms_the_hovered_sound_option() {
+        let assets = openburseg::authored_host_assets();
+        let mut audio = HostAudio::without_device(&assets.audio.game, &assets.audio.tuning);
+        let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
+        let before = simulation.sound_preferences();
+        let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let outgoing = Raster {
+            width: WIDTH as u16,
+            height: HEIGHT as u16,
+            rgba: [0, 0, 0, 255].repeat(WIDTH * HEIGHT),
+        };
+        let mut held = 0;
+        {
+            let mut task = pin!(options(
+                &assets, &texture, &mut audio, &mut simulation, &mut held, outgoing, [0; 64],
+            ));
+            let frame = graphics::Frame { elapsed: 0.080, window: (320.0, 224.0), ..Default::default() };
+            for _ in 0..80 {
+                assert!(graphics::step(task.as_mut(), frame).0.is_pending());
+            }
+            let effects = graphics::Frame { mouse: (85.0, 40.0), ..frame };
+            assert!(graphics::step(task.as_mut(), effects).0.is_pending());
+            let confirm = graphics::Frame { keys: &[KeyCode::Enter], ..effects };
+            assert!(graphics::step(task.as_mut(), confirm).0.is_pending());
+            let exit = graphics::Frame { keys: &[KeyCode::P], ..effects };
+            assert!((0..40).any(|_| matches!(
+                graphics::step(task.as_mut(), exit).0,
+                Poll::Ready(Ok(OptionsResult::ReturnToTitle(_)))
+            )));
+        }
+        let after = simulation.sound_preferences();
+        assert_eq!(after.music, before.music);
+        assert_eq!(after.effects, !before.effects);
     }
 
     #[test]

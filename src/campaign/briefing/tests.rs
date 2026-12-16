@@ -1,5 +1,34 @@
 use super::*;
 
+#[test]
+fn hover_uses_briefing_button_geometry_and_accepts_the_selected_row() {
+    use crate::{battlefield::TileRef, world::World};
+
+    let mut assets = crate::test_fixtures::assets();
+    let house = House::Atreides;
+    let button = |x, y| MentatPiece { x, y, columns: 2, rows: 2, tile: TileRef(0) };
+    assets.campaign.briefing.set_test_mentat_pieces(house, vec![
+        button(0, 0), button(0, 0), button(0, 0),
+        button(-104, 40), button(-88, 40), button(-72, 40),
+        button(-104, 64), button(-88, 64), button(-72, 64),
+    ]);
+    let world = World::from_assets(&assets, house, 1).unwrap();
+    let mut sim = MissionSimulation::new(world, GameRandom::cold_start(), 0, u64::MAX);
+    let mut flow = BriefingFlow::begin_campaign(&assets, &mut sim, house, 1).unwrap();
+    flow.phase = Phase::Choice(Choice::default());
+
+    assert_eq!(flow.step_with_pointer(&assets, &mut sim, 0, Some((230, 198))).unwrap(), Outcome::Active);
+    assert_eq!(flow.choice_published_offset, 24);
+    assert!(matches!(flow.phase, Phase::Choice(Choice { option: 1, .. })));
+    flow.step_with_pointer(&assets, &mut sim, 0, Some((215, 171))).unwrap();
+    assert_eq!(flow.choice_published_offset, 24);
+    flow.step_with_pointer(&assets, &mut sim, 0, Some((230, 171))).unwrap();
+    assert_eq!(flow.choice_published_offset, 0);
+    flow.step_with_pointer(&assets, &mut sim, 64, Some((230, 198))).unwrap();
+    assert_eq!(flow.kind, TextKind::Details);
+    assert_eq!(flow.phase, Phase::Loading);
+}
+
 fn accept_second_briefing_option(
     assets: &GameAssets,
     sim: &mut MissionSimulation,

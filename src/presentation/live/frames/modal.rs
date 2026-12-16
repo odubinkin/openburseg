@@ -188,6 +188,20 @@ impl MissionFrames {
     pub fn step_pause(
         &mut self, assets: &GameAssets, simulation: &mut MissionSimulation, menu: &mut PauseMenu, held: u8,
     ) -> Result<Outcome> {
+        self.step_pause_with_pointer(assets, simulation, menu, held, None)
+    }
+
+    /// Advance a live menu observation with a pointer event from the host.
+    /// - `assets` The loaded game assets.
+    /// - `simulation` The simulation to update.
+    /// - `menu` The menu to update.
+    /// - `held` The controller buttons currently held.
+    /// - `pointer` The new pointer position in logical screen coordinates.
+    /// Returns the menu outcome or an error from the pause callback.
+    pub fn step_pause_with_pointer(
+        &mut self, assets: &GameAssets, simulation: &mut MissionSimulation, menu: &mut PauseMenu,
+        held: u8, pointer: Option<(i32, i32)>,
+    ) -> Result<Outcome> {
         if menu.settings_clear_pending() && self.accept_blanked_images(assets) {
             simulation.pause_interrupt();
             return Ok(Outcome::Active);
@@ -197,7 +211,7 @@ impl MissionFrames {
                 self.accept_observed_writes(assets, world, credits, true);
             });
         }
-        menu.step(assets, simulation, held)
+        menu.step_with_pointer(assets, simulation, held, pointer)
     }
 
     /// The live callback between Password and Settings updates navigation

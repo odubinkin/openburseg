@@ -10,6 +10,33 @@ use openburseg::{
     },
 };
 
+/// Tracks movement independently from the repeat rate of menu display ticks.
+#[derive(Default)]
+pub(crate) struct MenuPointer {
+    /// The last reported position inside the game picture.
+    position: Option<(i32, i32)>,
+    /// The newest position to apply on a logical menu tick.
+    pending: Option<(i32, i32)>,
+}
+
+impl MenuPointer {
+    /// Queue pointer movement or a primary press at the current menu position.
+    /// - `view` The frame projection, which may retain an out-of-bounds battlefield position.
+    pub(crate) fn observe(&mut self, view: FrameView) {
+        let point = view.mouse.filter(|_| view.mouse_inside);
+        if point != self.position || is_mouse_button_pressed(MouseButton::Left) {
+            self.pending = point;
+        }
+        self.position = point;
+    }
+
+    /// Take the latest position, leaving a stationary pointer idle.
+    /// Returns the pending position in logical screen coordinates.
+    pub(crate) fn take(&mut self) -> Option<(i32, i32)> {
+        self.pending.take()
+    }
+}
+
 /// Check for cursor artwork in the published battlefield frame.
 /// - `assets` The tiles used by the battlefield renderer.
 /// - `frames` The retained battlefield frames.

@@ -376,6 +376,17 @@ pub enum ChoiceEvent {
     Accepted(u8),
 }
 impl Choice {
+    /// Move the briefing marker directly to a pointed-at option.
+    /// - `option` The upper or lower choice index.
+    /// Returns whether the marker moved.
+    pub(super) fn point_at(&mut self, option: u8) -> bool {
+        let moved = self.option != option || self.motion_left != 0;
+        self.option = option;
+        self.marker_offset = i16::from(option) * 24;
+        self.motion_left = 0;
+        moved
+    }
+
     /// During the twelve observed waits the source does not sample another
     /// controller input. The first two-pixel move precedes the first wait.
     ///

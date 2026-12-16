@@ -35,6 +35,7 @@ use gameplay::GameplayTexture;
 mod macos_pointer;
 mod panel_transition;
 mod pointer;
+pub(super) use pointer::MenuPointer;
 mod results;
 mod screens;
 
@@ -66,6 +67,8 @@ struct Host {
     battlefield_paint: live::BattlefieldPaint,
     /// Controller edges latched for settings or campaign selection.
     pause_edges: u8,
+    /// Movement queued for the next settings or campaign observation.
+    menu_pointer: MenuPointer,
     /// Accumulator for settings and campaign selection observations.
     pause_clock: FrameClock,
     /// Active briefing or deployment flow.
@@ -349,6 +352,7 @@ async fn start(
         briefing_flow,
         pause_clock,
         pause_edges,
+        menu_pointer: MenuPointer::default(),
         texture,
         battlefield_paint: live::BattlefieldPaint::default(),
         gameplay_texture: GameplayTexture::Unavailable,

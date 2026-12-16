@@ -96,6 +96,26 @@ fn finish_choice(title: &mut Title, assets: &ScreenAssets) -> Choice {
 }
 
 #[test]
+fn hover_title_labels_changes_selection_without_accepting() {
+    let assets = screens();
+    let mut title = Title::new(&assets, false, Preferences::default(), 0);
+    reach_phase(&mut title, &assets, Phase::Menu, 0);
+
+    title.point_at(&assets, (136, 171));
+    assert_eq!(title.option, 1);
+    assert_eq!(title.choice, None);
+    title.point_at(&assets, (280, 180));
+    assert_eq!(title.option, 1);
+    title.step(&assets, 2);
+    assert_eq!(title.option, 2);
+    title.step(&assets, 0);
+    title.point_at(&assets, (136, 161));
+    assert_eq!(title.option, 0);
+    title.step(&assets, 64);
+    assert_eq!(finish_choice(&mut title, &assets), Choice::Start);
+}
+
+#[test]
 fn boot_logo_holds_between_palette_updates_and_stops_on_the_last_tick() {
     let assets = screens();
     let mut logo = BootLogo::new(&assets);

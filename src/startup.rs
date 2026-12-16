@@ -579,6 +579,26 @@ impl Title {
         }
     }
 
+    /// Highlight the title menu label under the pointer and reset the idle timer.
+    /// - `assets` Title labels used to measure each option.
+    /// - `point` The pointer in logical screen coordinates.
+    pub fn point_at(&mut self, assets: &ScreenAssets, point: (i32, i32)) {
+        let (x, y) = point;
+        if self.phase != Phase::Menu || self.choice.is_some() || !(160..184).contains(&y) {
+            return;
+        }
+        let option = ((y - 160) / 8) as u8;
+        let label_width = assets.title.labels[usize::from(option) + 1].len() as i32 * 8;
+        if !(120..128 + label_width).contains(&x) {
+            return;
+        }
+        self.idle_polls = 900;
+        if self.option != option {
+            self.option = option;
+            self.sounds.push(Command::Start(11));
+        }
+    }
+
     /// Title controls are sampled only at the original wait/poll boundaries.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.

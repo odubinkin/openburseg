@@ -452,6 +452,19 @@ impl BriefingFlow {
         sim: &mut MissionSimulation,
         held: u8,
     ) -> Result<Outcome> {
+        self.step_with_pointer(assets, sim, held, None)
+    }
+
+    /// Advance the briefing with an optional pointer event on the choices.
+    /// - `assets` The loaded game assets, including the button layout.
+    /// - `sim` The simulation receiving display ticks and audio cues.
+    /// - `held` The controller buttons currently held.
+    /// - `pointer` The new pointer position in logical screen coordinates.
+    /// Returns the briefing outcome or an error from the campaign flow.
+    pub fn step_with_pointer(
+        &mut self, assets: &GameAssets, sim: &mut MissionSimulation, held: u8,
+        pointer: Option<(i32, i32)>,
+    ) -> Result<Outcome> {
         let data = &assets.campaign.briefing;
         let mut outcome = Outcome::Active;
         let retained_gameplay = self.retains_gameplay_callback();
@@ -521,6 +534,14 @@ impl BriefingFlow {
             Phase::Choice(mut choice) => {
                 self.tick_palette(data);
                 self.now = self.now.wrapping_add(1);
+                let pointed = if let Some(point) = pointer {
+                    art::choice_button_at(&data.house(self.house)?.pieces, point)
+                } else {
+                    None
+                };
+                if pointed.is_some_and(|option| choice.point_at(option)) {
+                    sim.pause_cue(assets, Cue::Direct(25));
+                }
                 self.choice_published_offset = choice.marker_offset;
                 sim.pause_interrupt();
                 let buttons = if choice.motion_left == 0 {

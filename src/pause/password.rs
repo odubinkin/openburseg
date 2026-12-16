@@ -45,6 +45,17 @@ impl PasswordEditor {
             self.column = 8;
         }
     }
+    /// Highlight a password key, including either half of the wide submit key.
+    /// - `row` The logical keyboard row.
+    /// - `column` The logical keyboard column.
+    /// Returns whether the selected key changed.
+    pub(super) fn point_at(&mut self, row: u8, column: u8) -> bool {
+        let previous = (self.row, self.column);
+        (self.row, self.column) = (row, column);
+        self.normalize();
+        self.repeat = 0;
+        previous != (self.row, self.column)
+    }
     /// Move the cursor.
     ///
     /// - `key` The input key whose action is being handled.

@@ -243,8 +243,7 @@ pub fn briefing(assets: &GameAssets, state: &BriefingFlow) -> Result<Raster> {
             if !choice {
                 continue;
             }
-            p.x += 320;
-            p.y += 128;
+            p = p.on_choice_screen();
             if index < 3 {
                 p.y = 168 + state.choice_published_offset;
                 piece(&mut image, p, &data.marker, 1417, colors)?;

@@ -97,6 +97,14 @@ pub struct MentatPiece {
     pub tile: TileRef,
 }
 impl MentatPiece {
+    /// Project a choice overlay piece into screen coordinates.
+    /// Returns the piece at the position used by briefing presentation.
+    pub(crate) fn on_choice_screen(mut self) -> Self {
+        self.x += 320;
+        self.y += 128;
+        self
+    }
+
     /// Decode the mentat piece.
     ///
     /// - `data` The data to process.
@@ -117,6 +125,25 @@ impl MentatPiece {
             tile: TileRef(word(data, 4)),
         })
     }
+}
+
+/// Find the option drawn under the pointer using the two rows of button sprites.
+/// - `pieces` The Mentat sprite list, including the marker and both button rows.
+/// - `point` The pointer in logical screen coordinates.
+/// Returns the upper or lower choice index if a button is hit.
+pub(super) fn choice_button_at(pieces: &[MentatPiece], point: (i32, i32)) -> Option<u8> {
+    let (x, y) = point;
+    let buttons = pieces.get(3..9)?;
+    let center = |piece: &MentatPiece| i32::from(piece.y) + i32::from(piece.rows) * 4;
+    let split = (buttons.iter().map(center).min()? + buttons.iter().map(center).max()?) / 2;
+    buttons.iter().find_map(|piece| {
+        let placed = piece.on_choice_screen();
+        let left = i32::from(placed.x);
+        let top = i32::from(placed.y);
+        ((left..left + i32::from(placed.columns) * 8).contains(&x)
+            && (top..top + i32::from(placed.rows) * 8).contains(&y))
+            .then_some(u8::from(center(piece) > split))
+    })
 }
 
 /// The mission texts used by the art module.
@@ -868,6 +895,14 @@ impl BriefingAssets {
 
 #[cfg(any(test, feature = "test-support"))]
 impl BriefingAssets {
+    /// Install authored sprites for a test house.
+    /// - `house` The house whose Mentat is displayed.
+    /// - `pieces` The synthetic sprites in display order.
+    #[cfg(test)]
+    pub(super) fn set_test_mentat_pieces(&mut self, house: House, pieces: Vec<MentatPiece>) {
+        self.houses[house.id()].pieces = pieces;
+    }
+
     /// Construct authored briefing graphics.
     ///
     /// Returns the briefing and territory assets.

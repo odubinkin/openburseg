@@ -1,6 +1,7 @@
 //! Device-independent in-mission settings controller.
 //! Observed display ticks advance modal cursors and palettes, not the world.
 mod password;
+mod pointer;
 pub use password::PasswordEditor;
 mod house;
 pub use house::HouseChooser;
@@ -798,6 +799,19 @@ impl PauseMenu {
         simulation: &mut MissionSimulation,
         held: u8,
     ) -> Result<Outcome> {
+        self.step_with_pointer(assets, simulation, held, None)
+    }
+
+    /// Advance an observation with an optional pointer movement or click position.
+    /// - `assets` Menu assets and navigation geometry.
+    /// - `simulation` The paused mission and its audio state.
+    /// - `held` The controller buttons currently held.
+    /// - `pointer` The new pointer position in logical screen coordinates.
+    /// Returns the menu outcome or an error from the pause callback.
+    pub fn step_with_pointer(
+        &mut self, assets: &GameAssets, simulation: &mut MissionSimulation, held: u8,
+        pointer: Option<(i32, i32)>,
+    ) -> Result<Outcome> {
         if let Some(reveal) = &mut self.settings_reentry {
             if reveal.observe(&mut self.colors, simulation) {
                 self.settings_reentry = None;
@@ -898,6 +912,9 @@ impl PauseMenu {
             self.password_reveal_wait -= 1;
             simulation.pause_interrupt();
             return Ok(Outcome::Active);
+        }
+        if let Some(point) = pointer {
+            self.point_at(assets, simulation, point);
         }
         let key = if self.confirmation_wait.is_some()
             || self.screen == Screen::Password && self.password.accepted_wait != 0

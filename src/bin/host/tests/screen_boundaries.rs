@@ -3,6 +3,55 @@
 use super::*;
 
 #[test]
+fn host_routes_menu_hover_without_overriding_keyboard_when_the_pointer_stops() {
+    use openburseg::pause::{Confirmation, Screen};
+
+    let mut host = authored_mission();
+    let menu = PauseMenu::open(&host.assets, &mut host.simulation, 0).unwrap();
+    host.pause_menu = Some(menu);
+    let frame = graphics::Frame { window: (400.0, 224.0), ..Default::default() };
+    let restart = graphics::Frame { mouse: (120.0, 148.0), ..frame };
+    observe(&mut host, graphics::Frame { elapsed: 0.0, ..restart });
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 0);
+    observe(&mut host, restart);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 6);
+    observe(&mut host, graphics::Frame { keys: &[KeyCode::Down], ..restart });
+    for _ in 0..8 {
+        observe(&mut host, restart);
+    }
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 7);
+    observe(&mut host, graphics::Frame { mouse: (20.0, 148.0), ..frame });
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 7);
+    observe(&mut host, restart);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 6);
+    observe(&mut host, graphics::Frame { keys: &[KeyCode::Enter], ..restart });
+    observe(&mut host, frame);
+    assert_eq!(host.pause_menu.as_ref().unwrap().screen, Screen::Confirmation(Confirmation::Restart));
+    let decline = graphics::Frame { mouse: (230.0, 135.0), ..frame };
+    observe(&mut host, decline);
+    assert_eq!(host.pause_menu.as_ref().unwrap().confirmation_x, 180);
+    observe(&mut host, graphics::Frame { buttons: &[MouseButton::Left], ..decline });
+    observe(&mut host, frame);
+    assert_eq!(host.pause_menu.as_ref().unwrap().screen, Screen::Options);
+}
+
+#[test]
+fn host_hover_moves_directly_between_houses_before_confirming() {
+    let mut host = authored_mission();
+    host.house_chooser = Some(HouseChooser::new(0));
+    let frame = graphics::Frame { window: (320.0, 224.0), ..Default::default() };
+    observe(&mut host, graphics::Frame { mouse: (245.0, 104.0), ..frame });
+    assert_eq!(host.house_chooser.as_ref().unwrap().x, 208);
+    assert!(host.briefing_flow.is_none());
+    let ordos = graphics::Frame { mouse: (160.0, 104.0), ..frame };
+    observe(&mut host, ordos);
+    assert_eq!(host.house_chooser.as_ref().unwrap().x, 120);
+    observe(&mut host, graphics::Frame { buttons: &[MouseButton::Left], ..ordos });
+    assert!(host.house_chooser.is_none());
+    assert_eq!(host.briefing_flow.as_ref().unwrap().house, House::Ordos);
+}
+
+#[test]
 #[ignore = "requires locally extracted settings and battlefield graphics and a native audio device"]
 fn settings_fade_drains_the_deferred_sound_on_its_display_interrupt() {
     use openburseg::audio::{dispatch::Cue, Delivery};

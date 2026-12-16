@@ -4,7 +4,7 @@ title: "Enable pointer selection in menus for OpenBurseg 0.2.1"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -23,10 +23,10 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T13:14:34.212Z"
+  updated_by: "CODER"
+  note: "757 asset-independent workspace tests passed, including six synthetic regressions for menu hover. Source layout, provenance, whitespace, package version, and the graphical WebAssembly build checks passed."
   attempts: 0
 commit: null
 comments:
@@ -41,8 +41,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-16T13:14:34.212Z"
+    author: "CODER"
+    state: "ok"
+    note: "757 asset-independent workspace tests passed, including six synthetic regressions for menu hover. Source layout, provenance, whitespace, package version, and the graphical WebAssembly build checks passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T13:06:00.610Z"
+doc_updated_at: "2026-12-16T13:14:34.266Z"
 doc_updated_by: "CODER"
 description: "Enable pointer hover on choices already reachable by arrow keys across startup and campaign screens while preserving keyboard behavior. Bump the local application version to 0.2.1 and verify with synthetic data."
 sections:
@@ -65,11 +71,49 @@ sections:
     4. Run `git diff --check` and review the Cargo package version, lockfile, and host input routes.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T13:14:34.212Z — VERIFY — ok
+
+    By: CODER
+
+    Note: 757 asset-independent workspace tests passed, including six synthetic regressions for menu hover. Source layout, provenance, whitespace, package version, and the graphical WebAssembly build checks passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T13:14:33.938Z, excerpt_hash=sha256:36e94fee2d30b298c5be094e57691fb77bb6823e8c840f88b555522d3e35eb7d
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161305-2BWR08/blueprint/resolved-snapshot.json
+    - old_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+    - current_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161305-2BWR08
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612161305-2BWR08
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: |-
+    OpenBurseg 0.2.1 highlights title, Settings, confirmation, password, house, and Mentat briefing choices on pointer movement. Confirmation still uses the existing input. The pointer stops changing the selection when it stops moving. Audio feedback follows the existing selection cues. The version change is local.
+
+    - Command: `cargo test --offline --locked --workspace --all-features`. Result: pass. Evidence: 757 passed, 111 ignored by the existing suite. Scope: workspace and six new synthetic menu regressions.
+    - Command: `cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check`. Result: pass. Evidence: source layout and documentation checks passed. Scope: project source.
+    - Command: `python3 -B tools/provenance.py public`. Result: pass. Evidence: 350 source paths checked without game data. Scope: source provenance.
+    - Command: `git diff --check`. Result: pass. Evidence: no whitespace errors. Scope: scoped change.
+    - Command: `cargo metadata --offline --locked --no-deps --format-version 1`. Result: pass. Evidence: the application reports 0.2.1 and both auxiliary packages report 0.1.0. Scope: version and lockfile agreement.
+    - Command: `cargo check --offline --locked --target wasm32-unknown-unknown --target-dir target/2BWR08-wasm --features graphical --bin openburseg`. Result: pass. Evidence: the graphical target compiled. Scope: browser host build.
 id_source: "generated"
 ---
 ## Summary
@@ -100,6 +144,36 @@ Enable pointer hover on choices already reachable by arrow keys across startup a
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T13:14:34.212Z — VERIFY — ok
+
+By: CODER
+
+Note: 757 asset-independent workspace tests passed, including six synthetic regressions for menu hover. Source layout, provenance, whitespace, package version, and the graphical WebAssembly build checks passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T13:14:33.938Z, excerpt_hash=sha256:36e94fee2d30b298c5be094e57691fb77bb6823e8c840f88b555522d3e35eb7d
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161305-2BWR08/blueprint/resolved-snapshot.json
+- old_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+- current_digest: 5688caa05b6ffc2ff454f5620f58839cc16b79c50de71372f7fa36698d64bec5
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161305-2BWR08
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612161305-2BWR08
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -108,3 +182,12 @@ Enable pointer hover on choices already reachable by arrow keys across startup a
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+OpenBurseg 0.2.1 highlights title, Settings, confirmation, password, house, and Mentat briefing choices on pointer movement. Confirmation still uses the existing input. The pointer stops changing the selection when it stops moving. Audio feedback follows the existing selection cues. The version change is local.
+
+- Command: `cargo test --offline --locked --workspace --all-features`. Result: pass. Evidence: 757 passed, 111 ignored by the existing suite. Scope: workspace and six new synthetic menu regressions.
+- Command: `cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check`. Result: pass. Evidence: source layout and documentation checks passed. Scope: project source.
+- Command: `python3 -B tools/provenance.py public`. Result: pass. Evidence: 350 source paths checked without game data. Scope: source provenance.
+- Command: `git diff --check`. Result: pass. Evidence: no whitespace errors. Scope: scoped change.
+- Command: `cargo metadata --offline --locked --no-deps --format-version 1`. Result: pass. Evidence: the application reports 0.2.1 and both auxiliary packages report 0.1.0. Scope: version and lockfile agreement.
+- Command: `cargo check --offline --locked --target wasm32-unknown-unknown --target-dir target/2BWR08-wasm --features graphical --bin openburseg`. Result: pass. Evidence: the graphical target compiled. Scope: browser host build.

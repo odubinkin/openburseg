@@ -100,6 +100,19 @@ impl HouseChooser {
         simulation: &mut MissionSimulation,
         held: u8,
     ) -> Option<House> {
+        self.step_with_pointer(assets, simulation, held, None)
+    }
+
+    /// Advance the house chooser with an optional pointer position.
+    /// - `assets` The loaded game assets.
+    /// - `simulation` The simulation receiving chooser display ticks.
+    /// - `held` The controller buttons currently held.
+    /// - `pointer` The new pointer position in logical screen coordinates.
+    /// Returns the confirmed house, if any.
+    pub fn step_with_pointer(
+        &mut self, assets: &GameAssets, simulation: &mut MissionSimulation, held: u8,
+        pointer: Option<(i32, i32)>,
+    ) -> Option<House> {
         use HouseChooserEntry::*;
         if let Some(entry) = self.entry.take() {
             if self.retained_mission_callback {
@@ -139,6 +152,16 @@ impl HouseChooser {
                 Reveal(remaining) => Some(Reveal(remaining - 1)),
             };
             return None;
+        }
+        if let Some((x, _)) =
+            pointer.filter(|&(x, y)| (24..288).contains(&x) && (40..192).contains(&y))
+        {
+            let target = Self::FIRST_X + ((x - 24) / 88) as i16 * 88;
+            if self.x != target {
+                self.x = target;
+                self.motion = 0;
+                simulation.pause_cue(assets, Cue::Direct(25));
+            }
         }
         // The chooser examines the raw direction/action mask, not the
         // general menu key priority. Horizontal motion wins over A/B/C;
