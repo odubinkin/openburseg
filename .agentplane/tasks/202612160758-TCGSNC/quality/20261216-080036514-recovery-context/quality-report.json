@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160758-TCGSNC",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T08:00:36.514Z",
+  "verdict": "pass",
+  "summary": "The plan preserves the inclusive byte mapping and isolates generator changes from range selection.",
+  "evaluated_sha": "dada90dedff65897709dd06fad147faf1da08999",
+  "blueprint_digest": "4a5d58fbc9d0b5aad4998cc3b800f8b2f23c66fef9e6df66e52f36bb8fb37881",
+  "findings": [
+    "Concrete gameplay examples identify assumptions, secondary draws, and the retry termination precondition."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160758-TCGSNC/README.md",
+    "docs/specs/refactoring-02.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Replays with the new generator will differ from historical sequences. No implementation delivered in this documentation task."
+  ]
+}
