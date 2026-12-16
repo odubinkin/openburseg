@@ -391,7 +391,7 @@ fn retained_scene_never_observes_future_banks() {
         let frames = scenario.observe(&assets, tick);
         let next = frames.scene(7).unwrap();
         let mut tiles = 0;
-        next.ground(&assets, |_| tiles += 1).unwrap();
+        next.terrain().ground(&assets, |_| tiles += 1).unwrap();
         assert!(tiles > 0);
         let actual = paint.paint(&assets, &next, false).unwrap().unwrap();
         assert!(actual.rgba == frames.raster(&assets).unwrap().rgba);

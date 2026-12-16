@@ -116,6 +116,7 @@ async fn main() {
         ..Camera2D::from_display_rect(Rect::new(0., 0., w, h))
     };
     info!("audit cold_ms={:.3}", 1000. * (get_time() - start));
+    terrain_audit(&assets);
     let mut scenario = Scenario::new(&assets, true);
     let mut paint = BattlefieldPaint::default();
     let check = |tick, reference: &[u8]| {
@@ -310,4 +311,102 @@ fn sampling() {
         }
     }
     info!("audit indexed sampling passed");
+}
+
+#[path = "../src/bin/host/renderer/land.rs"]
+mod land;
+
+/// Compare both terrain channels over all pixel offsets and the four corners.
+///
+/// - `assets` Independently authored scenario resources.
+fn terrain_audit(assets: &openburseg::assets::GameAssets) {
+    use device::*;
+    use openburseg::{
+        mission::House,
+        presentation::live::{Camera, TerrainSnapshot},
+        world::World,
+    };
+    let mut world = World::from_assets(assets, House::Atreides, 1).unwrap();
+    let origin = Camera::new(&world);
+    let size = (WIDTH as u32, HEIGHT as u32);
+    let mut land = land::Land::new(size).unwrap();
+    let mut atlas = Atlas::new(assets.battlefield.atlas.palette);
+    let empty = Surface::new(size).unwrap();
+    let output = Surface::new(size).unwrap();
+    let index = shader(INDEX, &[]).unwrap();
+    let resolve = shader(RESOLVE, &["Sprites", "Palette"]).unwrap();
+    let mut previous = Vec::new();
+    for n in 0..70 {
+        let mut camera = origin;
+        if n < 64 {
+            camera.x += n % 8;
+            camera.y += n / 8;
+        } else {
+            camera.pan(
+                world.map.region,
+                if n & 1 == 0 { -2048 } else { 2048 },
+                if n & 2 == 0 { -2048 } else { 2048 },
+            );
+        }
+        if n < 69 {
+            world.advance_visual_animations(assets, 1);
+        }
+        if n >= 68 {
+            camera = origin;
+            world.hide_shroud = true;
+        }
+        let mut snapshot = TerrainSnapshot::capture(&world, camera);
+        if n == 69 {
+            snapshot.audit_partial_cell();
+        }
+        let (reference, mask) = snapshot.reference(assets).unwrap();
+        land.render(&mut atlas, &index, assets, &snapshot).unwrap();
+        let transfers = atlas.transfers;
+        assert_eq!(
+            land.render(&mut atlas, &index, assets, &snapshot).unwrap(),
+            0
+        );
+        assert_eq!(atlas.transfers, transfers);
+        atlas.resolve(&resolve, &land.surface, &empty, &output);
+        let color = output.target.texture.get_texture_data();
+        compare(
+            n as u64,
+            &reference.rgba,
+            Readback {
+                bytes: &color.bytes,
+                stride: WIDTH * 4,
+                bottom_up: false,
+                bgra: false,
+            },
+        )
+        .expect("terrain observation, x, y");
+        if n == 68 {
+            previous = color.bytes.clone();
+        }
+        if n == 69 {
+            for (i, (a, b)) in previous
+                .chunks_exact(4)
+                .zip(color.bytes.chunks_exact(4))
+                .enumerate()
+            {
+                let col = (i % WIDTH + camera.x as usize % 32) / 32;
+                let row = (i / WIDTH + camera.y as usize % 32) / 32;
+                assert!(
+                    (col, row) == (1, 1) || a == b,
+                    "unrelated tile changed at pixel {i}"
+                );
+            }
+        }
+        let packed = land.surface.target.texture.get_texture_data();
+        for (i, (pixel, high)) in packed.bytes.chunks_exact(4).zip(mask).enumerate() {
+            assert_eq!(
+                pixel[1] != 0,
+                high,
+                "terrain priority at observation {n}, {},{}",
+                i % WIDTH,
+                i / WIDTH
+            );
+        }
+    }
+    info!("audit terrain comparisons=70 priority=70");
 }

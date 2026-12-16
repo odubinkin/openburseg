@@ -581,6 +581,15 @@ pub struct TerrainSnapshot {
 }
 
 impl TerrainSnapshot {
+    /// Leave alternating tiles in one interior cell unpainted for GPU tests.
+    #[cfg(feature = "test-support")]
+    pub fn audit_partial_cell(&mut self) {
+        self.cells[self.size.0 + 1].painted =
+            (0..16).filter(|i| (i / 4 + i % 4) % 2 == 0)
+                .fold(0, |mask, i| mask | (1 << i));
+    }
+
+
     /// Obtain the capture for the terrain snapshot.
     ///
     /// - `world` The mission world with the current entity and terrain state.

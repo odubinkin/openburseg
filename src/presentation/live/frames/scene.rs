@@ -113,6 +113,19 @@ impl Scene {
             pixels,
         })
     }
+}
+
+impl TerrainSnapshot {
+    /// Return independently composited terrain and priority for in-memory audits.
+    ///
+    /// - `assets` Original resources.
+    ///
+    /// Returns the software reference and opaque priority mask.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn reference(&self, assets: &GameAssets) -> Result<(Raster, Vec<bool>)> {
+        let painter = super::super::terrain_snapshot_projection(assets, self)?;
+        Ok((painter.raster, painter.priority))
+    }
 
     /// Visit intersecting painted tiles in row order without copying the map.
     ///
@@ -125,7 +138,7 @@ impl Scene {
         assets: &'a GameAssets,
         mut visit: impl FnMut(Ground<'a>),
     ) -> Result<()> {
-        let terrain = self.terrain();
+        let terrain = self;
         let camera = terrain.camera;
         let (left, top) = (camera.x, camera.y);
         if !(0..=2048 - WIDTH as i32).contains(&left) || !(0..=2048 - HEIGHT as i32).contains(&top)
