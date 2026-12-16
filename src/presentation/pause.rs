@@ -269,11 +269,12 @@ pub fn pause(
                 1980,
             )?;
             let mode = match simulation.sound_preferences().mode {
-                crate::audio::dispatch::SoundMode::Enhanced => b"Enhanced".as_slice(),
-                crate::audio::dispatch::SoundMode::Classic => b"Classic".as_slice(),
+                crate::audio::dispatch::SoundMode::Clear => b"Clear".as_slice(),
+                crate::audio::dispatch::SoundMode::Balanced => b"Balanced".as_slice(),
+                crate::audio::dispatch::SoundMode::Warm => b"Warm".as_slice(),
             };
             let top = PauseMenu::option_rows(assets)[5] as usize + 4;
-            for (left, text, palette) in [(32, b"Sound mode".as_slice(), 0x6000), (176, mode, 0x4000)] {
+            for (left, text, palette) in [(32, b"Sound mix".as_slice(), 0x6000), (176, mode, 0x4000)] {
                 for (i, &ch) in text.iter().enumerate() {
                     let tile = TileRef(palette | u16::from(ch));
                     for y in 0..8 {

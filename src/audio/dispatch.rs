@@ -27,16 +27,18 @@ pub enum Cue {
 /// Output voicing, independent of score timing and channel allocation.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SoundMode {
+    Clear,
     #[default]
-    Enhanced,
-    Classic,
+    Balanced,
+    Warm,
 }
 
 impl SoundMode {
-    pub fn toggle(self) -> Self {
-        match self {
-            Self::Enhanced => Self::Classic,
-            Self::Classic => Self::Enhanced,
+    pub fn cycle(self, backwards: bool) -> Self {
+        match (self, backwards) {
+            (Self::Warm, false) | (Self::Balanced, true) => Self::Clear,
+            (Self::Clear, false) | (Self::Warm, true) => Self::Balanced,
+            (Self::Balanced, false) | (Self::Clear, true) => Self::Warm,
         }
     }
 }

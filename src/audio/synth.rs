@@ -103,7 +103,6 @@ pub fn psg_period(tuning: &Tuning, pitch: i32) -> u16 {
 
 /// The wave tables used by the synth module.
 struct WaveTables {
-    mode: SoundMode,
     substep: usize,
     /// The sine stored for this wave tables.
     sine: [f32; 4096],
@@ -118,7 +117,6 @@ impl WaveTables {
     /// Returns the constructed wave tables.
     fn new() -> Self {
         Self {
-            mode: SoundMode::default(),
             substep: 0,
             sine: std::array::from_fn(|i| (i as f32 * std::f32::consts::TAU / 4096.0).sin()),
             attenuation: std::array::from_fn(|i| 10.0f32.powf(-(i as f32) * 0.09375 / 20.0)),
@@ -133,10 +131,7 @@ impl WaveTables {
     fn sine(&self, phase: f32) -> f32 {
         let position = phase.rem_euclid(1.0) * 4096.0;
         let i = position as usize & 4095;
-        match self.mode {
-            SoundMode::Classic => self.sine[i & !3],
-            SoundMode::Enhanced => self.sine[i] + position.fract() * (self.sine[(i + 1) & 4095] - self.sine[i]),
-        }
+        self.sine[i] + position.fract() * (self.sine[(i + 1) & 4095] - self.sine[i])
     }
     /// Obtain the amplitude for the wave tables.
     ///
@@ -149,10 +144,7 @@ impl WaveTables {
         } else {
             let i = level.max(0.0) as usize;
             let a = self.attenuation[i];
-            match self.mode {
-                SoundMode::Classic => a,
-                SoundMode::Enhanced => a + level.max(0.0).fract() * (self.attenuation[i + 1] - a),
-            }
+            a + level.max(0.0).fract() * (self.attenuation[i + 1] - a)
         }
     }
 }
@@ -287,8 +279,7 @@ impl Mixer {
         let lfo = (self.lfo_step != 0.0).then_some(1.0 - 4.0 * (self.lfo_phase - 0.5).abs());
         // Even a silent envelope can retain its logical channel age.
         for voice in self.fm.iter_mut().flatten().filter(|voice| !voice.finished()) {
-            let steps = if self.tables.mode == SoundMode::Enhanced { 4 } else { 1 };
-            for (step, bus) in fm[..steps].iter_mut().enumerate() {
+            for (step, bus) in fm.iter_mut().enumerate() {
                 self.tables.substep = step;
                 let stereo = voice.sample(lfo, &self.tables);
                 bus[0] += stereo[0];
@@ -309,17 +300,18 @@ impl Mixer {
             }
         }
         let mut pcm = 0.0;
+        let mut music_pcm = false;
         if let Some(voice) = &mut self.pcm {
             if let Some(sample) = self.bank.sample(voice.cue.sample) {
                 let data = sample.data();
                 let index = (voice.phase / voice.sample_period) as usize;
-                if let Some(value) = data.get(index) {
-                    pcm = match self.tables.mode {
-                        SoundMode::Classic => (f32::from(*value) - 128.0) / 128.0,
-                        SoundMode::Enhanced => self.reconstruction.sample(
-                            data, index, voice.phase % voice.sample_period, voice.sample_period,
-                        ),
-                    };
+                if index < data.len() {
+                    // Stock game scores 0..=17 and title score 0 carry percussion.
+                    // Speech and gameplay effects use later game sequences.
+                    music_pcm = voice.cue.sequence <= 17;
+                    pcm = self.reconstruction.sample(
+                        data, index, voice.phase % voice.sample_period, voice.sample_period,
+                    );
                     voice.phase += PAL_MASTER_HZ;
                 }
                 if voice.phase >= data.len() as u64 * voice.sample_period {
@@ -332,7 +324,7 @@ impl Mixer {
         // Output headroom; the analogue relative gains are not a source
         // waveform measurement. Both stereo channels share PCM and PSG.
         let shared = psg * 0.07 + pcm * 0.30;
-        self.output.mix(self.tables.mode, fm, shared)
+        self.output.mix(fm, shared, if music_pcm { pcm * 0.30 } else { 0.0 })
     }
 
     /// Release the PSG owner.
@@ -570,10 +562,7 @@ impl AudioEngine {
     /// Returns whether the accept test or action succeeded.
     pub fn accept(&mut self, command: Command) -> bool {
         if let Command::SetMode(mode) = command {
-            if self.mixer.tables.mode != mode {
-                self.mixer.tables.mode = mode;
-                self.mixer.output.switch_mode();
-            }
+            self.mixer.output.switch_mode(mode);
             return true;
         }
         self.scheduler.accept(command, &mut self.mixer)
@@ -687,7 +676,7 @@ mod tests {
         let (bank, tuning) = audio_fixture();
         let mut engine = AudioEngine::new(&bank, &tuning);
         let mut reference = AudioEngine::new(&bank, &tuning);
-        assert_eq!(engine.mixer.tables.mode, SoundMode::Enhanced);
+        assert_eq!(engine.mixer.output.mode(), SoundMode::Balanced);
         let mut a = [0.0; 2 * FRAMES_PER_DISPLAY * 3];
         let mut b = a;
         assert!(engine.accept(Command::Start(0)));
@@ -695,7 +684,7 @@ mod tests {
         engine.render(&mut a);
         reference.render(&mut b);
         assert_eq!(a, b);
-        for mode in [SoundMode::Classic, SoundMode::Enhanced] {
+        for mode in [SoundMode::Warm, SoundMode::Clear, SoundMode::Balanced] {
             let phase = engine.mixer.pcm.as_ref().unwrap().phase;
             assert!(engine.accept(Command::SetMode(mode)));
             assert_eq!(phase, engine.mixer.pcm.as_ref().unwrap().phase);
@@ -704,14 +693,16 @@ mod tests {
             assert_eq!(engine.stats(), reference.stats());
             assert!(a.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
             assert!(a.iter().any(|v| v.abs() > 0.001));
-            if mode == SoundMode::Classic {
+            if mode == SoundMode::Balanced {
+                assert_eq!(&a[1920..], &b[1920..]);
+            } else {
                 assert_ne!(a, b);
             }
         }
-        engine.accept(Command::SetMode(SoundMode::Classic));
+        engine.accept(Command::SetMode(SoundMode::Warm));
         engine.reset();
         engine.render(&mut a);
-        assert_eq!(engine.mixer.tables.mode, SoundMode::Classic);
+        assert_eq!(engine.mixer.output.mode(), SoundMode::Warm);
         assert!(a.iter().all(|&v| v == 0.0));
     }
 

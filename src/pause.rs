@@ -727,9 +727,9 @@ impl PauseMenu {
                     simulation.pause_cue(assets, Cue::Direct(sequence));
                 }
                 5 if toggle => {
-                    preferences.mode = preferences.mode.toggle();
+                    // Keep comparisons free of confirmation sounds and channel stealing.
+                    preferences.mode = preferences.mode.cycle(key == Key::Left);
                     simulation.pause_preferences(preferences);
-                    self.feedback(assets, simulation, 40);
                 }
                 6 if confirm => {
                     self.feedback(assets, simulation, 40);

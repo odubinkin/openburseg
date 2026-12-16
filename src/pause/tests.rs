@@ -103,19 +103,24 @@ fn settings_toggle_effects_and_radar_and_wrap_the_two_preview_lists_independentl
     assert_eq!(menu.feedback, Some(17));
 
     use crate::audio::dispatch::{Command, SoundMode};
-    assert_eq!(sim.sound_preferences().mode, SoundMode::Enhanced);
+    assert_eq!(sim.sound_preferences().mode, SoundMode::Balanced);
     press(&mut menu, &mut sim, 2);
     assert_eq!(menu.option, 5);
     press(&mut menu, &mut sim, 4);
-    assert_eq!(sim.sound_preferences().mode, SoundMode::Classic);
-    assert!(sim.take_sound_commands().contains(&Command::SetMode(SoundMode::Classic)));
+    assert_eq!(sim.sound_preferences().mode, SoundMode::Clear);
+    assert!(sim.take_sound_commands().contains(&Command::SetMode(SoundMode::Clear)));
     press(&mut menu, &mut sim, 2);
     assert_eq!(menu.option, 6);
     let y = i32::from(PauseMenu::option_rows(&assets)[5]);
     menu.step_with_pointer(&assets, &mut sim, 64, Some((180, y))).unwrap();
     assert_eq!(menu.option, 5);
-    assert_eq!(sim.sound_preferences().mode, SoundMode::Enhanced);
-    assert!(sim.take_sound_commands().contains(&Command::SetMode(SoundMode::Enhanced)));
+    assert_eq!(sim.sound_preferences().mode, SoundMode::Balanced);
+    assert!(sim.take_sound_commands().contains(&Command::SetMode(SoundMode::Balanced)));
+    for mode in [SoundMode::Warm, SoundMode::Clear, SoundMode::Balanced] {
+        press(&mut menu, &mut sim, 8);
+        assert_eq!(sim.sound_preferences().mode, mode);
+        assert_eq!(sim.take_sound_commands(), [Command::SetMode(mode)]);
+    }
     assert_eq!(sim.tick(), 0);
 }
 

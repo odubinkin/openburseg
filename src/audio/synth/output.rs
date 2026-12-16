@@ -52,14 +52,33 @@ impl Reconstruction {
 }
 
 const FIR: usize = 49;
-const TRANSITION: u32 = SAMPLE_RATE / 500;
+// Twenty milliseconds, with continuous filter histories even during fast A/B changes.
+const TRANSITION: u32 = SAMPLE_RATE / 50;
+
+fn weights(mode: SoundMode) -> [f32; 3] {
+    match mode {
+        SoundMode::Clear => [1.0, 0.0, 0.0],
+        SoundMode::Balanced => [0.0, 1.0, 0.0],
+        SoundMode::Warm => [0.0, 0.0, 1.0],
+    }
+}
+
+fn smooth(state: &mut f32, input: f32, alpha: f32) -> f32 {
+    *state += alpha * (input - *state);
+    if state.abs() < 1e-12 {
+        *state = 0.0;
+    }
+    *state
+}
 
 pub(super) struct Output {
     weights: [f32; FIR],
     history: [[f32; 2]; FIR],
-    low: [f32; 2],
-    last: [f32; 2],
-    from: [f32; 2],
+    drum: f32,
+    balanced: [f32; 2],
+    warm: [f32; 2],
+    mode: SoundMode,
+    blend: [f32; 3],
     remaining: u32,
 }
 
@@ -74,60 +93,67 @@ impl Output {
                     * (0.42 + 0.5 * a.cos() + 0.08 * (2.0 * a).cos())) as f32
             })),
             history: [[0.0; 2]; FIR],
-            low: [0.0; 2],
-            last: [0.0; 2],
-            from: [0.0; 2],
+            drum: 0.0,
+            balanced: [0.0; 2],
+            warm: [0.0; 2],
+            mode: SoundMode::default(),
+            blend: weights(SoundMode::default()),
             remaining: 0,
         }
     }
 
+    #[cfg(test)]
+    pub fn mode(&self) -> SoundMode {
+        self.mode
+    }
+
     pub fn clear(&mut self) {
         self.history.fill([0.0; 2]);
-        self.low = [0.0; 2];
+        self.drum = 0.0;
+        self.balanced = [0.0; 2];
+        self.warm = [0.0; 2];
         self.remaining = 0;
-        self.last = [0.0; 2];
+        self.blend = weights(self.mode);
     }
 
-    pub fn switch_mode(&mut self) {
-        // Bridge the filter restart over two milliseconds during live playback.
-        self.from = self.last;
-        self.clear();
-        self.remaining = TRANSITION;
-    }
-
-    pub fn mix(&mut self, mode: SoundMode, fm: [[f32; 2]; 4], shared: f32) -> [f32; 2] {
-        let mut out = [0.0; 2];
-        match mode {
-            SoundMode::Enhanced => {
-                self.history.copy_within(4.., 0);
-                self.history[FIR - 4..].copy_from_slice(&fm);
-                for (frame, w) in self.history.iter().zip(self.weights.iter()) {
-                    out[0] += frame[0] * w;
-                    out[1] += frame[1] * w;
-                }
-                out = out.map(|v| v * 0.12 + shared);
-            }
-            SoundMode::Classic => {
-                // Approximate the bandwidth of a console output stage.
-                // One pole near 3.4 kHz, not a calibration to a specific board.
-                for (low, v) in self.low.iter_mut().zip(fm[0]) {
-                    *low += 0.36 * (v * 0.12 + shared - *low);
-                    if low.abs() < 1e-12 {
-                        *low = 0.0;
-                    }
-                }
-                out = self.low;
-            }
+    pub fn switch_mode(&mut self, mode: SoundMode) {
+        if self.mode != mode {
+            self.mode = mode;
+            self.remaining = TRANSITION;
         }
+    }
+
+    pub fn mix(&mut self, fm: [[f32; 2]; 4], shared: f32, drums: f32) -> [f32; 2] {
+        self.history.copy_within(4.., 0);
+        self.history[FIR - 4..].copy_from_slice(&fm);
+        let mut out = [0.0; 2];
+        for (frame, w) in self.history.iter().zip(self.weights.iter()) {
+            out[0] += frame[0] * w;
+            out[1] += frame[1] * w;
+        }
+
+        // Interpolate from the current blend, even if the previous fade is unfinished.
         if self.remaining > 0 {
-            let weight = self.remaining as f32 / TRANSITION as f32;
-            for (value, start) in out.iter_mut().zip(self.from) {
-                *value += weight * (start - *value);
+            let target = weights(self.mode);
+            for (weight, end) in self.blend.iter_mut().zip(target) {
+                *weight += (end - *weight) / self.remaining as f32;
             }
             self.remaining -= 1;
         }
-        self.last = out.map(|v| v.clamp(-1.0, 1.0));
-        self.last
+
+        // Isolate the grain of low-rate music samples without dulling speech.
+        // Replace just the drum contribution with a ~2.9 kHz low-pass version.
+        let correction = smooth(&mut self.drum, drums, 0.31) - drums;
+        for (channel, value) in out.iter_mut().enumerate() {
+            let clear = *value * 0.12 + shared;
+            let treated = clear + correction;
+            // Gentle roll-off for synth brightness vs. stronger full-mix softening.
+            let balanced = smooth(&mut self.balanced[channel], treated, 0.65);
+            let warm = smooth(&mut self.warm[channel], treated, 0.36);
+            let [a, b, c] = self.blend;
+            *value = (clear * a + balanced * b + warm * c).clamp(-1.0, 1.0);
+        }
+        out
     }
 }
 
@@ -151,17 +177,45 @@ mod tests {
     #[test]
     fn decimation_suppresses_ultrasonic_tone_and_switch_has_no_step() {
         let mut output = Output::new();
+        output.switch_mode(SoundMode::Clear);
+        output.clear();
+        let fm = [[1.0, 1.0], [1.0, 0.0], [1.0, -1.0], [1.0, 0.0]];
+        let mut previous = [0.0; 2];
         for _ in 0..16 {
-            output.mix(
-                SoundMode::Enhanced,
-                [[1.0, 1.0], [1.0, 0.0], [1.0, -1.0], [1.0, 0.0]],
-                0.0,
-            );
+            previous = output.mix(fm, 0.0, 0.0);
         }
-        let previous = output.last;
         assert!((previous[0] - 0.12).abs() < 1e-6);
         assert!(previous[1].abs() < 0.0001);
-        output.switch_mode();
-        assert_eq!(output.mix(SoundMode::Classic, [[0.0; 2]; 4], 0.0), previous);
+        output.switch_mode(SoundMode::Warm);
+        let first = output.mix(fm, 0.0, 0.0);
+        assert!((first[0] - previous[0]).abs() < 1e-6);
+        output.switch_mode(SoundMode::Balanced);
+        for _ in 0..TRANSITION {
+            output.mix(fm, 0.0, 0.0);
+        }
+        assert_eq!(output.blend, weights(SoundMode::Balanced));
+    }
+
+    #[test]
+    fn profiles_tame_percussion_more_than_dialogue_and_retain_bass() {
+        fn power(mode: SoundMode, hz: f32, drums: bool) -> f32 {
+            let mut output = Output::new();
+            output.switch_mode(mode);
+            output.clear();
+            (0..1440)
+                .map(|n| {
+                    let input =
+                        0.2 * (std::f32::consts::TAU * hz * n as f32 / SAMPLE_RATE as f32).sin();
+                    output.mix([[0.0; 2]; 4], input, if drums { input } else { 0.0 })[0].powi(2)
+                })
+                .skip(480)
+                .sum()
+        }
+        let clear = power(SoundMode::Clear, 4000.0, true);
+        let balanced = power(SoundMode::Balanced, 4000.0, true);
+        let warm = power(SoundMode::Warm, 4000.0, true);
+        assert!(warm < balanced && balanced < clear * 0.4);
+        assert!(power(SoundMode::Balanced, 4000.0, false) > clear * 0.8);
+        assert!(power(SoundMode::Warm, 100.0, true) > power(SoundMode::Clear, 100.0, true) * 0.99);
     }
 }
