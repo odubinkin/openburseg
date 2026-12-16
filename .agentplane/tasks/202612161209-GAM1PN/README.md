@@ -1,10 +1,11 @@
 ---
 id: "202612161209-GAM1PN"
 title: "Keep the game pointer in building menus"
-status: "DOING"
+result_summary: "Keep the game pointer on building menu frames and transitions"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -41,11 +42,16 @@ quality_review:
     - "src/bin/host/tests/pointer.rs"
   findings:
     - "The authored panel regression covers opening and closing fades and cached frames without extra texture uploads. All six pointer tests and the WASM compile check pass."
-commit: null
+commit:
+  hash: "7ac0b54b4695af8cca29e57bec10dc88caa91ed3"
+  message: "🧩 GAM1PN code: keep the game pointer in building menus"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Building menus retain the game pointer throughout transitions and cached frames; pointer tests and WASM compilation passed."
 events:
   -
     type: "status"
@@ -85,8 +91,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612161209-GAM1PN"
+  -
+    type: "status"
+    at: "2026-12-16T12:12:26.447Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Building menus retain the game pointer throughout transitions and cached frames; pointer tests and WASM compilation passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T12:12:03.458Z"
+doc_updated_at: "2026-12-16T12:12:26.448Z"
 doc_updated_by: "CODER"
 description: "Use the existing game pointer across production and Starport panel transitions and cached presentation frames."
 sections:
