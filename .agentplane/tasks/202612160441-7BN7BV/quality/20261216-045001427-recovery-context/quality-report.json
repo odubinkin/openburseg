@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160441-7BN7BV",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T04:50:01.427Z",
+  "verdict": "pass",
+  "summary": "reuse unchanged battlefield pictures and pixel masks",
+  "evaluated_sha": "be234bc6942d83fc1d159dba316cb7cf98b702a7",
+  "blueprint_digest": "9b75f3c882c38b0318629fab0141c931bd7e05fe91d3e571d9cf48ef3f285033",
+  "findings": [
+    "cargo test --offline --locked --lib presentation::live passed 76 tests with one local-asset test ignored. The synthetic cache test checks 10 draws, changed pixels and an overwritten texture. cargo test --offline --locked -p openburseg --features graphical --bin openburseg passed 15 tests with 63 environment-dependent cases ignored. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160441-7BN7BV/README.md",
+    "src/bin/host/gameplay.rs",
+    "be234bc6942d83fc1d159dba316cb7cf98b702a7"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
