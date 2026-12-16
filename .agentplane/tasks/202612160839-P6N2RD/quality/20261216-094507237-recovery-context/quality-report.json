@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160839-P6N2RD",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T09:45:07.237Z",
+  "verdict": "pass",
+  "summary": "Exact threshold partition passed the complete acceptance suite.",
+  "evaluated_sha": "febe061d9262e610b06205c9d56ca2f867b734bb",
+  "blueprint_digest": "b03921dbda850e7a3e7dafd0464e32bf13bc4fdb029f500c4ec58e2bf0a33b96",
+  "findings": [
+    "Uniform bearing kernels improved; mixed combined native spreads overlap and no mission speedup is asserted. Only the threshold lookup changed and tests use independently authored thresholds."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160839-P6N2RD/README.md",
+    "febe061, native replay and 32,513 geometry comparisons, warmed kernel report in Findings, and full browser smoke"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

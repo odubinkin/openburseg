@@ -4,7 +4,7 @@ title: "Measure and replace the bearing threshold search"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -22,11 +22,27 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T09:45:06.734Z"
+  updated_by: "CODER"
+  note: "32,513 native geometry cases match the preceding revision, threshold edge and native replay tests pass. Nine warmed runs per kernel and target retained equal checksums. Source checker, workspace, graphical host, ignored extractor, public browser and full local suite passed; the full instrumented run covered 686 library and 81 host tests."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T09:45:07.237Z"
+  updated_by: "EVALUATOR"
+  note: "Exact threshold partition passed the complete acceptance suite."
+  evaluated_sha: "febe061d9262e610b06205c9d56ca2f867b734bb"
+  blueprint_digest: "b03921dbda850e7a3e7dafd0464e32bf13bc4fdb029f500c4ec58e2bf0a33b96"
+  evidence_refs:
+    - ".agentplane/tasks/202612160839-P6N2RD/README.md"
+    - ".agentplane/tasks/202612160839-P6N2RD/quality/20261216-094507237-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612160839-P6N2RD/quality/20261216-094507237-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612160839-P6N2RD/quality/20261216-094507237-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612160839-P6N2RD/blueprint/resolved-snapshot.json"
+    - "febe061, native replay and 32,513 geometry comparisons, warmed kernel report in Findings, and full browser smoke"
+  findings:
+    - "Uniform bearing kernels improved; mixed combined native spreads overlap and no mission speedup is asserted. Only the threshold lookup changed and tests use independently authored thresholds."
 commit: null
 comments:
   -
@@ -40,8 +56,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-16T09:45:06.734Z"
+    author: "CODER"
+    state: "ok"
+    note: "32,513 native geometry cases match the preceding revision, threshold edge and native replay tests pass. Nine warmed runs per kernel and target retained equal checksums. Source checker, workspace, graphical host, ignored extractor, public browser and full local suite passed; the full instrumented run covered 686 library and 81 host tests."
 doc_version: 3
-doc_updated_at: "2026-12-16T09:40:27.587Z"
+doc_updated_at: "2026-12-16T09:45:06.794Z"
 doc_updated_by: "CODER"
 description: "Change only the descending threshold search to partition_point. Preserve external sine and cosine and existing displacement arithmetic. Check invented threshold boundaries and run isolated alternated kernels and deterministic replay."
 sections:
@@ -59,6 +81,36 @@ sections:
     3. Run the source checker, workspace, graphical host, public browser, ignored extractor and full local checks. Review the targeted diff and local provenance before closure.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T09:45:06.734Z — VERIFY — ok
+
+    By: CODER
+
+    Note: 32,513 native geometry cases match the preceding revision, threshold edge and native replay tests pass. Nine warmed runs per kernel and target retained equal checksums. Source checker, workspace, graphical host, ignored extractor, public browser and full local suite passed; the full instrumented run covered 686 library and 81 host tests.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T09:40:27.587Z, excerpt_hash=sha256:d3e268e9b260a6af0cb47cb4c7278d16c5838244b5ee67c49064d7413957988a
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160839-P6N2RD/blueprint/resolved-snapshot.json
+    - old_digest: b03921dbda850e7a3e7dafd0464e32bf13bc4fdb029f500c4ec58e2bf0a33b96
+    - current_digest: b03921dbda850e7a3e7dafd0464e32bf13bc4fdb029f500c4ec58e2bf0a33b96
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612160839-P6N2RD
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612160839-P6N2RD
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -95,6 +147,36 @@ Replace the single linear threshold search with partition_point. Keep externally
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T09:45:06.734Z — VERIFY — ok
+
+By: CODER
+
+Note: 32,513 native geometry cases match the preceding revision, threshold edge and native replay tests pass. Nine warmed runs per kernel and target retained equal checksums. Source checker, workspace, graphical host, ignored extractor, public browser and full local suite passed; the full instrumented run covered 686 library and 81 host tests.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T09:40:27.587Z, excerpt_hash=sha256:d3e268e9b260a6af0cb47cb4c7278d16c5838244b5ee67c49064d7413957988a
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612160839-P6N2RD/blueprint/resolved-snapshot.json
+- old_digest: b03921dbda850e7a3e7dafd0464e32bf13bc4fdb029f500c4ec58e2bf0a33b96
+- current_digest: b03921dbda850e7a3e7dafd0464e32bf13bc4fdb029f500c4ec58e2bf0a33b96
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612160839-P6N2RD
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612160839-P6N2RD
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
