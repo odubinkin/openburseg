@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161629-H94T67",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T16:35:31.101Z",
+  "verdict": "pass",
+  "summary": "The local 0.2.5 game version and both desktop packages passed verification.",
+  "evaluated_sha": "f795c0dbeb441cd0f6af928cd0505e2a35095540",
+  "blueprint_digest": "29b80f1b9ef6d271d0a4d170215f5c5fd9ca4db9be363e843e540b359a1a466e",
+  "findings": [
+    "The Cargo version matches the signed macOS bundle, the Windows extractor includes its icon, and native and browser checks passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161629-H94T67/README.md",
+    "f795c0dbeb44",
+    "target/H94T67-tests.log",
+    "target/H94T67-wasm.log",
+    "target/H94T67-macos.log",
+    "target/H94T67-windows.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Windows Explorer and console behavior were not exercised on a native Windows runtime."
+  ]
+}

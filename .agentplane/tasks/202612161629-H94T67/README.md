@@ -1,10 +1,11 @@
 ---
 id: "202612161629-H94T67"
 title: "Set local OpenBurseg application version to 0.2.5"
-status: "DOING"
+result_summary: "Set and packaged OpenBurseg 0.2.5 locally"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -28,11 +29,36 @@ verification:
   updated_by: "CODER"
   note: "The game manifest and lockfile report 0.2.5. Native tests, WASM compilation, source checks, a signed macOS package and both Windows executables with the extractor icon passed."
   attempts: 0
-commit: null
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T16:35:31.101Z"
+  updated_by: "EVALUATOR"
+  note: "The local 0.2.5 game version and both desktop packages passed verification."
+  evaluated_sha: "f795c0dbeb441cd0f6af928cd0505e2a35095540"
+  blueprint_digest: "29b80f1b9ef6d271d0a4d170215f5c5fd9ca4db9be363e843e540b359a1a466e"
+  evidence_refs:
+    - ".agentplane/tasks/202612161629-H94T67/README.md"
+    - ".agentplane/tasks/202612161629-H94T67/quality/20261216-163531101-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612161629-H94T67/quality/20261216-163531101-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612161629-H94T67/quality/20261216-163531101-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612161629-H94T67/blueprint/resolved-snapshot.json"
+    - "f795c0dbeb44"
+    - "target/H94T67-tests.log"
+    - "target/H94T67-wasm.log"
+    - "target/H94T67-macos.log"
+    - "target/H94T67-windows.log"
+  findings:
+    - "The Cargo version matches the signed macOS bundle, the Windows extractor includes its icon, and native and browser checks passed."
+commit:
+  hash: "3a3bec0cc11c8b6e4be1f23640a2db70e03fe77e"
+  message: "🧩 H94T67 task: record 0.2.5 verification"
 comments:
   -
     author: "CODER"
     body: "Start: Set the OpenBurseg application version to 0.2.5 after the completed campaign autosave and desktop startup work."
+  -
+    author: "CODER"
+    body: "Verified: Set 0.2.5 after the campaign autosave. Native tests, WASM and both desktop packages passed. Scoped version commit f795c0dbeb44."
 events:
   -
     type: "status"
@@ -47,8 +73,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "The game manifest and lockfile report 0.2.5. Native tests, WASM compilation, source checks, a signed macOS package and both Windows executables with the extractor icon passed."
+  -
+    type: "status"
+    at: "2026-12-16T16:35:31.830Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Set 0.2.5 after the campaign autosave. Native tests, WASM and both desktop packages passed. Scoped version commit f795c0dbeb44."
 doc_version: 3
-doc_updated_at: "2026-12-16T16:35:18.125Z"
+doc_updated_at: "2026-12-16T16:35:31.830Z"
 doc_updated_by: "CODER"
 description: "Update the local game manifest and lockfile after the desktop ROM and campaign autosave changes. Build desktop packages for local use without publication or a tag."
 sections:
@@ -128,6 +161,10 @@ sections:
     Scope: repository source policy.
 
     Version 0.2.5 includes default shared asset storage, desktop ROM drop startup, the extractor icon, and an autosave for the next mission after victory. No active agentplane incidents, release tag or publication.
+extensions:
+  implementation_commit:
+    hash: "f795c0dbeb441cd0f6af928cd0505e2a35095540"
+    message: "✨ H94T67 code: set OpenBurseg version to 0.2.5"
 id_source: "generated"
 ---
 ## Summary
