@@ -14,6 +14,36 @@ pub enum Mode {
 /// Window point coordinates or world pixels, according to the operation.
 pub type Pair = (f64, f64);
 
+/// Half-open integral world capture, rounded outward from the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Capture {
+    /// Inclusive world pixel origin.
+    pub start: (i32, i32),
+    /// Exclusive world pixel limit.
+    pub end: (i32, i32),
+}
+
+impl View {
+    /// Returns a pixel rectangle containing all visible samples.
+    pub fn capture(self) -> Capture {
+        Capture {
+            start: (self.origin.0.floor() as i32, self.origin.1.floor() as i32),
+            end: (
+                (self.origin.0 + self.size.0 / self.scale).ceil().min(2048.) as i32,
+                (self.origin.1 + self.size.1 / self.scale).ceil().min(2048.) as i32,
+            ),
+        }
+    }
+
+    /// Returns the drawable world target extent.
+    pub fn extent(self) -> (u32, u32) {
+        (
+            (self.size.0 * self.dpi).round() as u32,
+            (self.size.1 * self.dpi).round() as u32,
+        )
+    }
+}
+
 /// One immutable projection shared by drawing, pointer inversion and clipping.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {

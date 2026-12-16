@@ -433,3 +433,35 @@ fn resized_views_keep_semantic_replay_and_script_budgets() {
     };
     assert!(sample(false) == sample(true));
 }
+
+#[test]
+fn extended_coverage_preserves_classic_history_and_extra_clicks() {
+    use crate::presentation::live::view::{Mode, View};
+    let assets = crate::test_fixtures::mission_return_assets();
+    let mut normal = scenario::Scenario::new(&assets, true);
+    let mut wide = scenario::Scenario::new(&assets, true);
+    for tick in 1..=24 {
+        let camera = wide.camera;
+        let view = View::new((1920.,1080.),1.,camera,wide.simulation.world().map.region,
+            Mode::Extended(3.),true,2.).unwrap();
+        wide.request_view(view);
+        let a = normal.observe(&assets,tick);
+        let b = wide.observe(&assets,tick);
+        assert!(a.raster(&assets).unwrap().rgba == b.raster(&assets).unwrap().rgba);
+        let mut count=0;
+        b.published_terrain().unwrap().ground(&assets, |_| count+=1).unwrap();
+        assert!(count > 40*28);
+        assert_eq!(wide.simulation.random(), normal.simulation.random());
+        assert_eq!(wide.camera,normal.camera);
+    }
+    let camera = Camera{x:800,y:800};
+    for region in [crate::mission::Region::Full,crate::mission::Region::Centered] {
+        let view = View::new((1920.,1080.),1.,camera,region,Mode::Extended(3.),true,2.).unwrap();
+        for (x,y) in [(-15,110),(351,110),(150,-25),(150,265)] {
+            let point = ((camera.x+x) as f64, (camera.y+y) as f64);
+            let picked = view.cell(view.project(point)).unwrap();
+            assert_eq!((picked.x,picked.y),(((camera.x+x)/32) as u8,((camera.y+y)/32) as u8));
+            assert!(camera.cell(x,y).is_none());
+        }
+    }
+}

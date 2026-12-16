@@ -27,6 +27,12 @@ pub(super) enum Backend {
 /// Host-side presentation adapter for the currently loaded resource set.
 #[derive(Default)]
 pub(super) struct Renderer {
+    /// World zoom in drawable pixels, independent of the simulation camera.
+    #[cfg(not(test))]
+    zoom: Option<f64>,
+    /// Projection shared by picking and the next device presentation.
+    #[cfg(not(test))]
+    pub(super) view: Option<openburseg::presentation::live::view::View>,
     /// Requested backend for this graphics context.
     backend: Backend,
     /// Scratch masks and retained software publication.
@@ -47,6 +53,10 @@ impl Renderer {
         let mut renderer = Self::default();
         if cfg!(debug_assertions) && option_env!("OPENBURSEG_RENDERER") == Some("macroquad") {
             renderer.backend = Backend::Macroquad;
+            #[cfg(not(test))]
+            if option_env!("OPENBURSEG_VIEW") == Some("extended") {
+                renderer.zoom = Some(3.);
+            }
         }
         renderer
     }
@@ -58,6 +68,48 @@ impl Renderer {
         #[cfg(not(test))]
         {
             self.gpu = None;
+        }
+    }
+
+    /// Sample zoom once and map the pointer to a proportional edge-scroll region.
+    ///
+    /// - `frame` Window sample before gameplay.
+    /// - `camera` Displayed logical camera.
+    /// - `region` Current playable map.
+    #[cfg(not(test))]
+    pub(super) fn layout(
+        &mut self,
+        frame: &mut super::FrameView,
+        camera: openburseg::presentation::live::Camera,
+        region: openburseg::mission::Region,
+    ) {
+        use macroquad::prelude::*;
+        use openburseg::presentation::live::view::{Mode, View};
+        let Some(zoom) = self.zoom.as_mut() else {
+            return;
+        };
+        let wheel = mouse_wheel().1;
+        if wheel != 0. {
+            *zoom = (*zoom + f64::from(wheel.signum()) * 0.25).clamp(1., 8.);
+        }
+        self.view = View::new(
+            (screen_width().into(), screen_height().into()),
+            screen_dpi_scale().into(),
+            camera,
+            region,
+            Mode::Extended(*zoom),
+            false,
+            2.,
+        );
+        if let Some(view) = self.view {
+            frame.mouse = frame.window_mouse.and_then(|p| {
+                view.world((p.x.into(), p.y.into()))?;
+                Some((
+                    ((p.x as f64 - view.offset.0) / view.size.0 * 320.).floor() as i32,
+                    ((p.y as f64 - view.offset.1) / view.size.1 * 224.).floor() as i32,
+                ))
+            });
+            frame.mouse_inside = frame.mouse.is_some();
         }
     }
 
@@ -83,11 +135,15 @@ impl Renderer {
             if self.gpu.is_none() {
                 self.gpu = Some(battle::Battle::new(assets)?);
             }
-            self.gpu.as_mut().unwrap().render(assets, &scene)
+            let gpu = self.gpu.as_mut().unwrap();
+            gpu.configure(self.view)?;
+            gpu.render(assets, &scene)
         })();
         if let Err(reason) = result {
             eprintln!("OpenBurseg: switching to Software Classic ({reason})");
             self.backend = Backend::Software;
+            self.view = None;
+            self.zoom = None;
             self.invalidate();
             return None;
         }

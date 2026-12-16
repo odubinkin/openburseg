@@ -3,11 +3,15 @@ use super::{device::*, land::Land};
 use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
-    presentation::live::{scene::Scene, HEIGHT, WIDTH},
+    presentation::live::{scene::Scene, view::View, HEIGHT, WIDTH},
 };
 
 /// Device objects retained across publication and presentation boundaries.
 pub struct Battle {
+    /// Shared projection for the two indexed layers.
+    view: Option<View>,
+    /// Current target dimensions.
+    size: (u32, u32),
     /// One generation of decoded graphics.
     pub atlas: Atlas,
     /// Terrain and opaque priority.
@@ -36,6 +40,8 @@ impl Battle {
         let size = (WIDTH as u32, HEIGHT as u32);
         footprint(size, 3, 4096)?;
         Ok(Self {
+            view: None,
+            size,
             index: shader(INDEX, &[])?,
             resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
             atlas: Atlas::new(assets.battlefield.atlas.palette),
@@ -45,6 +51,29 @@ impl Battle {
             last: None,
             pieces: Vec::new(),
         })
+    }
+
+    /// Resize only window-dependent targets and preserve atlas pages.
+    ///
+    /// - `view` Extended projection or the original logical target.
+    ///
+    /// Returns a recovery reason if the requested surfaces exceed device limits.
+    pub fn configure(&mut self, view: Option<View>) -> Result<(), &'static str> {
+        if self.view == view {
+            return Ok(());
+        }
+        let size = view.map_or((WIDTH as u32, HEIGHT as u32), View::extent);
+        footprint(size, 3, 4096)?;
+        if size != self.size {
+            self.land = Land::new(size)?;
+            self.sprites = Surface::new(size)?;
+            self.color = Surface::new(size)?;
+            self.size = size;
+        }
+        self.land.invalidate();
+        self.last = None;
+        self.view = view;
+        Ok(())
     }
 
     /// Resolve every tile of an accepted piece before admitting any of it.
@@ -99,6 +128,19 @@ impl Battle {
         }
         let mut draws = 0;
         if !same {
+            let camera = scene.sprites().camera;
+            let extent = self.view.map_or(vec2(WIDTH as f32, HEIGHT as f32), |v| {
+                vec2((v.size.0 / v.scale) as f32, (v.size.1 / v.scale) as f32)
+            });
+            let center = extent * 0.5
+                + self.view.map_or(Vec2::ZERO, |v| {
+                    vec2(
+                        v.origin.0 as f32 - camera.x as f32,
+                        v.origin.1 as f32 - camera.y as f32,
+                    )
+                });
+            self.land.surface.project(center, extent);
+            self.sprites.project(center, extent);
             self.collect(assets, scene)?;
             draws += self
                 .land

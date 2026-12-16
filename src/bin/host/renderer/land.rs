@@ -36,6 +36,11 @@ impl Land {
             tiles: Vec::new(),
         })
     }
+    /// Drop the cached projection when the shared view changes.
+    pub fn invalidate(&mut self) {
+        self.last = None;
+    }
+
     /// Submit covered tiles with the opaque priority bit of the winning source.
     /// When either opaque input has high priority the winner is always high.
     ///

@@ -63,6 +63,13 @@ impl Scenario {
             direct_entry,
         }
     }
+    /// Apply a host coverage request without changing the logical camera.
+    ///
+    /// - `view` Projection for upcoming observations.
+    pub fn request_view(&mut self,view:crate::presentation::live::view::View){
+        self.frames.request_view(Some(view));
+    }
+
     /// Advance once and expose a single immutable observation to all renderers.
     ///
     /// - `assets` Original synthetic resources.

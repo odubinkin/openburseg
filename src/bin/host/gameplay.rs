@@ -31,6 +31,23 @@ impl Host {
         view: FrameView,
         held: u8,
     ) -> FrameFlow {
+        #[cfg(not(test))]
+        let view = {
+            let mut sample = view;
+            if self.control.panel.is_none()
+                && self.panel_fade.is_none()
+                && self.shown_panel.is_none()
+            {
+                let camera = self
+                    .sprite_frames
+                    .published()
+                    .map_or(self.camera, |s| s.camera);
+                self.renderer
+                    .layout(&mut sample, camera, self.simulation.world().map.region);
+                self.sprite_frames.request_view(self.renderer.view);
+            }
+            sample
+        };
         let mut texture = std::mem::take(&mut self.gameplay_texture);
         let display_tick = self.simulation.display_tick();
         let transition = match self.step_panel_transition(frame_time, view).await {
@@ -347,6 +364,13 @@ impl Host {
                 self.simulation.world(),
                 &self.control,
             );
+            #[cfg(not(test))]
+            let input = match (self.renderer.view, view.window_mouse) {
+                (Some(projection), Some(point)) if left_click => projection
+                    .cell((point.x.into(), point.y.into()))
+                    .map(Input::A),
+                _ => input,
+            };
             // Keep the sampled cell stable until a logical
             // observation can consume the edge. No actor or HUD
             // mutation occurs on a render-only host frame.
@@ -778,8 +802,23 @@ impl Host {
             );
             #[cfg(not(test))]
             if !switch_ready {
+                let projection = self.renderer.view;
                 if let Some(color) = self.renderer.native(&self.assets, &self.sprite_frames) {
-                    draw_live(color, left, top, scale);
+                    if let Some(project) = projection {
+                        clear_background(BLACK);
+                        draw_texture_ex(
+                            color,
+                            project.offset.0 as f32,
+                            project.offset.1 as f32,
+                            WHITE,
+                            DrawTextureParams {
+                                dest_size: Some(vec2(project.size.0 as f32, project.size.1 as f32)),
+                                ..Default::default()
+                            },
+                        );
+                    } else {
+                        draw_live(color, left, top, scale);
+                    }
                     self.shown_panel = None;
                     self.last_palette = self.assets.battlefield.atlas.palette;
                     self.panel_palette_pending = false;

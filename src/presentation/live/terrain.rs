@@ -560,6 +560,8 @@ impl TerrainPattern {
 /// published animation-bank state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerrainSnapshot {
+    /// Extra view coverage captured at the same observation as the Classic plane.
+    pub(super) expanded:Option<super::view::Capture>,
     /// The battlefield camera used for coordinate projection.
     pub camera: Camera,
     /// The origin relative to which coordinates are interpreted.
@@ -612,6 +614,18 @@ impl TerrainSnapshot {
         camera: Camera,
         coverage: Option<&TerrainCoverage>,
     ) -> Self {
+        Self::capture_view(world,camera,coverage,None)
+    }
+
+    /// Capture the union without extending the simulation's strip history.
+    ///
+    /// - `world` Published world observation.
+    /// - `camera` Logical origin.
+    /// - `coverage` Classic retained plane.
+    /// - `expanded` Additional world coverage requested by the host.
+    ///
+    /// Returns terrain carrying the logical camera and optional extra cells.
+    pub(super) fn capture_view(world:&World,camera:Camera,coverage:Option<&TerrainCoverage>,expanded:Option<super::view::Capture>)->Self{
         let span = |pixel: i32, extent: usize| {
             let first = pixel.div_euclid(32).clamp(0, SIDE as i32) as usize;
             let last = pixel.saturating_add(extent as i32 - 1).div_euclid(32)
@@ -620,11 +634,19 @@ impl TerrainSnapshot {
         };
         let (x0, x1) = span(camera.x, WIDTH);
         let (y0, y1) = span(camera.y, HEIGHT);
+        let classic=(x0..x1,y0..y1);
+        let (x0,y0,x1,y1)=if let Some(rect)=expanded{
+            let first=|n:i32|n.clamp(0,2048) as usize/32;
+            let last=|n:i32|(n.clamp(0,2048) as usize).div_ceil(32);
+            (x0.min(first(rect.start.0)),y0.min(first(rect.start.1)),
+             x1.max(last(rect.end.0)),y1.max(last(rect.end.1)))
+        }else{(x0,y0,x1,y1)};
         let mut cells = Vec::with_capacity((x1 - x0) * (y1 - y0));
         for y in y0..y1 {
             for x in x0..x1 {
                 let cell = Cell { x: x as u8, y: y as u8 };
                 let tile = world.map.at(cell);
+                let coverage=coverage.filter(|_|classic.0.contains(&x)&&classic.1.contains(&y));
                 cells.push(TerrainPattern {
                     ground: tile.ground,
                     overlay: BattlefieldAssets::displayed_overlay(tile.overlay, world.hide_shroud),
@@ -638,6 +660,7 @@ impl TerrainSnapshot {
         }
         Self {
             camera,
+            expanded,
             origin: (x0, y0),
             size: (x1 - x0, y1 - y0),
             cells,

@@ -124,6 +124,7 @@ async fn main() {
     };
     info!("audit cold_ms={:.3}", 1000. * (get_time() - start));
     terrain_audit(&assets);
+    extended_audit(&assets);
     let mut scenario = Scenario::new(&assets, true);
     let mut paint = BattlefieldPaint::default();
     let check = |tick, reference: &[u8]| {
@@ -536,4 +537,63 @@ async fn local_comparison() {
         }
     }
     info!("audit local Classic comparisons=120");
+}
+
+/// Exercise the drawable target, additional coverage and aligned Classic area.
+///
+/// - `assets` Authored mission resources.
+fn extended_audit(assets: &openburseg::assets::GameAssets) {
+    use openburseg::{
+        mission::Region,
+        presentation::live::view::{Mode, View},
+    };
+    let mut scenario = Scenario::new(assets, true);
+    let camera = scenario.observe(assets, 1).published().unwrap().camera;
+    let mut gpu = battle::Battle::new(assets).unwrap();
+    let projection = |size, zoom| {
+        View::new(
+            size,
+            1.,
+            camera,
+            Region::Full,
+            Mode::Extended(zoom),
+            true,
+            2.,
+        )
+        .unwrap()
+    };
+    let view = projection((1920., 1080.), 3.);
+    scenario.request_view(view);
+    scenario.observe(assets, 2);
+    let frames = scenario.observe(assets, 3);
+    let scene = frames.scene(0).unwrap();
+    gpu.configure(Some(view)).unwrap();
+    gpu.render(assets, &scene).unwrap();
+    let image = gpu.color.target.texture.get_texture_data();
+    assert_eq!((image.width, image.height), (1920, 1080));
+    let original = frames.raster(assets).unwrap();
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let at = view.project((
+                camera.x as f64 + x as f64 + 0.5,
+                camera.y as f64 + y as f64 + 0.5,
+            ));
+            let i = (at.1 as usize * 1920 + at.0 as usize) * 4;
+            let j = (y * WIDTH + x) * 4;
+            assert!(
+                image.bytes[i..i + 4] == original.rgba[j..j + 4],
+                "Extended overlap {x},{y}"
+            );
+        }
+    }
+    for resized in [
+        projection((1600., 540.), 2.),
+        projection((540., 960.), 1.5),
+        view,
+    ] {
+        gpu.configure(Some(resized)).unwrap();
+        gpu.render(assets, &scene).unwrap();
+        assert_eq!(gpu.render(assets, &scene).unwrap(), 0);
+    }
+    info!("audit Extended overlap and resize passed");
 }

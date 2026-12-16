@@ -152,8 +152,12 @@ impl TerrainSnapshot {
                 .map(|pixels| Tile { attributes, pixels })
                 .ok_or_else(|| bad("missing animated battlefield tile"))
         };
-        for y in (top & !7..top + HEIGHT as i32).step_by(8) {
-            for x in (left & !7..left + WIDTH as i32).step_by(8) {
+        let (start, end) = terrain
+            .expanded
+            .map(|v| (v.start, v.end))
+            .unwrap_or(((left, top), (left + WIDTH as i32, top + HEIGHT as i32)));
+        for y in (start.1 & !7..end.1).step_by(8) {
+            for x in (start.0 & !7..end.0).step_by(8) {
                 let cell = Cell {
                     x: (x / 32) as u8,
                     y: (y / 32) as u8,

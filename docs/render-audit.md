@@ -62,3 +62,13 @@ Select the experimental battlefield with the build-time environment
 variable `OPENBURSEG_RENDERER=macroquad` in a debug graphical build.
 Software Classic remains the default. Panel entry still requests an
 outgoing software picture until the screen transition migration.
+
+## Extended coverage
+
+For an experimental desktop or WASM build, set both
+`OPENBURSEG_RENDERER=macroquad` and `OPENBURSEG_VIEW=extended` at build time
+in the debug profile. Wheel zoom changes coverage around the displayed center.
+The logical camera, including its 11 by 8 script checks, stays unchanged.
+An arrival outside that logical viewport may be visible in the extra area
+when shroud permits. Resize immediately reprojects the retained observation.
+Newly exposed areas can remain black until the next publication.

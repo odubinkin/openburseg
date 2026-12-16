@@ -678,9 +678,25 @@ pub(super) fn project(
     descriptors: &[WorldDescriptor<'_>],
     order: &mut DescriptorOrder<DescriptorId>,
     pass: &mut SpritePass,
-    mut visited: Option<&mut Vec<UnitId>>,
-    mut emit: impl FnMut(&WorldDescriptor<'_>, SpritePiece, Point),
+    visited: Option<&mut Vec<UnitId>>,
+    emit: impl FnMut(&WorldDescriptor<'_>, SpritePiece, Point),
 ) {
+    project_view(descriptors,order,pass,visited,None,emit)
+}
+
+/// Visit the admitted list once, advancing effects before view clipping.
+///
+/// - `descriptors` Complete descriptor sources.
+/// - `order` Retained ordering.
+/// - `pass` Timeline observation.
+/// - `visited` Optional body effect history.
+/// - `bounds` Additional clip relative to the Classic camera.
+/// - `emit` Accepted piece consumer.
+pub(super) fn project_view(
+    descriptors:&[WorldDescriptor<'_>],order:&mut DescriptorOrder<DescriptorId>,pass:&mut SpritePass,
+    mut visited:Option<&mut Vec<UnitId>>,bounds:Option<[i32;4]>,
+    mut emit:impl FnMut(&WorldDescriptor<'_>,SpritePiece,Point),
+){
     let keys: Vec<_> = descriptors.iter().map(|d| (d.id, d.priority)).collect();
     let by_id: BTreeMap<_, _> = descriptors.iter().map(|d| (d.id, d)).collect();
     let admitted = order.reconcile(&keys);
@@ -707,7 +723,7 @@ pub(super) fn project(
             }
         }
         for piece in &d.frame.pieces {
-            let Some(p) = piece.project_world(d.anchor, d.palette, d.flips) else {
+            let Some(p) = piece.project_in(d.anchor, d.palette, d.flips, bounds) else {
                 continue;
             };
             let xy = (d.anchor.0 + i32::from(p.x), d.anchor.1 + i32::from(p.y));

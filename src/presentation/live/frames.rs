@@ -7,7 +7,7 @@ pub mod scene;
 use super::{
     blit_world_piece,
     cursor::{CursorBanks, CursorPublication, CursorRequest},
-    descriptors::{credit_graphic, mission_descriptors, prepare_mission_order, project, radar_graphic, retained_cursor_descriptors, retained_hud_graphic, CeremonySprites},
+    descriptors::{credit_graphic, mission_descriptors, prepare_mission_order, project_view, radar_graphic, retained_cursor_descriptors, retained_hud_graphic, CeremonySprites},
     images::{ImageBank, ImagePublication, HUD_IMAGES},
     navigation::{CursorMode, Navigation},
     projection::{DescriptorId, SpriteTimeline, UiRole},
@@ -216,6 +216,8 @@ impl BattlefieldPaint {
 /// observed ticks between host paints without re-reading the later world.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct MissionFrames {
+    /// Optional extra capture, never used for logical camera decisions.
+    expanded:Option<super::view::Capture>,
     /// The history stored for this mission frames.
     history: SpriteTimeline,
     /// The prepared associated with this mission frames, when present.
@@ -242,6 +244,13 @@ pub struct MissionFrames {
     terrain_coverage: Option<TerrainCoverage>,
 }
 impl MissionFrames {
+    /// Request coverage for future observations without republishing old content.
+    ///
+    /// - `view` Optional extended projection.
+    pub fn request_view(&mut self,view:Option<super::view::View>){
+        self.expanded=view.map(|v|v.capture());
+    }
+
     /// Obtain the history for the mission frames.
     ///
     /// Returns the history.
@@ -585,7 +594,7 @@ impl MissionFrames {
     ///
     /// Returns the terrain.
     fn capture_terrain(&self, assets: &GameAssets, world: &World, camera: Camera) -> TerrainSnapshot {
-        let mut terrain = TerrainSnapshot::capture_with_coverage(world, camera, self.terrain_coverage.as_ref());
+        let mut terrain = TerrainSnapshot::capture_view(world, camera, self.terrain_coverage.as_ref(), self.expanded);
         terrain.capture_marker_radar(assets, world);
         terrain
     }
@@ -795,7 +804,8 @@ impl MissionFrames {
         // Share one immutable private graphic per descriptor; static art
         // needs no copy. No full raster is generated on this logical tick.
         let mut graphics = BTreeMap::new();
-        project(&descriptors, &mut order, &mut pass, visited, |d, piece, position| {
+        let bounds=self.expanded.map(|r|[r.start.0-camera.x,r.start.1-camera.y,r.end.0-camera.x,r.end.1-camera.y]);
+        project_view(&descriptors, &mut order, &mut pass, visited, bounds, |d, piece, position| {
             let graphic = match (d.shared_bank, d.id) {
                 (Some(bank), _) => Some(PieceGraphic::SharedBank(bank)),
                 (None, DescriptorId::UnitBody(id)) if world.unit(id)

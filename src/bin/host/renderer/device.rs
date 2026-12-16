@@ -65,6 +65,15 @@ impl Surface {
         surface.pass(None, || {});
         Ok(surface)
     }
+    /// Apply the same projection to indexed world layers.
+    ///
+    /// - `center` Center relative to the logical camera.
+    /// - `extent` Visible world dimensions.
+    pub fn project(&mut self, center: Vec2, extent: Vec2) {
+        self.camera.target = center;
+        self.camera.zoom = vec2(2., 2.) / extent;
+    }
+
     /// Bind, clear, submit and restore window state.
     ///
     /// - `shader` Optional replacement shader with blending disabled.
