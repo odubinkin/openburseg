@@ -1,10 +1,11 @@
 ---
 id: "202612161752-RT5GR0"
 title: "Rendering 10 - Implement GPU presentation filters"
-status: "DOING"
+result_summary: "Verified exact discrete effects and sampling on desktop and WebGL and integrated Graphics into ordinary pause navigation."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "examples/render_audit/effects.rs"
   findings:
     - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 10."
-commit: null
+commit:
+  hash: "febc5219ed0487745111027143d255edf90be4f8"
+  message: "🧩 RT5GR0 code: integrate graphics into pause options and filter resolved pictures"
 comments:
   -
     author: "CODER"
     body: "Start: Implement and validate Implement GPU presentation filters with synthetic resources."
+  -
+    author: "CODER"
+    body: "Verified: Verified exact discrete effects and sampling on desktop and WebGL and integrated Graphics into ordinary pause navigation."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified exact discrete effects and sampling on desktop and WebGL and integrated Graphics into ordinary pause navigation."
+  -
+    type: "status"
+    at: "2026-12-16T18:36:57.792Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Verified exact discrete effects and sampling on desktop and WebGL and integrated Graphics into ordinary pause navigation."
 doc_version: 3
-doc_updated_at: "2026-12-16T18:36:53.205Z"
+doc_updated_at: "2026-12-16T18:36:57.793Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 10. Compare supported effects, integer fit, bounded memory and fallback on both targets. Preserve data-free distribution."
 sections:
