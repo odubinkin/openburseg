@@ -1,10 +1,11 @@
 ---
 id: "202612160839-P6N2RD"
 title: "Measure and replace the bearing threshold search"
-status: "DOING"
+result_summary: "Replaced the linear bearing threshold lookup with an exact measured partition search."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "febe061, native replay and 32,513 geometry comparisons, warmed kernel report in Findings, and full browser smoke"
   findings:
     - "Uniform bearing kernels improved; mixed combined native spreads overlap and no mission speedup is asserted. Only the threshold lookup changed and tests use independently authored thresholds."
-commit: null
+commit:
+  hash: "febe061d9262e610b06205c9d56ca2f867b734bb"
+  message: "🧩 P6N2RD code: partition the descending bearing thresholds"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Exact threshold lookup, native checkpoints, warmed release kernels and full public/local checks passed."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "32,513 native geometry cases match the preceding revision, threshold edge and native replay tests pass. Nine warmed runs per kernel and target retained equal checksums. Source checker, workspace, graphical host, ignored extractor, public browser and full local suite passed; the full instrumented run covered 686 library and 81 host tests."
+  -
+    type: "status"
+    at: "2026-12-16T09:45:10.056Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Exact threshold lookup, native checkpoints, warmed release kernels and full public/local checks passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T09:45:06.794Z"
+doc_updated_at: "2026-12-16T09:45:10.057Z"
 doc_updated_by: "CODER"
 description: "Change only the descending threshold search to partition_point. Preserve external sine and cosine and existing displacement arithmetic. Check invented threshold boundaries and run isolated alternated kernels and deterministic replay."
 sections:
