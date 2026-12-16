@@ -1,10 +1,11 @@
 ---
 id: "202612161002-9XEE89"
 title: "Expand native replay workloads and diagnostics"
-status: "DOING"
+result_summary: "Authored native workload checkpoints, field diagnostics and synthetic display stall coverage"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -44,11 +45,16 @@ quality_review:
     - "target/refactoring-02-replay/full.log"
   findings:
     - "The first differing interval reruns with field diagnostics, record count is checked first, and the existing WebAssembly build and browser smoke pass. The fixture files contain authored digests."
-commit: null
+commit:
+  hash: "586cb57d181d09383ec7e79a0da8d75fabc55ae7"
+  message: "🧩 9XEE89 code: record authored native workload and report field divergences"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: explicit native replay diagnostics, release and debug agreement, and full native and browser suites passed."
 events:
   -
     type: "status"
@@ -63,8 +69,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Source checker, public provenance, locked workspace, existing graphical and browser checks, ignored extractor, and the full native and Chromium runs passed (714 library, 83 graphical host). Recorded synthetic native replay passes in debug and release and detects an injected random change, count changes, retries, and display boundaries."
+  -
+    type: "status"
+    at: "2026-12-16T11:38:42.596Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: explicit native replay diagnostics, release and debug agreement, and full native and browser suites passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T11:38:38.333Z"
+doc_updated_at: "2026-12-16T11:38:42.597Z"
 doc_updated_by: "CODER"
 description: "Complete the native reference workload matrix and mismatch diagnostics in the existing test-only mission replay. Record authored stationary and moving actors, churn, effects, route failures, retries and display observations with fixed logical inputs. Reuse host stall/menu coverage and existing browser verification."
 sections:
