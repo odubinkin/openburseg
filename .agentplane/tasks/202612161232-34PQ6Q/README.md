@@ -4,7 +4,7 @@ title: "Package the application icon for macOS, Windows, and Linux"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on:
@@ -60,6 +60,26 @@ verification:
     Evidence: packaged favicon matches the approved PNG byte for byte.
     Scope: reusable local web build.
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T12:38:18.787Z"
+  updated_by: "EVALUATOR"
+  note: "All four distribution surfaces use the original PNG and the produced packages match their platform icon contracts."
+  evaluated_sha: "80bebeedd7dce26184cc940c1cea022b0fd7c706"
+  blueprint_digest: "1f8d09e63db61852e628293428b7af826dbb01a49654bc313e0a7d92d51bae62"
+  evidence_refs:
+    - ".agentplane/tasks/202612161232-34PQ6Q/README.md"
+    - ".agentplane/tasks/202612161232-34PQ6Q/quality/20261216-123818787-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612161232-34PQ6Q/quality/20261216-123818787-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612161232-34PQ6Q/quality/20261216-123818787-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612161232-34PQ6Q/blueprint/resolved-snapshot.json"
+    - "80bebeedd7dce26184cc940c1cea022b0fd7c706"
+    - "target/package-34PQ6Q-public.log"
+    - "target/package-34PQ6Q-windows-resources.log"
+    - "target/desktop/OpenBurseg.app/Contents/Info.plist"
+    - "target/desktop/OpenBurseg-linux/share/applications/openburseg.desktop"
+  findings:
+    - "The macOS bundle signature and ICNS metadata are valid, Windows PE resources contain the matching PNG, the Linux desktop entry matches its installed icon, and Chromium decoded the packaged favicon."
 commit: null
 comments:
   -
