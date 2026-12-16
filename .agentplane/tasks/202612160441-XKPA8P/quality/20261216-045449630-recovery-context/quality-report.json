@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160441-XKPA8P",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T04:54:49.630Z",
+  "verdict": "pass",
+  "summary": "borrow asset payloads during decoding",
+  "evaluated_sha": "1295c5612248e30b7b7dee931d01722aae50fcc1",
+  "blueprint_digest": "0e3b7eefd0defce574eca89e22ba4ad5fe38523217e67bace895017a5880c419",
+  "findings": [
+    "cargo test --offline --locked --lib assets and cargo test --offline --locked --workspace passed. A synthetic test verifies the decoded view points to the original allocation, owned reads remain independent, and path and size validation remain active. Eager startup validation remains in place. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160441-XKPA8P/README.md",
+    "src/assets.rs",
+    "1295c5612248e30b7b7dee931d01722aae50fcc1"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
