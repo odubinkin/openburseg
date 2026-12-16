@@ -1,10 +1,11 @@
 ---
 id: "202612160839-PHXGH2"
 title: "Reuse mission sprite scratch storage"
-status: "DOING"
+result_summary: "Reused bounded sprite scratch in the mission paint path while preserving the owned preview."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -43,11 +44,16 @@ quality_review:
     - "72a511d6aad4; synthetic raster and native replay tests, allocation and timing runs, full suite and browser"
   findings:
     - "Owned previews and opacity claims remain intact. The per-piece allocation is eliminated. Timing spread and publication profiling do not support broader renderer changes."
-commit: null
+commit:
+  hash: "72a511d6aad4e68f26802d6f51648d97471b5ce7"
+  message: "🧩 PHXGH2 code: reuse bounded sprite piece scratch during mission rasterization"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Authored pixels, missing tiles, native replay, allocation counts, and full checks passed."
 events:
   -
     type: "status"
@@ -62,8 +68,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Synthetic clipping, overlap, transparency, missing tiles and both flips and the native image replay passed. Allocation tracing confirms a single raster allocation after warm-up and no per-piece calls; independent timing and publication profiles completed. Source checker, workspace, graphical host, ignored extractor, public browser and full local suite passed with 700 library and 81 host tests."
+  -
+    type: "status"
+    at: "2026-12-16T10:35:06.308Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Authored pixels, missing tiles, native replay, allocation counts, and full checks passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T10:35:03.003Z"
+doc_updated_at: "2026-12-16T10:35:06.308Z"
 doc_updated_by: "CODER"
 description: "Remove temporary piece allocations while preserving preview APIs and first opaque occupancy. Profile tile resolution and publication separately and retain only measured equivalent changes."
 sections:
