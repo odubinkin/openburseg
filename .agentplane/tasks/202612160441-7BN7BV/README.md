@@ -1,10 +1,11 @@
 ---
 id: "202612160441-7BN7BV"
 title: "Reuse unchanged battlefield raster and texture"
-status: "DOING"
+result_summary: "reuse unchanged battlefield pictures and pixel masks"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "be234bc6942d83fc1d159dba316cb7cf98b702a7"
   findings:
     - "cargo test --offline --locked --lib presentation::live passed 76 tests with one local-asset test ignored. The synthetic cache test checks 10 draws, changed pixels and an overwritten texture. cargo test --offline --locked -p openburseg --features graphical --bin openburseg passed 15 tests with 63 environment-dependent cases ignored. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
-commit: null
+commit:
+  hash: "be234bc6942d83fc1d159dba316cb7cf98b702a7"
+  message: "🧩 7BN7BV code: reuse unchanged battlefield pictures and pixel masks"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: cargo test --offline --locked --lib presentation::live passed 76 tests with one local-asset test ignored. The synthetic cache test checks 10 draws, changed pixels and an overwritten texture. cargo test --offline --locked -p openburseg --features graphical --bin openburseg passed 15 tests with 63 environment-dependent cases ignored. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "cargo test --offline --locked --lib presentation::live passed 76 tests with one local-asset test ignored. The synthetic cache test checks 10 draws, changed pixels and an overwritten texture. cargo test --offline --locked -p openburseg --features graphical --bin openburseg passed 15 tests with 63 environment-dependent cases ignored. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
+  -
+    type: "status"
+    at: "2026-12-16T04:50:04.486Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: cargo test --offline --locked --lib presentation::live passed 76 tests with one local-asset test ignored. The synthetic cache test checks 10 draws, changed pixels and an overwritten texture. cargo test --offline --locked -p openburseg --features graphical --bin openburseg passed 15 tests with 63 environment-dependent cases ignored. cargo run --offline --locked -p openburseg-source-check and git diff --check passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T04:50:00.724Z"
+doc_updated_at: "2026-12-16T04:50:04.487Z"
 doc_updated_by: "CODER"
 description: "Reuse raster scratch and invalidate cached output when the actual displayed publication or texture changes."
 sections:
