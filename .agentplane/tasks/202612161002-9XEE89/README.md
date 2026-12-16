@@ -99,3 +99,7 @@ Complete synthetic workload and digest coverage using the existing native replay
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+- The authored 48-tick native workload records 50 observations, including both blocked attempts and the repaired retry. It exercises an interrupted FIELD pass, stationary and moving actors, seven retirements, 32 simultaneous effects, a rejected route, and camera movement. The earlier native golden still covers direct entry and a campaign reload, and the short manual replay still passes.
+- The reference contains only fixed-width digests of the authored workload. Collection keys, contact sequence, publications, palette, and RGBA pixels are encoded in explicit order. A mismatch selects the first differing interval and reports its earliest tick, retry ordinal, phase, and field. A deliberate extra draw identifies `random.stream_state` at tick 17. Truncated and extended traces fail the count check.
+- Native debug and optimized replay runs agree. The in-memory host also replays a one-second observation stall and drains it as 5, 5, and 2 fixed ticks before the idle presentation. The authored production panel test covers menu return.

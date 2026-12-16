@@ -430,3 +430,5 @@ fn native_replay_matches_authored_reference_and_detects_a_changed_stream() {
         }
     }
 }
+
+mod workloads;

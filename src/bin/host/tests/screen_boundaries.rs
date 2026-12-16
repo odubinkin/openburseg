@@ -126,3 +126,35 @@ fn gameplay_restart_discards_the_old_texture_before_starting_a_new_frame() {
     assert_eq!(host.simulation.tick(), tick);
     assert_eq!(host.texture.upload_count(), uploads);
 }
+
+#[test]
+fn one_second_stall_keeps_the_native_camera_and_display_clock_replayable() {
+    fn replay() -> (Vec<(u64, u32, i32, i32)>, Vec<u8>) {
+        let mut host = authored_mission();
+        let start_tick = host.simulation.tick();
+        let start_display = host.simulation.display_tick();
+        let start_camera = host.camera;
+        host.clock.clear();
+        let mut observations = Vec::new();
+        for elapsed in [1.0, 0.0, 0.0, 0.0] {
+            observe(&mut host, graphics::Frame {
+                elapsed,
+                keys: &[KeyCode::Right],
+                ..Default::default()
+            });
+            observations.push((
+                host.simulation.tick() - start_tick,
+                host.simulation.display_tick() - start_display,
+                host.camera.x,
+                host.camera.y,
+            ));
+        }
+        assert_ne!(host.camera, start_camera);
+        assert_eq!(
+            observations.iter().map(|&(tick, display, _, _)| (tick, display)).collect::<Vec<_>>(),
+            [(5, 5), (10, 10), (12, 12), (12, 12)],
+        );
+        (observations, host.last_live.rgba)
+    }
+    assert_eq!(replay(), replay());
+}

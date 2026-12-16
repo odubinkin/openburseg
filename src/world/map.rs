@@ -243,6 +243,8 @@ pub struct WorldMap {
     owner_marker_stamps: BTreeMap<Cell, OwnerMarkerStamp>,
     /// The pending contacts stored for this world map.
     pending_contacts: Vec<MapContact>,
+    #[cfg(test)]
+    replay_contacts: Option<Vec<MapContact>>,
     /// The terrain display changes stored for this world map.
     terrain_display_changes: Vec<TerrainDisplayChange>,
     /// The terrain cells, shared until a transaction changes them.
@@ -505,7 +507,22 @@ impl WorldMap {
     ///
     /// Returns the collection of contacts.
     pub(super) fn take_contacts(&mut self) -> Vec<MapContact> {
-        std::mem::take(&mut self.pending_contacts)
+        let contacts = std::mem::take(&mut self.pending_contacts);
+        #[cfg(test)]
+        if let Some(trace) = &mut self.replay_contacts {
+            trace.extend(&contacts);
+        }
+        contacts
+    }
+
+    #[cfg(test)]
+    pub(super) fn trace_replay_contacts(&mut self) {
+        self.replay_contacts = Some(Vec::new());
+    }
+
+    #[cfg(test)]
+    pub(super) fn take_replay_contacts(&mut self) -> Vec<MapContact> {
+        std::mem::take(self.replay_contacts.as_mut().unwrap())
     }
 
     /// Apply the redraw edge impact operation to the world map.
@@ -653,6 +670,8 @@ impl WorldMap {
             owner_marker_revision: 0,
             owner_marker_stamps: BTreeMap::new(),
             pending_contacts: Vec::new(),
+            #[cfg(test)]
+            replay_contacts: None,
             terrain_display_changes: Vec::new(),
             original_ground: Arc::new(ground.to_vec()),
             cells: Arc::new(ground

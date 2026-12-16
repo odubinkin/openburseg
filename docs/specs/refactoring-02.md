@@ -240,13 +240,13 @@ Bound nested work as well. Factor out a bounded random probe that reports exhaus
 | 6. Replace the PRNG | 5 and range contract tests | Pass byte mapping, session continuity, native replay and the existing WASM checks. Record a new native synthetic baseline. |
 | 7. Remaining changes | 2 and relevant profiles | Separate structural cleanup from changes to visible rules. Compare both revisions with the same generator. Review visual differences before enabling them. |
 
-Run the [public and local suites](../../README.md#L87) during implementation. The first four commands require no game data. Public coverage on macOS still needs an audio output. Run the last two with separate local inputs and the required devices and browser. The current public suite does not test browser packaging. Add the data-free web build and browser check to CI when the split lands. Keep the current data-bearing web build local until then.
+Run the [public and local suites](../../README.md#L87) during implementation. The first four commands require no game data. Public coverage on macOS still needs an audio output. The public browser command builds and checks the data-free distribution used by CI. Run the last two with local inputs and the required devices and browser. The full browser suite selects the local pack through the file picker.
 
 ```sh
 cargo run --locked -p openburseg-source-check
 cargo test --locked --workspace
 cargo test --locked -p openburseg --features graphical --bin openburseg
-python3 tools/test_coverage.py public
+python3 tools/test_coverage.py public --browser
 
 cargo test --locked -p openburseg-extractor -- --include-ignored
 python3 tools/test_coverage.py full

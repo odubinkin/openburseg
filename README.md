@@ -110,6 +110,12 @@ three seed bytes in little-endian order and reads each SplitMix64 word from
 its low byte first. Inclusive range selection preserves the original weights
 and spends one byte per call.
 
+Run the native reference checks directly with
+`cargo test --locked -p openburseg --lib scheduler::replay_tests`.
+The recorded workload uses authored fixtures and reports the first changed
+tick, phase, and field. The browser checks run through the normal WASM build
+and the local pack picker.
+
 Run the extractor's existing tests separately with
 `cargo test --locked -p openburseg-extractor`. Include its ignored tests with
 `-- --include-ignored` when the extracted assets and local ROM are available.
