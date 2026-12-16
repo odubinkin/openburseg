@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160246-GFVR6G",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T02:48:18.553Z",
+  "verdict": "pass",
+  "summary": "Preserved the existing extractor diff in a separate commit; all 30 targeted tests passed.",
+  "evaluated_sha": "7a812c93b5b1d0d8bbe319a4e4aaf474af42b73a",
+  "blueprint_digest": "2ba14e1fab739303ccc01faeb2a70979ce24056a73f221e266df03d39840c3aa",
+  "findings": [
+    "The implementation diff matches the initial SHA-256 and contains exactly the 13 extractor files in scope. Local-resource tests retain their existing ignore markers."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160246-GFVR6G/README.md",
+    "target/extractor-save-tests.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
