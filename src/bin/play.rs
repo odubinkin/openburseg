@@ -15,6 +15,9 @@ use openburseg::presentation::live::{HEIGHT, WIDTH};
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "host/app_icon.rs"]
 mod app_icon;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "host/native_launch.rs"]
+mod native_launch;
 mod audio_output;
 mod frame_clock;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -60,15 +63,6 @@ fn config() -> Conf {
 async fn load_mission() -> Result<(GameAssets, House, u8, bool), AssetError> {
     Ok((web_pack::select().await, House::Atreides, 1, false))
 }
-/// Load the game resources and choose the initial mission and entry mode.
-///
-/// Returns the loaded assets, starting house, mission number, and direct-entry flag, or the load error.
-#[cfg(not(target_arch = "wasm32"))]
-async fn load_mission() -> Result<(GameAssets, House, u8, bool), AssetError> {
-    let (path, house, stage, direct) = mission_args(std::env::args_os().skip(1))?;
-    Ok((GameAssets::load(path)?, house, stage, direct))
-}
-
 /// Parse the native launch arguments before opening the asset directory.
 ///
 /// - `args` Arguments after the program name, in their original OS encoding.
@@ -77,8 +71,8 @@ async fn load_mission() -> Result<(GameAssets, House, u8, bool), AssetError> {
 #[cfg(not(target_arch = "wasm32"))]
 fn mission_args(
     mut args: impl Iterator<Item = std::ffi::OsString>,
-) -> Result<(std::ffi::OsString, House, u8, bool), AssetError> {
-    let path = args.next().unwrap_or_else(|| "assets".into());
+) -> Result<(Option<std::ffi::OsString>, House, u8, bool), AssetError> {
+    let path = args.next();
     let house_arg = args.next();
     let direct = house_arg.is_some();
     let house = match house_arg
@@ -103,10 +97,29 @@ fn mission_args(
     Ok((path, house, stage, direct))
 }
 
-/// Run the program entry point.
+/// Run the browser entry point.
+#[cfg(target_arch = "wasm32")]
 #[macroquad::main(config)]
 async fn main() {
     launch(load_mission().await, HostAudio::load).await;
+}
+
+/// Resolve native launch arguments before opening the graphical window.
+/// Returns failure if the requested ROM or asset pack cannot be loaded.
+#[cfg(not(target_arch = "wasm32"))]
+fn main() -> std::process::ExitCode {
+    use std::process::ExitCode;
+
+    let mission = mission_args(std::env::args_os().skip(1)).and_then(|(path, house, stage, direct)| {
+        let assets = native_launch::load_assets(path.as_deref())?;
+        Ok((assets, house, stage, direct))
+    });
+    if let Err(error) = &mission {
+        eprintln!("OpenBurseg: {error}");
+        return ExitCode::FAILURE;
+    }
+    macroquad::Window::from_config(config(), launch(mission, HostAudio::load));
+    ExitCode::SUCCESS
 }
 
 /// Initialize the simulation and run the graphical host after loading the requested mission.
@@ -290,11 +303,11 @@ mod tests {
     fn native_launch_selects_title_or_valid_direct_mission() {
         assert_eq!(
             mission_args(std::iter::empty()).unwrap(),
-            (OsString::from("assets"), House::Atreides, 1, false)
+            (None, House::Atreides, 1, false)
         );
         assert_eq!(
             mission_args(["custom assets"].into_iter().map(OsString::from)).unwrap(),
-            (OsString::from("custom assets"), House::Atreides, 1, false)
+            (Some(OsString::from("custom assets")), House::Atreides, 1, false)
         );
 
         for (selector, house) in [
@@ -307,7 +320,7 @@ mod tests {
         ] {
             let parsed =
                 mission_args(["assets", selector, "9"].into_iter().map(OsString::from)).unwrap();
-            assert_eq!(parsed, (OsString::from("assets"), house, 9, true));
+            assert_eq!(parsed, (Some(OsString::from("assets")), house, 9, true));
         }
     }
 

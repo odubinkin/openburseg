@@ -250,6 +250,11 @@ pub(crate) fn export_assets(rom: &Cartridge, output: impl AsRef<Path>) -> Result
         .parent()
         .filter(|_| output.file_name().is_some())
         .ok_or_else(|| format!("invalid asset directory: {}", output.display()))?;
+    let parent = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
     match fs::symlink_metadata(output) {
         Ok(meta) if meta.is_dir() && fs::read_dir(output).map_err(err)?.next().is_none() => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -272,6 +277,7 @@ pub(crate) fn export_assets(rom: &Cartridge, output: impl AsRef<Path>) -> Result
     let used = selection.used.into_inner();
     files.entries.retain(|name, _| used.contains(name));
 
+    fs::create_dir_all(parent).map_err(err)?;
     let staging = staging_directory(parent).map_err(err)?;
     let result = write_pack(&files, &staging).and_then(|()| publish(&staging, output).map_err(err));
     if let Err(error) = result {

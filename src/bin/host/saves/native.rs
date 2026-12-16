@@ -1,7 +1,7 @@
 //! Platform storage for local mission saves.
-use openburseg::save::MAX_BYTES;
+use openburseg::{native_storage, save::MAX_BYTES};
 use std::{
-    env, fs,
+    fs,
     io::{Read, Write},
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
@@ -9,15 +9,7 @@ use std::{
 
 /// Returns the platform-specific per-user save directory.
 fn directory() -> Option<PathBuf> {
-    #[cfg(target_os = "windows")]
-    let root = env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
-    #[cfg(target_os = "macos")]
-    let root = PathBuf::from(env::var_os("HOME")?).join("Library/Application Support");
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let root = env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".local/share")))?;
-    Some(root.join("OpenBurseg/saves"))
+    native_storage::data_directory().map(|root| root.join("saves"))
 }
 /// Returns milliseconds since the Unix epoch.
 pub fn now() -> u64 {

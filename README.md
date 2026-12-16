@@ -45,10 +45,26 @@ cargo run --locked -p openburseg-extractor -- "rom/Dune II - The Battle for Arra
 cargo run --locked -p openburseg --features graphical --bin openburseg
 ```
 
-The extractor creates `assets/` by default. You can pass an alternative
-output directory as its second argument; it must be new or empty. The
-desktop game reads `assets/` by default and does not open the ROM. To launch
-directly into a mission, pass the asset directory, house and mission number,
+The extractor accepts the ROM path as its first positional argument. When
+omitted, it looks next to the extractor, then in the working directory, for
+a filename containing `dune` and ending in `.md`, `.gen`, `.bin`, `.smd`,
+`.rom` or `.mdx`, ignoring case. ROM validation still requires the supported raw
+dump. Use `-o DIR` for a new or empty output directory and `-h` for help.
+After successful extraction, a Windows console stays open for five seconds
+or until you press Enter.
+
+By default, extraction creates `assets/` next to `saves/` under the same
+data directory.
+
+| Platform | OpenBurseg data directory |
+| --- | --- |
+| macOS | `~/Library/Application Support/OpenBurseg` |
+| Windows | `%LOCALAPPDATA%\OpenBurseg` |
+| Linux | `${XDG_DATA_HOME:-$HOME/.local/share}/OpenBurseg` |
+
+The desktop game looks for an asset pack next to its executable first, then
+in the data directory. An explicit asset directory overrides this lookup.
+To launch directly into a mission, also pass the house and mission number,
 for example `-- assets atreides 1`.
 
 If a required game resource is missing, run `openburseg-extractor` with
@@ -79,8 +95,11 @@ for a configured Rust cross target or `--output` for a new output path.
   prefix. Its desktop entry uses `openburseg` on PATH and the icon installed
   in the prefix's `share/icons/hicolor/` directory.
 
-Keep locally extracted game data outside the package. Pass its directory as
-the first argument when launching the executable from a different directory.
+Each package includes the extractor. Drop a ROM onto the Windows extractor
+to extract it, or onto `openburseg.exe` or the macOS `OpenBurseg.app` to
+extract it and launch the game on success. On Linux, run `openburseg path/to/rom.md`
+for the same effect. Close the game before dropping a ROM. Use a new or empty
+asset directory for each extraction. A populated asset directory is preserved.
 
 ## Extractor library
 

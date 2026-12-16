@@ -4,7 +4,7 @@ title: "Use shared desktop asset storage and open dropped ROMs in 0.2.5"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +18,7 @@ verify:
   - "git diff --check"
 plan_approval:
   state: "approved"
-  updated_at: "2026-12-16T16:15:07.952Z"
+  updated_at: "2026-12-16T16:23:17.950Z"
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
@@ -41,18 +41,18 @@ events:
     to: "DOING"
     note: "Start: Implement the approved OpenBurseg 0.2.5 CLI, native asset discovery, ROM drop startup and desktop packages."
 doc_version: 3
-doc_updated_at: "2026-12-16T16:15:07.571Z"
+doc_updated_at: "2026-12-16T16:23:16.719Z"
 doc_updated_by: "CODER"
 description: "Update the standalone extractor CLI and native startup, support dropping a ROM onto the desktop game, package the extractor and macOS document launcher, and set the local game version to 0.2.5."
 sections:
   Summary: "Align native assets with mission saves, accept dropped ROM paths in the extractor and game, and set the local game version to 0.2.5."
-  Scope: "Shared native storage, game launch arguments, extractor CLI and Windows wait, desktop packaging and Finder document delivery, targeted tests and user instructions, and Cargo version parity. Local commits only, with no release tag or publication."
-  Plan: "Implement shared native storage, positional ROM extraction, and desktop drop routing. Package the extractor and Finder launcher. Draw an original extractor icon, embed it in the Windows extractor and include the artwork in desktop packages. Set the local version to 0.2.5 and verify launch, extraction, packaging, and native and WASM compatibility without publishing."
+  Scope: "Shared storage, game launch arguments, CLI and Windows wait, desktop packaging and Finder document delivery, original derivative icon, targeted tests and user instructions. Local commits. The game version is deferred until the separate autosave task is complete."
+  Plan: "Route native asset discovery and standalone extraction to shared per-user storage, accept positional ROMs and Finder drops, and package the extractor with an icon derived from the game icon. The application version bump follows the separate autosave task."
   Verify Steps: |-
-    1. Run `cargo test --offline --locked --features graphical` to verify CLI parsing, ROM discovery, the native asset lookup and game startup, and existing regressions.
-    2. Run `cargo check --offline --locked -p openburseg --features graphical --bin openburseg --target wasm32-unknown-unknown` to verify the web entry point still compiles.
-    3. Build a macOS package with `python3 tools/build_desktop.py --output target/desktop/OpenBurseg-0.2.5.app` and test Finder's open-document dispatch with a local test path. Verify a successful default export and follow-on game load with the available local ROM or existing ignored regression test. Check Windows packaging and the pause where local tooling permits. Record any platform checks that cannot run on this host.
-    4. Run `cargo run --offline --locked -p openburseg-source-check` and `git diff --check`. Check Cargo and the package metadata for version parity and keep local ROM data out of Git.
+    1. Run `cargo test --offline --locked --features graphical` and the opt-in extractor CLI test for the locally supplied ROM.
+    2. Run `cargo check --offline --locked -p openburseg --features graphical --bin openburseg --target wasm32-unknown-unknown`.
+    3. Build the macOS package and exercise Finder document dispatch for a ROM path. Run the Windows package and console checks where tooling permits and record any remaining gaps.
+    4. Run `cargo run --offline --locked -p openburseg-source-check` and `git diff --check`. Verify that package metadata matches the existing game version and that local ROMs and exports are absent from Git.
   Verification: "Pending."
   Rollback Plan: "Revert the scoped local commits."
   Findings: "Local version update only. The release target is 0.2.5 with no tag. The active incident registry is empty."
@@ -64,18 +64,18 @@ Align native assets with mission saves, accept dropped ROM paths in the extracto
 
 ## Scope
 
-Shared native storage, game launch arguments, extractor CLI and Windows wait, desktop packaging and Finder document delivery, targeted tests and user instructions, and Cargo version parity. Local commits only, with no release tag or publication.
+Shared storage, game launch arguments, CLI and Windows wait, desktop packaging and Finder document delivery, original derivative icon, targeted tests and user instructions. Local commits. The game version is deferred until the separate autosave task is complete.
 
 ## Plan
 
-Implement shared native storage, positional ROM extraction, and desktop drop routing. Package the extractor and Finder launcher. Draw an original extractor icon, embed it in the Windows extractor and include the artwork in desktop packages. Set the local version to 0.2.5 and verify launch, extraction, packaging, and native and WASM compatibility without publishing.
+Route native asset discovery and standalone extraction to shared per-user storage, accept positional ROMs and Finder drops, and package the extractor with an icon derived from the game icon. The application version bump follows the separate autosave task.
 
 ## Verify Steps
 
-1. Run `cargo test --offline --locked --features graphical` to verify CLI parsing, ROM discovery, the native asset lookup and game startup, and existing regressions.
-2. Run `cargo check --offline --locked -p openburseg --features graphical --bin openburseg --target wasm32-unknown-unknown` to verify the web entry point still compiles.
-3. Build a macOS package with `python3 tools/build_desktop.py --output target/desktop/OpenBurseg-0.2.5.app` and test Finder's open-document dispatch with a local test path. Verify a successful default export and follow-on game load with the available local ROM or existing ignored regression test. Check Windows packaging and the pause where local tooling permits. Record any platform checks that cannot run on this host.
-4. Run `cargo run --offline --locked -p openburseg-source-check` and `git diff --check`. Check Cargo and the package metadata for version parity and keep local ROM data out of Git.
+1. Run `cargo test --offline --locked --features graphical` and the opt-in extractor CLI test for the locally supplied ROM.
+2. Run `cargo check --offline --locked -p openburseg --features graphical --bin openburseg --target wasm32-unknown-unknown`.
+3. Build the macOS package and exercise Finder document dispatch for a ROM path. Run the Windows package and console checks where tooling permits and record any remaining gaps.
+4. Run `cargo run --offline --locked -p openburseg-source-check` and `git diff --check`. Verify that package metadata matches the existing game version and that local ROMs and exports are absent from Git.
 
 ## Verification
 
