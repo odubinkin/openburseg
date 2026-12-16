@@ -10,6 +10,7 @@ pub mod mission;
 pub mod pause;
 pub mod presentation;
 pub mod resources;
+pub mod save;
 pub mod screens;
 pub mod startup;
 pub mod tutorial;

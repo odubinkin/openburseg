@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 
 /// The observers used by the visibility module.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Observers([bool; 6]);
 
 impl Observers {
@@ -94,6 +95,7 @@ impl Observers {
 /// replacement and the Atreides/Fremen alias can make their net values
 /// differ from a census of the current visibility sets.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct ContactCounts {
     /// The hostile stored for this contact counts.
     pub hostile: i32,
@@ -103,6 +105,7 @@ pub struct ContactCounts {
 
 /// The visibility used by the visibility module.
 #[derive(Debug, Clone, Default)]
+#[derive(save_derive::Save)]
 pub(super) struct Visibility {
     // A surviving marker can still observe an empty field admission.
     // Its last mask stays here until that admission is reused.

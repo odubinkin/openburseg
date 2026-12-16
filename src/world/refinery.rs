@@ -15,6 +15,7 @@ use crate::{
 /// The possible cargo status values used by refinery.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[repr(u16)]
+#[derive(save_derive::Save)]
 pub enum CargoStatus {
     /// No entry is present in this slot.
     #[default]

@@ -269,14 +269,19 @@ const types = {
     await hear("Enter", "opening the confirmation (FM)");
     await hear("ArrowRight", "confirmation cursor arrival (FM)");
     await hear("Enter", "declining the confirmation (FM)");
-    for (const label of ["Restart", "Password", "Sound preview"]) {
-      await hear("ArrowUp", label);
+    await hear("ArrowDown", "Sound");
+    await page.keyboard.press("Enter", {delay: 80});
+    for (const label of ["Effects", "Music preview", "Effect preview"]) {
+      await hear("ArrowDown", label);
     }
     await hear("ArrowLeft", "wrapping sound preview");
     await hear("ArrowLeft", "selecting Reporting");
     await hear("Enter", "Reporting preview (PCM)");
 
-    await hear("ArrowDown", "returning to Password");
+    await page.keyboard.press("p", {delay: 80});
+    for (const label of ["Radar", "Save", "Load", "Password"]) {
+      await hear("ArrowDown", label);
+    }
     await page.keyboard.press("Enter", {delay: 80});
     const password = await capture();
     await hear("p", "Settings reopening after password cancel");

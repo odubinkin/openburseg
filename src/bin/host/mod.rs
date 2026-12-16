@@ -29,6 +29,7 @@ use std::time::Duration;
 use super::{audio_output::HostAudio, frame_clock::FrameClock, startup_host};
 
 mod entry;
+pub(super) mod saves;
 mod gameplay;
 use gameplay::GameplayTexture;
 #[cfg(all(target_os = "macos", not(test)))]
@@ -295,8 +296,10 @@ async fn start(
     let panel_fade = None;
     let panel_palette_pending = false;
     let fade_clock = FrameClock::default();
+    let mut restore = None;
     if !direct {
         match startup_host::run(&assets, &mut simulation, &mut audio, &texture).await {
+            Ok(openburseg::startup::Destination::Load(id)) => restore = Some(saves::load(&assets, id)?),
             Ok(destination) => match openburseg::startup::route_destination(&assets, &mut simulation, destination) {
                 Ok((chooser, flow)) => {
                     house_chooser = chooser;
@@ -315,7 +318,7 @@ async fn start(
             }
         }
     }
-    Some(Host {
+    let mut host = Host {
         assets,
         simulation,
         audio,
@@ -365,7 +368,11 @@ async fn start(
         panel_fade,
         panel_palette_pending,
         fade_clock,
-    })
+    };
+    if let Some(snapshot) = restore {
+        if !host.restore(snapshot) { return None; }
+    }
+    Some(host)
 }
 
 /// Start a session and run its graphical frame loop.

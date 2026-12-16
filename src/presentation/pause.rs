@@ -259,24 +259,23 @@ pub fn pause(
             )?;
         }
         Screen::Options | Screen::Confirmation(_) => {
-            sprite(
-                &mut image,
-                &art.settings_frame,
-                (0, 0),
-                colors,
-                &glyphs,
-                &small.bytes,
-                1980,
-            )?;
-            let mode = match simulation.sound_preferences().mode {
-                crate::audio::dispatch::SoundMode::Clear => b"Clear".as_slice(),
-                crate::audio::dispatch::SoundMode::Balanced => b"Balanced".as_slice(),
-                crate::audio::dispatch::SoundMode::Warm => b"Warm".as_slice(),
+            // The original backdrop includes fixed text. Cover the list area
+            // before composing the active page from the loaded font.
+            for y in 30..200 {
+                for x in 8..312 {
+                    image.put(x, y, color_rgb(colors[0]));
+                }
+            }
+            use crate::pause::Item::*;
+            let preferences = simulation.sound_preferences();
+            let mode = match preferences.mode {
+                crate::audio::dispatch::SoundMode::Clear => "CLEAR",
+                crate::audio::dispatch::SoundMode::Balanced => "BALANCED",
+                crate::audio::dispatch::SoundMode::Warm => "WARM",
             };
-            let top = PauseMenu::option_rows(assets)[5] as usize + 4;
-            for (left, text, palette) in [(32, b"Sound mix".as_slice(), 0x6000), (176, mode, 0x4000)] {
-                for (i, &ch) in text.iter().enumerate() {
-                    let tile = TileRef(palette | u16::from(ch));
+            let mut draw = |left: usize, top: usize, text: &str, palette| -> Result<()> {
+                for (i, ch) in text.bytes().take((320-left)/8).enumerate() {
+                    let tile = TileRef(palette | u16::from(ch & 127));
                     for y in 0..8 {
                         for x in 0..8 {
                             if let Some((_, index)) = sample(&art.settings_font, tile, x, y)? {
@@ -285,6 +284,31 @@ pub fn pause(
                         }
                     }
                 }
+                Ok(())
+            };
+            let toggle = |on| if on { "ON" } else { "OFF" };
+            for (i, item) in menu.items().iter().enumerate() {
+                let (label, value) = match item {
+                    Sound => ("SOUND", ""),
+                    Radar => ("RADAR", toggle(simulation.world().radar_enabled)),
+                    Save => ("SAVE GAME", ""),
+                    Load => ("LOAD GAME", ""),
+                    Password => ("PASSWORD", ""),
+                    Restart => ("RESTART MISSION", ""),
+                    House => ("CHOOSE HOUSE", ""),
+                    Music => ("MUSIC", toggle(preferences.music)),
+                    Effects => ("SOUND EFFECTS", toggle(preferences.effects)),
+                    MusicTest => ("MUSIC TEST", assets.audio.maps.music_previews[menu.music_index].label.as_str()),
+                    EffectTest => ("EFFECT TEST", assets.audio.maps.effect_previews[menu.effect_index].label.as_str()),
+                    Mix => ("SOUND MIX", mode),
+                    Back => ("BACK", ""),
+                };
+                let y = PauseMenu::option_rows(assets)[i] as usize + 4;
+                draw(32, y, label, 0x6000)?;
+                draw(176, y, value, 0x4000)?;
+            }
+            if let Some(message) = menu.message {
+                draw(32, 184, message, 0x4000)?;
             }
             if matches!(menu.screen, Screen::Confirmation(_)) {
                 if !menu.closing() {
@@ -428,8 +452,7 @@ mod tests {
 
         type Overlay = fn(&mut MenuAssets) -> &mut SpriteFrame;
         let confirmation = Screen::Confirmation(Confirmation::Restart);
-        let overlays: [(Screen, Overlay); 6] = [
-            (Screen::Options, |art| &mut art.settings_frame),
+        let overlays: [(Screen, Overlay); 5] = [
             (Screen::Options, |art| &mut art.settings_cursor),
             (confirmation, |art| &mut art.confirmation_frame),
             (confirmation, |art| &mut art.password_cursor),

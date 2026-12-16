@@ -16,6 +16,7 @@ const PERSISTENT_UI_COUNT: usize = 11;
 
 /// The possible mission sprite values used by effects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(save_derive::Save)]
 pub enum MissionSprite {
     /// The body alternative for mission sprite.
     Body(UnitId),
@@ -31,6 +32,7 @@ pub enum MissionSprite {
 
 /// The sprite admission used by the effects module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 struct SpriteAdmission {
     /// The publication stored for this sprite admission.
     publication: u64,
@@ -42,6 +44,7 @@ struct SpriteAdmission {
 /// Drawing can occur multiple times per observation. Keep ordering and
 /// stable publication identities in the visual state.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub(super) struct SpriteResidency {
     /// The admitted stored for this sprite residency.
     admitted: BTreeMap<MissionSprite, SpriteAdmission>,
@@ -143,6 +146,7 @@ impl SpriteResidency {
 
 /// The sprite animation used by the effects module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct SpriteAnimation {
     /// Identity of the active clip, independent of recycled source storage.
     pub id: u64,

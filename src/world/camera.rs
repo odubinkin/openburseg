@@ -4,6 +4,7 @@ use super::scripts::GameRandom;
 
 /// The grid pan state maintained across observations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct GridPanState {
     /// The previous direction stored for this grid pan state.
     pub previous_direction: u8,
@@ -22,6 +23,7 @@ impl super::World {
 
 /// The shake used by the camera module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 struct Shake {
     /// The anchor stored for this shake.
     anchor: (i32, i32),
@@ -31,6 +33,7 @@ struct Shake {
 
 /// The camera effects used by the camera module.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct CameraEffects {
     /// The pending associated with this camera effects, when present.
     pending: Option<u16>,

@@ -61,6 +61,7 @@ impl Weapon {
 }
 /// The palace state maintained across observations.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct PalaceState {
     /// The cooldown stored for this palace state.
     pub cooldown: u16,
@@ -71,6 +72,7 @@ pub struct PalaceState {
 }
 /// The mission palace used by the palace module.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct MissionPalace {
     /// The launch origin stored for this mission palace.
     pub launch_origin: [Position; 6],

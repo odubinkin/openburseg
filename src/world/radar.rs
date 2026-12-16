@@ -277,6 +277,7 @@ impl RadarAssets {
 
 /// The animation used by the radar module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 struct Animation {
     /// Whether on applies to this animation.
     on: bool,
@@ -300,6 +301,7 @@ enum RadarAdvance {
 
 /// The radar state maintained across observations.
 #[derive(Debug, Clone, Default)]
+#[derive(save_derive::Save)]
 pub struct RadarState {
     /// Whether revealed applies to this radar state.
     revealed: bool,

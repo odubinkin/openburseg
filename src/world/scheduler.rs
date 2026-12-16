@@ -29,6 +29,7 @@ use crate::{
 
 /// Rotating secondary actor passes that follow the field-unit pass.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Phase {
     /// Observe active team scripts.
     #[default]
@@ -260,6 +261,7 @@ struct Frame {
 /// The input caller is suspended after its elapsed-clock and display
 /// observation. The window owns display time, not a second gameplay pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 enum PanelContinuation {
     /// The opening starport alternative for panel continuation.
     OpeningStarport,
@@ -275,6 +277,7 @@ enum PanelContinuation {
 
 /// The suspended panel pass used by the scheduler module.
 #[derive(Debug, Clone, Copy)]
+#[derive(save_derive::Save)]
 struct SuspendedPanelPass {
     /// The facility producing or offering the selected item.
     producer: super::BuildingId,
@@ -290,6 +293,7 @@ struct SuspendedPanelPass {
 
 /// The possible gameplay callback values used by scheduler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 enum GameplayCallback {
     /// The operation is waiting to complete.
     Pending,
@@ -303,6 +307,7 @@ enum GameplayCallback {
 /// callback is active. Local host passes and display observations are
 /// separate clocks; the first hover installs the ordinary callback.
 #[derive(Debug, Clone, Copy)]
+#[derive(save_derive::Save)]
 struct RuntimeClock {
     /// The current tick on this operation's clock.
     now: u64,
@@ -358,6 +363,7 @@ pub struct MissionTiming {
 /// Automation is a latched world-state gate, with explicit caller control
 /// for test fixtures; non-human ownership alone does not enable it.
 #[derive(Debug, Clone)]
+#[derive(save_derive::Save)]
 pub struct MissionSimulation {
     /// The mission world with the current entity and terrain state.
     world: World,
@@ -408,6 +414,7 @@ pub struct MissionSimulation {
     /// The building counts stored for this mission simulation.
     building_counts: [usize; 2],
     /// The frame to render, decode, or advance.
+    #[transient]
     frame: Option<Frame>,
     /// The audio associated with this mission simulation, when present.
     audio: Option<Dispatcher>,

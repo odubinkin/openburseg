@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 /// The script state maintained across observations.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct ScriptState {
     /// The vm stored for this script state.
     pub vm: Vm,
@@ -391,6 +392,7 @@ impl ScriptPass {
 
 /// The viewport used by the scripts module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Viewport {
     /// The origin relative to which coordinates are interpreted.
     pub origin: Cell,
@@ -411,6 +413,7 @@ impl Viewport {
 
 /// The script contexts used by the scripts module.
 #[derive(Debug, Default, Clone)]
+#[derive(save_derive::Save)]
 pub struct ScriptContexts {
     /// The units stored for this script contexts.
     pub units: BTreeMap<UnitId, ScriptState>,
@@ -471,6 +474,7 @@ pub use random::GameRandom;
 
 /// The team clock maintained across observations.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct TeamClock {
     /// The deadline stored for this team clock.
     pub deadline: u64,

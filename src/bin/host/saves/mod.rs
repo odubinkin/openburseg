@@ -1,0 +1,140 @@
+//! Persistent storage is confined to the graphical host.
+use super::*;
+use openburseg::save::{Entry, Snapshot};
+
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+mod native;
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+use native as store;
+#[cfg(target_arch = "wasm32")]
+mod web;
+#[cfg(target_arch = "wasm32")]
+use web as store;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod store {
+    use std::{cell::RefCell, collections::BTreeMap};
+    thread_local! {static DATA:RefCell<BTreeMap<u64,Vec<u8>>>=RefCell::default();}
+    pub fn now() -> u64 {
+        1700000000000
+    }
+    pub fn ids() -> Vec<u64> {
+        DATA.with(|d| d.borrow().keys().copied().collect())
+    }
+    pub fn read(id: u64) -> Option<Vec<u8>> {
+        DATA.with(|d| d.borrow().get(&id).cloned())
+    }
+    pub fn write(id: u64, bytes: &[u8]) -> bool {
+        DATA.with(|d| d.borrow_mut().insert(id, bytes.to_vec()).is_none())
+    }
+}
+
+pub(crate) fn entries() -> Vec<Entry> {
+    let mut entries: Vec<_> = store::ids()
+        .into_iter()
+        .filter_map(|id| {
+            let entry = Entry::inspect(&store::read(id)?)?;
+            (entry.millis == id).then_some(entry)
+        })
+        .collect();
+    entries.sort_unstable_by_key(|e| std::cmp::Reverse(e.millis));
+    entries
+}
+
+pub(crate) fn load(assets: &GameAssets, id: u64) -> Option<Snapshot> {
+    Snapshot::decode(assets, &store::read(id)?)
+}
+
+impl Host {
+    pub(super) fn save_game(&mut self) {
+        let snapshot = Snapshot {
+            simulation: self.simulation.clone(),
+            control: self.control.clone(),
+            camera: self.camera,
+            navigation: self.navigation.clone(),
+            tick: self.tick,
+            selection: self.selection,
+        };
+        let id = store::now().max(
+            store::ids()
+                .into_iter()
+                .max()
+                .unwrap_or(0)
+                .saturating_add(1),
+        );
+        let saved = snapshot
+            .encode(id)
+            .is_some_and(|bytes| store::write(id, &bytes));
+        let menu = self.pause_menu.as_mut().unwrap();
+        if saved {
+            menu.saves = entries();
+        }
+        menu.message = Some(if saved { "GAME SAVED" } else { "SAVE FAILED" });
+    }
+
+    pub(super) fn restore(&mut self, mut snapshot: Snapshot) -> bool {
+        snapshot.simulation.take_sound_commands();
+        if !snapshot.simulation.resume_pause(&self.assets) {
+            return false;
+        }
+        self.audio.reset();
+        self.audio
+            .accept(openburseg::audio::dispatch::Command::SetMode(
+                snapshot.simulation.sound_preferences().mode,
+            ));
+        self.simulation = snapshot.simulation;
+        self.camera = snapshot.camera;
+        self.navigation = snapshot.navigation;
+        self.control = snapshot.control;
+        self.tick = snapshot.tick;
+        self.selection = snapshot.selection;
+        self.cold_entry = false;
+        self.mission_entry = None;
+        self.house_chooser = None;
+        self.briefing_flow = None;
+        self.finale = None;
+        self.ending = None;
+        self.pause_menu = None;
+        self.settings_opening = None;
+        self.settings_fade = None;
+        self.pause_edges = 0;
+        self.gameplay_edges = 0;
+        self.pending_mouse = None;
+        self.panel_was_open = false;
+        self.shown_panel = None;
+        self.panel_fade = None;
+        self.ordinary_panel = None;
+        self.modal_projection = None;
+        self.clock.clear();
+        self.pause_clock.clear();
+        self.sprite_frames = live::MissionFrames::default();
+        self.battlefield_paint = live::BattlefieldPaint::default();
+        self.gameplay_texture = GameplayTexture::Unavailable;
+        self.sprite_frames.seed_mission_entry(
+            &self.assets,
+            self.simulation.world(),
+            self.camera,
+            &self.navigation,
+            self.navigation.point(),
+            self.simulation.credit().glyphs(),
+            self.simulation.display_tick(),
+        );
+        self.sprite_frames.refresh_cursor(
+            &self.assets,
+            self.simulation.world(),
+            self.camera,
+            &self.control,
+            &self.navigation,
+        );
+        self.halted = finish_input_pass(
+            &self.assets,
+            &mut self.simulation,
+            &mut self.control,
+            &mut self.sprite_frames,
+            self.camera,
+            &mut self.navigation,
+            &mut self.tick,
+            false,
+        );
+        true
+    }
+}

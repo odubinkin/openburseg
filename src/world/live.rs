@@ -184,6 +184,7 @@ pub fn collision_window(first: Position, second: Position) -> bool {
 
 /// The six field deadlines are independent game clocks, not render frames.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct FieldClock {
     /// The deadlines stored for this field clock.
     deadlines: [u64; 6],

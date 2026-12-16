@@ -14,6 +14,7 @@ use crate::{
 
 /// The possible target values used by traversal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Target {
     /// The cell alternative for target.
     Cell(Cell),
@@ -28,6 +29,7 @@ pub enum Target {
 
 /// The inline point used by the traversal module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct InlinePoint(Position);
 
 impl Target {
@@ -102,6 +104,7 @@ impl Actor {
 
 /// The building access used by the traversal module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(save_derive::Save)]
 pub struct BuildingAccess {
     /// The occupant associated with this building access, when present.
     pub occupant: Option<UnitId>,

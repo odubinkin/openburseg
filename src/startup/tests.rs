@@ -415,3 +415,17 @@ fn startup_routes_to_house_selection_or_the_requested_mission_briefing() {
     )
     .is_err());
 }
+
+#[test]
+fn continue_precedes_start_only_with_a_save() {
+    let assets = screens();
+    for available in [false, true] {
+        let mut title = Title::new(&assets, false, Preferences::default(), 0);
+        title.can_continue = available;
+        reach_phase(&mut title, &assets, Phase::Menu, 0);
+        assert_eq!(title.option, 0);
+        title.step(&assets, 64);
+        let choice = if available { Choice::Continue } else { Choice::Start };
+        assert_eq!(finish_choice(&mut title, &assets), choice);
+    }
+}

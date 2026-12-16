@@ -11,6 +11,7 @@ const PAGE_SIZE: usize = 32;
 /// Stable record indices in issuance order, including retired records.
 /// A transaction can share pages until it changes a record on that page.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct ActorRecords<T> {
     /// Record pages in issuance order.
     pages: Vec<Arc<Vec<T>>>,

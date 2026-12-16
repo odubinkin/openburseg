@@ -313,7 +313,7 @@ fn choosing_another_house_defers_mission_load_until_after_the_briefing() {
             ..idle
         },
     );
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 8);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 6);
     observe(&mut host, accept);
     observe(&mut host, idle);
     assert_eq!(
@@ -466,7 +466,7 @@ fn password_cancel_returns_to_settings_and_an_accepted_password_opens_its_briefi
     let frozen = host.simulation.tick();
     let open_password = |host: &mut Host| {
         assert_eq!(host.pause_menu.as_ref().unwrap().option, 0);
-        for option in 1..=6 {
+        for option in 1..=4 {
             observe(host, down);
             observe(host, idle);
             for _ in 0..32 {
@@ -946,4 +946,29 @@ fn graphical_host_routes_the_title_selection_and_rejects_a_broken_startup_image(
         graphics::step(task.as_mut(), graphics::Frame::default()).0,
         Poll::Ready(None)
     ));
+}
+
+#[test]
+fn save_and_restore_a_running_battlefield() {
+    let mut host = authored_mission();
+    let mission = &host.simulation.world().mission;
+    let definition = openburseg::mission::MissionDefinition::from_assets(&host.assets, mission.house, mission.stage).unwrap();
+    host.simulation.world_mut().unwrap().mission = definition;
+    host.simulation.world_mut().unwrap().spice_income[0] = 777;
+    let before = host.tick;
+    host.pause_menu = PauseMenu::open(&host.assets, &mut host.simulation, 0);
+    assert!(saves::entries().is_empty());
+    host.save_game();
+    let entry = saves::entries()[0];
+    assert_eq!(entry.house, House::Atreides);
+    assert_eq!(entry.stage, 1);
+    host.simulation.world_mut().unwrap().spice_income[0] = 0;
+    let saved = saves::load(&host.assets, entry.millis).unwrap();
+    assert_eq!(saved.tick, before);
+    assert!(host.restore(saved));
+    assert!(host.pause_menu.is_none());
+    assert_eq!(host.simulation.world().spice_income[0], 777);
+    assert!(!host.halted);
+    observe(&mut host, graphics::Frame::default());
+    assert!(host.tick > before);
 }

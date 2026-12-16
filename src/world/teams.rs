@@ -24,6 +24,7 @@ pub struct TeamId(pub usize);
 
 /// The possible staging values used by teams.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Staging {
     /// No value has been selected.
     #[default]
@@ -36,6 +37,7 @@ pub enum Staging {
 
 /// The team state maintained across observations.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct TeamState {
     /// The order to assign or inspect.
     pub order: u16,

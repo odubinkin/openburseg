@@ -15,6 +15,7 @@ pub const ALTERNATE_FRAME_COUNT: usize = 4;
 /// The vertical key is the source's unsigned coordinate plus the first
 /// piece offset; it is deliberately independent of the camera.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(save_derive::Save)]
 pub struct SpritePriority {
     /// The class stored for this sprite priority.
     class: u8,
@@ -345,6 +346,7 @@ pub struct SpriteSlot {
 
 /// The possible shared sprite bank values used by sprites.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(save_derive::Save)]
 pub(crate) enum SharedSpriteBank {
     /// The sandworm bite alternative for shared sprite bank.
     SandwormBite,
@@ -375,6 +377,7 @@ impl SharedSpriteBank {
 
 /// The most recent extracted image selected for each shared bank.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub(crate) struct SharedSpriteImages([Option<u16>; 4]);
 
 impl SharedSpriteImages {
@@ -418,6 +421,7 @@ impl SharedSpriteImages {
 
 /// An image request survives descriptor replacement or retirement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub(crate) enum SpriteImageUpdate {
     /// The shared alternative for sprite image update.
     Shared {
@@ -450,6 +454,7 @@ pub(crate) enum SpriteImageUpdate {
 /// Pointer-free published field descriptor. The variant is retained until
 /// the next permitted source refresh; it is not recomputed by rendering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum FieldImage {
     /// The slot alternative for field image.
     Slot(u16),
@@ -477,6 +482,7 @@ pub enum FieldImage {
 
 /// The field sprite used by the sprites module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct FieldSprite {
     /// The image stored for this field sprite.
     pub image: FieldImage,

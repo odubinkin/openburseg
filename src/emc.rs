@@ -7,6 +7,7 @@ use std::{collections::BTreeMap, fmt};
 
 /// The possible module values used by EMC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(save_derive::Save)]
 pub enum Module {
     /// The unit alternative for module.
     Unit,
@@ -414,6 +415,7 @@ impl Program {
 
 /// Frame markers are typed, not aliases into object storage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum StackValue {
     /// The word alternative for stack value.
     Word(i16),
@@ -424,6 +426,7 @@ pub enum StackValue {
 }
 /// The callback request used by the EMC module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct CallbackRequest {
     /// The module stored for this callback request.
     pub module: Module,
@@ -442,6 +445,7 @@ pub enum Step {
 }
 /// The vm used by the EMC module.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Vm {
     /// The module stored for this vm.
     module: Module,

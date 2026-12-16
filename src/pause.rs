@@ -164,6 +164,8 @@ pub enum Screen {
 /// The possible outcome values used by pause.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
+    Save,
+    Load(u64),
     /// The operation is active.
     Active,
     /// The resume alternative for outcome.
@@ -213,9 +215,18 @@ fn password_colors(assets: &GameAssets) -> [u16; 64] {
         .expect("validated palette")
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Item {
+    Sound, Radar, Save, Load, Password, Restart, House,
+    Music, Effects, MusicTest, EffectTest, Mix, Back,
+}
+
 /// The pause menu used by the pause module.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PauseMenu {
+    pub sound_menu: bool,
+    pub saves: Vec<crate::save::Entry>,
+    pub message: Option<&'static str>,
     /// Whether startup applies to this pause menu.
     pub startup: bool,
     /// The screen stored for this pause menu.
@@ -392,7 +403,7 @@ impl PauseMenu {
             .begin_pause(assets)
             .then(|| Self::options(assets, Controller::new(held), false))
     }
-    /// Startup settings share the original six leading options but have
+    /// Startup settings omit saving and have
     /// no selected mission owner, no restart and no gameplay resume.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -462,6 +473,9 @@ impl PauseMenu {
         Self {
             startup,
             screen: Screen::Options,
+            sound_menu: false,
+            saves: Vec::new(),
+            message: None,
             option: 0,
             cursor_y: 36,
             option_motion: 0,
@@ -605,17 +619,29 @@ impl PauseMenu {
         self.phase = 0;
         self.blink_bright = false;
     }
-    /// Split the spacer before Password without moving the original rows.
-    pub(crate) fn option_rows(assets: &GameAssets) -> [i16; 9] {
-        let mut rows = [36; 9];
-        let mut y = rows[0];
-        for (row, &gap) in [1, 2, 3, 4, 6, 7, 8].into_iter().zip(&assets.screens.menu.scroll) {
-            y += gap as i16;
-            rows[row] = y;
+    /// Shared cursor and label positions for settings pages.
+    pub(crate) fn option_rows(_assets: &GameAssets) -> [i16; 9] {
+        std::array::from_fn(|i| 36 + i as i16 * 16)
+    }
+
+    pub(crate) fn items(&self) -> &'static [Item] {
+        use Item::*;
+        if self.sound_menu {
+            &[Music, Effects, MusicTest, EffectTest, Mix, Back]
+        } else if self.startup {
+            &[Sound, Radar, Load, Password]
+        } else {
+            &[Sound, Radar, Save, Load, Password, Restart, House]
         }
-        // Cursor movement advances four pixels per tick.
-        rows[5] = rows[4] + (rows[6] - rows[4]) / 8 * 4;
-        rows
+    }
+
+    fn switch_sound(&mut self, sound: bool) {
+        self.sound_menu = sound;
+        self.option = 0;
+        self.highlighted = 0;
+        self.cursor_y = 36;
+        self.option_motion = 0;
+        self.message = None;
     }
 
     /// Choose the option.
@@ -628,7 +654,7 @@ impl PauseMenu {
         if self.option_motion != 0 {
             return None;
         }
-        let last = if self.startup { 6 } else { 8 };
+        let last = self.items().len() as u8 - 1;
         let rows = Self::option_rows(assets);
         match key {
             Key::Up if self.option == 0 => {
@@ -672,8 +698,24 @@ impl PauseMenu {
             let confirm = key == Key::Accept;
             let toggle = confirm || matches!(key, Key::Left | Key::Right);
             let mut preferences = simulation.sound_preferences();
-            match index {
-                0 if toggle => {
+            use Item::*;
+            let item = self.items()[usize::from(index)];
+            if key != Key::Idle { self.message = None; }
+            if self.sound_menu && (key == Key::Start || (item == Back && confirm)) {
+                self.stop_preview(assets, simulation);
+                self.switch_sound(false);
+                return Outcome::Active;
+            }
+            match item {
+                Sound if confirm => self.switch_sound(true),
+                Save if confirm => return Outcome::Save,
+                Load if confirm => {
+                    if let Some(entry) = self.saves.first() {
+                        return Outcome::Load(entry.millis);
+                    }
+                    self.message = Some("NO SAVED GAMES");
+                }
+                Music if toggle => {
                     self.feedback(assets, simulation, 40);
                     preferences.music = !preferences.music;
                     simulation.pause_preferences(preferences);
@@ -681,17 +723,17 @@ impl PauseMenu {
                         self.stop_preview(assets, simulation);
                     }
                 }
-                1 if toggle => {
+                Effects if toggle => {
                     self.feedback(assets, simulation, 40);
                     preferences.effects = !preferences.effects;
                     simulation.pause_preferences(preferences);
                 }
-                2 if toggle => {
+                Radar if toggle => {
                     simulation.toggle_pause_radar(assets);
                     self.feedback(assets, simulation, 40);
                 }
-                3 | 4 if matches!(key, Key::Left | Key::Right) => {
-                    let (value, count) = if index == 3 {
+                MusicTest | EffectTest if matches!(key, Key::Left | Key::Right) => {
+                    let (value, count) = if item == MusicTest {
                         (
                             &mut self.music_index,
                             assets.audio.maps.music_previews.len(),
@@ -709,7 +751,7 @@ impl PauseMenu {
                     };
                     self.feedback(assets, simulation, 40);
                 }
-                3 if confirm => {
+                MusicTest if confirm => {
                     if let Some(old) = self.feedback.take() {
                         simulation.pause_cue(assets, Cue::Stop(old));
                     }
@@ -720,18 +762,18 @@ impl PauseMenu {
                         simulation.pause_cue(assets, Cue::DirectUngated(sequence));
                     }
                 }
-                4 if confirm => {
+                EffectTest if confirm => {
                     self.stop_preview(assets, simulation);
                     let sequence = assets.audio.maps.effect_previews[self.effect_index].sequence;
                     self.feedback = Some(sequence);
                     simulation.pause_cue(assets, Cue::Direct(sequence));
                 }
-                5 if toggle => {
+                Mix if toggle => {
                     // Keep comparisons free of confirmation sounds and channel stealing.
                     preferences.mode = preferences.mode.cycle(key == Key::Left);
                     simulation.pause_preferences(preferences);
                 }
-                6 if confirm => {
+                Password if confirm => {
                     self.feedback(assets, simulation, 40);
                     self.stop_preview(assets, simulation);
                     let mut shadow = settings_colors(assets);
@@ -741,11 +783,11 @@ impl PauseMenu {
                     ));
                     return Outcome::Active;
                 }
-                7 | 8 if confirm => {
+                Restart | House if confirm => {
                     self.feedback(assets, simulation, 40);
                     // The original waits on the Settings image before
                     // dimming its palette and preparing the question.
-                    self.confirmation_wait = Some(ConfirmationWait::Open(if index == 7 {
+                    self.confirmation_wait = Some(ConfirmationWait::Open(if item == Restart {
                         Confirmation::Restart
                     } else {
                         Confirmation::AnotherHouse
@@ -862,7 +904,9 @@ impl PauseMenu {
             self.exit_fade = None;
             if outcome == Outcome::Resume && self.screen == Screen::Password {
                 let delay = self.fade_delay();
+                let saves = std::mem::take(&mut self.saves);
                 *self = Self::options(assets, self.controller, self.startup);
+                self.saves = saves;
                 let gameplay_observations = if self.startup { 0 } else { delay };
                 // Startup has no battlefield image queue, so its equal-black
                 // and clear waits are part of the fixed hidden sequence.

@@ -3,7 +3,7 @@
 use super::{
     frame_clock::FrameClock,
     graphics::*,
-    host::{modal_buttons, FrameView, MenuPointer},
+    host::{saves, modal_buttons, FrameView, MenuPointer},
     HostAudio,
 };
 use openburseg::{
@@ -148,6 +148,7 @@ async fn title(
     let mut title = Title::new(
         &assets.screens, cold, simulation.sound_preferences(), previous_buttons,
     );
+    title.can_continue = !saves::entries().is_empty();
     clock.clear();
     edges = 0;
     for sound in title.take_sounds() { // coverage-exclude-start: Title::new creates an empty sound list. The title has not stepped before this drain.
@@ -313,6 +314,7 @@ async fn options(
         }
         display(texture, raster).await;
     };
+    menu.saves = saves::entries();
     clock.clear();
     edges = 0;
     let mut pointer = MenuPointer::default();
@@ -332,6 +334,12 @@ async fn options(
                     *previous_buttons = menu.last_polled_buttons();
                     let outgoing = presentation::pause::pause(assets, &menu, simulation)?;
                     return Ok(OptionsResult::ReturnToTitle(TitleOpening::new(outgoing, menu.colors, false)));
+                }
+                Outcome::Load(id) => {
+                    if saves::load(assets,id).is_some() {
+                        return Ok(OptionsResult::Campaign(Destination::Load(id)));
+                    }
+                    menu.message = Some("LOAD FAILED");
                 }
                 Outcome::Reload { house, stage } => {
                     return Ok(OptionsResult::Campaign(Destination::Mission(house, stage)))
@@ -370,6 +378,12 @@ pub(super) async fn run(
         ).await?;
         cold = false;
         match choice {
+            Choice::Continue => {
+                if let Some(entry) = saves::entries().into_iter().find(|entry| saves::load(assets,entry.millis).is_some()) {
+                    return Ok(Destination::Load(entry.millis));
+                }
+                opening = TitleOpening::new(outgoing, palette, false);
+            }
             Choice::Start => return Ok(Destination::ChooseHouse { outgoing, palette }),
             Choice::Options => {
                 opening = match options(
@@ -475,11 +489,14 @@ mod tests {
             for _ in 0..80 {
                 assert!(graphics::step(task.as_mut(), frame).0.is_pending());
             }
-            let effects = graphics::Frame { mouse: (85.0, 40.0), ..frame };
+            assert!(graphics::step(task.as_mut(), graphics::Frame { keys: &[KeyCode::Enter], ..frame }).0.is_pending());
+            let effects = graphics::Frame { mouse: (85.0, 56.0), ..frame };
             assert!(graphics::step(task.as_mut(), effects).0.is_pending());
             let confirm = graphics::Frame { keys: &[KeyCode::Enter], ..effects };
             assert!(graphics::step(task.as_mut(), confirm).0.is_pending());
             let exit = graphics::Frame { keys: &[KeyCode::P], ..effects };
+            assert!(graphics::step(task.as_mut(), exit).0.is_pending());
+            assert!(graphics::step(task.as_mut(), effects).0.is_pending());
             assert!((0..40).any(|_| matches!(
                 graphics::step(task.as_mut(), exit).0,
                 Poll::Ready(Ok(OptionsResult::ReturnToTitle(_)))
@@ -529,6 +546,9 @@ mod tests {
                 keys: &[KeyCode::P],
                 ..frame
             };
+            for input in [frame, settings, frame, exit, frame] {
+                assert!(graphics::step(task.as_mut(), input).0.is_pending());
+            }
             (0..40)
                 .find_map(|_| match graphics::step(task.as_mut(), exit).0 {
                     Poll::Ready(result) => Some(result.unwrap()),
@@ -681,7 +701,7 @@ mod tests {
             for _ in 0..100 {
                 assert!(graphics::step(task.as_mut(), fast).0.is_pending());
             }
-            for keys in [&[KeyCode::Enter][..], &[][..], &[KeyCode::P][..]] {
+            for keys in [&[KeyCode::Enter][..], &[][..], &[KeyCode::Enter][..], &[], &[KeyCode::P][..], &[], &[KeyCode::P][..]] {
                 let input = graphics::Frame { keys, ..fast };
                 assert!(graphics::step(task.as_mut(), input).0.is_pending());
             }

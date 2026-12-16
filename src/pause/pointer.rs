@@ -16,7 +16,7 @@ impl PauseMenu {
         let (x, y) = point;
         match self.screen {
             Screen::Options if (12..308).contains(&x) => {
-                let count = if self.startup { 7 } else { 9 };
+                let count = self.items().len();
                 if let Some((index, row)) = Self::option_rows(assets)
                     .into_iter()
                     .take(count)

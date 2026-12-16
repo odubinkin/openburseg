@@ -14,6 +14,7 @@ pub const WORLD_SIZE: i32 = 64 * CELL_SIZE;
 
 /// The position used by the geometry module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(save_derive::Save)]
 pub struct Position {
     /// The horizontal coordinate.
     pub x: i32,
@@ -23,6 +24,7 @@ pub struct Position {
 
 /// The displacement used by the geometry module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(save_derive::Save)]
 pub struct Displacement {
     /// The horizontal coordinate.
     pub x: i32,
@@ -222,6 +224,7 @@ pub fn cell_distance(a: Cell, b: Cell) -> u16 {
 /// The possible direction values used by geometry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
+#[derive(save_derive::Save)]
 pub enum Direction {
     /// The north alternative for direction.
     North,

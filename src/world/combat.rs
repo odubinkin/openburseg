@@ -22,6 +22,7 @@ pub enum BloomMode {
 
 /// The combat state maintained across observations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(save_derive::Save)]
 pub struct CombatState {
     /// Shared source reload/lifetime byte, decremented on the motion cadence.
     pub reload: u8,
@@ -72,6 +73,7 @@ impl CombatState {
 }
 /// The combat statistics used by the combat module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(save_derive::Save)]
 pub struct CombatStatistics {
     /// The score stored for this combat statistics.
     pub score: u16,
@@ -97,6 +99,7 @@ impl CombatStatistics {
 
 /// The impact cue used by the combat module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct ImpactCue {
     /// The effect stored for this impact cue.
     pub effect: u16,

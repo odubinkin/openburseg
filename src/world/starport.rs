@@ -15,6 +15,7 @@ use crate::{
 
 /// The market row used by the starport module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct MarketRow {
     /// The entity, resource, or operation type.
     pub kind: FieldKind,
@@ -28,6 +29,7 @@ pub struct MarketRow {
 }
 /// Source 0088D6 idle timers; retained map frame and sprite selectors.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct MarketAnimation {
     /// The clock stored for this market animation.
     pub clock: u32,
@@ -253,6 +255,7 @@ pub fn detail_text(assets: &GameAssets, row: Option<&MarketRow>, selection: i16)
 
 /// The starport state maintained across observations.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct StarportState {
     /// The rows stored for this starport state.
     pub rows: Vec<MarketRow>,

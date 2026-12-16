@@ -8,6 +8,7 @@ use crate::{
 /// Low-credit notice has an independent rest/show cadence. Only an
 /// eligible credit-counter observation advances it; repainting never does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct CreditWarning {
     /// Whether armed applies to this credit warning.
     armed: bool,
@@ -75,6 +76,7 @@ impl CreditWarning {
 
 /// The house state maintained across observations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(save_derive::Save)]
 pub struct HouseState {
     /// Whether active applies to this house state.
     pub active: bool,
@@ -285,6 +287,7 @@ pub(super) fn initialize_houses<'a>(
 
 /// The possible mission outcome values used by economy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum MissionOutcome {
     /// The running alternative for mission outcome.
     Running,

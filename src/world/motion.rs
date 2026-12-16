@@ -8,6 +8,7 @@ use crate::mission::{Heading, HealthRatio};
 
 /// The orientation used by the motion module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Orientation {
     /// The current stored for this orientation.
     pub current: Heading,
@@ -106,6 +107,7 @@ pub struct TurnUpdate {
 /// Speed tuning separates a cadence (fractional step probability), a
 /// logical travel stride, and the residual progress of previous passes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(save_derive::Save)]
 pub struct Speed {
     /// The throttle stored for this speed.
     pub throttle: u8,
@@ -159,6 +161,7 @@ impl Speed {
 
 /// The motion state maintained across observations.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct MotionState {
     /// The primary stored for this motion state.
     pub primary: Orientation,

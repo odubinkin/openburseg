@@ -24,6 +24,7 @@ const SLOW_PAN_TICKS: u8 = 60;
 
 /// Operating modes for cursor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum CursorMode {
     /// Use the ordinary operating mode.
     Ordinary,
@@ -100,6 +101,7 @@ impl CursorMode {
 
 /// The possible button values used by navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Button {
     /// The start alternative for button.
     Start,
@@ -114,6 +116,7 @@ pub enum Button {
 /// Native logical controller sample. Directions repeat each observation,
 /// whereas action buttons are rising edges; C is repeatable in the field.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Buttons {
     /// The previous stored for this buttons.
     previous: u8,
@@ -178,6 +181,7 @@ fn direction(mask: u8) -> Option<Point> {
 /// Source C-modified camera motion: seven pixels initially, fourteen
 /// after sixty continuous modified directional observations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct PanSpeed {
     /// The remaining stored for this pan speed.
     remaining: u8,
@@ -222,6 +226,7 @@ impl PanSpeed {
 /// The source consumes a requested displacement a component at a time,
 /// with a terminal zero observation. No stock producer is assumed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct ScriptedDisplacement {
     /// The remaining stored for this scripted displacement.
     remaining: Point,
@@ -275,6 +280,7 @@ pub struct Observation {
 /// Host pointer arbitration. A stationary mouse cannot undo keyboard
 /// motion; a changed absolute pointer or click restores mouse control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Navigation {
     /// The current pointer position or cursor state.
     cursor: RelativeCursor,
@@ -300,6 +306,7 @@ pub struct Navigation {
 
 /// The possible gameplay press values used by navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 enum GameplayPress {
     /// The controller alternative for gameplay press.
     Controller(Button),

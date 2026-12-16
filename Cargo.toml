@@ -24,6 +24,11 @@ default = []
 graphical = ["dep:macroquad"]
 test-support = []
 
+[dependencies]
+save-derive = { path = "tools/save-derive" }
+flate2 = "1"
+crc32fast = "1"
+
 [dev-dependencies]
 openburseg = { path = ".", features = ["test-support"] }
 

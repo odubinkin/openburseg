@@ -28,6 +28,7 @@ pub fn new_session(assets: &GameAssets, house: House, stage: u8) -> Result<Missi
 
 /// Destination selected by the startup screens.
 pub enum Destination {
+    Load(u64),
     /// The choose house alternative for destination.
     ChooseHouse {
         /// The outgoing stored for this choose house.
@@ -52,6 +53,7 @@ pub fn route_destination(
     destination: Destination,
 ) -> Result<(Option<HouseChooser>, Option<BriefingFlow>)> {
     Ok(match destination {
+        Destination::Load(_) => (None, None),
         Destination::ChooseHouse { outgoing, palette } => (
             // The game-bank handoff resets the previous controller sample.
             Some(HouseChooser::begin(0, Some((outgoing, palette)))),
@@ -194,6 +196,7 @@ impl TitleOpening {
 /// The possible choice values used by startup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
+    Continue,
     /// The start alternative for choice.
     Start,
     /// The options alternative for choice.
@@ -316,6 +319,7 @@ impl Scroll {
 /// The title used by the startup module.
 #[derive(Debug, Clone)]
 pub struct Title {
+    pub can_continue: bool,
     /// The phase stored for this title.
     pub phase: Phase,
     /// The remaining stored for this title.
@@ -388,6 +392,7 @@ impl Title {
             palette,
             foreground: vec![0; 4096],
             scroll_x: [0; 2],
+            can_continue: false,
             option: 0,
             idle_polls: 900,
             cursor_visible: false,
@@ -500,8 +505,10 @@ impl Title {
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     fn menu_text(&mut self, assets: &ScreenAssets) {
-        for row in 0..3 {
-            self.text(assets, row + 1, 20 + row, 80);
+        for (row, &choice) in self.choices().iter().enumerate() {
+            for (i, c) in Self::label(assets, choice).bytes().enumerate() {
+                self.foreground[(20 + row) * 128 + 80 + i] = 0x6480 | u16::from(c & 127);
+            }
         }
         self.palette[61] = 0;
         self.palette[62] = 0;
@@ -579,16 +586,31 @@ impl Title {
         }
     }
 
+    fn choices(&self) -> &'static [Choice] {
+        use Choice::*;
+        &[Continue, Start, Options, Tutorial][usize::from(!self.can_continue)..]
+    }
+
+    fn label(assets: &ScreenAssets, choice: Choice) -> &str {
+        match choice {
+            Choice::Continue => "CONTINUE GAME",
+            Choice::Start => &assets.title.labels[1],
+            Choice::Options => &assets.title.labels[2],
+            Choice::Tutorial => &assets.title.labels[3],
+            Choice::Timeout => "",
+        }
+    }
+
     /// Highlight the title menu label under the pointer and reset the idle timer.
     /// - `assets` Title labels used to measure each option.
     /// - `point` The pointer in logical screen coordinates.
     pub fn point_at(&mut self, assets: &ScreenAssets, point: (i32, i32)) {
         let (x, y) = point;
-        if self.phase != Phase::Menu || self.choice.is_some() || !(160..184).contains(&y) {
+        if self.phase != Phase::Menu || self.choice.is_some() || !(160..160 + self.choices().len() as i32 * 8).contains(&y) {
             return;
         }
         let option = ((y - 160) / 8) as u8;
-        let label_width = assets.title.labels[usize::from(option) + 1].len() as i32 * 8;
+        let label_width = Self::label(assets, self.choices()[usize::from(option)]).len() as i32 * 8;
         if !(120..128 + label_width).contains(&x) {
             return;
         }
@@ -679,12 +701,12 @@ impl Title {
                         match key {
                             Key::Up | Key::Down => {
                                 self.option =
-                                    (self.option + if key == Key::Up { 2 } else { 1 }) % 3;
+                                    (self.option + if key == Key::Up { self.choices().len() as u8 - 1 } else { 1 }) % self.choices().len() as u8;
                                 self.sounds.push(Command::Start(11));
                             }
                             Key::Accept | Key::Start => {
                                 self.choice = Some(
-                                    [Choice::Start, Choice::Options, Choice::Tutorial]
+                                    self.choices()
                                         [usize::from(self.option)],
                                 )
                             }

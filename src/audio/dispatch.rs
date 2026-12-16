@@ -5,6 +5,7 @@ use crate::world::scripts::GameRandom;
 
 /// The possible cue values used by dispatch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Cue {
     /// The effect alternative for cue.
     Effect(u16),
@@ -26,6 +27,7 @@ pub enum Cue {
 
 /// Output voicing, independent of score timing and channel allocation.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum SoundMode {
     Clear,
     #[default]
@@ -45,6 +47,7 @@ impl SoundMode {
 
 /// The possible command values used by dispatch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Command {
     SetMode(SoundMode),
     /// The start alternative for command.
@@ -61,6 +64,7 @@ pub enum Command {
 
 /// The preferences used by the dispatch module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Preferences {
     pub mode: SoundMode,
     /// Whether music applies to this preferences.
@@ -84,6 +88,7 @@ impl Default for Preferences {
 
 /// Logical state of the gameplay audio selectors, not device or CPU state.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Dispatcher {
     /// The preferences stored for this dispatcher.
     pub preferences: Preferences,

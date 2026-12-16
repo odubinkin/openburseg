@@ -35,6 +35,7 @@ const TERRAIN_ANIMATION_LIMIT: usize = 163;
 /// present. Clearing one class can leave the other without a target.
 /// Ordinary single-class registrations continue to use stable typed IDs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 enum SharedRegistration {
     /// The both alternative for shared registration.
     Both(usize),
@@ -53,6 +54,7 @@ enum SharedRegistration {
 /// A logical FIELD registration can refer to a previously issued identity or
 /// an admission that has never been occupied. Neither implies a live actor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(save_derive::Save)]
 pub(super) enum FieldMarker {
     /// The issued alternative for field marker.
     Issued(UnitId),
@@ -62,6 +64,7 @@ pub(super) enum FieldMarker {
 
 /// The terrain cell used by the map module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct TerrainCell {
     /// The ground stored for this terrain cell.
     pub ground: u16,
@@ -209,6 +212,7 @@ impl TerrainCell {
 /// Ordered observations emitted by source tile mutation and edge refresh.
 /// Capture typed occupant identities at the time of the map operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub(super) enum MapContact {
     /// The field alternative for map contact.
     Field(FieldMarker),
@@ -220,6 +224,7 @@ pub(super) enum MapContact {
 
 /// The world map used by the map module.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct WorldMap {
     /// The region stored for this world map.
     pub region: Region,
@@ -244,6 +249,7 @@ pub struct WorldMap {
     /// The pending contacts stored for this world map.
     pending_contacts: Vec<MapContact>,
     #[cfg(test)]
+    #[transient]
     replay_contacts: Option<Vec<MapContact>>,
     /// The terrain display changes stored for this world map.
     terrain_display_changes: Vec<TerrainDisplayChange>,
@@ -255,6 +261,7 @@ pub struct WorldMap {
 
 /// An edge impact can repaint a wrapped cell without changing its terrain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub(crate) struct EdgeImpactRedraw {
     /// The map cell to inspect or update.
     pub cell: Cell,
@@ -266,6 +273,7 @@ pub(crate) struct EdgeImpactRedraw {
 
 /// Changes whose displayed terrain does not follow the live map directly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub(crate) enum TerrainDisplayChange {
     /// The edge impact alternative for terrain display change.
     EdgeImpact(EdgeImpactRedraw),
@@ -285,6 +293,7 @@ pub(crate) enum TerrainDisplayChange {
 /// The first draw writes the owner's patterns directly. Later terrain
 /// redraws use the stored overlay, whose pattern can differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub(crate) struct OwnerMarkerStamp {
     /// The house that owns or controls the entity.
     pub owner: House,
@@ -297,6 +306,7 @@ pub(crate) struct OwnerMarkerStamp {
 /// Independent B028/AFCA image-bank clocks. The initial image is the
 /// static atlas until the first observed source timer expiration.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 struct PeriodicTiles {
     /// The remaining stored for this periodic tiles.
     remaining: i16,
@@ -323,6 +333,7 @@ impl PeriodicTiles {
 
 /// The construction animation used by the map module.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 struct ConstructionAnimation {
     /// The origin relative to which coordinates are interpreted.
     origin: Cell,

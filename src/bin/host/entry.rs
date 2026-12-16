@@ -69,6 +69,12 @@ impl Host {
             )
             .await
             {
+                Ok(openburseg::startup::Destination::Load(id)) => {
+                    if let Some(snapshot) = saves::load(&self.assets, id) {
+                        if self.restore(snapshot) { return FrameFlow::Next; }
+                    }
+                    return FrameFlow::Stop;
+                }
                 Ok(destination) => {
                     match openburseg::startup::route_destination(&self.assets, &mut self.simulation, destination) {
                         Ok((chooser, flow)) => {

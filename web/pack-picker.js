@@ -44,6 +44,37 @@
         name: "openburseg_pack",
         version: 1,
         register_plugin(imports) {
+            const prefix = "openburseg.save.";
+            imports.env.obs_now = () => Date.now();
+            imports.env.obs_read = (id, ptr, len) => {
+                try {
+                    let bytes;
+                    if (id === 0) {
+                        const ids = Object.keys(localStorage).filter(k => k.startsWith(prefix))
+                            .map(k => Number(k.slice(prefix.length))).filter(Number.isSafeInteger);
+                        bytes = new Uint8Array(new BigUint64Array(ids.map(BigInt)).buffer);
+                    } else {
+                        const value = localStorage.getItem(prefix + id);
+                        if (!value) return 0;
+                        bytes = Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
+                    }
+                    if (!len) return bytes.length;
+                    if (len !== bytes.length) return 0;
+                    new Uint8Array(wasm_exports.memory.buffer, ptr, len).set(bytes);
+                    return len;
+                } catch { return 0; }
+            };
+            imports.env.obs_write = (id, ptr, len) => {
+                try {
+                    const bytes = new Uint8Array(wasm_exports.memory.buffer, ptr, len);
+                    let value = "";
+                    for (let i = 0; i < len; i += 8192) {
+                        value += String.fromCharCode(...bytes.subarray(i, i + 8192));
+                    }
+                    localStorage.setItem(prefix + id, btoa(value));
+                    return 1;
+                } catch { return 0; }
+            };
             imports.env.openburseg_pack_prepare = maximumBytes => {
                 limit = maximumBytes;
                 retry("Choose a local asset pack to continue.");

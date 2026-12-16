@@ -102,6 +102,7 @@ impl Host {
                     .take()
                     .unwrap()
                     .finish(&self.assets, &mut self.simulation);
+                if let Some(menu) = &mut self.pause_menu { menu.saves = saves::entries(); }
                 self.pause_clock.clear();
             }
             for command in self.simulation.take_sound_commands() {
@@ -189,6 +190,13 @@ impl Host {
                                 self.pause_edges = 0;
                                 break;
                             }
+                        }
+                        Ok(PauseOutcome::Save) => self.save_game(),
+                        Ok(PauseOutcome::Load(id)) => {
+                            if let Some(snapshot) = saves::load(&self.assets, id) {
+                                if self.restore(snapshot) { resumed = true; break; }
+                            }
+                            self.pause_menu.as_mut().unwrap().message = Some("LOAD FAILED");
                         }
                         Ok(PauseOutcome::Resume) => {
                             self.sprite_frames.refresh_cursor(

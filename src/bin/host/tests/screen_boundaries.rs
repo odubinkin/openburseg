@@ -10,20 +10,20 @@ fn host_routes_menu_hover_without_overriding_keyboard_when_the_pointer_stops() {
     let menu = PauseMenu::open(&host.assets, &mut host.simulation, 0).unwrap();
     host.pause_menu = Some(menu);
     let frame = graphics::Frame { window: (400.0, 224.0), ..Default::default() };
-    let restart = graphics::Frame { mouse: (120.0, 148.0), ..frame };
+    let restart = graphics::Frame { mouse: (120.0, 116.0), ..frame };
     observe(&mut host, graphics::Frame { elapsed: 0.0, ..restart });
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 0);
     observe(&mut host, restart);
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 7);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 5);
     observe(&mut host, graphics::Frame { keys: &[KeyCode::Down], ..restart });
     for _ in 0..8 {
         observe(&mut host, restart);
     }
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 8);
-    observe(&mut host, graphics::Frame { mouse: (20.0, 148.0), ..frame });
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 8);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 6);
+    observe(&mut host, graphics::Frame { mouse: (20.0, 116.0), ..frame });
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 6);
     observe(&mut host, restart);
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 7);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 5);
     observe(&mut host, graphics::Frame { keys: &[KeyCode::Enter], ..restart });
     observe(&mut host, frame);
     assert_eq!(host.pause_menu.as_ref().unwrap().screen, Screen::Confirmation(Confirmation::Restart));

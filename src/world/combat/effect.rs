@@ -23,6 +23,7 @@ pub enum EffectTick {
 
 /// The pulse used by the effect module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 struct Pulse {
     /// The period stored for this pulse.
     period: u8,
@@ -38,6 +39,7 @@ struct Pulse {
 /// latches. Starting either purpose replaces the shared timer but does
 /// not discard the other latch.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct FieldEffect {
     /// Whether special applies to this field effect.
     special: bool,

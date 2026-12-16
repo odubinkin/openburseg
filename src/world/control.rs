@@ -22,6 +22,7 @@ use crate::{
 
 /// The possible selection values used by control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Selection {
     /// The unit alternative for selection.
     Unit(UnitId),
@@ -31,6 +32,7 @@ pub enum Selection {
 
 /// Operating modes for control.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum ControlMode {
     /// Use the inactive operating mode.
     Inactive,
@@ -47,6 +49,7 @@ pub enum ControlMode {
 
 /// The control cells used by the control module.
 #[derive(Debug, Clone, Copy)]
+#[derive(save_derive::Save)]
 pub(super) struct ControlCells {
     /// The clicked stored for this control cells.
     clicked: Cell,
@@ -76,6 +79,7 @@ impl ControlCells {
 
 /// The control used by the control module.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Control {
     /// The selection associated with this control, when present.
     pub selection: Option<Selection>,
@@ -99,6 +103,7 @@ pub struct Control {
 
 /// The possible input values used by control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Input {
     /// The a alternative for input.
     A(Cell),

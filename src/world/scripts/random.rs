@@ -2,6 +2,7 @@
 
 /// A per-session SplitMix64 stream with explicit seed and byte order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct GameRandom {
     /// SplitMix64 state before the next word is generated.
     state: u64,
@@ -11,6 +12,7 @@ pub struct GameRandom {
     unread: u8,
     /// Authored byte source for search and rollback tests.
     #[cfg(any(test, feature = "test-support"))]
+    #[transient]
     controlled: Option<ControlledBytes>,
 }
 

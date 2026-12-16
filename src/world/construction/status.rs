@@ -26,6 +26,7 @@ pub struct Capacity {
 /// whether an already allocated order can finish. No retroactive
 /// cancellation of paid production is implied.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Restriction {
     /// The structures alternative for restriction.
     Structures,
@@ -165,6 +166,7 @@ pub fn production_message(
 
 /// The possible marker values used by status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Marker {
     /// The state is ready for the next operation.
     Ready(u16),
@@ -217,6 +219,7 @@ impl Marker {
 }
 /// The indicator state maintained across observations.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct IndicatorState {
     /// The latches stored for this indicator state.
     latches: [bool; 3],

@@ -53,6 +53,7 @@ fn team_tag_table<const N: usize>(root: &dyn AssetSource, name: &str) -> Result<
 /// The possible house values used by mission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
+#[derive(save_derive::Save)]
 pub enum House {
     /// The harkonnen alternative for house.
     Harkonnen = 0,
@@ -109,6 +110,7 @@ impl House {
 
 /// The cell used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(save_derive::Save)]
 pub struct Cell {
     /// The horizontal coordinate.
     pub x: u8,
@@ -138,6 +140,7 @@ impl Cell {
 
 /// The possible region values used by mission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Region {
     /// The full alternative for region.
     Full,
@@ -183,6 +186,7 @@ impl Region {
 
 /// The field kind used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(save_derive::Save)]
 pub struct FieldKind(u8);
 impl FieldKind {
     /// Construct the field kind from the supplied ID.
@@ -205,6 +209,7 @@ impl FieldKind {
 }
 /// The building kind used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(save_derive::Save)]
 pub struct BuildingKind(u8);
 impl BuildingKind {
     /// Construct the building kind from the supplied ID.
@@ -235,6 +240,7 @@ impl BuildingKind {
 /// The possible order values used by mission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
+#[derive(save_derive::Save)]
 pub enum Order {
     /// The move alternative for order.
     Move,
@@ -297,6 +303,7 @@ impl Order {
 }
 /// The heading used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Heading(u8);
 impl Heading {
     /// Construct the heading from the supplied byte.
@@ -357,6 +364,7 @@ pub(crate) fn fraction_8_8(divisor: u16, value: u16) -> u16 {
 
 /// The health ratio used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct HealthRatio(u16);
 impl HealthRatio {
     /// Original health-ratio quantization: both operands are reduced
@@ -393,6 +401,7 @@ impl HealthRatio {
 
 /// The house setup used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct HouseSetup {
     /// The house selected for this operation.
     pub house: House,
@@ -408,6 +417,7 @@ pub struct HouseSetup {
 }
 /// The unit spawn used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct UnitSpawn {
     /// The house that owns or controls the entity.
     pub owner: House,
@@ -424,6 +434,7 @@ pub struct UnitSpawn {
 }
 /// Operating modes for structure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum StructureMode {
     /// Use the direct operating mode.
     Direct,
@@ -438,6 +449,7 @@ pub enum StructureMode {
 }
 /// The structure spawn used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct StructureSpawn {
     /// The house that owns or controls the entity.
     pub owner: House,
@@ -450,6 +462,7 @@ pub struct StructureSpawn {
 }
 /// The team spawn used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct TeamSpawn {
     /// The house that owns or controls the entity.
     pub owner: House,
@@ -464,6 +477,7 @@ pub struct TeamSpawn {
 }
 /// The reinforcement used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Reinforcement {
     /// The slot index to inspect or use.
     pub slot: u8,
@@ -481,6 +495,7 @@ pub struct Reinforcement {
 }
 /// The possible setup values used by mission.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum Setup {
     /// The ground patch alternative for setup.
     GroundPatch(Vec<Cell>),
@@ -510,6 +525,7 @@ pub enum Setup {
 
 /// The mission conditions used by the mission module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct MissionConditions {
     /// The victory flags stored for this mission conditions.
     pub victory_flags: u16,
@@ -518,6 +534,7 @@ pub struct MissionConditions {
 }
 /// The mission definition used by the mission module.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct MissionDefinition {
     /// The house selected for this operation.
     pub house: House,

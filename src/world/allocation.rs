@@ -67,6 +67,7 @@ impl BuildingPresence {
 
 /// The field availability used by the allocation module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct FieldAvailability {
     /// The most recent aircraft allocation found a nonterminal seat,
     /// or a seat has since been released.
@@ -90,6 +91,7 @@ impl Default for FieldAvailability {
 
 /// The field allocations used by the allocation module.
 #[derive(Debug, Clone)]
+#[derive(save_derive::Save)]
 pub(super) struct FieldAllocations {
     /// The seats stored for this field allocations.
     seats: [Vec<FieldSeat>; 6],
@@ -106,6 +108,7 @@ pub(super) struct FieldAllocations {
 
 /// The possible field seat values used by allocation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 enum FieldSeat {
     /// A reusable admission whose last issued actor is still addressable.
     Retired(UnitId),
@@ -289,6 +292,7 @@ pub(super) const BUILD_ADMISSION_COUNT: usize = GENERAL_BUILD_ADMISSIONS + TERRA
 /// BUILD admission records stored only when the corresponding rank is used.
 /// Unissued ranks remain addressable to the scripts' logical rules.
 #[derive(Debug, Default, Clone)]
+#[derive(save_derive::Save)]
 pub(super) struct MapAdmissions {
     /// Issued or otherwise modified records, indexed by logical admission.
     records: BTreeMap<usize, Option<MapAdmission>>,
@@ -340,6 +344,7 @@ impl IndexMut<usize> for MapAdmissions {
 
 /// The terrain admission used by the allocation module.
 #[derive(Debug, Clone, Default)]
+#[derive(save_derive::Save)]
 pub(super) struct TerrainAdmission {
     /// The health value to set or compare.
     pub health: u16,
@@ -371,6 +376,7 @@ pub(super) fn terrain_admission(kind: BuildingKind) -> Option<usize> {
 /// retired or reserved admissions contribute to the stagger of BUILD waits.
 /// A placed identity remains stable after its admission is reused.
 #[derive(Debug, Clone, Copy)]
+#[derive(save_derive::Save)]
 pub(super) enum MapAdmission {
     /// The placed alternative for map admission.
     Placed(BuildingId),

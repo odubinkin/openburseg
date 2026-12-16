@@ -95,6 +95,7 @@ pub struct Route {
 /// The per-unit route cache contains at most sixteen directions. The
 /// end marker is represented by an empty typed queue, not a byte sentinel.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(save_derive::Save)]
 pub struct RouteCache {
     /// The directions stored for this route cache.
     directions: VecDeque<Direction>,

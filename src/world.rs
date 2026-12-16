@@ -50,10 +50,12 @@ use std::collections::BTreeMap;
 
 /// The unit ID used by the world module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(save_derive::Save)]
 pub struct UnitId(usize);
 
 /// The building ID used by the world module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(save_derive::Save)]
 pub struct BuildingId(usize);
 
 impl BuildingId {
@@ -81,6 +83,7 @@ impl BuildingId {
 
 /// The possible unit location values used by world.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub enum UnitLocation {
     /// The deployed alternative for unit location.
     Deployed(Position),
@@ -96,6 +99,7 @@ pub enum UnitLocation {
 
 /// The unit used by the world module.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Unit {
     /// The identifier of the object to find or update.
     pub id: UnitId,
@@ -212,6 +216,7 @@ impl Unit {
 
 /// The building used by the world module.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct Building {
     /// The identifier of the object to find or update.
     pub id: BuildingId,
@@ -273,6 +278,7 @@ impl Building {
 
 /// The pending reinforcement used by the world module.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct PendingReinforcement {
     /// The slot index to inspect or use.
     pub slot: u8,
@@ -289,7 +295,7 @@ pub struct PendingReinforcement {
 }
 
 #[cfg(test)]
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct WorldCloneCount;
 
 #[cfg(test)]
@@ -307,9 +313,11 @@ impl Clone for WorldCloneCount {
 
 /// The world used by the world module.
 #[derive(Debug, Clone)]
+#[derive(save_derive::Save)]
 pub struct World {
     /// Counts copies in transaction tests without affecting the runtime layout.
     #[cfg(test)]
+    #[transient]
     _clone_count: WorldCloneCount,
     /// The scenario definition or mission state to use.
     pub mission: MissionDefinition,
@@ -422,6 +430,7 @@ pub struct World {
 // houses. No original slot numbers, record layout, or pointers are used here.
 /// The possible category values used by world.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 enum Category {
     /// The aircraft alternative for category.
     Aircraft,

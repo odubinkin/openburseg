@@ -23,6 +23,7 @@ pub use spawn::ReinforcementReport;
 
 /// The transport state maintained across observations.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct TransportState {
     /// Reciprocal reservation, independent of the movement and attack targets.
     pub link: Option<Target>,

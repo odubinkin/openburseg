@@ -38,6 +38,7 @@ pub(in crate::world) fn deadline(now: u64, next: &mut u64, period: u64, order: D
 
 /// The building clock maintained across observations.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct BuildingClock {
     /// The deadlines stored for this building clock.
     pub(super) deadlines: [u64; 4],
@@ -83,6 +84,7 @@ impl BuildingClock {
 
 /// The house clock maintained across observations.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct HouseClock {
     /// The deadlines stored for this house clock.
     pub(super) deadlines: [u64; 6],
@@ -141,6 +143,7 @@ impl HouseClock {
 /// The stock indicator uses a signed word delta and an eighth-credit
 /// accumulator; displayed and rounded text values are distinct.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct CreditCounter {
     /// The displayed stored for this credit counter.
     pub displayed: u32,
@@ -340,6 +343,7 @@ impl CreditCounter {
 
 /// The outcome clock maintained across observations.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(save_derive::Save)]
 pub struct OutcomeClock {
     /// The next poll stored for this outcome clock.
     pub next_poll: u64,
