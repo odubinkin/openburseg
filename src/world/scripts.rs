@@ -508,12 +508,19 @@ impl GameRandom {
         ];
         self.state[1] ^ self.state[2]
     }
-    /// EMC byte-range selection, including the original full-span case.
+    /// Select a value in an inclusive byte range using one draw from [`Self::next_byte`].
     ///
-    /// - `lower` The lower used by this operation.
-    /// - `upper` The upper used by this operation.
+    /// Clear successive high bits of the same byte until the offset fits the range.
+    /// Keep this nonuniform mapping when replacing the generator because it materially
+    /// affects gameplay. For example, with uniform input bytes, `range(0, 26)` selects
+    /// each starport stock index from 11 through 15 twice as often as each other index.
+    /// Uniform sampling would also change how often idle units turn.
     ///
-    /// Returns the range.
+    /// - `lower` Inclusive start of the wrapping range.
+    /// - `upper` Inclusive end of the wrapping range.
+    ///
+    /// Returns `lower` plus the masked offset. A span of 256 wraps to zero in
+    /// byte arithmetic, so `range(0, 255)` always returns zero and still consumes a byte.
     pub fn range(&mut self, lower: u8, upper: u8) -> u8 {
         let size = upper.wrapping_sub(lower).wrapping_add(1);
         let mut value = self.next_byte();
