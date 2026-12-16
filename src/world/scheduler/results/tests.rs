@@ -35,8 +35,7 @@ fn final_victory_message_starts_its_music_and_voice_in_order() {
 fn blocked_result_music_preserves_the_dispatcher_and_random_stream() {
     let assets = crate::test_fixtures::assets();
     let world = World::from_assets(&assets, House::Atreides, 2).unwrap();
-    // Both states in this orbit produce byte zero on every draw.
-    let seed = GameRandom::new([0x55; 3]);
+    let seed = GameRandom::controlled(0, 0, 0);
     let mut simulation = MissionSimulation::new(world, seed, 0, u64::MAX);
     simulation.enable_sound(Preferences::default());
     let audio = simulation.audio.as_mut().unwrap();

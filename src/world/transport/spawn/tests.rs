@@ -254,32 +254,162 @@ fn a_full_edge_rejects_spawn_without_consuming_rng_and_an_invalid_selector_does_
 }
 
 #[test]
-fn spawn_search_rejects_a_repeating_occupied_candidate_without_consuming_the_rng() {
+fn transport_scan_wraps_after_the_last_reject_and_consumes_no_extra_draws() {
     let assets = crate::test_fixtures::assets();
     let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
-    let view = Viewport {
-        origin: Cell { x: 28, y: 33 },
-    };
-    // The RNG alternates between two states, both of which draw zero.
-    let seed = GameRandom::new([0x55; 3]);
-    let mut random = seed;
-    let chosen = Cell { x: 1, y: 1 };
+    world.map.region = Region::Full;
+    let view = Viewport { origin: Cell { x: 28, y: 33 } };
     let occupant = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
-    world.map.at_mut(chosen).unit = Some(occupant);
-    assert!(!world.map.at(Cell { x: 2, y: 1 }).has_registered_object());
+    let free = Cell { x: 2, y: 1 };
+    for x in 1..=62 {
+        let cell = Cell { x, y: 1 };
+        if cell != free {
+            world.map.at_mut(cell).unit = Some(occupant);
+        }
+    }
+    let mut random = GameRandom::controlled(61, 0, 61);
+    assert_eq!(world.spawn_cell(&assets, 0, view, &mut random), Ok(Some(free)));
+    assert_eq!(random.controlled_draws(), 32);
+    let mut last_draw = GameRandom::controlled(0, 31, 1);
+    let mut probe = last_draw;
+    assert_eq!(world.transport_region(0).unwrap().probe(&world.map, &mut probe), Ok(free));
+    assert_eq!(world.spawn_cell(&assets, 0, view, &mut last_draw), Ok(Some(free)));
+    assert_eq!(last_draw.controlled_draws(), 32);
+
+    world.map.at_mut(free).unit = Some(occupant);
+    let before = random;
     assert_eq!(
         world.spawn_cell(&assets, 0, view, &mut random),
         Err(LiveError::Pending(PendingEffect::Transport))
     );
-    assert_eq!(random, seed);
-    world.map.at_mut(chosen).unit = None;
-    assert_eq!(
-        world.spawn_cell(&assets, 0, view, &mut random),
-        Ok(Some(chosen))
-    );
-    let mut next = seed;
-    next.next_byte();
-    assert_eq!(random, next);
+    assert_eq!(random, before);
+    world.map.at_mut(free).unit = None;
+    assert_eq!(world.spawn_cell(&assets, 0, view, &mut random), Ok(Some(free)));
+    assert_eq!(random.controlled_draws(), 64);
+}
+
+#[test]
+fn coordinate_modes_carry_their_axis_draw_counts_to_the_scan() {
+    let assets = crate::test_fixtures::assets();
+    let base = World::from_assets(&assets, House::Atreides, 5).unwrap();
+    let occupant = base.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+    let view = Viewport { origin: Cell { x: 24, y: 25 } };
+    for mode in 0..=5 {
+        let mut world = base.clone();
+        let region = world.transport_region(mode).unwrap();
+        let x = *region.x.start();
+        let y = *region.y.start();
+        let packed = region.base + 64 * u16::from(y) + u16::from(x);
+        let first = Cell { x: (packed % 64) as u8, y: (packed / 64) as u8 };
+        world.map.at_mut(first).unit = Some(occupant);
+        let expected = region.scan(&world.map, Some((x, y)), |_| true).unwrap();
+        let mut random = GameRandom::controlled(0, 0, 0);
+        assert_eq!(world.spawn_cell(&assets, mode, view, &mut random), Ok(Some(expected)));
+        assert_eq!(random.controlled_draws(), if mode < 4 { 32 } else { 64 });
+        assert_ne!(expected, first);
+    }
+}
+
+#[test]
+fn nearby_building_modes_keep_their_five_pass_budget_and_rng_commit() {
+    let assets = crate::test_fixtures::assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+    let view = Viewport { origin: Cell { x: 24, y: 25 } };
+    let occupant = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+    let count = world.related_buildings(&assets.world_rules, true).count();
+    let first = world.related_buildings(&assets.world_rules, true).next().unwrap().origin;
+    for y in 0..64 {
+        for x in 0..64 {
+            world.map.at_mut(Cell { x, y }).unit = Some(occupant);
+        }
+    }
+    for mode in [6, 7] {
+        let mut random = GameRandom::controlled(0, 0, 0);
+        assert_eq!(world.spawn_cell(&assets, mode, view, &mut random), Ok(None));
+        assert_eq!(random.controlled_draws(), (5 * 4 * count) as u32);
+    }
+    world.map.clear_registration_target(first);
+    for mode in [6, 7] {
+        let mut random = GameRandom::controlled(0, 0, 0);
+        assert_eq!(world.spawn_cell(&assets, mode, view, &mut random), Ok(Some(first)));
+        assert_eq!(random.controlled_draws(), 4);
+    }
+}
+
+#[test]
+fn sparse_edge_probe_accounts_for_draws_and_the_fallback_scan() {
+    let assets = crate::test_fixtures::assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+    world.map.region = Region::Full;
+    let region = world.transport_region(0).unwrap();
+    let occupant = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+    for vacant in [&[17u8][..], &[17, 18][..], &[][..]] {
+        for x in 1..=62 {
+            world.map.at_mut(Cell { x, y: 1 }).unit = (!vacant.contains(&x)).then_some(occupant);
+        }
+        let mut fallback = 0;
+        let mut rejected = 0;
+        let mut scanned = 0;
+        let mut chosen = [0u32; 2];
+        for index in 0..8192u32 {
+            let mixed = index.wrapping_mul(185171).wrapping_add(3109);
+            let mut random = GameRandom::new([index as u8, (index >> 8) as u8, (mixed >> 7) as u8]);
+            let result = match region.probe(&world.map, &mut random) {
+                Ok(cell) => Some(cell),
+                Err(last) => {
+                    fallback += 1;
+                    let result = region.scan(&world.map, Some(last), |_| true);
+                    scanned += result.map_or(62, |cell| {
+                        (i32::from(cell.x) - i32::from(last.0) - 1).rem_euclid(62) + 1
+                    });
+                    result
+                }
+            };
+            if let Some(cell) = result {
+                assert_eq!(cell.y, 1);
+                chosen[vacant.iter().position(|&x| x == cell.x).unwrap()] += 1;
+            } else {
+                rejected += 1;
+                assert!(vacant.is_empty());
+            }
+        }
+        assert_eq!(chosen.into_iter().sum::<u32>() + rejected, 8192);
+        assert!(scanned <= fallback * 62);
+        eprintln!("vacant={vacant:?}, fallback={fallback}, rejected={rejected}, scanned={scanned}, chosen={chosen:?}");
+    }
+}
+
+#[test]
+fn a_single_source_scan_matches_every_combination_on_small_rectangles() {
+    let assets = crate::test_fixtures::assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+    world.map.region = Region::Full;
+    let region = SpawnRegion { x: 1..=3, y: 1..=3, base: 0, require_active: true };
+    let occupant = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+    let grid: Vec<_> = (1..=3).flat_map(|y| (1..=3).map(move |x| Cell { x, y })).collect();
+    for mask in 0..(1u16 << grid.len()) {
+        for (index, &cell) in grid.iter().enumerate() {
+            world.map.at_mut(cell).unit = (mask & (1 << index) == 0).then_some(occupant);
+        }
+        let eligible: Vec<_> = grid.iter().copied().enumerate()
+            .filter_map(|(index, cell)| (mask & (1 << index) != 0).then_some(cell))
+            .collect();
+        for x0 in 1..=3 {
+            for x1 in x0..=3 {
+                for y0 in 1..=3 {
+                    for y1 in y0..=3 {
+                        let inside = |cell: Cell| (x0..=x1).contains(&cell.x) && (y0..=y1).contains(&cell.y);
+                        let paired = eligible.iter().any(|x| {
+                            eligible.iter().any(|y| !inside(Cell { x: x.x, y: y.y }))
+                        });
+                        let source = region.scan(&world.map, None, |cell| !inside(cell));
+                        assert_eq!(source.is_some(), paired);
+                        assert!(source.is_none_or(|cell| !inside(cell) && eligible.contains(&cell)));
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[test]

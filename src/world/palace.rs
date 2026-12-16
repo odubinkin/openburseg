@@ -4,7 +4,7 @@ use super::{
     allocation::{ActiveRosterCursor, BuildVisit, BuildingPresence, FieldPresence},
     combat::Shot,
     geometry::Position,
-    live::{LiveError, PendingEffect},
+    live::LiveError,
     scripts::{GameRandom, Viewport},
     traversal::Target,
     Building, BuildingId, UnitId, UnitLocation, World,
@@ -348,26 +348,7 @@ impl World {
                 }
             }
             Weapon::Fremen => {
-                let mut cycle_start = None;
-                let pos = loop {
-                    let x = self
-                        .spawn_cell(assets, 4, viewport, rng)?
-                        .ok_or(LiveError::InvalidPosition)?;
-                    let y = self
-                        .spawn_cell(assets, 4, viewport, rng)?
-                        .ok_or(LiveError::InvalidPosition)?;
-                    let c = Cell { x: x.x, y: y.y };
-                    if !viewport.contains(c) {
-                        break Position::center(c);
-                    }
-                    // Every returning cell search ends on the same
-                    // reversible random orbit. Repeating a pair boundary
-                    // repeats every subsequent candidate.
-                    if cycle_start == Some(*rng) {
-                        return Err(LiveError::Pending(PendingEffect::Palace));
-                    }
-                    cycle_start.get_or_insert(*rng);
-                };
+                let pos = self.fremen_spawn_origin(viewport, rng)?;
                 // The source adds two signed owner counters, including
                 // changes retained after a FIELD record has been released.
                 let count_kind = |kind| {

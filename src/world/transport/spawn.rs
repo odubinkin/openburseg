@@ -5,6 +5,7 @@ use super::super::{
     allocation::FieldPresence,
     geometry::{cell_distance, Position},
     live::{LiveError, PendingEffect},
+    map::WorldMap,
     motion::{MotionState, Speed},
     refinery::CargoStatus,
     scripts::{GameRandom, ScriptState, Viewport},
@@ -18,6 +19,80 @@ use crate::{
     emc::Module,
     mission::{Cell, FieldKind, Heading, House, Region},
 };
+
+use std::ops::RangeInclusive;
+
+/// Random coordinate pairs sampled before a complete deterministic scan.
+const SPAWN_ATTEMPTS: usize = 32;
+
+/// Coordinates sampled before the packed map offset is applied.
+struct SpawnRegion {
+    /// Horizontal offsets within the transport entry region.
+    x: RangeInclusive<u8>,
+    /// Vertical offsets within the transport entry region.
+    y: RangeInclusive<u8>,
+    /// Packed map index added to each coordinate pair.
+    base: u16,
+    /// Whether positions outside the active region are rejected.
+    require_active: bool,
+}
+
+impl SpawnRegion {
+    /// Decode a sampled pair and check transport occupancy.
+    /// - `map` The mission map to inspect.
+    /// - `x` The sampled horizontal offset.
+    /// - `y` The sampled vertical offset.
+    /// Returns the eligible map cell.
+    fn candidate(&self, map: &WorldMap, x: u8, y: u8) -> Option<Cell> {
+        let index = self.base + 64 * u16::from(y) + u16::from(x);
+        if index == 0 || index >= 4096 {
+            return None;
+        }
+        let cell = Cell { x: (index % 64) as u8, y: (index / 64) as u8 };
+        ((!self.require_active || map.active(cell)) && !map.at(cell).has_registered_object())
+            .then_some(cell)
+    }
+
+    /// Try the bounded random portion of the entry search.
+    /// - `map` The mission map to inspect.
+    /// - `rng` The caller's transactional random stream.
+    /// Returns the candidate, or the last rejected offsets on exhaustion.
+    fn probe(&self, map: &WorldMap, rng: &mut GameRandom) -> Result<Cell, (u8, u8)> {
+        let draw = |rng: &mut GameRandom, range: &RangeInclusive<u8>| {
+            let (first, last) = (*range.start(), *range.end());
+            if first == last { first } else { rng.range(first, last) }
+        };
+        let mut last = (*self.x.start(), *self.y.start());
+        for _ in 0..SPAWN_ATTEMPTS {
+            last = (draw(rng, &self.x), draw(rng, &self.y));
+            if let Some(cell) = self.candidate(map, last.0, last.1) {
+                return Ok(cell);
+            }
+        }
+        Err(last)
+    }
+
+    /// Scan each coordinate pair once without advancing the random stream.
+    ///
+    /// - `map` The mission map to inspect.
+    /// - `after` Start after these rejected offsets, or begin with the first row.
+    /// - `accept` Additional condition applied to eligible cells in scan order.
+    ///
+    /// Returns the first accepted cell in the wrapped row-major scan.
+    fn scan(
+        &self, map: &WorldMap, after: Option<(u8, u8)>, mut accept: impl FnMut(Cell) -> bool,
+    ) -> Option<Cell> {
+        let (left, top) = (*self.x.start(), *self.y.start());
+        let width = usize::from(*self.x.end() - left) + 1;
+        let count = width * (usize::from(*self.y.end() - top) + 1);
+        let start = after.map_or(0, |(x, y)| usize::from(y - top) * width + usize::from(x - left) + 1);
+        (0..count).find_map(|step| {
+            let i = (start + step) % count;
+            let cell = self.candidate(map, left + (i % width) as u8, top + (i / width) as u8)?;
+            accept(cell).then_some(cell)
+        })
+    }
+}
 
 /// Details of the reinforcement report from this operation.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -35,8 +110,8 @@ pub struct ReinforcementReport {
 impl World {
     /// Source cell selector 0..7, including the independent width/height
     /// draws, absolute edge coordinates, and five related-building passes.
-    /// Keep drawing until the source would return or a repeated state
-    /// proves the search cannot finish. Commit RNG only at return.
+    /// Bound the coordinate draws before scanning the domain once.
+    /// Commit RNG only on success for coordinate searches.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `mode` The active mode that selects the processing rules.
@@ -74,17 +149,33 @@ impl World {
                     if self.map.active(c) && empty(c) && cell_distance(b.origin, c) <= 7 {
                         *random = rng;
                         return Ok(Some(c));
-                    } // coverage-exclude: An accepted edge cell returns before the block can finish.
+                    }
                 }
             }
             *random = rng;
             return Ok(None);
         }
+        let Some(region) = self.transport_region(mode) else {
+            return Ok(None);
+        };
+        let cell = match region.probe(&self.map, &mut rng) {
+            Ok(cell) => cell,
+            Err(last) => region.scan(&self.map, Some(last), |_| true)
+                .ok_or(LiveError::Pending(PendingEffect::Transport))?,
+        };
+        *random = rng;
+        Ok(Some(cell))
+    }
+
+    /// Return the coordinate domain for an entry selector.
+    /// - `mode` The transport mode used for the coordinate draws.
+    /// Returns the region for modes that draw coordinates.
+    fn transport_region(&self, mode: u16) -> Option<SpawnRegion> {
         let size = match self.map.region {
             Region::Full => 62u8,
             Region::Centered => 32,
         };
-        let (x_range, y_range, base) = match mode {
+        let (x, y, base) = match mode {
             0 => (1..=size, 1..=1, 0),
             1 => (size..=size, 1..=size, 0),
             2 => (1..=size, size..=size, 0),
@@ -94,44 +185,48 @@ impl World {
                 let (left, top) = self.mission.initial_map_origin();
                 (0..=6, 0..=4, (((top * 64) | left) & 4095) as u16)
             }
-            _ => return Ok(None),
+            _ => return None,
         };
-        let candidate = |x, y| {
-            let n = base + 64 * u16::from(y) + u16::from(x);
-            if n == 0 || n >= 4096 {
-                return None;
-            }
-            let c = Cell {
-                x: (n % 64) as u8,
-                y: (n / 64) as u8,
-            };
-            ((mode < 4 || self.map.active(c)) && empty(c)).then_some(c)
-        };
-        // A full rectangle has no returning path regardless of RNG.
-        if !x_range.clone().any(|x| y_range.clone().any(|y| candidate(x, y).is_some())) {
-            return Err(LiveError::Pending(PendingEffect::Transport));
-        }
-        let draw = |rng: &mut GameRandom, range: &std::ops::RangeInclusive<u8>| {
-            let (start, end) = (*range.start(), *range.end());
-            if start == end { start } else { rng.range(start, end) }
-        };
-        let mut cycle_start = None;
-        loop {
-            let x = draw(&mut rng, &x_range);
-            let y = draw(&mut rng, &y_range);
-            if let Some(c) = candidate(x, y) {
-                *random = rng;
-                return Ok(Some(c));
-            }
-            if cycle_start == Some(rng) {
-                return Err(LiveError::Pending(PendingEffect::Transport));
-            }
-            // After the first draw, the low bits of RNG bytes A and C
-            // agree. The transition is reversible on that subset: the
-            // lost C bit is recovered from the next A's second bit.
-            cycle_start.get_or_insert(rng);
-        }
+        Some(SpawnRegion { x, y, base, require_active: mode >= 4 })
     }
+
+    /// Select an off-screen group origin using the mode-four transport domain.
+    /// Each attempt uses independent eligible sources for the two axes.
+    ///
+    /// - `viewport` The rectangular view to avoid.
+    /// - `random` The mission random stream.
+    ///
+    /// Returns an off-screen origin or a pending effect with the stream unchanged.
+    pub(in crate::world) fn fremen_spawn_origin(
+        &self, viewport: Viewport, random: &mut GameRandom,
+    ) -> Result<Position, LiveError> {
+        let region = self.transport_region(4).ok_or(LiveError::InvalidPosition)?;
+        let mut rng = *random;
+        for _ in 0..SPAWN_ATTEMPTS {
+            let Ok(x) = region.probe(&self.map, &mut rng) else { break };
+            let Ok(y) = region.probe(&self.map, &mut rng) else { break };
+            let cell = Cell { x: x.x, y: y.y };
+            if !viewport.contains(cell) {
+                *random = rng;
+                return Ok(Position::center(cell));
+            }
+        }
+        // If both source coordinates are inside the rectangular viewport,
+        // their combination is inside too. A single off-screen source
+        // already supplies an eligible fallback using both of its axes.
+        let mut eligible = false;
+        let cell = region.scan(&self.map, None, |cell| {
+            eligible = true;
+            !viewport.contains(cell)
+        }).ok_or_else(|| LiveError::Pending(if eligible {
+            PendingEffect::Palace
+        } else {
+            PendingEffect::Transport
+        }))?;
+        *random = rng;
+        Ok(Position::center(cell))
+    }
+
     /// Allocate a new logical identity without ever reusing an existing
     /// payload ID. Category caps apply equally to suspended/deployed units.
     ///

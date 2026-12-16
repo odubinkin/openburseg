@@ -365,14 +365,19 @@ fn a_failed_palace_target_search_preserves_the_missile_and_countdown() {
             .unwrap();
         assert_eq!(world.palace.missile_countdown, remaining);
     }
-    let seed = GameRandom::new([0x55; 3]);
+    for y in 1..=62 {
+        for x in 1..=62 {
+            world.map.at_mut(Cell { x, y }).unit = Some(missile);
+        }
+    }
+    let seed = GameRandom::controlled(0, 0, 0);
     let mut sim = MissionSimulation::new(world, seed, 0, u64::MAX);
     sim.phase = Phase::Houses;
     sim.house.stock_deadline = 60;
     let blocked = sim.advance(&assets, 1, viewport);
     let Progress::Blocked { report, at } = blocked else {
         // coverage-exclude-start: This diagnostic runs only when the gameplay test fails.
-        panic!("the occupied deterministic target must block the Palace visit");
+        panic!("the full destination domain must block the Palace visit");
         // coverage-exclude-end
     };
     assert_eq!(report.houses, 0);
@@ -394,8 +399,7 @@ fn a_failed_palace_target_search_preserves_the_missile_and_countdown() {
 fn a_nonconverging_music_selector_blocks_display_and_warm_entry_without_advancing_them() {
     let assets = test_fixtures::assets();
     let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
-    // Both states in this RNG orbit produce byte zero on every draw.
-    let seed = GameRandom::new([0x55; 3]);
+    let seed = GameRandom::controlled(0, 0, 0);
     let mut sim = MissionSimulation::new(world, seed, 17, u64::MAX);
     sim.enable_sound(Preferences::default());
     let audio = sim.audio.as_mut().unwrap();

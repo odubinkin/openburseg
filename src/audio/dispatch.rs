@@ -236,6 +236,27 @@ mod tests {
     use crate::{audio::MusicChoice, test_fixtures};
 
     #[test]
+    fn music_redraw_commits_only_if_it_changes_by_the_last_allowed_byte() {
+        let mut assets = test_fixtures::assets();
+        assets.audio.maps.music[9] = MusicChoice { sequence: Some(23), deadline: Some(67) };
+        let mut audio = Dispatcher::default();
+        audio.last_random_music = 8;
+        let saved = audio.clone();
+        let mut repeated = GameRandom::controlled(0, 4096, 1);
+        let seed = repeated;
+        assert!(!audio.music(&assets.audio.maps, 8, &mut repeated));
+        assert_eq!(repeated, seed);
+        assert_eq!(audio, saved);
+
+        let mut last = GameRandom::controlled(0, 4095, 1);
+        assert!(audio.music(&assets.audio.maps, 8, &mut last));
+        assert_eq!(last.controlled_draws(), 4096);
+        assert_eq!(audio.last_random_music, 9);
+        assert_eq!(audio.music_deadline, 67);
+        assert_eq!(audio.take_commands(), [Command::Stop(0), Command::Start(23)]);
+    }
+
+    #[test]
     fn disabling_music_stops_a_playing_sequence_once_without_drawing_randomness() {
         let mut assets = test_fixtures::assets();
         assets.audio.maps.music[4] = MusicChoice { sequence: Some(23), deadline: Some(61) };

@@ -472,7 +472,21 @@ impl ScriptContexts {
 pub struct GameRandom {
     /// The state stored for this game random.
     state: [u8; 3],
+    /// Authored byte source for search and rollback tests.
+    #[cfg(test)]
+    controlled: Option<ControlledBytes>,
 }
+
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ControlledBytes {
+    first: u8,
+    first_count: u32,
+    other: u8,
+    period: Option<std::num::NonZeroU32>,
+    consumed: u32,
+}
+
 impl GameRandom {
     /// Logical feedback seed established by the original cold startup.
     ///
@@ -487,7 +501,31 @@ impl GameRandom {
     ///
     /// Returns the constructed game random.
     pub fn new(seed: [u8; 3]) -> Self {
-        Self { state: seed }
+        Self {
+            state: seed,
+            #[cfg(test)]
+            controlled: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn controlled(first: u8, first_count: u32, other: u8) -> Self {
+        Self {
+            controlled: Some(ControlledBytes { first, first_count, other, period: None, consumed: 0 }),
+            ..Self::new([0; 3])
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn controlled_period(first: u8, first_count: u32, other: u8, other_count: u32) -> Self {
+        let mut random = Self::controlled(first, first_count, other);
+        random.controlled.as_mut().unwrap().period = std::num::NonZeroU32::new(first_count + other_count);
+        random
+    }
+
+    #[cfg(test)]
+    pub(crate) fn controlled_draws(self) -> u32 {
+        self.controlled.expect("authored byte source").consumed
     }
     /// Read the state recorded in the game random.
     ///
@@ -499,6 +537,12 @@ impl GameRandom {
     ///
     /// Returns the next byte.
     pub fn next_byte(&mut self) -> u8 {
+        #[cfg(test)]
+        if let Some(controlled) = &mut self.controlled {
+            let draw = controlled.period.map_or(controlled.consumed, |period| controlled.consumed % period.get());
+            controlled.consumed = controlled.consumed.saturating_add(1);
+            return if draw < controlled.first_count { controlled.first } else { controlled.other };
+        }
         let [a, b, c] = self.state;
         let feedback = ((c >> 2) ^ c ^ (b >> 7) ^ 1) & 1;
         self.state = [

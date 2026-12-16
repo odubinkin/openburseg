@@ -777,7 +777,7 @@ mod tests {
 
         let mut funded = sim.clone();
         funded.world.houses[house.id()].credits = 2400;
-        funded.random = GameRandom::new([0x55; 3]);
+        funded.random = GameRandom::controlled(0, 0, 0);
         let audio = funded.audio.as_mut().unwrap();
         assert!(audio.music(&assets.audio.maps, 8, &mut funded.random));
         audio.music_deadline = u16::MAX;

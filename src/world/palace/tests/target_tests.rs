@@ -1,7 +1,7 @@
 //! Palace readiness and independently authored command targets.
 
 use super::*;
-use crate::{audio::dispatch::Cue, test_fixtures, world::construction::status::Restriction};
+use crate::{audio::dispatch::Cue, test_fixtures, world::{construction::status::Restriction, live::PendingEffect}};
 
 #[test]
 fn a_hostile_palace_fires_on_recharge_only_after_its_owner_is_automated() {
@@ -330,29 +330,68 @@ fn palace_aim_requires_the_current_charge_and_funding_restrictions_block_recharg
 }
 
 #[test]
-fn fremen_reject_a_repeating_visible_spawn_without_consuming_the_charge() {
+fn fremen_nested_probes_fall_back_after_the_last_visible_origin() {
     let assets = test_fixtures::assets();
     let (mut world, palace) = fixture(&assets, House::Atreides);
-    let seed = GameRandom::new([0x55; 3]);
-    let mut random = seed;
-    let view = Viewport {
-        origin: Cell { x: 1, y: 1 },
-    };
-    assert_eq!(
-        world.spawn_cell(&assets, 4, view, &mut random),
-        Ok(Some(view.origin))
-    );
-    assert_eq!(random, seed);
-    let charge = world.building(palace).unwrap().construction.palace;
-    let unit_count = world.units().len();
+    world.map.region = crate::mission::Region::Full;
+    let obstruction = Cell { x: 1, y: 1 };
+    world.map.at_mut(obstruction).building = Some(palace);
+    let view = Viewport { origin: obstruction };
+    // Each cell probe rejects 31 pairs before it selects the visible
+    // second cell. Every outer attempt therefore spends both budgets.
+    let mut random = GameRandom::controlled_period(0, 62, 1, 2);
+    let origin = world.fremen_spawn_origin(view, &mut random).unwrap().cell().unwrap();
+    assert!(!view.contains(origin));
+    assert!(!world.map.at(origin).has_registered_object());
+    assert_eq!(random.controlled_draws(), 32 * 2 * 32 * 2);
+}
 
-    assert_eq!(
-        world.palace_action(&assets, palace, None, view, &mut random),
-        Err(LiveError::Pending(PendingEffect::Palace))
-    );
-    assert_eq!(world.building(palace).unwrap().construction.palace, charge);
-    assert_eq!(world.units().len(), unit_count);
-    assert_eq!(random, seed);
+#[test]
+fn fremen_random_origin_combines_axes_without_another_occupancy_test() {
+    let assets = test_fixtures::assets();
+    let (mut world, palace) = fixture(&assets, House::Atreides);
+    world.map.region = crate::mission::Region::Full;
+    let crossed = Cell { x: 1, y: 2 };
+    world.map.at_mut(crossed).building = Some(palace);
+    let view = Viewport { origin: Cell { x: 24, y: 24 } };
+    let mut random = GameRandom::controlled(0, 2, 1);
+    assert_eq!(world.fremen_spawn_origin(view, &mut random), Ok(Position::center(crossed)));
+    assert_eq!(random.controlled_draws(), 4);
+}
+
+#[test]
+fn fremen_failures_preserve_rng_and_charge_in_visible_or_empty_domains() {
+    let assets = test_fixtures::assets();
+    let (mut world, palace) = fixture(&assets, House::Atreides);
+    world.map.region = crate::mission::Region::Full;
+    let view = Viewport { origin: Cell { x: 1, y: 1 } };
+    let mut random = GameRandom::controlled(0, 0, 0);
+    let seed = random;
+    let charge = world.building(palace).unwrap().construction.palace;
+    let records = world.units().len();
+    for y in 1..=62 {
+        for x in 1..=62 {
+            let cell = Cell { x, y };
+            world.map.at_mut(cell).unit = Some(crate::world::UnitId(0));
+        }
+    }
+    for (free, reason) in [(None, PendingEffect::Transport), (Some(view.origin), PendingEffect::Palace)] {
+        if let Some(cell) = free {
+            world.map.at_mut(cell).unit = None;
+        }
+        assert_eq!(
+            world.palace_action(&assets, palace, None, view, &mut random),
+            Err(LiveError::Pending(reason))
+        );
+        assert_eq!(world.building(palace).unwrap().construction.palace, charge);
+        assert_eq!(world.units().len(), records);
+        assert_eq!(random, seed);
+    }
+
+    let free = Cell { x: 57, y: 55 };
+    world.map.at_mut(free).unit = None;
+    assert_eq!(world.fremen_spawn_origin(view, &mut random), Ok(Position::center(free)));
+    assert_eq!(random.controlled_draws(), 32 * 2 * 2);
 }
 
 #[test]
