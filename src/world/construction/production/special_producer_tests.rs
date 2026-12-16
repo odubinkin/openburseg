@@ -97,6 +97,64 @@ fn factory_spending_preserves_word_reduction_and_fraction_carry() {
 }
 
 #[test]
+fn refused_replacement_can_commit_or_discard_the_tentative_refund() {
+    let mut assets = test_fixtures::assets();
+    let owner = House::Atreides;
+    let cell = Cell { x: 33, y: 31 };
+    let mission = test_fixtures::mission(
+        owner,
+        5,
+        vec![Setup::Structure(StructureSpawn {
+            owner,
+            cell,
+            kind: BuildingKind::from_id(4).unwrap(),
+            mode: StructureMode::FindOrCreate {
+                scenario_id: 83,
+                declared_health: HealthRatio::from_raw(256),
+            },
+        })],
+    );
+    let old = FieldKind::from_id(9).unwrap();
+    let new = FieldKind::from_id(12).unwrap();
+    assets.world_rules.fields[new.id()].counts_towards_limit = true;
+    assets.catalog.fields[old.id()].stats.cost = 277;
+    assets.catalog.fields[old.id()].stats.build_duration = 19;
+    let mut world = World::initialize(
+        mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
+    ).unwrap();
+    let factory = world.map.building_at(cell).unwrap();
+    world.houses[owner.id()].credits = 1300;
+    world.houses[owner.id()].unit_limit = 30;
+    let mut rng = GameRandom::new([54, 106, 189]);
+    assert_eq!(world.request_production(&assets, factory, Product::Field(old), &mut rng), Ok(true));
+    world.building_economy_tick(&assets, factory, &mut rng).unwrap();
+    let order = world.building(factory).unwrap().construction.production.unwrap();
+    assert!(order.paid > 0);
+    let seed = rng;
+
+    let mut occupied = world.clone();
+    let building = &mut occupied.buildings[factory.0];
+    building.construction.production = None;
+    let upgrade = Upgrade { remaining: 21, paid: 13, prior_choice: 3 };
+    building.construction.upgrade = Some(upgrade);
+    let credits = occupied.houses[owner.id()].credits;
+    assert_eq!(occupied.request_production(&assets, factory, Product::Field(new), &mut rng), Ok(false));
+    assert_eq!(occupied.building(factory).unwrap().construction.upgrade, Some(upgrade));
+    assert_eq!(occupied.building(factory).unwrap().access.occupant, order.unit);
+    assert_eq!(occupied.houses[owner.id()].credits, credits);
+    assert_eq!(rng, seed);
+
+    world.houses[owner.id()].unit_limit = 0;
+    assert_eq!(world.request_production(&assets, factory, Product::Field(new), &mut rng), Ok(false));
+    let factory = world.building(factory).unwrap();
+    assert!(factory.construction.production.is_none());
+    assert_eq!(factory.construction.retained_production_fraction, order.fraction);
+    assert!(world.unit(order.unit.unwrap()).is_none());
+    assert_eq!(world.houses[owner.id()].credits, 1300);
+    assert_eq!(rng, seed);
+}
+
+#[test]
 fn a_repair_bay_with_production_enabled_pays_the_reduced_rate() {
     let mut assets = test_fixtures::assets();
     let owner = House::Atreides;

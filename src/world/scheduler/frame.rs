@@ -383,7 +383,7 @@ impl MissionSimulation {
                                     let idle = !b.destroying
                                         && !b.construction.repairing
                                         && b.construction.upgrade.is_none();
-                                    w.building_economy_tick(assets, id, rng)?;
+                                    w.economy_inner(assets, id, rng)?;
                                     // The visual update can reveal a hostile FIELD and
                                     // enable this owner's economy within the same visit.
                                     if idle && w.house_automation[owner.id()] {

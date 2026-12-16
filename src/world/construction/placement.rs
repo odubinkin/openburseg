@@ -3,7 +3,7 @@
 use super::super::{
     cells,
     live::LiveError,
-    map::packed_neighbor,
+    map::{packed_neighbor, TerrainCell},
     refinery::CargoStatus,
     scripts::ScriptState,
     Building, BuildingId, World,
@@ -65,6 +65,7 @@ impl World {
                 PlacementContext::Gameplay => Some(&assets.geometry.exit_offsets),
                 PlacementContext::Scenario => None,
             },
+            None,
         )
     }
 
@@ -75,6 +76,7 @@ impl World {
     /// - `kind` The entity, resource, or operation type.
     /// - `origin` The origin relative to which coordinates are interpreted.
     /// - `gameplay_exit_offsets` The gameplay exit offsets, if supplied.
+    /// - `origin_tile` An optional local terrain view for the footprint origin.
     ///
     /// Returns the placement from tables.
     pub(in crate::world) fn placement_from_tables(
@@ -84,6 +86,7 @@ impl World {
         kind: BuildingKind,
         origin: Cell,
         gameplay_exit_offsets: Option<&[[i16; 16]; 7]>,
+        origin_tile: Option<&TerrainCell>,
     ) -> Placement {
         let (catalog, battlefield, rules) = tables;
         let loading = gameplay_exit_offsets.is_none();
@@ -113,7 +116,7 @@ impl World {
                 }
                 return result;
             }
-            let t = self.map.at(c);
+            let t = origin_tile.filter(|_| c == origin).unwrap_or_else(|| self.map.at(c));
             let class = battlefield.terrain_class(t.ground, t.overlay).unwrap_or(-1);
             if owned && k == 1 {
                 let weight = i16::from(rules.placement_weights[i]);
@@ -463,11 +466,16 @@ impl World {
         if u.kind.id() != 17 || !u.alive() {
             return false;
         }
-        let mut trial = self.clone();
-        trial.map.clear_registration_target(c);
-        trial
-            .placement(assets, u.owner, BuildingKind::from_id(8).unwrap(), c)
-            .valid
+        let mut origin_tile = *self.map.at(c);
+        origin_tile.clear_shared_target();
+        self.placement_from_tables(
+            (&assets.catalog, &assets.battlefield, &assets.world_rules),
+            u.owner,
+            BuildingKind::from_id(8).unwrap(),
+            c,
+            Some(&assets.geometry.exit_offsets),
+            Some(&origin_tile),
+        ).valid
     }
 
     /// `UNIT[9]` uses a different source contract from player deployment:

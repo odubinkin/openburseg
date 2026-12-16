@@ -1,6 +1,84 @@
 use super::*;
 
 #[test]
+fn building_credit_block_commits_only_after_a_returned_script() {
+    use crate::{
+        emc::Module,
+        mission::{BuildingKind, Cell, HealthRatio, StructureMode, StructureSpawn},
+        presentation::live::Camera,
+        test_fixtures,
+        world::{construction::Product, WORLD_CLONES},
+    };
+
+    let mut assets = test_fixtures::assets();
+    let owner = House::Atreides;
+    let cell = Cell { x: 31, y: 30 };
+    let mission = test_fixtures::mission(owner, 5, vec![Setup::Structure(StructureSpawn {
+        owner,
+        kind: BuildingKind::from_id(8).unwrap(),
+        cell,
+        mode: StructureMode::FindOrCreate {
+            scenario_id: 67,
+            declared_health: HealthRatio::from_raw(256),
+        },
+    })]);
+    let product_kind = BuildingKind::from_id(9).unwrap();
+    let stats = &mut assets.catalog.buildings[product_kind.id()].stats;
+    stats.cost = 259;
+    stats.build_duration = 17;
+    let mut world = World::initialize(
+        mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
+    ).unwrap();
+    world.mission.conditions.ending_flags = 0;
+    world.house_automation.fill(false);
+    let yard = world.map.building_at(cell).unwrap();
+    let mut random = GameRandom::new([48, 167, 93]);
+    assert_eq!(world.request_production(&assets, yard, Product::Structure(product_kind), &mut random), Ok(true));
+    world.houses[owner.id()].credits = 0;
+    let original_order = world.building(yard).unwrap().construction.production;
+    let viewport = Camera::new(&world).viewport();
+    let mut sim = MissionSimulation::new(world, random, 0, u64::MAX);
+    sim.phase = Phase::Buildings;
+    sim.building.deadlines[1] = 5;
+    let mut uninterrupted = sim.clone();
+    let mut no_economy = sim.clone();
+    no_economy.building.deadlines[0] = 10;
+    let program = assets.programs.remove(&Module::Build).unwrap();
+
+    let clones_for = |simulation: &mut MissionSimulation| {
+        let before = WORLD_CLONES.with(|count| count.get());
+        let blocked = simulation.advance(&assets, 1, viewport);
+        assert!(matches!(
+            blocked,
+            Progress::Blocked {
+                at: Blocked { actor: Actor::Building(id), reason: BlockReason::Host(HostError::MissingContext) },
+                ..
+            } if id == yard
+        ));
+        WORLD_CLONES.with(|count| count.get()) - before
+    };
+    assert_eq!(clones_for(&mut sim), clones_for(&mut no_economy));
+    assert!(!sim.world().building(yard).unwrap().construction.credit_blocked);
+    assert!(sim.world().map == no_economy.world().map);
+    assert_eq!(sim.random(), random);
+
+    assets.programs.insert(Module::Build, program);
+    let Progress::Completed(report) = sim.advance(&assets, 2, viewport) else {
+        // coverage-exclude-start: This diagnostic runs only when the test fails.
+        panic!("retry must complete after the BUILD program is restored");
+        // coverage-exclude-end
+    };
+    assert_eq!(report.tick, 1);
+    assert_eq!(report.buildings, 1);
+    let production = &sim.world().building(yard).unwrap().construction;
+    assert!(production.credit_blocked);
+    assert_eq!(production.production, original_order);
+    assert_eq!(uninterrupted.advance(&assets, 1, viewport), Progress::Completed(report));
+    assert_eq!(sim.random(), uninterrupted.random());
+    assert!(sim.world().map == uninterrupted.world().map);
+}
+
+#[test]
 #[ignore = "requires locally extracted stock assets"]
 fn native_build_contact_enables_the_same_visits_economy() {
     use crate::{

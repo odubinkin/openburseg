@@ -116,6 +116,39 @@ fn add_mcv(world: &mut World, assets: &GameAssets) -> UnitId {
 }
 
 #[test]
+fn mcv_query_clears_only_the_origin_view_and_never_copies_the_world() {
+    use crate::world::{UnitLocation, WORLD_CLONES};
+
+    let mut assets = crate::test_fixtures::assets();
+    for rule in &mut assets.world_rules.terrain {
+        rule.building_allowed = true;
+    }
+    let base = World::from_assets(&assets, HOUSE, 7).unwrap();
+    let kind = BuildingKind::from_id(8).unwrap();
+    for case in 0..4 {
+        let mut world = base.clone();
+        let id = add_mcv(&mut world, &assets);
+        let origin = if case == 3 { Cell { x: 63, y: 63 } } else { SITE };
+        world.unit_mut(id).unwrap().location = UnitLocation::Deployed(Position::center(origin));
+        if case == 1 {
+            let building = world.buildings().iter().find(|b| b.placed()).unwrap().id;
+            world.map.at_mut(origin).building = Some(building);
+            world.map.restore_registration_target(origin, building.0, id, Some(building));
+        }
+        if case == 2 {
+            world.map.at_mut(Cell { x: SITE.x + 1, y: SITE.y }).unit = Some(id);
+        }
+        let mut reference = world.clone();
+        reference.map.clear_registration_target(origin);
+        let expected = reference.placement(&assets, HOUSE, kind, origin).valid;
+        assert_eq!(expected, case < 2);
+        let clones = WORLD_CLONES.with(|count| count.get());
+        assert_eq!(world.can_deploy_mcv(&assets, id), expected);
+        assert_eq!(WORLD_CLONES.with(|count| count.get()) - clones, 0);
+    }
+}
+
+#[test]
 fn mcv_deployment_restores_its_marker_on_rejection_and_upgrades_a_late_yard() {
     let mut assets = crate::test_fixtures::assets();
     let mut world = World::from_assets(&assets, HOUSE, 7).unwrap();

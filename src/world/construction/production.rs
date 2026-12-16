@@ -466,14 +466,14 @@ impl World {
         *rng = random;
         Ok(tick)
     }
-    /// Obtain the economy inner for the mission world.
+    /// Run a building economy visit within the caller's world transaction.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `id` The identity of the structure involved in the operation.
     /// - `rng` The random number generator from which to draw.
     ///
     /// Returns the resulting `EconomyTick`, or a live-world error if the action cannot be resolved.
-    fn economy_inner(
+    pub(in crate::world) fn economy_inner(
         &mut self,
         assets: &GameAssets,
         id: BuildingId,

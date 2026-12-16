@@ -26,6 +26,37 @@ fn team(world: &mut World, assets: &GameAssets) -> TeamId {
 }
 
 #[test]
+fn team_callbacks_share_the_outer_script_transaction() {
+    use crate::world::WORLD_CLONES;
+
+    for slot in 5..=7u16 {
+        let mut assets = test_fixtures::assets();
+        let program = Program::decode(
+            Module::Team,
+            &EmcScript {
+                order: vec![0; 5],
+                bytecode: [0x440a, 0x4e00 | slot, 0x4801]
+                    .into_iter()
+                    .flat_map(u16::to_be_bytes)
+                    .collect(),
+            },
+        ).unwrap();
+        assets.programs.insert(Module::Team, program);
+        let mut world = World::from_assets(&assets, OWNER, 5).unwrap();
+        let team = team(&mut world, &assets);
+        let mut random = GameRandom::new([86, 23, 151]);
+        let seed = random;
+        // The TEAM budget is one instruction, so push the argument first.
+        world.run_team_script(&assets, team, &mut random, None).unwrap();
+        let clones = WORLD_CLONES.with(|count| count.get());
+        assert!(world.run_team_script(&assets, team, &mut random, None).is_ok());
+        assert_eq!(WORLD_CLONES.with(|count| count.get()) - clones, 1, "slot {slot}");
+        assert_eq!(world.scripts.teams[team.0].vm.pc(), Some(2));
+        assert_eq!(random, seed);
+    }
+}
+
+#[test]
 fn team_recruitment_keeps_the_roster_when_the_source_relation_has_the_wrong_owner() {
     let assets = test_fixtures::assets();
     let mut world = World::from_assets(&assets, OWNER, 5).unwrap();

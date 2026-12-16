@@ -288,9 +288,29 @@ pub struct PendingReinforcement {
     pub repeat: bool,
 }
 
+#[cfg(test)]
+#[derive(Debug)]
+struct WorldCloneCount;
+
+#[cfg(test)]
+thread_local! {
+    static WORLD_CLONES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+impl Clone for WorldCloneCount {
+    fn clone(&self) -> Self {
+        WORLD_CLONES.with(|count| count.set(count.get() + 1));
+        Self
+    }
+}
+
 /// The world used by the world module.
 #[derive(Debug, Clone)]
 pub struct World {
+    /// Counts copies in transaction tests without affecting the runtime layout.
+    #[cfg(test)]
+    _clone_count: WorldCloneCount,
     /// The scenario definition or mission state to use.
     pub mission: MissionDefinition,
     /// The units stored for this mission world.

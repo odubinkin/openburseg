@@ -101,6 +101,8 @@ impl World {
         let initial_map = WorldMap::from_template(&mission, battlefield, rules)?;
         let control_cells = control::ControlCells::new(mission.initial_focus());
         let mut world = Self {
+            #[cfg(test)]
+            _clone_count: WorldCloneCount,
             mission,
             units: ActorRecords::default(),
             field_allocations: Default::default(),
@@ -219,6 +221,7 @@ impl World {
                         spawn.owner,
                         spawn.kind,
                         spawn.cell,
+                        None,
                         None,
                     );
                     if spawn.kind.is_terrain() {

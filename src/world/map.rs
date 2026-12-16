@@ -170,7 +170,7 @@ impl TerrainCell {
     }
 
     /// Clear the shared target.
-    fn clear_shared_target(&mut self) {
+    pub(super) fn clear_shared_target(&mut self) {
         self.shared = match (self.has_field_registration(), self.has_building_registration()) {
             (true, true) => Some(SharedRegistration::BothWithoutTarget),
             (true, false) => Some(SharedRegistration::FieldWithoutTarget),

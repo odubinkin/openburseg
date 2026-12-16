@@ -424,7 +424,26 @@ impl World {
     ) -> Result<u16, LiveError> {
         let mut trial = self.clone();
         let mut rng = *random;
-        let center = trial
+        let result = trial.rally_team_inner(assets, team, radius, &mut rng)?;
+        *self = trial;
+        *random = rng;
+        Ok(result)
+    }
+
+    /// Run the team callback in the caller's transaction.
+    /// - `assets` The mission assets.
+    /// - `team` The team executing this callback.
+    /// - `radius` The rally radius.
+    /// - `rng` The caller's transactional random stream.
+    /// Returns the callback result or the error that interrupted it.
+    fn rally_team_inner(
+        &mut self,
+        assets: &GameAssets,
+        team: TeamId,
+        radius: u16,
+        rng: &mut GameRandom,
+    ) -> Result<u16, LiveError> {
+        let center = self
             .team_states
             .get(team.0)
             .ok_or(LiveError::InvalidPosition)?
@@ -434,36 +453,34 @@ impl World {
         };
         let mut count = 0;
         let mut cursor = ActiveRosterCursor::default();
-        while let Some(id) = trial.next_deployed_team_member(team, &mut cursor)? {
-            let u = trial.unit(id).unwrap();
+        while let Some(id) = self.next_deployed_team_member(team, &mut cursor)? {
+            let u = self.unit(id).unwrap();
             let pos = u.position().unwrap();
             let distance = rounded(pos, center);
             // A saved destination remains readable after its admission retires.
             let (to_dest, center_dest) = u
                 .movement_target
-                .and_then(|t| trial.retained_operand_position(assets, t))
+                .and_then(|t| self.retained_operand_position(assets, t))
                 .map_or((64, 64), |dest| (rounded(pos, dest), rounded(center, dest)));
             let radius = u32::from(radius);
             if (to_dest < center_dest && distance > radius + 2)
                 || (to_dest >= center_dest && distance > radius)
             {
-                trial.request_combat_order(assets, id, 1)?;
+                self.request_combat_order(assets, id, 1)?;
                 let magnitude = (radius as u16).wrapping_shl(4);
                 let a = assets
                     .geometry
-                    .random_motion(center, magnitude, true, &mut rng);
+                    .random_motion(center, magnitude, true, rng);
                 let b = assets
                     .geometry
-                    .random_motion(center, magnitude, true, &mut rng);
+                    .random_motion(center, magnitude, true, rng);
                 let cell = Position { x: a.x, y: b.y }.wrapped_cell();
-                trial.request_unit_destination(assets, id, Some(Target::Cell(cell)))?;
+                self.request_unit_destination(assets, id, Some(Target::Cell(cell)))?;
                 count += 1;
             } else {
-                trial.request_combat_order(assets, id, 3)?;
+                self.request_combat_order(assets, id, 3)?;
             }
         }
-        *self = trial;
-        *random = rng;
         Ok(count)
     }
 
@@ -530,7 +547,24 @@ impl World {
     ) -> Result<Option<Target>, LiveError> {
         let mut trial = self.clone();
         let mut rng = *random;
-        let mode = if trial
+        let result = trial.find_team_target_inner(assets, team, &mut rng)?;
+        *self = trial;
+        *random = rng;
+        Ok(result)
+    }
+
+    /// Run the team callback in the caller's transaction.
+    /// - `assets` The mission assets.
+    /// - `team` The team executing this callback.
+    /// - `rng` The caller's transactional random stream.
+    /// Returns the callback result or the error that interrupted it.
+    fn find_team_target_inner(
+        &mut self,
+        assets: &GameAssets,
+        team: TeamId,
+        rng: &mut GameRandom,
+    ) -> Result<Option<Target>, LiveError> {
+        let mode = if self
             .team_states
             .get(team.0)
             .ok_or(LiveError::InvalidPosition)?
@@ -542,30 +576,26 @@ impl World {
             0
         };
         let mut cursor = ActiveRosterCursor::default();
-        while let Some(id) = trial.next_deployed_team_member(team, &mut cursor)? {
-            if let Some(target) = trial.choose_combat_target(assets, id, mode)? {
-                let old = trial.team_target_word(trial.team_states[team.0].target);
-                if i32::from(trial.team_target_word(Some(target))) != i32::from(old as i16) {
-                    let from = trial
+        while let Some(id) = self.next_deployed_team_member(team, &mut cursor)? {
+            if let Some(target) = self.choose_combat_target(assets, id, mode)? {
+                let old = self.team_target_word(self.team_states[team.0].target);
+                if i32::from(self.team_target_word(Some(target))) != i32::from(old as i16) {
+                    let from = self
                         .unit(id)
                         .and_then(|u| u.cell())
                         .ok_or(LiveError::InvalidPosition)?;
                     // Target acquisition reads the retained script cell,
                     // not occupancy. In particular a visible payload with
                     // an accepted prospective drop is still a valid target.
-                    let staging = trial.script_target_cell(target)
-                        .and_then(|dest| trial.team_staging_cell(assets, from, dest, &mut rng))
+                    let staging = self.script_target_cell(target)
+                        .and_then(|dest| self.team_staging_cell(assets, from, dest, rng))
                         .map_or(Staging::None, Staging::Cell);
-                    trial.team_states[team.0].target = Some(target);
-                    trial.team_states[team.0].staging = staging;
+                    self.team_states[team.0].target = Some(target);
+                    self.team_states[team.0].staging = staging;
                 }
-                *self = trial;
-                *random = rng;
                 return Ok(Some(target));
             }
         }
-        *self = trial;
-        *random = rng;
         Ok(None)
     }
 
@@ -585,7 +615,24 @@ impl World {
     ) -> Result<(), LiveError> {
         let mut trial = self.clone();
         let mut rng = *random;
-        let Some(target) = trial
+        let result = trial.attack_team_inner(assets, team, &mut rng)?;
+        *self = trial;
+        *random = rng;
+        Ok(result)
+    }
+
+    /// Run the team callback in the caller's transaction.
+    /// - `assets` The mission assets.
+    /// - `team` The team executing this callback.
+    /// - `rng` The caller's transactional random stream.
+    /// Returns the callback result or the error that interrupted it.
+    fn attack_team_inner(
+        &mut self,
+        assets: &GameAssets,
+        team: TeamId,
+        rng: &mut GameRandom,
+    ) -> Result<(), LiveError> {
+        let Some(target) = self
             .team_states
             .get(team.0)
             .ok_or(LiveError::InvalidPosition)?
@@ -593,7 +640,7 @@ impl World {
         else {
             return Ok(());
         };
-        let Some(dest) = trial.retained_operand_position(assets, target) else {
+        let Some(dest) = self.retained_operand_position(assets, target) else {
             return Ok(());
         };
         // Even an allocated suspended target has a script coordinate.
@@ -601,29 +648,29 @@ impl World {
         // of whether the coordinate identifies a physical map cell.
         let target_cell = dest.wrapped_cell();
         let mut cursor = ActiveRosterCursor::default();
-        while let Some(id) = trial.next_deployed_team_member(team, &mut cursor)? {
+        while let Some(id) = self.next_deployed_team_member(team, &mut cursor)? {
             // The source rereads the current TEAM target for each
             // member, including a possible clear by a nested effect.
-            let Some(target) = trial.team_states[team.0].target else {
+            let Some(target) = self.team_states[team.0].target else {
                 // coverage-exclude-start: Order changes and target assignment in this loop can update transport links but do not release objects or clear team targets.
-                trial.request_combat_order(assets, id, 3)?;
+                self.request_combat_order(assets, id, 3)?;
                 continue;
             }; // coverage-exclude-end
-            let u = trial.unit(id).unwrap();
+            let u = self.unit(id).unwrap();
             let range = assets.catalog.fields[u.kind.id()]
                 .attack_range
                 .wrapping_shl(8);
             let pos = u.position().unwrap();
             if u.order as u16 == 0
-                && i32::from(trial.team_target_word(u.attack_target))
-                    == i32::from(trial.team_target_word(Some(target)) as i16)
+                && i32::from(self.team_target_word(u.attack_target))
+                    == i32::from(self.team_target_word(Some(target)) as i16)
                 && (u.movement_target.is_some()
                     || range as i16 <= pos.source_word_distance(dest) as i16)
             {
                 continue;
             }
             if u.order as u16 != 0 {
-                trial.request_combat_order(assets, id, 0)?;
+                self.request_combat_order(assets, id, 0)?;
             }
             let angle = Heading::from_byte(
                 assets
@@ -638,18 +685,16 @@ impl World {
             // Only the subsequent inline destination encoding wraps.
             let cell = if offset
                 .impact_cell()
-                .is_some_and(|c| trial.map.at(c).has_registered_object())
+                .is_some_and(|c| self.map.at(c).has_registered_object())
             {
                 target_cell
             } else {
                 offset.wrapped_cell()
             };
-            trial.request_unit_destination(assets, id, Some(Target::Cell(cell)))?;
-            let live = trial.team_states[team.0].target;
-            trial.assign_combat_target(assets, id, live)?;
+            self.request_unit_destination(assets, id, Some(Target::Cell(cell)))?;
+            let live = self.team_states[team.0].target;
+            self.assign_combat_target(assets, id, live)?;
         }
-        *self = trial;
-        *random = rng;
         Ok(())
     }
 
@@ -683,13 +728,13 @@ impl World {
             2 => self.team_states[team.0].count(),
             3 => self.recruit_team(assets, team)?,
             4 => self.team_centroid(team)?,
-            5 => self.rally_team(assets, team, vm.argument(0)? as u16, random)?,
+            5 => self.rally_team_inner(assets, team, vm.argument(0)? as u16, random)?,
             6 => {
-                let target = self.find_team_target(assets, team, random)?;
+                let target = self.find_team_target_inner(assets, team, random)?;
                 self.team_target_word(target)
             }
             7 => {
-                self.attack_team(assets, team, random)?;
+                self.attack_team_inner(assets, team, random)?;
                 0
             }
             8 | 9 => {
