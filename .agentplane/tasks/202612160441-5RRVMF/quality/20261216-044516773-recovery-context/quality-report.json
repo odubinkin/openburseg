@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612160441-5RRVMF",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T04:45:16.773Z",
+  "verdict": "pass",
+  "summary": "add a synthetic replay baseline",
+  "evaluated_sha": "4f4ca1b6bd912d45a233fe37a7b49253009b18f0",
+  "blueprint_digest": "bbdc2d1f58f932555988457a4726f77b9204e1b079eccf2fb9544bd0a83394ad",
+  "findings": [
+    "cargo test --offline --locked --lib synthetic_mission_replay -- --nocapture passed. Two 120-tick traces agree on gameplay, sound commands and twelve raster hashes. cargo test --offline --locked --lib presentation::live passed 75 tests with one local-asset test ignored. git diff --check passed. This short native replay does not establish long-run or browser timings."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612160441-5RRVMF/README.md",
+    "src/world/scheduler.rs",
+    "4f4ca1b6bd912d45a233fe37a7b49253009b18f0"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
