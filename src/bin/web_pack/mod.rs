@@ -3,6 +3,7 @@
 use macroquad::prelude::next_frame;
 use openburseg::assets::{bundle, GameAssets};
 
+#[link(wasm_import_module = "env")]
 extern "C" {
     /// Enable file selection with the decoder's size limit.
     /// - `maximum_bytes` Largest file the bridge may read.

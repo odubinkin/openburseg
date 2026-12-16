@@ -404,7 +404,7 @@ impl World {
                                 assets,
                                 q,
                                 Some(Target::Cell(Cell { x: 63, y: 63 })),
-                            )?; // coverage-exclude: The newly deployed FIELD remains live, and a resolved facility must be allocated before linking.
+                            )?;
                         }
                     }
                 }
@@ -433,7 +433,7 @@ impl World {
                     assets,
                     q,
                     Some(Target::Cell(target.unwrap_or(Cell { x: 0, y: 0 }))),
-                )?; // coverage-exclude: Deployment and order setup already validated the live saboteur, and target resolution can reject an operand without returning an error.
+                )?;
             }
         }
         Ok(true)

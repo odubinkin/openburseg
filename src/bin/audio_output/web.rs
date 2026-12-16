@@ -19,6 +19,7 @@ thread_local! {
     static STREAM: RefCell<Option<Stream>> = const { RefCell::new(None) };
 }
 
+#[link(wasm_import_module = "env")]
 extern "C" {
     /// Ask the browser host to initialize the Web Audio sink.
     ///
