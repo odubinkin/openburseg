@@ -1,10 +1,11 @@
 ---
 id: "202612161752-VNQR7J"
 title: "Rendering 05 - Resolve ordered Classic sprites on GPU"
-status: "DOING"
+result_summary: "Matched 120 Classic pictures on desktop, WebGL and local desktop resources. Verified first-opaque occupancy and zero warm transfers."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -41,11 +42,16 @@ quality_review:
     - "src/bin/host/renderer/battle.rs"
   findings:
     - "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 5."
-commit: null
+commit:
+  hash: "0c00af38dfae8c0744b39ca08240d82db2e5205a"
+  message: "🧩 VNQR7J code: compose ordered Classic sprites without full frame transfers"
 comments:
   -
     author: "CODER"
     body: "Start: Implement and validate Resolve ordered Classic sprites on GPU with synthetic resources."
+  -
+    author: "CODER"
+    body: "Verified: Matched 120 Classic pictures on desktop, WebGL and local desktop resources. Verified first-opaque occupancy and zero warm transfers."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Matched 120 Classic pictures on desktop, WebGL and local desktop resources. Verified first-opaque occupancy and zero warm transfers."
+  -
+    type: "status"
+    at: "2026-12-16T18:10:28.007Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Matched 120 Classic pictures on desktop, WebGL and local desktop resources. Verified first-opaque occupancy and zero warm transfers."
 doc_version: 3
-doc_updated_at: "2026-12-16T18:10:24.291Z"
+doc_updated_at: "2026-12-16T18:10:28.007Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/refactoring-03.md block 05. Compare every channel, occluded sprite order, audio and zero ordinary frame transfers. Preserve data-free distribution."
 sections:
