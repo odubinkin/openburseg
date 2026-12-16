@@ -142,7 +142,7 @@ Keep [midpoint](../../src/world/geometry.rs#L173) flooring for negative odd sums
 
 Keep [allocation quotas and first-free order](../../src/world/allocation.rs#L150), the 64-cell addressing rules and the logical display tick. They affect available actions, script operands or observations. Keep platform details at the boundary with explicit conversions between physical positions, [script coordinates and effect indices](../../src/world/geometry.rs#L69). Test suspended actors and row edges before consolidating any helper.
 
-### Randomness · decide the stream and the distribution separately
+### Randomness · how stock replenishment works
 
 **Player impact.** [Stock replenishment](../../src/world/scheduler/frame.rs#L144) tries one type every [1,800 active ticks](../../src/world/scheduler/clocks.rs#L136). An absent type or a stock of ten consumes the attempt. There is no second pick. At [20 ms per tick](../../src/bin/frame_clock/mod.rs#L4) this is about 36 seconds of [active play](../../src/world/scheduler.rs#L322). Only stock changes here. [Pricing](../../src/world/starport.rs#L301) uses separate draws. A scan of the 27 initialized local scenarios found stock entries in 13. Only two of the five favored indices were stocked in those scenarios.
 
@@ -155,10 +155,29 @@ For a sold-out Trike or Quad, the chance of at least one restock over 16 attempt
 
 [Range selection](../../src/world/scripts.rs#L517) consumes one byte and repeatedly clears high bits until the result fits. For 27 choices, the low five bits give 0–31. Values 27–31 fold onto 11–15. An exhaustive sweep of all 256 input bytes gave 16 inputs per favored index and 8 per other index. This is a general mapping effect. The code provides no evidence of a deliberate type preference. A uniform replacement would reduce refill opportunities per favored type by about 41% and increase them for each other type by about 19%. Under independent draws, expect 16 vs 32 attempts per additional unit while eligible, changing to 27 for all types. Actual mission draws interleave with other systems.
 
-1. **Stream.** The [three-byte state machine](../../src/world/scripts.rs#L472) enters a cycle of 419,430 draws after one step from [cold start](../../src/startup.rs#L24), measured by detecting the first repeated state. For new games, evaluate a fixed, explicitly seeded Rust PRNG with a documented algorithm and version. Preserve [transactional rollback](../../src/world/scheduler/frame.rs#L168) and reproducibility across native and WASM. Replacing the stream changes individual events even with identical inputs, including [harvesting](../../src/world/spice.rs#L106), [team scheduling](../../src/world/scripts.rs#L532) and [movement](../../src/world/geometry.rs#L739). Decide whether historical sequence compatibility is required before switching. Avoid global mutable randomness.
-2. **Mapping.** Initially keep the one-byte mapping to isolate stream changes. Separately review uniform sampling for stock, prices and [script callbacks](../../src/world/scripts.rs#L596). Decide how to handle the full byte interval, which currently collapses to zero for 0–255. A sampler that retries may consume extra draws. Test boundaries, empty and capped stock, subsequent state and aborted transactions with synthetic seeds. Compare refill intervals and price distributions over multiple seeds before changing balance.
+### Decision · replace the generator and keep the range mapping
 
-Both changes require a separate gameplay decision. Keep the current stream for the exact arithmetic comparisons.
+Use a modern, explicitly seeded Rust PRNG for the mission. Keep `GameRandom` as the owner of the stream. Choose a fixed, versioned algorithm with portable integer operations, a small clonable state and identical byte order on native and WASM. Define seed expansion, byte extraction and the position of any buffered bytes. Snapshot them together for [rollback](../../src/world/scheduler/frame.rs#L168). Avoid global randomness. The [current generator](../../src/world/scripts.rs#L472) enters a cycle of 419,430 draws one step after [cold start](../../src/startup.rs#L24). Switching streams changes individual outcomes and historical seed sequences.
+
+**Keep `range` as a gameplay rule.** Consume exactly one logical byte per call, even for a singleton. Preserve inclusive bounds, wrapping, high-bit masking and the existing 0–255 result of zero. A uniform library sampler would change the probabilities below and may consume extra draws. The current weighting follows index position. No check for vehicle weight or class is involved.
+
+The following examples enumerate all 256 equally likely input bytes. They describe individual draws before retries, occupancy filters and later script decisions. Realized frequencies also depend on the stream and the game state.
+
+| Consumer | Current behavior | Effect of switching to uniform range selection |
+| --- | --- | --- |
+| [Unit idle behavior](../../src/world/host/orders.rs#L606) | A roll of 0–2 out of 0–10 requests a turn for eligible movement classes on 18.75% of calls. | 27.27% would request a turn. The branch itself consumes two more bytes. |
+| [Starport prices](../../src/world/starport.rs#L302) | Two draws from 0–50 favor 19–31. With independent bytes the multiplier falls in 100–120% of base cost on 40.77% of rolls. | 36.95% would fall in that interval. Both methods average 110% before credit rounding. |
+| [Transport entry](../../src/world/transport/spawn.rs#L83) | On the full map each variable coordinate 31 or 32 has twice the weight of each other coordinate in 1–62. On the centered map all 32 positions have equal weight. | The full-map preference would disappear. Rejected cells still affect final placement. |
+| [Idle building animation](../../src/world/construction/animation.rs#L72) | The three visual rotation outcomes have weights 25%, 50%, 25%. The middle result holds the current image. | Each would occur one third of the time. This draw only changes the displayed tile. |
+| [Camera shake](../../src/world/camera.rs#L155) and [music selection](../../src/audio/dispatch.rs#L188) | For 0–4 the three inner values each get 25% and the endpoints each get 12.5%. | Each would get 20% before camera bounds or music repeat rejection. |
+
+The same mapping drives [UNIT script callback 23](../../src/world/scripts.rs#L593), [briefing animation](../../src/campaign/briefing/text.rs#L164), [production panels](../../src/world/control/product.rs#L102) and [market animation](../../src/world/starport.rs#L110). The bounds determine the bias. Ranges of size 1, 2, 4, 8, 16, 32, 64 and 128 have equal weights for uniform bytes, including the [team angle offset](../../src/world/teams.rs#L633) and [result flag](../../src/campaign/result.rs#L284). Other consumers, including [harvesting](../../src/world/spice.rs#L106), [team scheduling](../../src/world/scripts.rs#L532) and [random motion](../../src/world/geometry.rs#L739), draw bytes directly. They will see the new sequence regardless of the range policy.
+
+**Migration order and tests**
+
+1. Freeze the mapping separately from the stream. Compare the old and new mapping for all 256 input bytes and all 65,536 bound pairs with synthetic inputs. Verify the byte count, stock caps, canceled transactions and subsequent state. Keep current-stream replays identical during this step.
+2. Remove reliance on short cycles before changing the generator. [Transport placement](../../src/world/transport/spawn.rs#L118) and [off-screen spawning](../../src/world/palace.rs#L351) can wait for a repeated RNG state. A long-period generator makes this impractical. Check feasibility, bound random attempts and provide a deterministic search of legal candidates on exhaustion. Preserve the existing pending outcome for an impossible search. Test blocked, single-candidate and viewport-only maps, fallback cost, retry and rollback. Document any changed fallback selection.
+3. Switch the stream separately from arithmetic optimizations. Compare seeded synthetic replays across targets using the same generator version. Check draw counts at controlled branches and measure stock, price and idle behavior over multiple seeds. Require identical mapping for identical bytes. Do not require two different generators to produce identical missions.
 
 ## P3 · Investigate only if the measurements point here
 
