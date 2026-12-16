@@ -2,7 +2,7 @@
 
 use super::*;
 use panel_transition::{PanelFade, PanelFadePhase, PanelFrameState};
-use pointer::battlefield_cursor_visible;
+use pointer::{battlefield_cursor_visible, finish_panel_frame};
 
 impl Host {
     /// Observe battlefield input, advance the simulation, and publish the rendered frame.
@@ -19,6 +19,8 @@ impl Host {
         held: u8,
     ) -> FrameFlow {
         let mut texture_current = std::mem::take(&mut self.battlefield_texture_current);
+        let panel_texture_current = std::mem::take(&mut self.panel_texture_current);
+        let display_tick = self.simulation.display_tick();
         let FrameView {
             left,
             top,
@@ -570,16 +572,19 @@ impl Host {
             self.fade_clock.clear();
             self.clock.clear();
             self.panel_clock.clear();
-            let game_cursor = self.shown_panel.is_none()
-                && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
-            view.finish_frame(game_cursor).await;
+            if self.shown_panel.is_some() {
+                finish_panel_frame().await;
+            } else {
+                view.finish_frame(battlefield_cursor_visible(&self.assets, &self.sprite_frames))
+                    .await;
+            }
             return FrameFlow::Next;
         }
         if published_panel_entry {
             // This wait publishes the initialized panel; the first poll
             // prepares geometry for the following display observation.
             present_live(&self.texture, &self.last_live, left, top, scale);
-            view.finish_frame(false).await;
+            finish_panel_frame().await;
             return FrameFlow::Next;
         }
         let frame = if let Some(id) = self.control.panel {
@@ -606,19 +611,28 @@ impl Host {
                     }
                 }
             }
-            live::production_panel_frame_observed(
-                &self.assets,
-                self.simulation.world(),
-                id,
-                self.selection,
-                self.simulation.credit().glyphs(),
-                None,
-                self.ordinary_panel.as_ref(),
-                self.modal_projection
-                    .as_mut()
-                    .map(|state| (state, self.simulation.display_tick())),
-            )
-            .map(|(raster, palette)| (Some(raster), palette))
+            if panel_texture_current
+                && transition == PanelFrameState::Gameplay
+                && self.shown_panel == Some(id)
+                && self.simulation.display_tick() == display_tick
+                && !self.halted
+            {
+                Ok((None, self.last_palette))
+            } else {
+                live::production_panel_frame_observed(
+                    &self.assets,
+                    self.simulation.world(),
+                    id,
+                    self.selection,
+                    self.simulation.credit().glyphs(),
+                    None,
+                    self.ordinary_panel.as_ref(),
+                    self.modal_projection
+                        .as_mut()
+                        .map(|state| (state, self.simulation.display_tick())),
+                )
+                .map(|(raster, palette)| (Some(raster), palette))
+            }
         } else {
             if self.modal_projection.take().is_some() {
                 if self
@@ -693,10 +707,14 @@ impl Host {
                 draw_live(&self.texture, left, top, scale);
             }
             self.battlefield_texture_current = self.shown_panel.is_none();
+            self.panel_texture_current = self.shown_panel.is_some();
         }
-        let game_cursor = self.shown_panel.is_none()
-            && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
-        view.finish_frame(game_cursor).await;
+        if self.shown_panel.is_some() {
+            finish_panel_frame().await;
+        } else {
+            view.finish_frame(battlefield_cursor_visible(&self.assets, &self.sprite_frames))
+                .await;
+        }
         FrameFlow::Next
     }
 }

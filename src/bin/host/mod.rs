@@ -47,6 +47,8 @@ struct Host {
     panel_fade: Option<panel_transition::PanelFade>,
     /// Producer whose panel is currently visible.
     shown_panel: Option<BuildingId>,
+    /// The host texture holds the last published production panel.
+    panel_texture_current: bool,
     /// Accumulator for mission entry observations.
     entry_clock: FrameClock,
     /// Pending mission entry and palette reveal.
@@ -351,6 +353,7 @@ async fn start(
         texture,
         battlefield_paint: live::BattlefieldPaint::default(),
         battlefield_texture_current: false,
+        panel_texture_current: false,
         last_live,
         last_palette,
         cold_entry,
@@ -428,6 +431,7 @@ impl Host {
             }
         }
         self.battlefield_texture_current = false;
+        self.panel_texture_current = false;
         flow
     }
 }

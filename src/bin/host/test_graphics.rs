@@ -4,7 +4,7 @@ pub(super) use macroquad::prelude::{
     vec2, Color, DrawTextureParams, FilterMode, KeyCode, MouseButton, Vec2, BLACK, WHITE,
 };
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     future::{poll_fn, Future},
     pin::Pin,
     task::{Context, Poll, Waker},
@@ -62,20 +62,31 @@ pub(super) fn step<F: Future>(task: Pin<&mut F>, frame: Frame) -> (Poll<F::Outpu
     (result, draw)
 }
 
-pub(super) struct Texture2D(RefCell<Vec<u8>>);
+pub(super) struct Texture2D {
+    pixels: RefCell<Vec<u8>>,
+    uploads: Cell<usize>,
+}
 
 impl Texture2D {
     pub fn from_rgba8(width: u16, height: u16, bytes: &[u8]) -> Self {
-        let texture = Self(RefCell::new(Vec::new()));
+        let texture = Self {
+            pixels: RefCell::new(Vec::new()),
+            uploads: Cell::new(0),
+        };
         texture.update_from_bytes(u32::from(width), u32::from(height), bytes);
         texture
     }
 
     pub fn update_from_bytes(&self, width: u32, height: u32, bytes: &[u8]) {
         assert_eq!(bytes.len(), width as usize * height as usize * 4);
-        let mut pixels = self.0.borrow_mut();
+        self.uploads.set(self.uploads.get() + 1);
+        let mut pixels = self.pixels.borrow_mut();
         pixels.clear();
         pixels.extend_from_slice(bytes);
+    }
+
+    pub(super) fn upload_count(&self) -> usize {
+        self.uploads.get()
     }
 
     pub fn set_filter(&self, mode: FilterMode) {
@@ -93,7 +104,7 @@ pub(super) fn draw_texture_ex(
     let size = params.dest_size.unwrap();
     STATE.with_borrow_mut(|state| {
         state.draw = Some(Draw {
-            pixels: texture.0.borrow().clone(),
+            pixels: texture.pixels.borrow().clone(),
             position: (x, y),
             size: (size.x, size.y),
         });

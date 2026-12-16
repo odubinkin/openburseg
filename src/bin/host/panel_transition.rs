@@ -5,7 +5,7 @@ use openburseg::world::{
     control::{panel_kind, PanelKind},
     World,
 };
-use pointer::battlefield_cursor_visible;
+use pointer::{battlefield_cursor_visible, finish_panel_frame};
 
 /// Phase governed by the palette fade and the panel's asset waits.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -236,10 +236,15 @@ impl Host {
                 };
                 let battlefield = revealing || (entering && !fade.finished());
                 present_live(&self.texture, &raster, left, top, scale);
-                view.finish_frame(
-                    battlefield && battlefield_cursor_visible(&self.assets, &self.sprite_frames),
-                )
-                .await;
+                if *phase == PanelFadePhase::Closing {
+                    finish_panel_frame().await;
+                } else {
+                    view.finish_frame(
+                        battlefield
+                            && battlefield_cursor_visible(&self.assets, &self.sprite_frames),
+                    )
+                    .await;
+                }
                 return Err(FrameFlow::Next);
             }
             switch_ready = !revealing;

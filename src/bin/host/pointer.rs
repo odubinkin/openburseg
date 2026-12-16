@@ -52,6 +52,12 @@ impl FrameView {
     }
 }
 
+/// Present the system pointer independently of the production panel's frame rate.
+pub(super) async fn finish_panel_frame() {
+    show_mouse(true);
+    next_frame().await;
+}
+
 /// Draw a white desktop-style arrow with a black outline at a window position.
 /// - `point` The arrow tip and mouse hotspot in window coordinates.
 fn draw_arrow(point: Vec2) {
