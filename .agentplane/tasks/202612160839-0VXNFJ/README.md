@@ -4,7 +4,7 @@ title: "Measure map and actor history copying"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -27,6 +27,22 @@ verification:
   updated_by: "CODER"
   note: "Read-only and rollback snapshot fixtures, selective actor page detachment and native replay passed. Separate timing and counter experiments repeated the 90,000-tick history workload and varied retirement and live counts independently. The source checker, Rust workspace and graphical tests, ignored extractor, public browser and full local suite passed with 698 library and 81 host tests and both smoke runs."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T10:21:54.186Z"
+  updated_by: "EVALUATOR"
+  note: "Shared terrain payloads preserve observable state and materially reduce read-only copies."
+  evaluated_sha: "6297973ed797c10ce81958d2f0afc25094b551d0"
+  blueprint_digest: "0bf85a0545a5222e1c9a75b4d94cee9ff52aae688126b0d4bcaa530d735504dc"
+  evidence_refs:
+    - ".agentplane/tasks/202612160839-0VXNFJ/README.md"
+    - ".agentplane/tasks/202612160839-0VXNFJ/quality/20261216-102154186-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612160839-0VXNFJ/quality/20261216-102154186-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612160839-0VXNFJ/quality/20261216-102154186-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612160839-0VXNFJ/blueprint/resolved-snapshot.json"
+    - "56f1b8327a0e; targeted map and admission tests; five paired native measurements; phase counters; complete suite and browser smoke"
+  findings:
+    - "Measured history slopes remain in record scans and page-directory references. Release timing ranges overlap and no effect on browser frame delivery is inferred. Broad reveals, occupancy aliases and rollback preserve their original semantics."
 commit: null
 comments:
   -
