@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161640-4W1AKH",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T16:43:37.699Z",
+  "verdict": "pass",
+  "summary": "Standard Windows and macOS packaging succeeds using repository linker defaults",
+  "evaluated_sha": "2418d365ce12f7a2dfe5d9f0232d5932e9fcfd87",
+  "blueprint_digest": "0541403392ca2e06282d8dd4b5a92d5d283f78761520c683474ae060a214c46c",
+  "findings": [
+    "Both Windows executables retain their icons and reserve 16 MiB; PE import inspection found only system DLLs.",
+    "The macOS arm64 desktop bundle passed strict deep signature verification."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161640-4W1AKH/README.md",
+    "branding/windows_resources.rs",
+    ".cargo/config.toml",
+    "target/4W1AKH/windows-verification.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Interactive Windows launch and the MSVC toolchain were not exercised on this macOS host."
+  ]
+}

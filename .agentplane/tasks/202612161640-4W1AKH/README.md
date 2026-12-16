@@ -4,7 +4,7 @@ title: "Set Windows desktop linker defaults for portable builds"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -17,11 +17,30 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-16T16:43:29.739Z"
+  updated_by: "CODER"
+  note: "The standard offline desktop packager produced both x86_64 Windows PE32+ binaries using only the external toolchain and sysroot settings. LLVM inspection confirmed a 16 MiB stack, system DLL imports only, and both Windows icon resources. The macOS arm64 package passed strict deep signature verification. Targeted rustfmt, git diff --check, policy routing, and AgentPlane doctor passed."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-16T16:43:37.699Z"
+  updated_by: "EVALUATOR"
+  note: "Standard Windows and macOS packaging succeeds using repository linker defaults"
+  evaluated_sha: "2418d365ce12f7a2dfe5d9f0232d5932e9fcfd87"
+  blueprint_digest: "0541403392ca2e06282d8dd4b5a92d5d283f78761520c683474ae060a214c46c"
+  evidence_refs:
+    - ".agentplane/tasks/202612161640-4W1AKH/README.md"
+    - ".agentplane/tasks/202612161640-4W1AKH/quality/20261216-164337699-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612161640-4W1AKH/quality/20261216-164337699-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612161640-4W1AKH/quality/20261216-164337699-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612161640-4W1AKH/blueprint/resolved-snapshot.json"
+    - "branding/windows_resources.rs"
+    - ".cargo/config.toml"
+    - "target/4W1AKH/windows-verification.log"
+  findings:
+    - "Both Windows executables retain their icons and reserve 16 MiB; PE import inspection found only system DLLs."
+    - "The macOS arm64 desktop bundle passed strict deep signature verification."
 commit: null
 comments:
   -
@@ -35,8 +54,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-16T16:43:29.739Z"
+    author: "CODER"
+    state: "ok"
+    note: "The standard offline desktop packager produced both x86_64 Windows PE32+ binaries using only the external toolchain and sysroot settings. LLVM inspection confirmed a 16 MiB stack, system DLL imports only, and both Windows icon resources. The macOS arm64 package passed strict deep signature verification. Targeted rustfmt, git diff --check, policy routing, and AgentPlane doctor passed."
 doc_version: 3
-doc_updated_at: "2026-12-16T16:42:19.274Z"
+doc_updated_at: "2026-12-16T16:43:29.794Z"
 doc_updated_by: "CODER"
 description: "Reserve a 16 MiB stack for the Windows game and extractor and link the LLVM MinGW unwind runtime statically through the standard desktop build."
 sections:
@@ -54,6 +79,36 @@ sections:
     3. Build the host desktop package with the same standard entry point and validate its macOS signature. Check the edited Rust module formatting and git diff whitespace.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-16T16:43:29.739Z — VERIFY — ok
+
+    By: CODER
+
+    Note: The standard offline desktop packager produced both x86_64 Windows PE32+ binaries using only the external toolchain and sysroot settings. LLVM inspection confirmed a 16 MiB stack, system DLL imports only, and both Windows icon resources. The macOS arm64 package passed strict deep signature verification. Targeted rustfmt, git diff --check, policy routing, and AgentPlane doctor passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T16:42:19.274Z, excerpt_hash=sha256:e2add758113b4f170e8eb3d1ac413acb1a8dd1e58f40f087c0e52d76fe2ed133
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161640-4W1AKH/blueprint/resolved-snapshot.json
+    - old_digest: 0541403392ca2e06282d8dd4b5a92d5d283f78761520c683474ae060a214c46c
+    - current_digest: 0541403392ca2e06282d8dd4b5a92d5d283f78761520c683474ae060a214c46c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612161640-4W1AKH
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612161640-4W1AKH
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -88,6 +143,36 @@ Use the Windows build-time module shared by the game and extractor to emit the l
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-16T16:43:29.739Z — VERIFY — ok
+
+By: CODER
+
+Note: The standard offline desktop packager produced both x86_64 Windows PE32+ binaries using only the external toolchain and sysroot settings. LLVM inspection confirmed a 16 MiB stack, system DLL imports only, and both Windows icon resources. The macOS arm64 package passed strict deep signature verification. Targeted rustfmt, git diff --check, policy routing, and AgentPlane doctor passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-16T16:42:19.274Z, excerpt_hash=sha256:e2add758113b4f170e8eb3d1ac413acb1a8dd1e58f40f087c0e52d76fe2ed133
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612161640-4W1AKH/blueprint/resolved-snapshot.json
+- old_digest: 0541403392ca2e06282d8dd4b5a92d5d283f78761520c683474ae060a214c46c
+- current_digest: 0541403392ca2e06282d8dd4b5a92d5d283f78761520c683474ae060a214c46c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612161640-4W1AKH
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612161640-4W1AKH
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
