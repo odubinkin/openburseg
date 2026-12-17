@@ -1,10 +1,11 @@
 ---
 id: "202612171558-G7XKTC"
 title: "Add keyboard, mouse and gamepad reference pages to Controls"
-status: "DOING"
+result_summary: "Added read-only control references in startup and pause menus."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "src/presentation/pause.rs"
   findings:
     - "Back is the only selectable reference row. Tests cover both entry points and unchanged mouse settings."
-commit: null
+commit:
+  hash: "7490d07d68a921cd569079bc7394b44b14bfd92e"
+  message: "📖 G7XKTC code: add read-only control references to startup and pause menus"
 comments:
   -
     author: "CODER"
     body: "Start: Add both reference pages to the shared Controls submenu and test navigation."
+  -
+    author: "CODER"
+    body: "Verified: Both Controls guides render and restore focus without changing preferences."
 events:
   -
     type: "status"
@@ -58,8 +64,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Both reference pages passed startup and mission navigation, focus, rendering and preference checks. 23 pause and 49 host tests passed."
+  -
+    type: "status"
+    at: "2026-12-17T16:02:06.671Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Both Controls guides render and restore focus without changing preferences."
 doc_version: 3
-doc_updated_at: "2026-12-17T16:02:01.812Z"
+doc_updated_at: "2026-12-17T16:02:06.672Z"
 doc_updated_by: "CODER"
 description: "Keep existing preferences and add read-only control glossaries for startup and pause with Back navigation."
 sections:
