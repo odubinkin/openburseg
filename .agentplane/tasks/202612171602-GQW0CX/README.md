@@ -1,10 +1,11 @@
 ---
 id: "202612171602-GQW0CX"
 title: "Smooth return to the main construction yard on H or Y"
-status: "DOING"
+result_summary: "Added smooth return to base and updated both Controls references."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -40,11 +41,16 @@ quality_review:
     - "src/presentation/pause.rs"
   findings:
     - "Tests cover interrupts and held input, no owned yard, target, easing and selection. Both reference pages include the action."
-commit: null
+commit:
+  hash: "e4d156a6342f1fa38d4eadcf9d3907fdd3d8f00d"
+  message: "🎮 GQW0CX code: smoothly return the camera to base on H or Y"
 comments:
   -
     author: "CODER"
     body: "Start: Add H and Y camera movement with independent tests and glossary entries."
+  -
+    author: "CODER"
+    body: "Verified: Smooth return to base works for H and Y, including manual interruption and no-yard handling."
 events:
   -
     type: "status"
@@ -59,8 +65,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Passed 52 host, 23 pause and 2 web tests plus macOS and WASM compile checks, source quality and whitespace checks."
+  -
+    type: "status"
+    at: "2026-12-17T16:05:48.585Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Smooth return to base works for H and Y, including manual interruption and no-yard handling."
 doc_version: 3
-doc_updated_at: "2026-12-17T16:05:43.574Z"
+doc_updated_at: "2026-12-17T16:05:48.586Z"
 doc_updated_by: "CODER"
 description: "Pan the camera rapidly and smoothly to the player construction yard from gameplay, preserve selection, and list H and Y in Controls."
 sections:
