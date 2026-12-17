@@ -676,7 +676,7 @@ pub(super) fn project<'d, 'a>(
     visited: Option<&mut Vec<UnitId>>,
     emit: impl FnMut(&'d WorldDescriptor<'a>, SpritePiece, Point),
 ) {
-    project_view(descriptors,order,pass,visited,None,emit)
+    project_view(descriptors,order,pass,visited,None,&[],emit)
 }
 
 /// Visit the admitted list once, advancing effects before view clipping.
@@ -686,10 +686,11 @@ pub(super) fn project<'d, 'a>(
 /// - `pass` Timeline observation.
 /// - `visited` Optional body effect history.
 /// - `bounds` Additional clip relative to the Classic camera.
+/// - `markers` Other units sharing the primary marker and its blink phase.
 /// - `emit` Accepted piece consumer.
 pub(super) fn project_view<'d, 'a>(
     descriptors:&'d [WorldDescriptor<'a>],order:&mut DescriptorOrder<DescriptorId>,pass:&mut SpritePass,
-    mut visited:Option<&mut Vec<UnitId>>,bounds:Option<[i32;4]>,
+    mut visited:Option<&mut Vec<UnitId>>,bounds:Option<[i32;4]>, markers: &[Point],
     mut emit:impl FnMut(&'d WorldDescriptor<'a>,SpritePiece,Point),
 ){
     let keys: Vec<_> = descriptors.iter().map(|d| (d.id, d.priority)).collect();
@@ -717,12 +718,16 @@ pub(super) fn project_view<'d, 'a>(
                 continue;
             }
         }
-        for piece in &d.frame.pieces {
-            let Some(p) = piece.project_in(d.anchor, d.palette, d.flips, bounds) else {
-                continue;
-            };
-            let xy = (d.anchor.0 + i32::from(p.x), d.anchor.1 + i32::from(p.y));
-            emit(d, p, xy);
+        // Clip each marker independently, including when the primary is offscreen.
+        let extra = if d.id == DescriptorId::Ui(UiRole::Selection) { markers } else { &[] };
+        for anchor in std::iter::once(d.anchor).chain(extra.iter().copied()) {
+            for piece in &d.frame.pieces {
+                let Some(p) = piece.project_in(anchor, d.palette, d.flips, bounds) else {
+                    continue;
+                };
+                let xy = (anchor.0 + i32::from(p.x), anchor.1 + i32::from(p.y));
+                emit(d, p, xy);
+            }
         }
     }
 }

@@ -33,6 +33,8 @@ pub enum UiRole {
     Cursor,
     /// The selection alternative for UI role.
     Selection,
+    /// Live group size next to the selected unit portrait.
+    GroupCount,
 }
 impl UiRole {
     /// Obtain the class for the UI role.
@@ -41,6 +43,7 @@ impl UiRole {
     pub const fn class(self) -> u8 {
         match self {
             Self::Credits
+            | Self::GroupCount
             | Self::Notice
             | Self::Primary
             | Self::PrimaryBar

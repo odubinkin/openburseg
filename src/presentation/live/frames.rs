@@ -148,7 +148,8 @@ impl BattlefieldPaint {
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct MissionFrames {
     /// The host draws an arrow instead of the ordinary absolute cursor.
-    pub mouse_arrow: bool,
+    pub modern_mouse: bool,
+    mouse_group: Vec<UnitId>,
     /// Window and display choices for the next prepared geometry.
     view_request: Option<super::view::ViewPreferences>,
     /// Mouse hit after filtering the HUD, independent of logical navigation.
@@ -177,6 +178,12 @@ pub struct MissionFrames {
     panel_reveal: bool,
 }
 impl MissionFrames {
+    /// Capture the current selection for the next logical battlefield observation.
+    pub fn request_group(&mut self, members: &[UnitId]) {
+        self.mouse_group.clear();
+        self.mouse_group.extend_from_slice(members);
+    }
+
     /// Request coverage for future observations without republishing old content.
     /// - `view` Optional Extended settings without a camera.
     pub fn request_view(&mut self, view: Option<super::view::ViewPreferences>) {
@@ -734,7 +741,9 @@ impl MissionFrames {
             retained_cursor_descriptors(assets, world, control, camera, cursor, relative_grid,
                 request, self.cursor_state, ceremony.is_some(), &mut descriptors);
         }
-        if self.mouse_arrow && !relative && relative_grid.is_none() && ceremony.is_none() {
+        let commanding = matches!(control.selection, Some(Selection::Unit(id))
+            if world.unit(id).is_some_and(|u| u.owner == world.mission.house && u.kind.id() != 6));
+        if self.modern_mouse && !commanding && !relative && relative_grid.is_none() && ceremony.is_none() {
             descriptors.retain(|d| d.id != DescriptorId::Ui(UiRole::Cursor));
         }
         let mut order = self.history.retained_order();
@@ -748,7 +757,15 @@ impl MissionFrames {
         let bounds = capture.map(|r| [
             r.start.0 - camera.x, r.start.1 - camera.y, r.end.0 - camera.x, r.end.1 - camera.y,
         ]);
-        project_view(&descriptors, &mut order, &mut pass, visited, bounds, |d, piece, position| {
+        let mut markers = Vec::new();
+        if self.modern_mouse && commanding && ceremony.is_none()
+            && self.mouse_group.first().copied().map(Selection::Unit) == control.selection
+        {
+            markers.extend(self.mouse_group.iter().skip(1).filter_map(|&id| {
+                world.selection_marker_position(Selection::Unit(id)).map(|p| camera.screen(p))
+            }));
+        }
+        project_view(&descriptors, &mut order, &mut pass, visited, bounds, &markers, |d, piece, position| {
             let graphic = match (d.shared_bank, d.id) {
                 (Some(bank), _) => Some(PieceGraphic::SharedBank(bank)),
                 (None, DescriptorId::UnitBody(id)) if world.unit(id)
@@ -771,6 +788,9 @@ impl MissionFrames {
             };
             pieces.push(FramePiece { id: d.id, piece, position, graphic });
         });
+        if !markers.is_empty() {
+            sprites::append_group_count(&mut pieces, assets, markers.len() + 1);
+        }
         let frigate_variant = world.map.frigate_variant().filter(|_| {
             pieces.iter().any(|p| matches!(p.graphic, Some(PieceGraphic::FrigateBank)))
         });

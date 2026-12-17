@@ -18,7 +18,7 @@ enum Gesture {
 pub(super) struct BattleMouse {
     drag: Option<(Point, Vec2)>,
     pending: VecDeque<Gesture>,
-    group: MouseGroup,
+    pub(super) group: MouseGroup,
 }
 
 impl BattleMouse {
@@ -103,7 +103,6 @@ impl Host {
     /// Building interactions still need the normal panel dispatch and its wait state.
     pub(super) fn dispatch_mouse(&mut self) -> Option<Input> {
         let world = self.simulation.world_mut()?;
-        self.mouse.group.reconcile(world, &mut self.control);
         let gesture = self.mouse.pending.pop_front()?;
         let previous = self.control.selection;
         match gesture {
@@ -143,50 +142,30 @@ impl Host {
         let Some(scene) = self.renderer.presented.as_ref() else {
             return;
         };
-        let camera = scene.sprites().camera;
-        let extended = self.renderer.view;
-        let project = |(x, y): Point| {
-            if let Some(v) = extended {
-                let (x, y) = v.project((x.into(), y.into()));
-                vec2(x as f32, y as f32)
-            } else {
-                vec2(
-                    view.left + (x - camera.x) as f32 * view.scale,
-                    view.top + (y - camera.y) as f32 * view.scale,
-                )
-            }
+        let (Some((start, _)), Some(end)) = (self.mouse.drag, view.window_mouse) else {
+            return;
         };
-        let color = Color::new(0.4, 1., 0.45, 1.);
-        if self.mouse.group.members().len() > 1 {
-            for &id in self.mouse.group.members() {
-                if let Some(pos) = self.simulation.world().unit(id).and_then(|u| u.position()) {
-                    let x = pos.x / 8;
-                    let y = pos.y / 8;
-                    let p = project((x - 12, y - 12));
-                    let q = project((x + 12, y + 12));
-                    let visible = extended.map_or_else(
-                        || {
-                            (0..WIDTH as i32).contains(&(x - camera.x))
-                                && (0..HEIGHT as i32).contains(&(y - camera.y))
-                        },
-                        |v| v.world(v.project((x.into(), y.into()))).is_some(),
-                    );
-                    if !visible {
-                        continue;
-                    }
-                    draw_rectangle_lines(p.x, p.y, q.x - p.x, q.y - p.y, 2., color);
-                }
-            }
-        }
-        if let (Some((start, _)), Some(end)) = (self.mouse.drag, view.window_mouse) {
-            let p = project(start);
-            draw_rectangle_lines(
-                p.x.min(end.x),
-                p.y.min(end.y),
-                (p.x - end.x).abs(),
-                (p.y - end.y).abs(),
-                2.,
-                color,
+        let (anchor, ui, dpi) = if let Some(v) = self.renderer.view {
+            (v.project((start.0.into(), start.1.into())), v.ui, v.dpi)
+        } else {
+            let camera = scene.sprites().camera;
+            let x = view.left + (start.0 - camera.x) as f32 * view.scale;
+            let y = view.top + (start.1 - camera.y) as f32 * view.scale;
+            #[cfg(not(test))]
+            let dpi = f64::from(screen_dpi_scale());
+            #[cfg(test)]
+            let dpi = 1.;
+            ((x.into(), y.into()), view.scale.into(), dpi)
+        };
+        let outline = live::view::RadarOutline::drag(anchor, (end.x.into(), end.y.into()), ui, dpi);
+        let ink = live::view::RadarOutline::intensity(0);
+        for span in outline.spans() {
+            draw_rectangle(
+                span.x as f32 / dpi as f32,
+                span.y as f32 / dpi as f32,
+                span.width as f32 / dpi as f32,
+                span.height as f32 / dpi as f32,
+                Color::from_rgba(ink, ink, ink, 255),
             );
         }
     }

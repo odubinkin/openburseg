@@ -32,7 +32,7 @@ impl Host {
         held: u8,
     ) -> FrameFlow {
         let (primary, secondary) = self.action_buttons();
-        self.sprite_frames.mouse_arrow = self.modern_field();
+        self.sprite_frames.modern_mouse = self.modern_field();
         #[cfg(not(test))]
         let view = {
             let mut sample = view;
@@ -556,6 +556,8 @@ impl Host {
                         .observe_battlefield(&self.assets, world, credits);
                 }
                 self.control.reconcile(world);
+                self.mouse.group.reconcile(world, &mut self.control);
+                self.sprite_frames.request_group(self.mouse.group.members());
                 self.sprite_frames.prepare_observed_battlefield(
                     &self.assets,
                     world,

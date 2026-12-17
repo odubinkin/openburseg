@@ -4,7 +4,7 @@ title: "Match modern group selection to battlefield graphics"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -17,10 +17,10 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-17T13:05:25.680Z"
+  updated_by: "CODER"
+  note: "All 765 active tests and native build passed. Reviewed source-only index. No ROM content or extracted artwork."
   attempts: 0
 commit: null
 comments:
@@ -35,8 +35,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Update modern selection visuals and cover the new HUD behavior with synthetic tests."
+  -
+    type: "verify"
+    at: "2026-12-17T13:05:25.680Z"
+    author: "CODER"
+    state: "ok"
+    note: "All 765 active tests and native build passed. Reviewed source-only index. No ROM content or extracted artwork."
 doc_version: 3
-doc_updated_at: "2026-12-17T13:00:40.147Z"
+doc_updated_at: "2026-12-17T13:05:25.757Z"
 doc_updated_by: "CODER"
 description: "Use radar stroke for drag, stock selection markers and command cursor, and an in-game count next to the portrait. Synthetic tests without ROM assets."
 sections:
@@ -54,11 +60,55 @@ sections:
     3. Check git diff --cached --check and staged paths for source only, no ROM content.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-17T13:05:25.680Z — VERIFY — ok
+
+    By: CODER
+
+    Note: All 765 active tests and native build passed. Reviewed source-only index. No ROM content or extracted artwork.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T13:05:25.254Z, excerpt_hash=sha256:40e7dd0cc2f6ee0c0682a4010bd808a98bff2704ba6b0bdf0792a024a6fec7f6
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171300-WRVC49/blueprint/resolved-snapshot.json
+    - old_digest: 113f6c8f78c8bda0b6b507ee4c108438d42151ae13be515570496817157afe1a
+    - current_digest: 113f6c8f78c8bda0b6b507ee4c108438d42151ae13be515570496817157afe1a
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612171300-WRVC49
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612171300-WRVC49
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: |-
+    Command: cargo test --offline --locked -p openburseg --features graphical --lib --bins
+    Result: pass
+    Evidence: 721 library, 43 graphical and 1 CLI tests passed. 94 ignored by default.
+    Scope: Synthetic drag spans and white ink, fractional DPI, command cursor for both hands, synchronized stock markers with independent clipping, one and two digit credit glyphs and count removal.
+
+    Command: cargo check --offline --locked -p openburseg --features graphical --bins
+    Result: pass
+    Evidence: Native graphical dev build completed.
+    Scope: Graphical and CLI paths. No interactive playthrough with local assets.
+
+    Command: git diff --cached --stat && git diff --cached --check
+    Result: pass
+    Evidence: Ten Rust files only, no whitespace issues or embedded resources.
+    Scope: Implementation index on controls.
 id_source: "generated"
 ---
 ## Summary
@@ -85,6 +135,36 @@ Reuse radar outline style, emit native selection pieces for the group, restore c
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-17T13:05:25.680Z — VERIFY — ok
+
+By: CODER
+
+Note: All 765 active tests and native build passed. Reviewed source-only index. No ROM content or extracted artwork.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T13:05:25.254Z, excerpt_hash=sha256:40e7dd0cc2f6ee0c0682a4010bd808a98bff2704ba6b0bdf0792a024a6fec7f6
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171300-WRVC49/blueprint/resolved-snapshot.json
+- old_digest: 113f6c8f78c8bda0b6b507ee4c108438d42151ae13be515570496817157afe1a
+- current_digest: 113f6c8f78c8bda0b6b507ee4c108438d42151ae13be515570496817157afe1a
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612171300-WRVC49
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612171300-WRVC49
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -93,3 +173,18 @@ Reuse radar outline style, emit native selection pieces for the group, restore c
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+Command: cargo test --offline --locked -p openburseg --features graphical --lib --bins
+Result: pass
+Evidence: 721 library, 43 graphical and 1 CLI tests passed. 94 ignored by default.
+Scope: Synthetic drag spans and white ink, fractional DPI, command cursor for both hands, synchronized stock markers with independent clipping, one and two digit credit glyphs and count removal.
+
+Command: cargo check --offline --locked -p openburseg --features graphical --bins
+Result: pass
+Evidence: Native graphical dev build completed.
+Scope: Graphical and CLI paths. No interactive playthrough with local assets.
+
+Command: git diff --cached --stat && git diff --cached --check
+Result: pass
+Evidence: Ten Rust files only, no whitespace issues or embedded resources.
+Scope: Implementation index on controls.

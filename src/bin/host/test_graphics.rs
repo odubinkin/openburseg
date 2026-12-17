@@ -47,7 +47,7 @@ struct State {
     draw: Option<Draw>,
     mouse_visible: bool,
     pointer: Option<(Vec2, bool)>,
-    outline: Option<[f32; 4]>,
+    outline: Vec<([f32; 4], Color)>,
 }
 
 thread_local! {
@@ -56,7 +56,7 @@ thread_local! {
 
 pub(super) fn step<F: Future>(task: Pin<&mut F>, frame: Frame) -> (Poll<F::Output>, Option<Draw>) {
     STATE.with_borrow_mut(|state| {
-        state.outline = None;
+        state.outline.clear();
         state.previous = state.frame;
         state.frame = frame;
         state.draw = None;
@@ -202,10 +202,10 @@ pub(super) fn is_mouse_button_pressed(button: MouseButton) -> bool {
     })
 }
 
-pub(super) fn draw_rectangle_lines(x: f32, y: f32, w: f32, h: f32, _: f32, _: Color) {
-    STATE.with_borrow_mut(|state| state.outline = Some([x, y, w, h]));
+pub(super) fn draw_rectangle(x: f32, y: f32, w: f32, h: f32, ink: Color) {
+    STATE.with_borrow_mut(|state| state.outline.push(([x, y, w, h], ink)));
 }
 
-pub(super) fn outline() -> Option<[f32; 4]> {
-    STATE.with_borrow(|state| state.outline)
+pub(super) fn outline() -> Vec<([f32; 4], Color)> {
+    STATE.with_borrow(|state| state.outline.clone())
 }

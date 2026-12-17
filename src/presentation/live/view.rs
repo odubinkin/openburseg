@@ -73,6 +73,32 @@ pub struct PixelRect {
 pub struct RadarOutline([PixelRect; 4]);
 
 impl RadarOutline {
+    /// Round the drag bounds to drawable pixels, using the radar's inside stroke.
+    pub fn drag(a: Pair, b: Pair, ui: f64, dpi: f64) -> Self {
+        Self::from_edges(
+            (a.0.min(b.0) * dpi).floor() as i32,
+            (a.1.min(b.1) * dpi).floor() as i32,
+            (a.0.max(b.0) * dpi).ceil() as i32,
+            (a.1.max(b.1) * dpi).ceil() as i32,
+            ui, dpi,
+        )
+    }
+
+    fn from_edges(x: i32, y: i32, right: i32, bottom: i32, ui: f64, dpi: f64) -> Self {
+        let (w, h) = (right - x, bottom - y);
+        let line = (ui * dpi).round().max(1.) as i32;
+        let top = line.min(h);
+        let base = line.min(h - top);
+        let left = line.min(w);
+        let edge = line.min(w - left);
+        Self([
+            PixelRect { x, y, width: w, height: top },
+            PixelRect { x, y: bottom - base, width: w, height: base },
+            PixelRect { x, y: y + top, width: left, height: h - top - base },
+            PixelRect { x: right - edge, y: y + top, width: edge, height: h - top - base },
+        ])
+    }
+
     /// Visit only drawable spans. Every corner belongs to a single span.
     ///
     /// Returns nonempty, disjoint sections of the outline.
@@ -357,18 +383,7 @@ impl View {
         };
         let (x, right) = range(x, w, image.0);
         let (y, bottom) = range(y, h, image.1);
-        let (w, h) = (right - x, bottom - y);
-        let line = (self.ui * self.dpi).round().max(1.) as i32;
-        let top = line.min(h);
-        let base = line.min(h - top);
-        let left = line.min(w);
-        let edge = line.min(w - left);
-        Some(RadarOutline([
-            PixelRect { x, y, width: w, height: top },
-            PixelRect { x, y: bottom - base, width: w, height: base },
-            PixelRect { x, y: y + top, width: left, height: h - top - base },
-            PixelRect { x: right - edge, y: y + top, width: edge, height: h - top - base },
-        ]))
+        Some(RadarOutline::from_edges(x, y, right, bottom, self.ui, self.dpi))
     }
 
     /// Convert a radar hit to the center of the represented world area.
@@ -696,5 +711,17 @@ fn radar_tracks_visible_world_and_inverts_dots() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn drag_and_radar_share_drawable_stroke_at_fractional_scales() {
+    for (ui, dpi) in [(1., 1.), (1.25, 2.), (2.5, 1.)] {
+        let mut view = View::classic((960., 672.), dpi, false).unwrap();
+        view.ui = ui;
+        let radar = view.radar_outline(true).unwrap();
+        let drag = RadarOutline::drag((98., 77.), (5., 10.), ui, dpi);
+        assert_eq!(drag.spans().next().unwrap().height, radar.spans().next().unwrap().height);
+        assert_eq!(drag.spans().nth(2).unwrap().width, radar.spans().nth(2).unwrap().width);
     }
 }

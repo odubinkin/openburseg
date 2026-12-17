@@ -175,3 +175,46 @@ impl SpriteFrameSnapshot {
         }
     }
 }
+
+/// Keep the count in the same HUD projection as the portrait, even at fractional zoom.
+pub(super) fn append_group_count(pieces: &mut Vec<FramePiece>, assets: &GameAssets, count: usize) {
+    let mut portrait = pieces.iter().enumerate()
+        .filter(|(_, p)| p.id == DescriptorId::Ui(UiRole::Primary));
+    let Some((index, first)) = portrait.next() else { return };
+    let mut right = first.position.0 + first.piece.columns() as i32 * 8;
+    let mut top = first.position.1;
+    let mut bottom = top + first.piece.rows() as i32 * 8;
+    for (_, part) in portrait {
+        right = right.max(part.position.0 + part.piece.columns() as i32 * 8);
+        top = top.min(part.position.1);
+        bottom = bottom.max(part.position.1 + part.piece.rows() as i32 * 8);
+    }
+    let text = count.to_string();
+    let width = text.len() as i32 * 8;
+    let x = right + 2;
+    let shift = (x + width + 2 - WIDTH as i32).max(0);
+    if shift > 0 {
+        for part in pieces.iter_mut() {
+            if matches!(part.id, DescriptorId::Ui(UiRole::Primary | UiRole::PrimaryBar)) {
+                part.position.0 -= shift;
+            }
+        }
+    }
+    let mut bytes = Vec::with_capacity(text.len() * crate::battlefield::TILE_BYTES);
+    for digit in text.bytes() {
+        bytes.extend_from_slice(super::super::descriptors::credit_tile(assets, digit));
+    }
+    let graphic = Arc::new(TileChunk { first: 0, bytes });
+    // The list paints front to back. Keep digits at portrait depth, above units.
+    pieces.insert(index, FramePiece {
+        id: DescriptorId::Ui(UiRole::GroupCount),
+        position: (x - shift, (top + bottom - 8) / 2),
+        piece: SpritePiece {
+            x: 0, y: 0, cull_width: width as i16, cull_height: 8,
+            size: (text.len() as u16 - 1) << 10,
+            // High-priority tile zero, with the credits palette.
+            tile: crate::battlefield::TileRef(0xa000),
+        },
+        graphic: Some(PieceGraphic::Private(graphic)),
+    });
+}

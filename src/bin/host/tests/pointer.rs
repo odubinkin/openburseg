@@ -435,13 +435,22 @@ fn modern_mouse_draws_an_arrow_and_selects_by_click_or_drag_in_both_hands() {
         observe(&mut host, graphics::Frame { buttons: primary, ..center });
         observe(&mut host, center);
         assert_eq!(host.control.selection, Some(Selection::Unit(id)));
+        for _ in 0..8 { observe(&mut host, center); }
+        assert_eq!(host.sprite_frames.cursor_state().keys()[0], Some(live::cursor::CursorShape::Slot(5)));
+        assert_eq!(graphics::white_pointer_tip(), None);
         let start = graphics::Frame { mouse: ((x+10) as f32, (y+10) as f32), buttons: primary, ..center };
         let end = graphics::Frame { mouse: ((x-10) as f32, (y-10) as f32), ..start };
         observe(&mut host, start);
         {
             let mut task = pin!(host.step_frame());
             assert!(graphics::step(task.as_mut(), end).0.is_pending());
-            assert_eq!(graphics::outline(), Some([end.mouse.0, end.mouse.1, 20., 20.]));
+            let (x, y) = end.mouse;
+            assert_eq!(graphics::outline(), [
+                ([x, y, 20., 1.], WHITE),
+                ([x, y + 19., 20., 1.], WHITE),
+                ([x, y + 1., 1., 18.], WHITE),
+                ([x + 19., y + 1., 1., 18.], WHITE),
+            ]);
             assert!(matches!(graphics::step(task.as_mut(), end).0, Poll::Ready(FrameFlow::Next)));
         }
         observe(&mut host, graphics::Frame { buttons: &[], ..end });
