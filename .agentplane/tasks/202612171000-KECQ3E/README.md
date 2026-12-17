@@ -1,10 +1,11 @@
 ---
 id: "202612171000-KECQ3E"
 title: "Refactoring 05.1 — Reproduce delayed outward wheel coverage"
-status: "DOING"
+result_summary: "Reproduced the outward hold through the production decision"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -41,11 +42,16 @@ quality_review:
     - "examples/render_audit/zoom.rs"
   findings:
     - "Reviewed the extraction, exact publishing order and baseline timings. Both directed workloads completed on Apple M1. A separate task owns behavioral changes."
-commit: null
+commit:
+  hash: "5975f450c8342d9467aec63e35f74653c87b3ff2"
+  message: "✨ KECQ3E code: reproduce outward wheel publication hold"
 comments:
   -
     author: "CODER"
     body: "Start: Reproduce wheel hold through shared production projection and authored refresh schedules."
+  -
+    author: "CODER"
+    body: "Verified: reproduced the outward hold and measured active capture costs on Apple M1."
 events:
   -
     type: "status"
@@ -72,8 +78,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612171000-KECQ3E"
+  -
+    type: "status"
+    at: "2026-12-17T10:06:00.564Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: reproduced the outward hold and measured active capture costs on Apple M1."
 doc_version: 3
-doc_updated_at: "2026-12-17T10:05:45.914Z"
+doc_updated_at: "2026-12-17T10:06:00.565Z"
 doc_updated_by: "CODER"
 description: "Extract the current wheel accumulator and complete-observation decision as shared host code. Drive authored publish-then-prepare refresh schedules, register a growing-capture workload, and report the baseline hold and its timing independently from rendering."
 sections:
