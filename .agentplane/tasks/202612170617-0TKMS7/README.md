@@ -1,10 +1,11 @@
 ---
 id: "202612170617-0TKMS7"
 title: "Use Fit and retain sampling and effects across pause"
-status: "DOING"
+result_summary: "Removed the Pixel Alignment row and retained Sampling and Effect across unsupported frame sizes."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -39,7 +40,9 @@ quality_review:
     - "tools/smoke_web.cjs"
   findings:
     - "Menu rows were verified by host logic and the browser. An oversized effect leaves both preferences intact and resumes on a supported target."
-commit: null
+commit:
+  hash: "554da6e882e75f5060d70257df07326bf9194e6e"
+  message: "🧩 0TKMS7 code: use Fit and retain sampling and effect preferences"
 comments:
   -
     author: "CODER"
@@ -50,6 +53,9 @@ comments:
   -
     author: "CODER"
     body: "Start: update the synthetic device fit check and repeat the approved verification."
+  -
+    author: "CODER"
+    body: "Verified: Fit and display preference retention passed host, desktop and browser tests."
 events:
   -
     type: "status"
@@ -78,8 +84,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified Fit, revised Graphics rows, retention and recovery of display choices on desktop and WebGL."
+  -
+    type: "status"
+    at: "2026-12-17T06:21:39.831Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Fit and display preference retention passed host, desktop and browser tests."
 doc_version: 3
-doc_updated_at: "2026-12-17T06:21:31.695Z"
+doc_updated_at: "2026-12-17T06:21:39.832Z"
 doc_updated_by: "CODER"
 description: "Remove the redundant alignment setting. Retain selected sampling and effect when a frame exceeds the effect budget, with automatic recovery at supported sizes."
 sections:
