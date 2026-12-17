@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171330-YBKA87",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T13:38:29.503Z",
+  "verdict": "pass",
+  "summary": "The reported Source quality failure is fixed and the documented local CI checks pass.",
+  "evaluated_sha": "40d38259b1639f61828a771f8f231098f445b6da",
+  "blueprint_digest": "42b363fc357c196ee94a64f5613fec286c43b9edf866370dc65c4f3d16e7a3e3",
+  "findings": [
+    "The source checker reports zero violations. The diff adds Rustdoc and expands two enum variants to document their fields.",
+    "All public Rust tests, Chromium smoke tests, coverage reports and strict workspace Rustdoc passed on macOS."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171330-YBKA87/README.md",
+    "cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check",
+    "target/ci-public-YBKA87.log",
+    "target/ci-rustdoc-YBKA87.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "GitHub Actions has not run against this local commit."
+  ]
+}

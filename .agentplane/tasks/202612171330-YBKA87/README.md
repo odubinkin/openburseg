@@ -4,7 +4,7 @@ title: "Restore Source quality CI"
 status: "DOING"
 priority: "high"
 owner: "CODER"
-revision: 6
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -22,10 +22,29 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-17T13:38:10.609Z"
+  updated_at: "2026-12-17T13:38:35.780Z"
   updated_by: "CODER"
-  note: "Source quality, public tests, Chromium smoke checks, coverage artifact generation, and strict workspace Rustdoc all pass locally on macOS."
+  note: "verified-202612171330-YBKA87"
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-17T13:38:29.503Z"
+  updated_by: "EVALUATOR"
+  note: "The reported Source quality failure is fixed and the documented local CI checks pass."
+  evaluated_sha: "40d38259b1639f61828a771f8f231098f445b6da"
+  blueprint_digest: "42b363fc357c196ee94a64f5613fec286c43b9edf866370dc65c4f3d16e7a3e3"
+  evidence_refs:
+    - ".agentplane/tasks/202612171330-YBKA87/README.md"
+    - ".agentplane/tasks/202612171330-YBKA87/quality/20261217-133829503-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612171330-YBKA87/quality/20261217-133829503-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612171330-YBKA87/quality/20261217-133829503-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612171330-YBKA87/blueprint/resolved-snapshot.json"
+    - "cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check"
+    - "target/ci-public-YBKA87.log"
+    - "target/ci-rustdoc-YBKA87.log"
+  findings:
+    - "The source checker reports zero violations. The diff adds Rustdoc and expands two enum variants to document their fields."
+    - "All public Rust tests, Chromium smoke tests, coverage reports and strict workspace Rustdoc passed on macOS."
 commit: null
 comments:
   -
@@ -45,8 +64,14 @@ events:
     author: "CODER"
     state: "ok"
     note: "Source quality, public tests, Chromium smoke checks, coverage artifact generation, and strict workspace Rustdoc all pass locally on macOS."
+  -
+    type: "verify"
+    at: "2026-12-17T13:38:35.780Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612171330-YBKA87"
 doc_version: 3
-doc_updated_at: "2026-12-17T13:38:10.699Z"
+doc_updated_at: "2026-12-17T13:38:36.326Z"
 doc_updated_by: "CODER"
 description: "Complete missing Rustdoc reported by the Source quality workflow and verify the public checks."
 sections:
@@ -107,6 +132,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-17T13:38:35.780Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612171330-YBKA87
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T13:38:10.699Z, excerpt_hash=sha256:e7f82c7b00bf75bb3082c74a2a2ba50275b6d2996104d76b8131bbbb6abe5064
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171330-YBKA87/blueprint/resolved-snapshot.json
+    - old_digest: 42b363fc357c196ee94a64f5613fec286c43b9edf866370dc65c4f3d16e7a3e3
+    - current_digest: 42b363fc357c196ee94a64f5613fec286c43b9edf866370dc65c4f3d16e7a3e3
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612171330-YBKA87
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612171330-YBKA87 --result verified-202612171330-YBKA87 --commit 40d38259b1639f61828a771f8f231098f445b6da
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -183,6 +238,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-17T13:38:35.780Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612171330-YBKA87
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T13:38:10.699Z, excerpt_hash=sha256:e7f82c7b00bf75bb3082c74a2a2ba50275b6d2996104d76b8131bbbb6abe5064
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171330-YBKA87/blueprint/resolved-snapshot.json
+- old_digest: 42b363fc357c196ee94a64f5613fec286c43b9edf866370dc65c4f3d16e7a3e3
+- current_digest: 42b363fc357c196ee94a64f5613fec286c43b9edf866370dc65c4f3d16e7a3e3
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612171330-YBKA87
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612171330-YBKA87 --result verified-202612171330-YBKA87 --commit 40d38259b1639f61828a771f8f231098f445b6da
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
