@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171537-G8GGYW",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T15:45:34.521Z",
+  "verdict": "pass",
+  "summary": "Native and browser inputs share the cursor and button contract with separate trigger edges. All declared checks passed.",
+  "evaluated_sha": "528e6c8b43bf532bc6323feeee9d9b8f17b3a74c",
+  "blueprint_digest": "40ad91aa839ad33097b608645ccdb6febda63314cc6bc3737d0cc9b9a2c7d97b",
+  "findings": [
+    "The host test exercises selection, cancellation and relative motion. Settings remap B to avoid legacy confirmation. No blocking findings."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171537-G8GGYW/README.md",
+    "src/bin/host/tests/pointer.rs",
+    "web/gamepad.test.cjs",
+    "src/bin/host/gamepad.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Physical controller mappings were not exercised on hardware."
+  ]
+}
