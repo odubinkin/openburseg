@@ -141,6 +141,7 @@ impl Host {
         self.pause_edges = 0;
         self.gameplay_edges = 0;
         self.pending_mouse = None;
+        self.pending_radar = None;
         self.panel_was_open = false;
         self.shown_panel = None;
         self.panel_fade = None;
@@ -150,6 +151,8 @@ impl Host {
         self.pause_clock.clear();
         self.sprite_frames = live::MissionFrames::default();
         self.renderer.invalidate();
+        #[cfg(not(test))]
+        self.refit_battlefield();
         self.gameplay_texture = GameplayTexture::Unavailable;
         self.sprite_frames.seed_mission_entry(
             &self.assets,

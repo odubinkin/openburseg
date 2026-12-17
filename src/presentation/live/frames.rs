@@ -79,6 +79,12 @@ pub struct SpriteFrameSnapshot {
     pub region: crate::mission::Region,
     /// Absolute pointer cell that supplied the placement score, when extended.
     pub placement: Option<Cell>,
+    /// Whether absolute cursor geometry is supplied by placement mode.
+    pub placement_mode: bool,
+    /// Relative navigation hotspot in absolute world pixels.
+    pub relative_cursor: Option<Point>,
+    /// World geometry retained for Extended, including Classic recovery.
+    capture: Option<super::view::Capture>,
     /// The pieces stored for this sprite frame snapshot.
     pieces: Vec<FramePiece>,
     /// The cursor banks associated with this sprite frame snapshot, when present.
@@ -129,10 +135,10 @@ impl BattlefieldPaint {
 /// Projection history belongs to preparation, not publication or raster.
 /// Keeping the two immutable frames separately also handles multiple
 /// observed ticks between host paints without re-reading the later world.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct MissionFrames {
-    /// Optional extra capture, never used for logical camera decisions.
-    expanded:Option<super::view::Capture>,
+    /// Window and display choices for the next prepared geometry.
+    view_request: Option<super::view::ViewPreferences>,
     /// Mouse hit after filtering the HUD, independent of logical navigation.
     pointer_cell: Option<Cell>,
     /// World anchor sampled together with the last placement request.
@@ -160,19 +166,16 @@ pub struct MissionFrames {
 }
 impl MissionFrames {
     /// Request coverage for future observations without republishing old content.
-    ///
-    /// - `view` Optional extended projection.
-    pub fn request_view(&mut self,view:Option<super::view::View>){
-        self.expanded=view.map(|v|v.capture());
-        self.pointer_cell = None;
-        if view.is_none() { self.placement = None; }
+    /// - `view` Optional Extended settings without a camera.
+    pub fn request_view(&mut self, view: Option<super::view::ViewPreferences>) {
+        self.view_request = view;
     }
 
     /// Sample the same world cell used by pointer commands.
     ///
     /// - `cell` Absolute Extended hit, absent for HUD and margin positions.
     pub fn request_pointer(&mut self, cell: Option<Cell>) {
-        self.pointer_cell = cell.filter(|_| self.expanded.is_some());
+        self.pointer_cell = cell;
     }
 
     /// Returns the Extended target for both pointer clicks and absolute confirmation.
@@ -504,7 +507,7 @@ impl MissionFrames {
                     }
                 }
             }
-            let mut terrain = self.capture_terrain(assets, world, sprites.camera);
+            let mut terrain = TerrainSnapshot::capture_view(assets, world, sprites.camera, sprites.capture);
             if let Some(images) = images {
                 terrain.set_periodic_banks(images.terrain_banks());
                 if let Some(radar) = images.bank(ImageBank::Hud(UiRole::Radar)) {
@@ -515,15 +518,14 @@ impl MissionFrames {
         });
     }
 
-    /// Capture the terrain.
-    ///
-    /// - `assets` The loaded game assets and tables used for this operation.
-    /// - `world` The mission world with the current entity and terrain state.
+    /// Resolve the current display preferences at a prepared camera.
     /// - `camera` The battlefield camera used for coordinate projection.
+    /// - `region` The playable bounds for that camera.
     ///
-    /// Returns the terrain.
-    fn capture_terrain(&self, assets: &GameAssets, world: &World, camera: Camera) -> TerrainSnapshot {
-        TerrainSnapshot::capture_view(assets, world, camera, self.expanded)
+    /// Returns the world union needed by the accepted sprite list and terrain.
+    fn capture(&self, camera: Camera, region: crate::mission::Region) -> Option<super::view::Capture> {
+        let view = self.view_request?.project(camera, region)?;
+        Some(super::view::Capture::logical(camera).union(view.capture()))
     }
 
     /// Unlike the stopped ceremony callback, ordinary/grid publication
@@ -645,7 +647,7 @@ impl MissionFrames {
         self.cursor_state.hide(0);
         self.cursor_state.hide(1);
         self.prepare(assets, world, camera, &Control::default(), (-1, -1), credits,
-            Some(CeremonySprites::Prepared(flag)), None, tick, None);
+            Some(CeremonySprites::Prepared(flag)), None, tick, None, false);
     }
 
     /// Prepare the observed ceremony.
@@ -665,7 +667,7 @@ impl MissionFrames {
         self.cursor_state.hide(1);
         let mut visited = Vec::new();
         self.prepare(assets, world, camera, &Control::default(), (-1, -1), credits,
-            Some(CeremonySprites::Prepared(flag)), None, tick, Some(&mut visited));
+            Some(CeremonySprites::Prepared(flag)), None, tick, Some(&mut visited), false);
         world.advance_visited_field_effects(&visited);
     }
 
@@ -681,11 +683,12 @@ impl MissionFrames {
     /// - `relative_grid` The relative grid, if supplied.
     /// - `tick` The logical tick at which to perform the operation.
     /// - `visited` The visited, if supplied.
+    /// - `relative` Whether the cursor hotspot follows world navigation.
     fn prepare(
         &mut self, assets: &GameAssets, world: &World, camera: Camera, control: &Control,
         cursor: Point, credits: u32, ceremony: Option<CeremonySprites<'_>>,
         relative_grid: Option<Cell>, tick: u32,
-        visited: Option<&mut Vec<UnitId>>,
+        visited: Option<&mut Vec<UnitId>>, relative: bool,
     ) {
         if self.history.has_observed(tick) {
             return;
@@ -716,7 +719,10 @@ impl MissionFrames {
         // Share one immutable private graphic per descriptor; static art
         // needs no copy. No full raster is generated on this logical tick.
         let mut graphics = BTreeMap::new();
-        let bounds=self.expanded.map(|r|[r.start.0-camera.x,r.start.1-camera.y,r.end.0-camera.x,r.end.1-camera.y]);
+        let capture = self.capture(camera, world.map.region);
+        let bounds = capture.map(|r| [
+            r.start.0 - camera.x, r.start.1 - camera.y, r.end.0 - camera.x, r.end.1 - camera.y,
+        ]);
         project_view(&descriptors, &mut order, &mut pass, visited, bounds, |d, piece, position| {
             let graphic = match (d.shared_bank, d.id) {
                 (Some(bank), _) => Some(PieceGraphic::SharedBank(bank)),
@@ -739,7 +745,9 @@ impl MissionFrames {
         let shared_sprite_images = world.map.shared_sprite_images();
         self.history.commit_order(tick, pass, order);
         self.prepared = Some(Arc::new(SpriteFrameSnapshot {
-            tick, camera, region: world.map.region, placement, pieces,
+            tick, camera, region: world.map.region, placement, pieces, capture,
+            placement_mode: ceremony.is_none() && control.ready_placement(world).is_some(),
+            relative_cursor: relative.then_some((camera.x + cursor.0, camera.y + cursor.1)),
             cursor_banks: self.cursor_request.map(|_| self.cursor_state.banks()),
             frigate_variant, shared_sprite_images,
         }));
@@ -781,7 +789,7 @@ impl MissionFrames {
                 self.cursor_state.settle_initial();
             }
             self.prepare(assets, world, camera, control, navigation.point(), credits,
-                None, navigation.relative_grid(), tick, None);
+                None, navigation.relative_grid(), tick, None, navigation.relative());
         }
         if self.published.is_none() {
             self.publish_prepared(assets, world, credits);
@@ -792,7 +800,7 @@ impl MissionFrames {
     ///
     /// Returns the constructed mission frames.
     pub fn reload_mission(&self) -> Self {
-        Self { history: self.history.reload(), ..Self::default() }
+        Self { history: self.history.reload(), view_request: self.view_request, ..Self::default() }
     }
 
     /// The loader prepares the first sprite list while the screen is
@@ -819,14 +827,18 @@ impl MissionFrames {
         request.update(&mut self.cursor_state, assets, world.mission.house);
         self.cursor_request = Some(request);
         self.prepare(assets, world, camera, &Control::default(), navigation.point(), credits,
-            None, navigation.relative_grid(), tick, None);
+            None, navigation.relative_grid(), tick, None, navigation.relative());
+        let capture = self.capture(camera, world.map.region);
         self.published = Some(Arc::new(PublishedFrame {
-            terrain: self.capture_terrain(assets, world, camera),
+            terrain: TerrainSnapshot::capture_view(assets, world, camera, capture),
             sprites: Arc::new(SpriteFrameSnapshot {
                 tick,
                 camera,
                 region: world.map.region,
                 placement: None,
+                placement_mode: false,
+                relative_cursor: None,
+                capture,
                 pieces: Vec::new(),
                 cursor_banks: None,
                 frigate_variant: None,

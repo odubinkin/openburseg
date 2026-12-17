@@ -138,7 +138,7 @@ pub fn placement_observations(
                 )));
                 assert_eq!(hit, Some(site));
                 let mut frames = frames::MissionFrames::default();
-                frames.request_view(Some(view));
+                frames.request_view(Some(super::view::ViewPreferences::for_extended(view)));
                 frames.request_pointer(hit);
                 assert_eq!(frames.pointer_cell(), Some(site));
                 frames.seed_battlefield(&assets, &w, origin, &control, &navigation, 0, 1);

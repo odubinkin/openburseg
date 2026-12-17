@@ -14,6 +14,47 @@ pub enum Mode {
 /// Window point coordinates or world pixels, according to the operation.
 pub type Pair = (f64, f64);
 
+/// Window and display choices carried separately from a published camera.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ViewPreferences {
+    /// Window width and height in points.
+    pub window: Pair,
+    /// Drawable pixels per point.
+    pub dpi: f64,
+    /// View mode and requested absolute world scale.
+    pub mode: Mode,
+    /// Snap projection to the drawable grid.
+    pub integer: bool,
+    /// Drawable pixels per authored HUD pixel.
+    pub ui: f64,
+}
+
+impl ViewPreferences {
+    /// Recompute the view around the camera of a particular observation.
+    /// - `camera` Published logical camera.
+    /// - `region` Published playable geometry.
+    ///
+    /// Returns a view when the window is available.
+    pub fn project(self, camera: Camera, region: Region) -> Option<View> {
+        View::new(self.window, self.dpi, camera, region, self.mode, self.integer, self.ui)
+    }
+
+    /// Repeat an Extended audit's window and sampling settings.
+    /// - `view` The Extended projection to reproduce at a new camera.
+    ///
+    /// Returns its settings for an unsnapped projection.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn for_extended(view: View) -> Self {
+        Self {
+            window: view.hud().window,
+            dpi: view.dpi,
+            mode: Mode::Extended(view.scale * view.dpi),
+            integer: false,
+            ui: view.ui * view.dpi,
+        }
+    }
+}
+
 /// Half-open drawable pixel rectangle used by the radar compositor.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PixelRect {
@@ -70,6 +111,39 @@ pub struct Capture {
     pub start: (i32, i32),
     /// Exclusive world pixel limit.
     pub end: (i32, i32),
+}
+
+impl Capture {
+    /// World bounds required to recover the Classic composition.
+    /// - `camera` Published logical origin.
+    ///
+    /// Returns the unscaled rectangle of the original viewport.
+    pub fn logical(camera: Camera) -> Self {
+        Self {
+            start: (camera.x, camera.y),
+            end: (camera.x + WIDTH as i32, camera.y + HEIGHT as i32),
+        }
+    }
+
+    /// Include both rectangles in the published coverage.
+    /// - `other` Additional visible world rectangle.
+    ///
+    /// Returns their smallest common bounding rectangle.
+    pub fn union(self, other: Self) -> Self {
+        Self {
+            start: (self.start.0.min(other.start.0), self.start.1.min(other.start.1)),
+            end: (self.end.0.max(other.end.0), self.end.1.max(other.end.1)),
+        }
+    }
+
+    /// Determine whether available coverage includes a requested crop.
+    /// - `other` Required world pixels.
+    ///
+    /// Returns true when every requested world sample is available.
+    pub fn contains(self, other: Self) -> bool {
+        self.start.0 <= other.start.0 && self.start.1 <= other.start.1
+            && self.end.0 >= other.end.0 && self.end.1 >= other.end.1
+    }
 }
 
 impl View {

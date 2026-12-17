@@ -9,7 +9,7 @@ use openburseg::{
         live::{
             projection::{DescriptorId, UiRole},
             scene::{Scene, WorldReference},
-            view::{Capture, Mode, Pair, View},
+            view::{Capture, Mode, Pair, View, ViewPreferences},
             Camera, HEIGHT, WIDTH,
         },
         Raster,
@@ -479,20 +479,17 @@ struct Coverage {
 /// - `synthetic` Whether to demonstrate fault detection on authored data.
 pub async fn run(assets: &GameAssets, synthetic: bool) {
     let mut classic = Scenario::new(assets, true);
-    let mut extended = Scenario::new(assets, true);
+    let mut extended = Scenario::with_view(assets, true, Some(ViewPreferences {
+        window: WINDOW, dpi: 1., mode: Mode::Extended(1.), integer: false, ui: 1.,
+    }));
     let mut native = Battle::new(assets).unwrap();
     let mut wide = Battle::new(assets).unwrap();
     let target = Surface::new((WINDOW.0 as u32, WINDOW.1 as u32)).unwrap();
     let mut camera = classic.retained().published().unwrap().camera;
-    let mut region = Region::Full;
     let mut counts = Coverage::default();
     let mut prior_large = None;
     let pointer = vec2(413., 298.);
     for n in 1..=OBSERVATIONS {
-        // A capture request currently carries the previous camera. Two cells
-        // of overscan include the 36-pixel jump from the scroll to the reload
-        // origin. Projection agreement at the ordinary bounds is tested in block 04.
-        extended.request_view(view(camera, region, (WINDOW.0 + 128., WINDOW.1 + 128.), 1.));
         let a = classic.audit_observe(assets, n);
         let b = extended.audit_observe(assets, n);
         replay(n, &a, &b).expect("first replay difference");
@@ -504,7 +501,7 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
         publication(n, &base, &large).expect("first publication difference");
         counts.scroll += usize::from(displayed != camera && (12..26).contains(&n));
         camera = displayed;
-        region = a.region;
+        let region = a.region;
         counts.reload += usize::from(n == 81 && a.stage == 6);
 
         native.render(assets, &base).unwrap();
@@ -525,6 +522,7 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
 
         let scale = if n % 10 == 0 { 1.234375 } else { 1. };
         let display = view(camera, region, WINDOW, scale);
+        assert!(large.supports(display), "observation {n}, requested world coverage");
         let crop = display.capture();
         let classic_crop = Capture {
             start: (camera.x, camera.y),

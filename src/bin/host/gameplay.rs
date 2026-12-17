@@ -38,52 +38,42 @@ impl Host {
                 && self.panel_fade.is_none()
                 && self.shown_panel.is_none()
             {
-                let camera = self
-                    .sprite_frames
-                    .published()
-                    .map_or(self.camera, |s| s.camera);
-                self.renderer
-                    .layout(&mut sample, camera, self.simulation.world().map.region);
-                self.sprite_frames.request_view(self.renderer.view);
-                if let (Some(v), Some(p), Some(frame)) = (
-                    self.renderer.view,
-                    sample.window_mouse,
-                    self.sprite_frames.published(),
-                ) {
-                    use live::projection::{DescriptorId, UiRole};
-                    let point = (p.x.into(), p.y.into());
-                    let radar = sample.radar_target(v, frame);
-                    let hit = frame.pieces().iter().any(|item| {
-                        let DescriptorId::Ui(role) = item.id else {
-                            return false;
-                        };
-                        if matches!(
-                            role,
-                            UiRole::Cursor
-                                | UiRole::Selection
-                                | UiRole::Radar
-                        ) {
-                            return false;
-                        }
-                        let (x, y) = v.hud().place(role, item.position);
-                        (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
-                            && (y..y + item.piece.rows() as f64 * 8. * v.ui).contains(&point.1)
-                    });
-                    if hit || radar.is_some() {
-                        sample.mouse_inside = false;
-                        sample.mouse = None;
-                    }
-                    if let Some((x, y)) =
-                        radar.filter(|_| is_mouse_button_pressed(MouseButton::Left))
-                    {
-                        let region = self.simulation.world().map.region;
-                        self.camera
-                            .pan(region, x - self.camera.x - 160, y - self.camera.y - 112);
+                self.renderer.layout(&mut sample, self.simulation.world().map.region);
+                self.sprite_frames.request_view(self.renderer.preferences);
+                let frame = self.renderer.presented.as_ref().map(|scene| scene.sprites())
+                    .or_else(|| self.sprite_frames.published());
+                let mut radar = None;
+                let mut hud = false;
+                if let Some(frame) = frame {
+                    if let (Some(v), Some(p)) = (self.renderer.view, sample.window_mouse) {
+                        use live::projection::{DescriptorId, UiRole};
+                        let point = (p.x.into(), p.y.into());
+                        radar = sample.radar_target(v, frame);
+                        hud = frame.pieces().iter().any(|item| {
+                            let DescriptorId::Ui(role) = item.id else { return false };
+                            if matches!(role, UiRole::Cursor | UiRole::Selection | UiRole::Radar) {
+                                return false;
+                            }
+                            let (x, y) = v.hud().place(role, item.position);
+                            (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
+                                && (y..y + item.piece.rows() as f64 * 8. * v.ui).contains(&point.1)
+                        });
+                    } else {
+                        let picking = self.renderer.classic_fit.map_or(sample, |fit| sample.with_displayed_fit(fit));
+                        sample.mouse = picking.mouse;
+                        sample.mouse_inside = picking.mouse_inside;
+                        radar = picking.classic_radar_target(frame);
                     }
                 }
-                let cell = sample
-                    .window_mouse
-                    .filter(|_| sample.mouse_inside)
+                if hud || radar.is_some() {
+                    sample.mouse_inside = false;
+                    sample.mouse = None;
+                }
+                if let Some(target) = radar.filter(|_| is_mouse_button_pressed(MouseButton::Left)) {
+                    self.pending_radar = Some(target);
+                    self.pending_mouse = None;
+                }
+                let cell = sample.window_mouse.filter(|_| sample.mouse_inside)
                     .and_then(|p| self.renderer.view?.cell((p.x.into(), p.y.into())));
                 self.sprite_frames.request_pointer(cell);
             }
@@ -390,9 +380,14 @@ impl Host {
             } else {
                 None
             };
+            #[cfg(not(test))]
+            let clicked_camera = self.renderer.presented.as_ref().map(|scene| scene.sprites().camera)
+                .or_else(|| self.sprite_frames.published().map(|frame| frame.camera)).unwrap_or(self.camera);
+            #[cfg(test)]
+            let clicked_camera = self.camera;
             let input = self.navigation.command(
                 action,
-                self.camera,
+                clicked_camera,
                 &self.assets,
                 self.simulation.world(),
                 &self.control,
@@ -446,6 +441,13 @@ impl Host {
             self.simulation.credit().glyphs(),
             self.simulation.display_tick(),
         );
+        if let Some((x, y)) = self.pending_radar.take() {
+            self.camera.pan(
+                self.simulation.world().map.region,
+                x - self.camera.x - WIDTH as i32 / 2,
+                y - self.camera.y - HEIGHT as i32 / 2,
+            );
+        }
         let pan = gameplay_directions([KeyCode::Up, KeyCode::Down, KeyCode::Left, KeyCode::Right]);
         let relative = if self.pending_mouse.is_some() {
             0
@@ -847,19 +849,20 @@ impl Host {
             );
             #[cfg(not(test))]
             if !switch_ready {
-                let projection = self.renderer.view;
                 if let Some(color) =
                     self.renderer
                         .native(&self.assets, Some(&self.sprite_frames), 0)
                 {
-                    let mut pointer_drawn = true;
-                    if let Some(project) = projection {
+                    let pointer_drawn = if let Some(project) = self.renderer.view {
                         let cursor = self.extended_cursor(view, project);
-                        pointer_drawn = cursor.is_some();
                         self.renderer.present_extended(&color, cursor);
+                        cursor.is_some()
                     } else {
                         draw_live(&color, left, top, scale);
-                    }
+                        self.renderer.classic_fit = Some(view);
+                        self.renderer.presented.as_ref()
+                            .is_none_or(|scene| view.classic_radar_target(scene.sprites()).is_none())
+                    };
                     self.shown_panel = None;
                     self.last_palette = self.assets.battlefield.atlas.palette;
                     self.panel_palette_pending = false;
@@ -923,8 +926,13 @@ impl Host {
             } else {
                 GameplayTexture::Battlefield
             };
+            #[cfg(not(test))]
+            if self.shown_panel.is_none() {
+                self.renderer.classic_fit = Some(view);
+            }
         }
         let game_cursor = self.shown_panel.is_none()
+            && self.sprite_frames.published().is_none_or(|frame| view.classic_radar_target(frame).is_none())
             && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
         view.finish_frame(game_cursor).await;
         FrameFlow::Next

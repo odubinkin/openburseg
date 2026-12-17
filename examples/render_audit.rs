@@ -232,7 +232,11 @@ async fn main() {
                 .map(|gpu| gpu.atlas.transfers)
                 .unwrap_or_default();
             let mut draws = 0;
-            let mut scenario = Scenario::new(&assets, true);
+            use openburseg::presentation::live::view::{Mode, ViewPreferences};
+            let options = (mode == "extended").then_some(ViewPreferences {
+                window: (960., 672.), dpi: 1., mode: Mode::Extended(2.), integer: true, ui: 2.,
+            });
+            let mut scenario = Scenario::with_view(&assets, true, options);
             let mut paint = BattlefieldPaint::default();
             let mut area = (WIDTH, HEIGHT);
             let mut intervals = Vec::with_capacity(120);
@@ -260,19 +264,9 @@ async fn main() {
                 let ready;
                 let source = if let Some(gpu) = candidate.as_mut() {
                     let scene = frames.scene(0).unwrap();
-                    if mode == "extended" {
-                        use openburseg::presentation::live::view::{Mode, View};
-                        let view = View::new(
-                            (960., 672.),
-                            1.,
-                            scene.sprites().camera,
-                            openburseg::mission::Region::Full,
-                            Mode::Extended(2.),
-                            true,
-                            2.,
-                        )
-                        .unwrap();
-                        scenario.request_view(view);
+                    if let Some(options) = options {
+                        let view = options.project(scene.sprites().camera, scene.sprites().region).unwrap();
+                        assert!(scene.supports(view));
                         area = (960, 672);
                         gpu.configure(Some(view)).unwrap();
                     }
@@ -666,7 +660,8 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
         projection((540., 960.), 1.5),
         view,
     ] {
-        gpu.configure(Some(resized)).unwrap();
+        let drawable = if scene.supports(resized) { resized } else { view };
+        gpu.configure(Some(drawable)).unwrap();
         gpu.render(assets, &scene).unwrap();
         assert_eq!(gpu.render(assets, &scene).unwrap(), 0);
     }

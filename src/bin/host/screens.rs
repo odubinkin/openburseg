@@ -396,6 +396,7 @@ impl Host {
                         return FrameFlow::Stop;
                     }
                 }
+                self.renderer.invalidate();
                 self.control = Control::for_mission(self.simulation.world());
                 self.camera = Camera::new(self.simulation.world());
                 let pointer = self.camera.initial_cursor(self.simulation.world());
@@ -412,6 +413,7 @@ impl Host {
                 };
                 self.gameplay_edges = 0;
                 self.pending_mouse = None;
+                self.pending_radar = None;
                 self.tick = 0;
                 self.halted = false;
                 self.selection = 0;
@@ -493,6 +495,7 @@ impl Host {
                 self.pause_edges = 0;
                 self.gameplay_edges = 0;
                 self.pending_mouse = None;
+                self.pending_radar = None;
                 self.navigation
                     .reset_buttons(gameplay_actions(false) | (held & 128));
             }

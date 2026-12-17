@@ -64,6 +64,17 @@ impl MissionFrames {
 }
 
 impl Scene {
+    /// Check for complete captured terrain and sprites in a proposed view.
+    /// - `view` Projection requested for this pinned observation.
+    ///
+    /// Returns whether the view can be drawn without exposing uncaptured data.
+    pub fn supports(&self, view: super::super::view::View) -> bool {
+        let sprites = self.sprites();
+        sprites.region == view.region
+            && sprites.capture.unwrap_or_else(|| super::super::view::Capture::logical(sprites.camera))
+                .contains(view.capture())
+    }
+
     /// Force an omitted role on the device path to test the audit's detection.
     ///
     /// - `role` HUD role to omit.

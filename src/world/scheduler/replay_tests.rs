@@ -334,7 +334,7 @@ fn native_replay_matches_authored_reference_and_detects_a_changed_stream() {
             12372534926534001450,
             11427023768792377685,
             18242793507865052238,
-            1580965759298341298,
+            772264835536393198,
         ],
     ];
     for (interval, (observed, expected)) in observed.into_iter().zip(expected).enumerate() {

@@ -64,7 +64,7 @@ impl MissionFrames {
         world.camera_effects.observe_origin((camera.x, camera.y));
         let mut visited = Vec::new();
         self.prepare(assets, world, camera, control, navigation.point(), credits,
-            None, navigation.relative_grid(), tick, Some(&mut visited));
+            None, navigation.relative_grid(), tick, Some(&mut visited), navigation.relative());
         world.advance_visited_field_effects(&visited);
     }
 

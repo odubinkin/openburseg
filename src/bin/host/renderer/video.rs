@@ -30,7 +30,7 @@ impl Renderer {
         self.display = next;
         self.display.extended &= self.backend == Backend::Macroquad;
         if !self.display.extended {
-            self.view = None;
+            self.preferences = None;
         }
         SETTINGS.set(Settings {
             linear: next.linear,

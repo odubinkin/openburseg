@@ -102,8 +102,10 @@ build time. Extended starts at the same scale as a fitted 320 × 224 picture.
 The limiting window axis determines the maximum. At minimum zoom, the playable map spans the longer window axis. The wheel and **+** and **−** keys change coverage around the displayed center. Both endpoints follow the current window.
 The logical camera, including its 11 by 8 script checks, stays unchanged.
 An arrival outside that logical viewport may be visible in the extra area
-when shroud permits. Resize immediately reprojects the retained observation.
-Newly exposed areas can remain black until the next publication.
+when shroud permits. A resize or zoom reprojects the retained observation
+when its captured terrain and sprites cover the new view. A larger request
+holds the last complete picture until a publication covers it. Pointer hits
+use the view that was displayed.
 
 ## Display controls
 

@@ -133,6 +133,8 @@ struct Host {
     selection: usize,
     /// Mouse command latched until a logical input pass can consume it.
     pending_mouse: Option<Input>,
+    /// Radar jump latched against the last displayed view until the next tick.
+    pending_radar: Option<(i32, i32)>,
     /// Controller action bits queued for the next gameplay observation.
     gameplay_edges: u8,
     /// Retained and pending picture state for the battlefield.
@@ -295,8 +297,8 @@ async fn start(
     let renderer = {
         let mut renderer = renderer;
         renderer.configure(settings.graphics(renderer.graphics()));
-        renderer.refit(camera, simulation.world().map.region, 0.);
-        sprite_frames.request_view(renderer.view);
+        renderer.refit(simulation.world().map.region, 0.);
+        sprite_frames.request_view(renderer.preferences);
         renderer
     };
     sprite_frames.seed_mission_entry(
@@ -364,6 +366,7 @@ async fn start(
         sprite_frames,
         gameplay_edges,
         pending_mouse,
+        pending_radar: None,
         selection,
         tick,
         clock,

@@ -170,6 +170,7 @@ fn native_radar_frame_publication_retains_geometry_across_image_changes() {
                     nav.relative_grid(),
                     tick,
                     None,
+                    false,
                 );
                 let published = frames.published().unwrap().clone();
                 assert_eq!(bank(frames.prepared().unwrap()), expected);
@@ -208,6 +209,7 @@ fn native_radar_frame_publication_retains_geometry_across_image_changes() {
                 nav.relative_grid(),
                 tick,
                 None,
+                false,
             );
             assert_ne!(geometry(&before), geometry(frames.prepared().unwrap()));
         }
@@ -261,6 +263,7 @@ fn native_cursor_frame_publication_uses_independent_image_observations() {
         nav.relative_grid(),
         1,
         None,
+        false,
     );
     let prepared = frames.prepared().unwrap().clone();
     assert_eq!(prepared.cursor_banks(), original.cursor_banks());
@@ -318,6 +321,7 @@ fn native_frame_publication_retains_input_tail_hud() {
         nav.relative_grid(),
         1,
         None,
+        false,
     );
     assert!(!has_primary(frames.prepared().unwrap()));
     frames.refresh_hud(&assets, &world, &selected);
@@ -335,6 +339,7 @@ fn native_frame_publication_retains_input_tail_hud() {
         nav.relative_grid(),
         2,
         None,
+        false,
     );
     assert!(has_primary(frames.prepared().unwrap()));
     assert!(!has_primary(frames.published().unwrap()));
@@ -355,6 +360,7 @@ fn native_frame_publication_retains_input_tail_hud() {
         nav.relative_grid(),
         3,
         None,
+        false,
     );
     assert!(!has_primary(frames.prepared().unwrap()));
     assert!(has_primary(frames.published().unwrap()));
@@ -450,6 +456,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         next_nav.relative_grid(),
         1,
         None,
+        false,
     );
     let prepared = frames.prepared().unwrap().clone();
     assert_eq!(prepared.tick, 1);
@@ -477,6 +484,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         next_nav.relative_grid(),
         1,
         None,
+        false,
     );
     assert_eq!(
         frames, stable,
@@ -511,6 +519,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         next_nav.relative_grid(),
         2,
         None,
+        false,
     );
     let second = frames.prepared().unwrap().clone();
     frames.publish_prepared(&assets, &world, 2000);
@@ -525,6 +534,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         next_nav.relative_grid(),
         3,
         None,
+        false,
     );
     assert_eq!(frames.published(), Some(&second));
     assert_eq!(frames.prepared().unwrap().tick, 3);
@@ -617,6 +627,9 @@ fn frigate_raster_uses_the_image_bank_saved_with_the_sprite_snapshot() {
     let mut snapshot = SpriteFrameSnapshot {
         region: world.map.region,
         placement: None,
+        placement_mode: false,
+        relative_cursor: None,
+        capture: None,
         tick: 12,
         camera,
         pieces: vec![FramePiece {

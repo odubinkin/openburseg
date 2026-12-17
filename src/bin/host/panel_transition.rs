@@ -97,8 +97,8 @@ impl Host {
     /// Request the current window and settings before capturing a modal return.
     #[cfg(not(test))]
     pub(super) fn refit_battlefield(&mut self) {
-        self.renderer.refit(self.camera, self.simulation.world().map.region, 0.);
-        self.sprite_frames.request_view(self.renderer.view);
+        self.renderer.refit(self.simulation.world().map.region, 0.);
+        self.sprite_frames.request_view(self.renderer.preferences);
     }
 
     /// Prepare and publish the restored battlefield within this host frame.
@@ -288,6 +288,7 @@ impl Host {
             self.panel_clock.clear();
             self.gameplay_edges = 0;
             self.pending_mouse = None;
+            self.pending_radar = None;
             self.ordinary_edges = 0;
             self.ordinary_pointer = None;
             self.ordinary_mouse = view.mouse;

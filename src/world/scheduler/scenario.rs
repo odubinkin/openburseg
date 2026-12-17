@@ -55,6 +55,20 @@ impl Scenario {
     ///
     /// Returns a fresh scenario before the first observation.
     pub fn new(assets: &GameAssets, direct_entry: bool) -> Self {
+        Self::with_view(assets, direct_entry, None)
+    }
+
+    /// Seed a workload with a requested view on its first publication.
+    /// - `assets` Authored mission resources.
+    /// - `direct_entry` Include camera scrolling and campaign reload.
+    /// - `view` Optional camera-independent display settings.
+    ///
+    /// Returns a seeded workload before the first scheduler observation.
+    pub fn with_view(
+        assets: &GameAssets,
+        direct_entry: bool,
+        view: Option<crate::presentation::live::view::ViewPreferences>,
+    ) -> Self {
         let seed = GameRandom::new([0, 6, 0]);
         let mut simulation = if direct_entry {
             MissionSimulation::load_scenario(assets, House::Atreides, 5, seed).unwrap()
@@ -68,6 +82,7 @@ impl Scenario {
         let control = Control::default();
         let navigation = Navigation::new((64, 64));
         let mut frames = MissionFrames::default();
+        frames.request_view(view);
         frames.seed_battlefield(
             assets,
             simulation.world(),
@@ -91,7 +106,7 @@ impl Scenario {
     ///
     /// - `view` Projection for upcoming observations.
     pub fn request_view(&mut self,view:crate::presentation::live::view::View){
-        self.frames.request_view(Some(view));
+        self.frames.request_view(Some(crate::presentation::live::view::ViewPreferences::for_extended(view)));
     }
 
     /// Advance once and expose a single immutable observation to all renderers.
@@ -157,6 +172,7 @@ impl Scenario {
             self.simulation.world.mission.conditions.ending_flags = 0;
             self.camera = Camera::new(self.simulation.world());
             self.control = Control::default();
+            self.frames = self.frames.reload_mission();
             self.frames.seed_battlefield(
                 assets,
                 self.simulation.world(),

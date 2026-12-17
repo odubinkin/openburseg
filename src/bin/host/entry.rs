@@ -57,6 +57,7 @@ impl Host {
                 self.entry_clock.clear();
                 self.gameplay_edges = 0;
                 self.pending_mouse = None;
+                self.pending_radar = None;
                 self.navigation.reset_buttons(gameplay_actions(false));
             }
             let game_cursor = !loading
@@ -116,6 +117,7 @@ impl Host {
             self.sprite_frames = live::MissionFrames::default();
             self.gameplay_edges = 0;
             self.pending_mouse = None;
+            self.pending_radar = None;
             self.selection = 0;
             self.tick = 0;
             self.halted = false;

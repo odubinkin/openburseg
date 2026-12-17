@@ -48,9 +48,18 @@ pub(super) struct Renderer {
     /// Coverage and relative scales retained across viewport changes.
     #[cfg(not(test))]
     display: openburseg::pause::Graphics,
-    /// Projection shared by picking and the next device presentation.
+    /// Projection of the last complete battlefield drawn to the window.
     #[cfg(not(test))]
     pub(super) view: Option<openburseg::presentation::live::view::View>,
+    /// Display settings requested for the next complete scene.
+    #[cfg(not(test))]
+    pub(super) preferences: Option<openburseg::presentation::live::view::ViewPreferences>,
+    /// The pinned publication seen by the user.
+    #[cfg(not(test))]
+    pub(super) presented: Option<openburseg::presentation::live::scene::Scene>,
+    /// Last Classic window fit, including the letterbox seen by the player.
+    #[cfg(not(test))]
+    pub(super) classic_fit: Option<super::FrameView>,
     /// Last visible hotspot while panel input is suspended.
     #[cfg(not(test))]
     cursor: Option<macroquad::prelude::Vec2>,
@@ -110,6 +119,9 @@ impl Renderer {
         #[cfg(not(test))]
         {
             self.gpu = None;
+            self.presented = None;
+            self.classic_fit = None;
+            self.view = None;
             self.cursor = None;
             self.filter = Default::default();
         }
@@ -117,24 +129,24 @@ impl Renderer {
 
     /// Recompute coverage without consuming wheel input during modal transitions.
     ///
-    /// - `camera` Logical camera of the displayed mission.
     /// - `region` Playable world bounds.
     /// - `delta` Zoom input, zero during transitions.
     #[cfg(not(test))]
     pub(super) fn refit(
         &mut self,
-        camera: openburseg::presentation::live::Camera,
         region: openburseg::mission::Region,
         delta: f32,
     ) {
         use macroquad::prelude::*;
-        self.view = projection(
+        if screen_width() <= 0. || screen_height() <= 0. {
+            return;
+        }
+        self.preferences = projection(
             &mut self.display,
             &mut self.wheel,
             delta,
             (screen_width().into(), screen_height().into()),
             screen_dpi_scale().into(),
-            camera,
             region,
         );
     }
@@ -142,13 +154,11 @@ impl Renderer {
     /// Sample wheel and keyboard zoom and map the pointer for edge scrolling.
     ///
     /// - `frame` Window sample before gameplay.
-    /// - `camera` Displayed logical camera.
     /// - `region` Current playable map.
     #[cfg(not(test))]
     pub(super) fn layout(
         &mut self,
         frame: &mut super::FrameView,
-        camera: openburseg::presentation::live::Camera,
         region: openburseg::mission::Region,
     ) {
         use macroquad::prelude::*;
@@ -161,7 +171,7 @@ impl Renderer {
         } else {
             mouse_wheel().1
         };
-        self.refit(camera, region, delta);
+        self.refit(region, delta);
         if let Some(view) = self.view {
             frame.mouse = frame.window_mouse.and_then(|p| {
                 view.world((p.x.into(), p.y.into()))?;
@@ -196,22 +206,24 @@ impl Renderer {
                 Some(current) => current
                     .scene(self.generation)
                     .map_err(|_| "no complete publication")?,
-                None => self
-                    .gpu
-                    .as_ref()
-                    .and_then(|gpu| gpu.last.clone())
-                    .ok_or("no outgoing scene")?,
+                None => self.presented.clone().ok_or("no outgoing scene")?,
             };
+            let last = self.presented.as_ref().map(|last| (last, self.view));
+            let (scene, view) = complete_observation(scene, self.preferences, last)
+                .ok_or("no complete Extended observation")?;
             if self.gpu.is_none() {
                 self.gpu = Some(battle::Battle::new(assets)?);
             }
             let gpu = self.gpu.as_mut().unwrap();
-            gpu.configure_display(self.view, filter::SETTINGS.get())?;
-            if steps == 0 {
-                gpu.render(assets, &scene)
+            gpu.configure_display(view, filter::SETTINGS.get())?;
+            let draws = if steps == 0 {
+                gpu.render(assets, &scene)?
             } else {
-                gpu.render_faded(assets, &scene, steps)
-            }
+                gpu.render_faded(assets, &scene, steps)?
+            };
+            self.view = view;
+            self.presented = Some(scene);
+            Ok(draws)
         })();
         if let Err(reason) = result {
             eprintln!("OpenBurseg: switching to Software Classic ({reason})");
@@ -271,14 +283,17 @@ impl Renderer {
         frames: Option<&MissionFrames>,
         steps: u8,
     ) -> bool {
-        if self.view.is_none()
-            || (frames.is_none() && self.gpu.as_ref().and_then(|g| g.last.as_ref()).is_none())
+        if (self.view.is_none() && self.preferences.is_none())
+            || (frames.is_none() && self.presented.is_none())
         {
             return false;
         }
         let Some(color) = self.native(assets, frames, steps) else {
             return false;
         };
+        if self.view.is_none() {
+            return false;
+        }
         self.present_extended(&color, self.cursor);
         true
     }
@@ -310,7 +325,33 @@ impl Renderer {
         current: bool,
     ) -> Result<Option<Raster>> {
         let scene = frames.scene(self.generation)?;
-        self.software.paint(assets, &scene, current)
+        let raster = self.software.paint(assets, &scene, current)?;
+        #[cfg(not(test))]
+        {
+            self.view = None;
+            self.presented = Some(scene);
+        }
+        Ok(raster)
+    }
+}
+
+/// Choose the latest complete display observation for the requested geometry.
+/// - `scene` Newest published battlefield.
+/// - `requested` Window and view preferences.
+/// - `previous` The scene and projection the player last saw.
+///
+/// Returns a coherent scene and its corresponding view, or none before a first complete capture.
+fn complete_observation(
+    scene: openburseg::presentation::live::scene::Scene,
+    requested: Option<openburseg::presentation::live::view::ViewPreferences>,
+    previous: Option<(&openburseg::presentation::live::scene::Scene, Option<openburseg::presentation::live::view::View>)>,
+) -> Option<(openburseg::presentation::live::scene::Scene, Option<openburseg::presentation::live::view::View>)> {
+    let sprites = scene.sprites();
+    let view = requested.and_then(|p| p.project(sprites.camera, sprites.region));
+    if view.is_some_and(|view| !scene.supports(view)) {
+        previous.map(|(last, view)| (last.clone(), view))
+    } else {
+        Some((scene, view))
     }
 }
 
@@ -321,20 +362,18 @@ impl Renderer {
 /// - `delta` Vertical scroll for this observation.
 /// - `window` Window dimensions in points.
 /// - `dpi` Ratio of drawable pixels to points.
-/// - `camera` Published logical camera.
 /// - `region` Playable map bounds.
 ///
-/// Returns an Extended projection or no override for Classic.
+/// Returns camera-independent Extended preferences or no override for Classic.
 fn projection(
     display: &mut openburseg::pause::Graphics,
     pending: &mut f32,
     delta: f32,
     window: (f64, f64),
     dpi: f64,
-    camera: openburseg::presentation::live::Camera,
     region: openburseg::mission::Region,
-) -> Option<openburseg::presentation::live::view::View> {
-    use openburseg::presentation::live::view::{Mode, View};
+) -> Option<openburseg::presentation::live::view::ViewPreferences> {
+    use openburseg::presentation::live::view::{Mode, View, ViewPreferences};
     let classic = View::classic(window, dpi, false)?;
     let fit = View::map_fit(window, region).min(classic.scale);
     let at_fit = display.zoom == display.minimum_zoom;
@@ -362,19 +401,14 @@ fn projection(
     }
     let reference = classic.scale * dpi;
     let zoom = if display.zoom == display.minimum_zoom {
-        fit * dpi
+        0.
     } else {
         reference * (f64::from(display.zoom) / 100.)
     };
-    View::new(
-        window,
-        dpi,
-        camera,
-        region,
-        Mode::Extended(zoom),
-        false,
-        reference * (f64::from(display.ui) / 100.),
-    )
+    Some(ViewPreferences {
+        window, dpi, mode: Mode::Extended(zoom), integer: false,
+        ui: reference * (f64::from(display.ui) / 100.),
+    })
 }
 
 /// Verify default fit, fractional scroll, UI bounds and resize at both zoom limits.
@@ -398,7 +432,8 @@ fn adaptive_world_and_hud_scales() {
         ] {
             let classic = View::classic(window, dpi, false).unwrap();
             let mut project = |d: &mut Graphics, delta| {
-                projection(d, &mut pending, delta, window, dpi, camera, region).unwrap()
+                projection(d, &mut pending, delta, window, dpi, region).unwrap()
+                    .project(camera, region).unwrap()
             };
             let initial = project(&mut display, 120.);
             assert!((initial.scale - classic.scale).abs() < 1e-9);
@@ -430,4 +465,52 @@ fn adaptive_world_and_hud_scales() {
             assert_eq!(project(&mut display, 0.), initial);
         }
     }
+}
+
+#[test]
+fn a_resize_holds_the_previous_complete_projection_until_publication() {
+    use openburseg::{
+        mission::{House, Region},
+        presentation::live::{navigation::Navigation, view::{Mode, ViewPreferences}, Camera},
+        world::{control::Control, World},
+    };
+    let assets = openburseg::authored_host_assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let camera = Camera::new(&world);
+    let nav = Navigation::new((50, 60));
+    let control = Control::default();
+    let mut frames = MissionFrames::default();
+    let narrow = ViewPreferences {
+        window: (512., 352.), dpi: 1., mode: Mode::Extended(1.4), integer: false, ui: 1.,
+    };
+    let wide = ViewPreferences { window: (960., 672.), mode: Mode::Extended(1.), ..narrow };
+    frames.request_view(Some(narrow));
+    frames.seed_battlefield(&assets, &world, camera, &control, &nav, 0, 0);
+    let first = frames.scene(1).unwrap();
+    let view = narrow.project(camera, world.map.region).unwrap();
+    assert!(first.supports(view));
+    let held = complete_observation(first.clone(), Some(wide), Some((&first, Some(view)))).unwrap();
+    assert!(held.0.same(&first));
+    assert_eq!(held.1, Some(view));
+
+    frames.request_view(Some(wide));
+    let mut moved = camera;
+    moved.pan(world.map.region, 36, -10);
+    frames.prepare_observed_battlefield(&assets, &mut world, moved, &control, &nav, 0, 1);
+    assert!(frames.scene(1).unwrap().same(&first));
+    frames.observe_battlefield(&assets, &mut world, 0);
+    let second = frames.scene(1).unwrap();
+    let shown = complete_observation(second.clone(), Some(wide), Some((&first, Some(view)))).unwrap();
+    let next = shown.1.unwrap();
+    assert_eq!(next, wide.project(moved, world.map.region).unwrap());
+    assert!(shown.0.same(&second) && shown.0.supports(next));
+    assert!(!second.supports(wide.project(moved, Region::Centered).unwrap()));
+
+    let mut restored = frames.reload_mission();
+    world.map.region = Region::Centered;
+    let center = Camera { x: 720, y: 760 };
+    restored.seed_mission_entry(&assets, &world, center, &nav, 0, 0);
+    let first_restored = restored.scene(2).unwrap();
+    assert!(first_restored.supports(wide.project(center, Region::Centered).unwrap()));
+    assert!(!first_restored.same(&second));
 }

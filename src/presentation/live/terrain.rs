@@ -1,5 +1,5 @@
 //! Current terrain cells and image-bank phases captured at publication.
-use super::{Camera, Raster, HEIGHT, WIDTH};
+use super::{Camera, Raster};
 use crate::{
     assets::{GameAssets, Result},
     battlefield::{Atlas, BattlefieldAssets, TileChunk, TileRef, TILE_BYTES},
@@ -14,6 +14,7 @@ pub(super) const OWNER_MARKER_RADAR_TILE: u16 = 1727;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::presentation::live::{HEIGHT, WIDTH};
 
     #[test]
     fn a_shrouded_world_pixel_keeps_its_color_and_priority_across_every_classic_edge() {
@@ -350,20 +351,8 @@ impl TerrainSnapshot {
         camera: Camera,
         expanded: Option<super::view::Capture>,
     ) -> Self {
-        let logical = super::view::Capture {
-            start: (camera.x, camera.y),
-            end: (camera.x + WIDTH as i32, camera.y + HEIGHT as i32),
-        };
-        let capture = expanded.map_or(logical, |requested| super::view::Capture {
-            start: (
-                logical.start.0.min(requested.start.0),
-                logical.start.1.min(requested.start.1),
-            ),
-            end: (
-                logical.end.0.max(requested.end.0),
-                logical.end.1.max(requested.end.1),
-            ),
-        });
+        let logical = super::view::Capture::logical(camera);
+        let capture = expanded.map_or(logical, |requested| logical.union(requested));
         let first = |p: i32| p.clamp(0, SIDE as i32 * 32) as usize / 32;
         let last = |p: i32| (p.clamp(0, SIDE as i32 * 32) as usize).div_ceil(32);
         let (x0, y0) = (first(capture.start.0), first(capture.start.1));
