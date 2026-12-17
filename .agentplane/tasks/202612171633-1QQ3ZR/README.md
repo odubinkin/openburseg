@@ -1,10 +1,11 @@
 ---
 id: "202612171633-1QQ3ZR"
 title: "Smooth gamepad zoom at render cadence"
-status: "DOING"
+result_summary: "Implemented smooth trigger zoom with fractional projection and terrain coverage."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "src/bin/host/renderer/zoom.rs"
   findings:
     - "Tests verify changes every frame at three rates, stable HUD and smooth tap completion. Wheel input retains its step accumulator."
-commit: null
+commit:
+  hash: "43a3d8de67aad57d4d0c3d661acb400e8dd8bb54"
+  message: "🎮 1QQ3ZR code: interpolate trigger zoom every frame and prepare outward coverage"
 comments:
   -
     author: "CODER"
     body: "Start: Implement continuous trigger zoom with fractional projection and frame-rate tests."
+  -
+    author: "CODER"
+    body: "Verified: Trigger travel is continuous across simulated frame rates and both target builds passed."
 events:
   -
     type: "status"
@@ -58,8 +64,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "57 tests passed including frame-by-frame zoom, limits and coverage. Both builds, source checks and whitespace checks passed."
+  -
+    type: "status"
+    at: "2026-12-17T16:37:00.310Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Trigger travel is continuous across simulated frame rates and both target builds passed."
 doc_version: 3
-doc_updated_at: "2026-12-17T16:36:55.350Z"
+doc_updated_at: "2026-12-17T16:37:00.311Z"
 doc_updated_by: "CODER"
 description: "Interpolate a short L2/R2 tap and continuously zoom on hold at the current sustained speed. Preserve keyboard and wheel behavior and test multiple render rates."
 sections:
