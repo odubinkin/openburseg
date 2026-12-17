@@ -1,10 +1,11 @@
 ---
 id: "202612170434-8F9PPJ"
 title: "Preserve Extended battlefield projection across building menus and handle Escape"
-status: "DOING"
+result_summary: "Preserved Extended building menu transitions, enabled Escape for production and Starport, and reduced wheel zoom sensitivity."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 14
+revision: 15
 origin:
   system: "manual"
 depends_on: []
@@ -39,7 +40,9 @@ quality_review:
     - "src/bin/host/tests/panel_returns.rs"
   findings:
     - "The projection is retained until the panel replaces it. Exit uses normal confirmation on both grids, including deferred input. Wheel and keyboard zoom increments are tested separately."
-commit: null
+commit:
+  hash: "b017e7d0e41c0e98066dbcf1213d5ba2f651de9c"
+  message: "🧩 8F9PPJ code: preserve Extended panel fades, handle Escape and halve wheel zoom steps"
 comments:
   -
     author: "CODER"
@@ -56,6 +59,9 @@ comments:
   -
     author: "CODER"
     body: "Start: correct the local regression check and continue the approved building menu changes."
+  -
+    author: "CODER"
+    body: "Verified: Extended fades preserve the visible battlefield, Escape closes building panels, and smaller wheel increments retain menu precision."
 events:
   -
     type: "status"
@@ -98,8 +104,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified retained Extended geometry and fades, Escape through the exit card and reduced wheel steps with host tests, desktop, WebGL and public provenance."
+  -
+    type: "status"
+    at: "2026-12-17T04:41:37.246Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Extended fades preserve the visible battlefield, Escape closes building panels, and smaller wheel increments retain menu precision."
 doc_version: 3
-doc_updated_at: "2026-12-17T04:41:22.896Z"
+doc_updated_at: "2026-12-17T04:41:37.247Z"
 doc_updated_by: "CODER"
 description: "Keep the Extended world projection during production and Starport transitions and route Escape through normal exit handling. Validate with synthetic GPU and host tests without embedding game data."
 sections:
