@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171647-CWWSZ0",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T16:51:05.673Z",
+  "verdict": "pass",
+  "summary": "Selected units retain focus and the original order target through incidental movement.",
+  "evaluated_sha": "68011c3531da5d9c109ec8bab7f45252475e8dda",
+  "blueprint_digest": "3266efaebcb901b5c30f85b9f68cc0f0c8920c0d3a3a8978305ec8c169e5d4f2",
+  "findings": [
+    "Preview and release use shared gesture thresholds. Tests cover target changes, continued movement and cancellation."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171647-CWWSZ0/README.md",
+    "src/bin/host/tests/pointer.rs",
+    "src/bin/host/mouse.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Input was simulated."
+  ]
+}
