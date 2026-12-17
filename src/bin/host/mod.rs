@@ -190,10 +190,10 @@ impl FrameView {
     /// Returns the letterboxed viewport and its pointer coordinates.
     fn from_window(width: f32, height: f32, mx: f32, my: f32) -> Self {
         #[cfg(test)]
-        let (dpi, integer) = (1., false);
+        let dpi = 1.;
         #[cfg(not(test))]
-        let (dpi, integer) = (screen_dpi_scale().into(), renderer::filter::SETTINGS.get().integer);
-        let fit = live::view::View::classic((width.into(), height.into()), dpi, integer);
+        let dpi = screen_dpi_scale().into();
+        let fit = live::view::View::classic((width.into(), height.into()), dpi, false);
         let (left, top, scale) = fit.map_or((0., 0., 0.), |v| {
             (v.offset.0 as f32, v.offset.1 as f32, v.scale as f32)
         });

@@ -68,7 +68,7 @@ for every sampled picture, including each Graphics option. Readback is test-only
 
 To start in Classic on desktop or WASM, set `OPENBURSEG_VIEW=classic` at
 build time. Extended starts at the same scale as a fitted 320 × 224 picture.
-The limiting window axis determines the maximum. At minimum zoom, the playable map spans the longer window axis. The wheel and **+** and **−** keys change coverage around the displayed center. Both endpoints follow the current window and pixel alignment.
+The limiting window axis determines the maximum. At minimum zoom, the playable map spans the longer window axis. The wheel and **+** and **−** keys change coverage around the displayed center. Both endpoints follow the current window.
 The logical camera, including its 11 by 8 script checks, stays unchanged.
 An arrival outside that logical viewport may be visible in the extra area
 when shroud permits. Resize immediately reprojects the retained observation.
@@ -90,9 +90,9 @@ status pieces consume hits before the world. Reset restores Extended with both s
 
 ## Output sampling
 
-Pixel alignment snaps Classic scale in drawable pixels and permits fractional
-downscaling on smaller windows. Sampling selects nearest (default) or linear on
-the final color image. Effects operate once before fit on Classic including HUD,
+Fit scales the Classic picture to the limiting window axis, including
+fractional scaling. Sampling selects nearest (default) or linear on the
+final color image. Effects operate once before fit on Classic including HUD,
 or before the separate HUD pass in Extended. No optional CPU library is used.
 
 The optional pass uses clamped source neighbors, opaque 8-bit RGB and a single
@@ -104,8 +104,7 @@ then attenuates two channels by three quarters on each column, cycling the
 bright channel from red at the left edge. Each attenuation rounds down.
 These discrete kernels use no external tables. The audit requires zero error
 against synthetic byte results, including repeated colors and edges.
-Extents above 4096 per side or failed shaders bypass the effect and restore
-nearest sampling. Select Off to avoid the additional target.
+Extents above 4096 per side or failed shaders bypass the effect for that target while keeping the selected effect and sampling. Select Off to avoid the additional target.
 
 ## Refactoring 03 review
 
@@ -173,8 +172,7 @@ are available. Extended is now the default. Set `OPENBURSEG_RENDERER=software`
 at build time for the explicit reference and `OPENBURSEG_RENDERER=macroquad`
 for a native cold start. The pause menu adjusts coverage and output
 settings only. Software is reserved for diagnostic builds, tests and recovery.
-When the native backend is unavailable, Graphics keeps alignment, sampling
-and reset available and discards focus on unavailable controls.
+When the native backend is unavailable, Graphics keeps sampling and reset available and discards focus on unavailable controls.
 
 The diagnostic driver injects one-shot shader, allocation and context
 failures at device boundaries and checks invalid extents. It rebuilds device

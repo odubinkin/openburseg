@@ -25,8 +25,6 @@ pub struct Graphics {
     pub minimum_zoom: u8,
     /// HUD size as a percentage of the current Classic fit.
     pub ui: u8,
-    /// Snap to whole drawable pixels where possible.
-    pub integer: bool,
     /// Interpolate resolved colors.
     pub linear: bool,
     /// Active effect index.
@@ -43,7 +41,6 @@ impl Default for Graphics {
             zoom: 100,
             minimum_zoom: 0,
             ui: 100,
-            integer: false,
             linear: false,
             effect: 0,
             warning: None,
@@ -58,8 +55,6 @@ pub(crate) enum Row {
     View,
     /// Interface magnification.
     Interface,
-    /// Integer fit.
-    Alignment,
     /// Texture sampling.
     Sampling,
     /// Optional pass.
@@ -70,22 +65,16 @@ pub(crate) enum Row {
 use Item::Display;
 use Row::*;
 /// Shared focus and display order.
-pub(super) const ITEMS: [Item; 7] = [
+pub(super) const ITEMS: [Item; 6] = [
     Item::Back,
     Display(View),
     Display(Interface),
-    Display(Alignment),
     Display(Sampling),
     Display(Effect),
     Display(Reset),
 ];
 /// Available output controls when the world device has failed.
-pub(super) const RECOVERY: [Item; 4] = [
-    Item::Back,
-    Display(Alignment),
-    Display(Sampling),
-    Display(Reset),
-];
+pub(super) const RECOVERY: [Item; 3] = [Item::Back, Display(Sampling), Display(Reset)];
 impl Graphics {
     /// Resolve the text for an option.
     ///
@@ -99,10 +88,6 @@ impl Graphics {
                 if self.extended { "EXTENDED" } else { "CLASSIC" }.into(),
             ),
             Interface => ("UI SCALE", format!("{}%", self.ui)),
-            Alignment => (
-                "PIXEL ALIGNMENT",
-                if self.integer { "INTEGER" } else { "FIT" }.into(),
-            ),
             Sampling => (
                 "SAMPLING",
                 if self.linear { "LINEAR" } else { "NEAREST" }.into(),
@@ -121,7 +106,6 @@ impl Graphics {
             View if self.native => self.extended = !self.extended,
             View => {}
             Interface => self.ui = self.ui.saturating_add_signed(step * 5).clamp(50, 150),
-            Alignment => self.integer = !self.integer,
             Sampling => self.linear = !self.linear,
             Effect => {
                 self.effect = (self.effect as isize + step as isize)

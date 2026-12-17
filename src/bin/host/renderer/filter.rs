@@ -8,8 +8,6 @@ use std::cell::Cell;
 pub struct Settings {
     /// Filter only the final presentation texture.
     pub linear: bool,
-    /// Integer drawable scale where possible.
-    pub integer: bool,
     /// Index into the supported menu.
     pub mode: usize,
     /// Last failure visible in the display menu.
@@ -31,7 +29,12 @@ struct Pass {
 
 /// Reusable filter for one producer.
 #[derive(Default)]
-pub struct Chain(Option<Pass>);
+pub struct Chain {
+    /// Effect resources for the most recent supported source.
+    pass: Option<Pass>,
+    /// Last unsupported extent and effect, with the reason shown in Graphics.
+    failure: Option<((u32, u32, usize), &'static str)>,
+}
 
 /// Determine the output extent before allocating.
 ///
@@ -61,17 +64,27 @@ impl Chain {
     /// Returns the picture to draw at the final destination scale.
     pub fn apply(&mut self, source: &Texture2D, changed: bool) -> Texture2D {
         let mut settings = SETTINGS.get();
+        let key = (source.width() as u32, source.height() as u32, settings.mode);
         let output = if settings.mode == 0 {
-            self.0 = None;
+            *self = Self::default();
+            source.clone()
+        } else if self.failure.is_some_and(|(failed, _)| failed == key) {
             source.clone()
         } else {
-            match self.process(source, changed, settings.mode) {
-                Ok(image) => image,
+            let previous_failure = self.failure.take();
+            match self.process(source, changed, key) {
+                Ok(image) => {
+                    if previous_failure.is_some_and(|(_, reason)| settings.warning == Some(reason))
+                    {
+                        settings.warning = None;
+                        SETTINGS.set(settings);
+                    }
+                    image
+                }
                 Err(reason) => {
-                    self.0 = None;
+                    self.pass = None;
+                    self.failure = Some((key, reason));
                     settings.warning = Some(reason);
-                    settings.mode = 0;
-                    settings.linear = false;
                     SETTINGS.set(settings);
                     source.clone()
                 }
@@ -89,31 +102,30 @@ impl Chain {
     ///
     /// - `source` Input color.
     /// - `changed` Publication invalidation.
-    /// - `mode` Active effect.
+    /// - `key` Source width, height and selected effect.
     ///
     /// Returns the target or a recoverable failure.
     fn process(
         &mut self,
         source: &Texture2D,
         changed: bool,
-        mode: usize,
+        key: (u32, u32, usize),
     ) -> Result<Texture2D, &'static str> {
-        let (w, h) = (source.width() as u32, source.height() as u32);
-        let key = (w, h, mode);
-        let rebuild = self.0.as_ref().is_none_or(|p| p.key != key);
+        let (w, h, mode) = key;
+        let rebuild = self.pass.as_ref().is_none_or(|p| p.key != key);
         if rebuild {
-            self.0 = None;
+            self.pass = None;
             let out = extent((w, h), mode)?;
             let code = PROGRAM
                 .replace("SOURCE_SIZE", &format!("vec2({w}.0,{h}.0)"))
                 .replace("EFFECT", &format!("{mode}"));
-            self.0 = Some(Pass {
+            self.pass = Some(Pass {
                 key,
                 material: shader(&code, &[])?,
                 output: Surface::new(out)?,
             });
         }
-        let pass = self.0.as_ref().unwrap();
+        let pass = self.pass.as_ref().unwrap();
         let result = &pass.output.target.texture;
         if changed || rebuild {
             source.set_filter(FilterMode::Nearest);

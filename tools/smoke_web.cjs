@@ -348,9 +348,9 @@ const types = {
     await hoverSettingsRow(168); // Graphics
     await page.keyboard.press("Enter", {delay: 90});
     const reference = process.env.OPENBURSEG_RENDERER === "software";
-    await hoverSettingsRow(56); // View or reference alignment
+    await hoverSettingsRow(56); // View or reference sampling
     await page.keyboard.press("ArrowRight", {delay: 90});
-    await hoverSettingsRow(reference ? 72 : 120); // Sampling or Effect
+    await hoverSettingsRow(reference ? 56 : 104); // Sampling or Effect
     let previous = await observePicture();
     for (let i = 0; i < (reference ? 2 : 7); i++) {
       await page.keyboard.press("ArrowRight", {delay: 90});
@@ -358,7 +358,7 @@ const types = {
       assert.notEqual(current, previous, "graphics did not change");
       previous = current;
     }
-    await hoverSettingsRow(reference ? 88 : 136); // Reset display defaults
+    await hoverSettingsRow(reference ? 72 : 120); // Reset display defaults
     await page.keyboard.press("Enter", {delay: 90});
     await hoverSettingsRow(40); // Back
     await page.keyboard.press("Enter", {delay: 90});

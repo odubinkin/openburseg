@@ -10,7 +10,6 @@ impl Renderer {
         let settings = SETTINGS.get();
         Graphics {
             native: self.backend == Backend::Macroquad,
-            integer: settings.integer,
             linear: settings.linear,
             effect: settings.mode,
             warning: settings.warning,
@@ -24,6 +23,9 @@ impl Renderer {
         if next == self.graphics() {
             return;
         }
+        if next.effect != self.display.effect {
+            self.filter = Default::default();
+        }
         self.wheel = 0.;
         self.display = next;
         self.display.extended &= self.backend == Backend::Macroquad;
@@ -31,7 +33,6 @@ impl Renderer {
             self.view = None;
         }
         SETTINGS.set(Settings {
-            integer: next.integer,
             linear: next.linear,
             mode: next.effect,
             warning: next.warning,

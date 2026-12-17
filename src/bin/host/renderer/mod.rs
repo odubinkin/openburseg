@@ -128,7 +128,6 @@ impl Renderer {
         delta: f32,
     ) {
         use macroquad::prelude::*;
-        self.display.integer = filter::SETTINGS.get().integer;
         self.view = projection(
             &mut self.display,
             &mut self.wheel,
@@ -333,7 +332,7 @@ fn projection(
     region: openburseg::mission::Region,
 ) -> Option<openburseg::presentation::live::view::View> {
     use openburseg::presentation::live::view::{Mode, View};
-    let classic = View::classic(window, dpi, display.integer)?;
+    let classic = View::classic(window, dpi, false)?;
     let fit = View::map_fit(window, region).min(classic.scale);
     let at_fit = display.zoom == display.minimum_zoom;
     display.minimum_zoom = ((100. * fit / classic.scale).floor() as u8).min(99);
@@ -370,7 +369,7 @@ fn projection(
         camera,
         region,
         Mode::Extended(zoom),
-        display.integer,
+        false,
         reference * (f64::from(display.ui) / 100.),
     )
 }

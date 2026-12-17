@@ -620,7 +620,7 @@ fn graphics_uses_the_options_cursor_and_returns_without_resuming() {
     assert!(menu.graphics.native && menu.graphics.extended);
     choose(&mut menu, &mut sim, 1);
     assert!(!menu.graphics.extended);
-    assert_eq!(menu.items().count(), 7);
+    assert_eq!(menu.items().count(), 6);
     choose(&mut menu, &mut sim, 2);
     assert_eq!(menu.graphics.zoom, 100);
     assert_eq!(menu.graphics.label(graphics::Row::Interface).1, "105%");
@@ -628,18 +628,18 @@ fn graphics_uses_the_options_cursor_and_returns_without_resuming() {
     assert_eq!(menu.graphics.ui, 150);
     for _ in 0..24 { menu.graphics.adjust(graphics::Row::Interface, Key::Left); }
     assert_eq!(menu.graphics.ui, 50);
-    choose(&mut menu, &mut sim, 5);
+    choose(&mut menu, &mut sim, 4);
     assert_eq!(menu.graphics.effect, 1);
     menu.step(&assets, &mut sim, 4).unwrap();
     assert_eq!(menu.graphics.effect, 0);
-    choose(&mut menu, &mut sim, 6);
+    choose(&mut menu, &mut sim, 5);
     assert_eq!(menu.graphics, Graphics::default());
     assert_eq!((menu.graphics.zoom, menu.graphics.ui), (100, 100));
     menu.sync_graphics(&assets, Graphics { native: false, ..Graphics::default() });
     assert_eq!((menu.option,menu.cursor_y), (1,rows[1]));
-    assert_eq!(menu.items().count(),4);
+    assert_eq!(menu.items().count(),3);
     choose(&mut menu,&mut sim,1);
-    assert!(menu.graphics.integer && !menu.graphics.extended);
+    assert!(menu.graphics.linear && !menu.graphics.extended);
     assert_eq!(menu.step(&assets, &mut sim, 128).unwrap(), Outcome::Active);
     assert!(!menu.graphics_menu);
     assert_eq!(sim.sound_preferences(), preferences);

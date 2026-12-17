@@ -1,7 +1,7 @@
 //! Independent discrete reference for synthetic opaque images.
 use super::filter::*;
-use openburseg::pause::EFFECTS as MODES;
 use macroquad::prelude::*;
+use openburseg::pause::EFFECTS as MODES;
 /// Evaluate one output position from independent neighboring pixels.
 ///
 /// - `data` Synthetic opaque picture.
@@ -84,16 +84,11 @@ pub(super) fn run() {
     for linear in [true, false, true] {
         SETTINGS.set(Settings {
             linear,
-            integer: true,
             ..Default::default()
         });
-        let fit = openburseg::presentation::live::view::View::classic(
-            (1280., 720.),
-            1.,
-            SETTINGS.get().integer,
-        )
-        .unwrap();
-        assert_eq!(fit.offset, (160., 24.));
+        let fit =
+            openburseg::presentation::live::view::View::classic((1280., 720.), 1., false).unwrap();
+        assert_eq!(fit.extent(), (1029, 720));
         assert_eq!(fit.world(fit.offset), Some((0., 0.)));
         let picture = chain.apply(&pair, false);
         target.pass(None, || {
@@ -163,9 +158,29 @@ pub(super) fn run() {
         });
         chain.apply(&source, true);
         assert!(
-            SETTINGS.get().warning.is_some() && !SETTINGS.get().linear && SETTINGS.get().mode == 0
+            SETTINGS.get().warning.is_some()
+                && SETTINGS.get().linear
+                && SETTINGS.get().mode == usize::MAX
         );
     }
+    // A fixed-size pause picture can run Scale3x while a wide battlefield
+    // exceeds the target limit. Return to the same effect at a supported size.
+    let oversized = Texture2D::from_rgba8(1400, 1, &vec![0; 1400 * 4]);
+    let supported = Texture2D::from_rgba8(320, 224, &vec![0; 320 * 224 * 4]);
+    SETTINGS.set(Settings {
+        mode: 2,
+        linear: true,
+        ..Default::default()
+    });
+    assert_eq!(chain.apply(&supported, true).width(), 960.);
+    for _ in 0..2 {
+        assert_eq!(chain.apply(&oversized, true).width(), 1400.);
+        assert!(SETTINGS.get().warning.is_some());
+        assert!(SETTINGS.get().linear);
+        assert_eq!(SETTINGS.get().mode, 2);
+    }
+    assert_eq!(chain.apply(&supported, true).width(), 960.);
+    assert!(SETTINGS.get().warning.is_none());
     SETTINGS.set(Default::default());
     info!("audit effects exact, retention and fallback passed");
 }

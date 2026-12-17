@@ -90,11 +90,15 @@ pub(super) fn run(a: &GameAssets) {
         .step_with_pointer(a, &mut sim, 64, Some((48, 168)))
         .unwrap();
     assert!(options.graphics_menu);
-    for _ in 0..openburseg::pause::EFFECTS.len() {
+    for expected in 1..=openburseg::pause::EFFECTS.len() {
         options.step(a, &mut sim, 0).unwrap();
         options
-            .step_with_pointer(a, &mut sim, 64, Some((48, 136)))
+            .step_with_pointer(a, &mut sim, 64, Some((48, 104)))
             .unwrap();
+        assert_eq!(
+            options.graphics.effect,
+            expected % openburseg::pause::EFFECTS.len()
+        );
         pair(&|| p::pause::pause(a, &options, &sim).unwrap());
     }
     pair(&|| p::pause::house_choice(a, &HouseChooser::new(0)).unwrap());
