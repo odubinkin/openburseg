@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171000-0KJHTJ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T10:39:13.802Z",
+  "verdict": "pass",
+  "summary": "Reviewed separate selections, legacy migration, rounding, mask placement and graceful optional fallback.",
+  "evaluated_sha": "ab8abfa2766a6edceacd6f8d11c3f619cc7c3fe1",
+  "blueprint_digest": "352f45ea3940d7548c70d67f8243cf0aefcfbee29cc6255a3d319c952f6af79d",
+  "findings": [
+    "Whole-picture masks are drawable-aligned through pan, zoom, UI relocation and DPI changes. Aim and radar geometry remain separate and the existing fixed-screen Effect retains its selection."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171000-0KJHTJ/README.md",
+    "examples/render_audit/composition/display.rs",
+    "src/bin/host/settings.rs",
+    "docs/render-audit.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
