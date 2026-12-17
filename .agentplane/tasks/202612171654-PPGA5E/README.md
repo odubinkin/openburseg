@@ -1,10 +1,11 @@
 ---
 id: "202612171654-PPGA5E"
 title: "Show the battlefield cursor until mouse box selection begins"
-status: "DOING"
+result_summary: "Restored the battlefield mouse cursor outside active selection boxes."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "src/bin/host/renderer/mod.rs"
   findings:
     - "Tests cover threshold, drag, cancellation and release without waiting for a simulation tick."
-commit: null
+commit:
+  hash: "8a494a39a1095fa22460eaea9c8c6fe3e5b9379c"
+  message: "🎮 PPGA5E code: show the mouse arrow only during battlefield box selection"
 comments:
   -
     author: "CODER"
     body: "Start: Restore battlefield cursor and synchronize arrow visibility with mouse rectangle selection."
+  -
+    author: "CODER"
+    body: "Verified: Mouse frame and selection arrow transitions passed host and presentation checks and both builds."
 events:
   -
     type: "status"
@@ -58,8 +64,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "148 tests passed across both suites, native and wasm builds passed, source and whitespace checks passed."
+  -
+    type: "status"
+    at: "2026-12-17T16:59:56.681Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Mouse frame and selection arrow transitions passed host and presentation checks and both builds."
 doc_version: 3
-doc_updated_at: "2026-12-17T16:59:50.797Z"
+doc_updated_at: "2026-12-17T16:59:56.682Z"
 doc_updated_by: "CODER"
 description: "Restore the game cursor for Modern mouse input in Classic and Extended, show the arrow during a real box drag and restore the cursor on release or cancellation."
 sections:
