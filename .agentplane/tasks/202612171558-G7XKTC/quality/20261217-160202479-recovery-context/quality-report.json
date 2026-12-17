@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171558-G7XKTC",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T16:02:02.479Z",
+  "verdict": "pass",
+  "summary": "Controls shows read-only guides and retains mouse options.",
+  "evaluated_sha": "7490d07d68a921cd569079bc7394b44b14bfd92e",
+  "blueprint_digest": "7614d0002d6d65359f5853d778b562c137373bd5db704884f818891a26b38835",
+  "findings": [
+    "Back is the only selectable reference row. Tests cover both entry points and unchanged mouse settings."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171558-G7XKTC/README.md",
+    "src/pause/tests.rs",
+    "src/presentation/pause.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
