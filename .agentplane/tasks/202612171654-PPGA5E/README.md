@@ -4,7 +4,7 @@ title: "Show the battlefield cursor until mouse box selection begins"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 6
 origin:
   system: "manual"
 depends_on: []
@@ -36,7 +36,7 @@ events:
     to: "DOING"
     note: "Start: Restore battlefield cursor and synchronize arrow visibility with mouse rectangle selection."
 doc_version: 3
-doc_updated_at: "2026-12-17T16:55:15.375Z"
+doc_updated_at: "2026-12-17T16:58:04.751Z"
 doc_updated_by: "CODER"
 description: "Restore the game cursor for Modern mouse input in Classic and Extended, show the arrow during a real box drag and restore the cursor on release or cancellation."
 sections:
@@ -52,7 +52,7 @@ sections:
     - git diff --check
   Verification: "Pending presentation and host checks."
   Rollback Plan: "Revert the mouse cursor implementation commit."
-  Findings: "Test the transition at frame boundaries without changing the click threshold."
+  Findings: "Initial host test compilation found a test module name collision. Qualify the host pointer helper and repeat the test suite."
 id_source: "generated"
 ---
 ## Summary
@@ -86,4 +86,4 @@ Revert the mouse cursor implementation commit.
 
 ## Findings
 
-Test the transition at frame boundaries without changing the click threshold.
+Initial host test compilation found a test module name collision. Qualify the host pointer helper and repeat the test suite.

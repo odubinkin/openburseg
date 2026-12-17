@@ -78,7 +78,7 @@ impl Host {
         #[cfg(test)]
         let frame = self.sprite_frames.published();
         let frame = frame?;
-        if view.radar_target(project, frame).is_some() {
+        if self.mouse_rectangle(view).is_some() || view.radar_target(project, frame).is_some() {
             return None;
         }
         if let Some((x, y)) = frame.relative_cursor {

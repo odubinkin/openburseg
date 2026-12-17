@@ -310,6 +310,20 @@ impl super::Host {
         steps: u8,
         texture_current: bool,
     ) -> Result<bool> {
+        // Classic draws its cursor into the picture. Apply the current gesture
+        // even on render-only frames that reuse the same simulation snapshot.
+        let selecting = source == BattlefieldSource::Playing && self.mouse_rectangle(frame).is_some();
+        let classic_cursor = |scene: Scene| {
+            if selecting || (source == BattlefieldSource::Playing
+                && scene.sprites().relative_cursor.is_none()
+                && !scene.sprites().placement_mode
+                && frame.classic_radar_target(scene.sprites()).is_some())
+            {
+                scene.without_cursor()
+            } else {
+                scene
+            }
+        };
         let pending = if source == BattlefieldSource::Retained {
             self.renderer.presented.clone()
         } else {
@@ -337,7 +351,7 @@ impl super::Host {
             } else {
                 steps
             };
-            let scene = shown;
+            let scene = if view.is_none() { classic_cursor(shown) } else { shown };
             match self.renderer.native(&self.assets, &scene, view, steps) {
                 Ok(color) => {
                     if scene.coverage_view() == self.renderer.preferences {
@@ -378,6 +392,7 @@ impl super::Host {
         } else {
             (scene, steps)
         };
+        let scene = classic_cursor(scene);
         let raster = self.renderer.software.paint_faded(&self.assets, &scene, texture_current, steps)?;
         if let Some(raster) = raster {
             frame.present(&self.texture, &raster);

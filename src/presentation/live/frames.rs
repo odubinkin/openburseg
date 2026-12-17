@@ -150,7 +150,7 @@ impl BattlefieldPaint {
 /// observed ticks between host paints without re-reading the later world.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct MissionFrames {
-    /// The host draws an arrow instead of the ordinary absolute cursor.
+    /// Show group markers when Modern battlefield controls are active.
     pub modern_mouse: bool,
     /// Mouse group captured for the next battlefield observation.
     mouse_group: Vec<UnitId>,
@@ -749,9 +749,6 @@ impl MissionFrames {
         }
         let commanding = matches!(control.selection, Some(Selection::Unit(id))
             if world.unit(id).is_some_and(|u| u.owner == world.mission.house && u.kind.id() != 6));
-        if self.modern_mouse && !commanding && !relative && relative_grid.is_none() && ceremony.is_none() {
-            descriptors.retain(|d| d.id != DescriptorId::Ui(UiRole::Cursor));
-        }
         let mut order = self.history.retained_order();
         prepare_mission_order(&descriptors, &mut order);
         let mut pass = self.history.begin(tick);

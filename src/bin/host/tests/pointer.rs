@@ -431,7 +431,7 @@ fn modern_mouse_selects_orders_and_cancels_in_both_hands() {
             ..Default::default()
         };
         for _ in 0..5 { observe(&mut host, center); }
-        assert_eq!(graphics::white_pointer_tip(), Some(center.mouse));
+        assert_eq!(graphics::white_pointer_tip(), None);
         observe(&mut host, graphics::Frame { buttons: primary, ..center });
         observe(&mut host, center);
         assert_eq!(host.control.selection, Some(Selection::Unit(id)));
@@ -751,4 +751,42 @@ fn slight_mouse_drift_across_a_tile_boundary_preserves_the_squad_order() {
     observe(&mut host, pressed);
     observe(&mut host, graphics::Frame { mouse: (181., 127.), ..frame });
     assert!(host.mouse.group.members().is_empty());
+}
+
+#[test]
+fn modern_mouse_switches_to_arrow_only_for_a_visible_box_on_render_only_frames() {
+    use live::view::{Mode, View};
+
+    let mut host = authored_mission();
+    let idle = graphics::Frame {
+        mouse: (128., 96.), window: (320., 224.), ..Default::default()
+    };
+    for _ in 0..5 { observe(&mut host, idle); }
+    let tick = host.simulation.tick();
+    let project = View::new((320., 224.), 1., host.camera, host.simulation.world().map.region,
+        Mode::Extended(0.75), false, 1.).unwrap();
+    let start = graphics::Frame { buttons: &[MouseButton::Left], elapsed: 0., ..idle };
+    let small = graphics::Frame { mouse: (130., 97.), ..start };
+    let drag = graphics::Frame { mouse: (174., 136.), ..start };
+    let release = graphics::Frame { buttons: &[], ..drag };
+    let cancel = graphics::Frame { buttons: &[MouseButton::Right], ..drag };
+    let check = |host: &mut Host, input: graphics::Frame, arrow: bool| {
+        observe(host, input);
+        let (x, y) = input.mouse;
+        let frame = FrameView::from_window(320., 224., x, y);
+        assert_eq!(host.extended_cursor(frame, project), (!arrow).then_some(vec2(x, y)));
+        assert_eq!(graphics::white_pointer_tip(), arrow.then_some(input.mouse));
+        let displayed = host.renderer.presented.as_ref().unwrap().sprites();
+        assert_eq!(crate::host::pointer::snapshot_cursor_visible(&host.assets, displayed), !arrow);
+        assert!(crate::host::pointer::snapshot_cursor_visible(&host.assets, host.sprite_frames.published().unwrap()));
+        assert_eq!(host.simulation.tick(), tick);
+    };
+    check(&mut host, start, false);
+    check(&mut host, small, false);
+    check(&mut host, drag, true);
+    check(&mut host, cancel, false);
+    check(&mut host, release, false);
+    check(&mut host, start, false);
+    check(&mut host, drag, true);
+    check(&mut host, release, false);
 }

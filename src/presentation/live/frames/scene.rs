@@ -90,9 +90,25 @@ impl Scene {
     /// Returns a separate synthetic test publication.
     #[cfg(feature = "test-support")]
     pub fn audit_without_role(&self, role: UiRole) -> Self {
-        let mut frame = (*self.frame).clone();
-        Arc::make_mut(&mut frame.sprites).pieces.retain(|p| p.id != DescriptorId::Ui(role));
-        Self { frame: Arc::new(frame), generation: self.generation }
+        self.clone().without_role(role)
+    }
+
+    /// Hide the baked Classic cursor while the host draws a free pointer.
+    /// Returns a display-only scene without changing the published observation.
+    pub fn without_cursor(self) -> Self {
+        self.without_role(UiRole::Cursor)
+    }
+
+    /// Remove one HUD role from the display copy.
+    /// - `role` Pieces to omit.
+    /// Returns the original scene when the role is already absent.
+    fn without_role(mut self, role: UiRole) -> Self {
+        let id = DescriptorId::Ui(role);
+        if self.sprites().pieces.iter().any(|piece| piece.id == id) {
+            let frame = Arc::make_mut(&mut self.frame);
+            Arc::make_mut(&mut frame.sprites).pieces.retain(|piece| piece.id != id);
+        }
+        self
     }
 
     /// Install authored diagnostic UI shapes while keeping the pinned world.

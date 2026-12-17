@@ -415,6 +415,15 @@ impl Host {
         None
     }
 
+    /// Use the same mouse drag threshold for the outline and the arrow.
+    /// - `view` Current window pointer sample.
+    /// Returns the battlefield anchor and window endpoint of a visible mouse box.
+    pub(super) fn mouse_rectangle(&self, view: FrameView) -> Option<(Point, Vec2)> {
+        let press = self.mouse.drag?;
+        let end = view.window_mouse?;
+        (self.modern_field() && press.rectangle(end)).then_some((press.start, end))
+    }
+
     /// Paint the selection box for an active gesture.
     ///
     /// - `view` Current pointer and Classic picture mapping.
@@ -439,9 +448,8 @@ impl Host {
             let end = self.gamepad_point(view, camera);
             let Some(start) = press.rectangle(end) else { return };
             (project(start), project(end))
-        } else if let (Some(press), Some(p)) = (self.mouse.drag, view.window_mouse) {
-            if !press.rectangle(p) { return; }
-            (project(press.start), (p.x.into(), p.y.into()))
+        } else if let Some((start, p)) = self.mouse_rectangle(view) {
+            (project(start), (p.x.into(), p.y.into()))
         } else {
             return;
         };
