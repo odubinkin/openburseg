@@ -50,7 +50,8 @@ fn the_idle_title_cold_restarts_after_the_authored_demonstration() {
         ..Default::default()
     };
     let destination = {
-        let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture));
+        let mut settings = Settings::default();
+        let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture, &mut settings));
         let (state, first) = graphics::step(task.as_mut(), frame);
         assert!(state.is_pending());
         let first = first.unwrap().pixels;

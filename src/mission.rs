@@ -163,6 +163,12 @@ impl Region {
     pub fn margin(self) -> u8 {
         ((64 - self.side()) / 2) as u8
     }
+    /// Radar map cell origin and number of image dots per cell.
+    ///
+    /// Returns the row origin in cells and the number of dots per cell.
+    pub(crate) fn radar_grid(self) -> (usize, usize) {
+        (usize::from(self.margin()), 64 / self.side())
+    }
     /// Scenario cells use a row stride of 64 even in the centered region.
     ///
     /// - `value` The value supplied for conversion or assignment.

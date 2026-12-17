@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171123-HMVH3S",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T11:35:58.735Z",
+  "verdict": "pass",
+  "summary": "The pause Graphics page previews both Extended settings on the current frame using the battlefield drawable mask.",
+  "evaluated_sha": "c767a36171fb93b586cf6909a5b2c03c475f4169",
+  "blueprint_digest": "0879bd6d888709df641a7d8aeba56901ff3d27fd3cd45531dead92e5934f2c73",
+  "findings": [
+    "The production route uses the post-input menu state and the retained screen preview stays scoped to Extended Graphics. The synthetic audits confirm both selectors, Off, Classic isolation, and menu re-entry."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171123-HMVH3S/README.md",
+    "c767a36171fb93b586cf6909a5b2c03c475f4169",
+    "Completed macOS and Chromium frame audits, release builds, and provenance check"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

@@ -12,6 +12,7 @@ mod camera_pass;
 mod panel_returns;
 mod pointer;
 mod screen_boundaries;
+mod settings_persistence;
 
 fn direct_mission() -> Host {
     let (assets, audio) = stock_graphics_with_silent_audio();
@@ -94,6 +95,11 @@ fn gameplay_settings_pause_the_actor_pass_and_resume_after_loading() {
     assert!(host.pause_menu.is_some());
     let frozen = host.simulation.tick();
     assert!(host.simulation.sound_preferences().music);
+    // The first row is Save. Enter Sound before toggling Music.
+    let sound = graphics::Frame { mouse: (144., 504.), keys: &[KeyCode::Enter], ..idle };
+    observe(&mut host, sound);
+    observe(&mut host, idle);
+    assert!(host.pause_menu.as_ref().unwrap().sound_menu);
     observe(
         &mut host,
         graphics::Frame {
@@ -105,6 +111,9 @@ fn gameplay_settings_pause_the_actor_pass_and_resume_after_loading() {
     observe(&mut host, idle);
     assert_eq!(host.simulation.tick(), frozen);
 
+    observe(&mut host, pause);
+    observe(&mut host, idle);
+    assert!(!host.pause_menu.as_ref().unwrap().sound_menu);
     observe(&mut host, pause);
     assert_prompt_visible_return(&mut host, frozen);
     assert!(host.pause_menu.is_none());
@@ -197,6 +206,10 @@ fn open_panel(host: &mut Host, id: BuildingId, origin: openburseg::mission::Cell
 #[test]
 #[ignore = "requires locally extracted market and battlefield graphics and a native audio device"]
 fn mouse_market_purchase_closes_starport_and_keeps_the_debit_after_the_reveal() {
+    check_market_return(false);
+}
+
+fn check_market_return(escape: bool) {
     use openburseg::{
         mission::{
             BuildingKind, Cell, FieldKind, HealthRatio, MissionDefinition, Setup, StructureMode,
@@ -249,6 +262,10 @@ fn mouse_market_purchase_closes_starport_and_keeps_the_debit_after_the_reveal() 
     let mut host = enter_directly(assets, simulation, audio);
     let frozen = open_panel(&mut host, id, origin);
     let before = host.simulation.world().houses[house.id()].credits;
+    if escape {
+        panel_returns::escape_market(&mut host, frozen, before);
+        return;
+    }
     let price = i32::from(host.simulation.world().starport.row(9).unwrap().price);
     let grid = host.simulation.world().starport_grid(&host.assets, id);
     let slot = grid.iter().position(|&product| product == 9).unwrap();
@@ -307,13 +324,13 @@ fn choosing_another_house_defers_mission_load_until_after_the_briefing() {
     }
     assert!(host.pause_menu.is_some());
     let frozen = host.simulation.tick();
-    for _ in 0..3 {
-        observe(&mut host, graphics::Frame { keys: &[KeyCode::Up], ..idle });
+    for _ in 0..4 {
+        observe(&mut host, graphics::Frame { keys: &[KeyCode::Down], ..idle });
         for _ in 0..8 {
             observe(&mut host, idle);
         }
     }
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 7);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 5);
     observe(&mut host, accept);
     observe(&mut host, idle);
     assert_eq!(
@@ -466,7 +483,7 @@ fn password_cancel_returns_to_settings_and_an_accepted_password_opens_its_briefi
     let frozen = host.simulation.tick();
     let open_password = |host: &mut Host| {
         assert_eq!(host.pause_menu.as_ref().unwrap().option, 1);
-        for option in 2..=5 {
+        for option in 2..=3 {
             observe(host, down);
             observe(host, idle);
             for _ in 0..32 {
@@ -621,7 +638,7 @@ fn battlefield_shake_consumes_observations_and_restores_the_camera() {
 
 #[test]
 #[ignore = "requires locally extracted mission and production graphics and a native audio device"]
-fn escape_leaves_a_suspended_product_panel_open_and_stops_halted_gameplay() {
+fn escape_closes_a_suspended_product_panel_and_stops_halted_gameplay() {
     let mut host = direct_mission();
     let yard = host
         .simulation
@@ -638,14 +655,6 @@ fn escape_leaves_a_suspended_product_panel_open_and_stops_halted_gameplay() {
     };
     assert!(!host.ordinary_panel.as_ref().unwrap().moving());
     observe(&mut host, escape);
-    assert_eq!(host.control.panel, Some(id));
-    observe(
-        &mut host,
-        graphics::Frame {
-            keys: &[KeyCode::Enter],
-            ..Default::default()
-        },
-    );
     assert!(host.control.panel.is_none());
     assert_eq!(host.simulation.tick(), frozen);
     for _ in 0..100 {
@@ -980,7 +989,7 @@ fn pause_exit_stops_the_frame_loop() {
     let mut task = pin!(host.step_frame());
     let input = graphics::Frame {
         keys: &[KeyCode::Enter],
-        mouse: (90.0, 168.0),
+        mouse: (90.0, 136.0),
         window: (320.0, 224.0),
         ..Default::default()
     };

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170352-KJFDA7",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T04:23:56.717Z",
+  "verdict": "pass",
+  "summary": "The Extended projection fixes and expanded regression checks pass on desktop and Chromium SwiftShader.",
+  "evaluated_sha": "10fc4781f0c5f77a0f7b85fe7f06b69f7db85ac0",
+  "blueprint_digest": "3ba372afb2e9a98dde6ea3a176681a8a059f63aaf632b638f31d26b889d425fe",
+  "findings": [
+    "Reviewed all eleven rendering blocks. The atlas covers sample ties, placement publishes its scoring cell, and the radar projects clipped coverage. Device and campaign coverage limits remain documented."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170352-KJFDA7/README.md",
+    "docs/render-audit.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

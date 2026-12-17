@@ -4,7 +4,6 @@ pub(super) mod hud;
 pub(super) use hud::{credit_tile, credit_tiles, credit_graphic, retained_hud_graphic, hud_descriptors};
 pub(super) mod radar;
 pub(super) use radar::{radar_animation_frame, radar_graphic, radar_descriptors};
-use radar::radar_descriptors_at;
 
 use super::projection::{DescriptorId, DescriptorOrder, Priority, PulseSpec, SpritePass, UiRole};
 use super::hud::HudBarHistory;
@@ -529,8 +528,8 @@ impl CeremonySprites<'_> {
 /// - `ceremony` The ceremony, if supplied.
 /// - `relative_grid` The relative grid, if supplied.
 /// - `pixels` Whether pixels applies to this operation.
+/// - `radar_pixels` Whether a standalone radar image is needed.
 /// - `history` The history, if supplied.
-/// - `radar_anchor` The radar anchor, if supplied.
 ///
 /// Returns the collection of mission descriptors.
 pub(super) fn mission_descriptors<'a>(
@@ -543,16 +542,12 @@ pub(super) fn mission_descriptors<'a>(
     ceremony: Option<CeremonySprites<'_>>,
     relative_grid: Option<Cell>,
     pixels: bool,
+    radar_pixels: bool,
     history: Option<HudBarHistory>,
-    radar_anchor: Option<Option<Point>>,
 ) -> Vec<WorldDescriptor<'a>> {
     let mut out = Vec::new();
     hud_descriptors(assets, world, control, credits, pixels, history, &mut out);
-    if let Some(anchor) = radar_anchor {
-        radar_descriptors_at(assets, world, anchor, pixels, &mut out);
-    } else {
-        radar_descriptors(assets, world, camera, cursor, pixels, &mut out);
-    }
+    radar_descriptors(assets, world, radar_pixels, &mut out);
     cursor_descriptors(
         assets,
         world,
@@ -674,13 +669,29 @@ pub(super) fn prepare_mission_order(
 /// - `pass` The pass to update.
 /// - `visited` The visited, if supplied.
 /// - `emit` The emit used by this operation.
-pub(super) fn project(
-    descriptors: &[WorldDescriptor<'_>],
+pub(super) fn project<'d, 'a>(
+    descriptors: &'d [WorldDescriptor<'a>],
     order: &mut DescriptorOrder<DescriptorId>,
     pass: &mut SpritePass,
-    mut visited: Option<&mut Vec<UnitId>>,
-    mut emit: impl FnMut(&WorldDescriptor<'_>, SpritePiece, Point),
+    visited: Option<&mut Vec<UnitId>>,
+    emit: impl FnMut(&'d WorldDescriptor<'a>, SpritePiece, Point),
 ) {
+    project_view(descriptors,order,pass,visited,None,emit)
+}
+
+/// Visit the admitted list once, advancing effects before view clipping.
+///
+/// - `descriptors` Complete descriptor sources.
+/// - `order` Retained ordering.
+/// - `pass` Timeline observation.
+/// - `visited` Optional body effect history.
+/// - `bounds` Additional clip relative to the Classic camera.
+/// - `emit` Accepted piece consumer.
+pub(super) fn project_view<'d, 'a>(
+    descriptors:&'d [WorldDescriptor<'a>],order:&mut DescriptorOrder<DescriptorId>,pass:&mut SpritePass,
+    mut visited:Option<&mut Vec<UnitId>>,bounds:Option<[i32;4]>,
+    mut emit:impl FnMut(&'d WorldDescriptor<'a>,SpritePiece,Point),
+){
     let keys: Vec<_> = descriptors.iter().map(|d| (d.id, d.priority)).collect();
     let by_id: BTreeMap<_, _> = descriptors.iter().map(|d| (d.id, d)).collect();
     let admitted = order.reconcile(&keys);
@@ -707,7 +718,7 @@ pub(super) fn project(
             }
         }
         for piece in &d.frame.pieces {
-            let Some(p) = piece.project_world(d.anchor, d.palette, d.flips) else {
+            let Some(p) = piece.project_in(d.anchor, d.palette, d.flips, bounds) else {
                 continue;
             };
             let xy = (d.anchor.0 + i32::from(p.x), d.anchor.1 + i32::from(p.y));

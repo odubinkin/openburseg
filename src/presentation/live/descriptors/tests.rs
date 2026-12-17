@@ -42,7 +42,7 @@ fn projection_omits_body_cursor_and_effect_frames_missing_from_the_current_bank(
     let id = DescriptorId::Effect(effect.id, effect.frame_index);
     let contains_effect = |assets: &GameAssets| {
         mission_descriptors(
-            assets, &world, camera, &control, pointer, 0, None, None, false, None, None,
+            assets, &world, camera, &control, pointer, 0, None, None, false, false, None,
         )
         .iter()
         .any(|descriptor| descriptor.id == id)
@@ -249,22 +249,22 @@ fn crowded_projection_preserves_ui_priority_and_geometry_only_publication() {
     let mut traces = Vec::new();
     for pixels in [false, true] {
         let mut descriptors = mission_descriptors(
-            &assets, &world, camera, &control, cursor, 1000, None, None, pixels, None, None,
+            &assets, &world, camera, &control, cursor, 1000, None, None, pixels, pixels, None,
         );
         assert_eq!(
             descriptors
                 .iter()
                 .filter(|d| matches!(d.id, DescriptorId::Ui(_)))
                 .count(),
-            11
+            10
         );
-        let frame = &assets.live.radar_cursor_frame;
+        let frame = crate::test_fixtures::sprite_frame(1);
         // Render more descriptors than the original display admitted
         // while keeping the interface ahead of the effects.
         for i in 0..224 {
             descriptors.push(WorldDescriptor::new(
                 DescriptorId::Effect(10000 + i, 0),
-                frame,
+                &frame,
                 None,
                 (120, 80),
                 i as i32,
@@ -293,7 +293,7 @@ fn crowded_projection_preserves_ui_priority_and_geometry_only_publication() {
             .iter()
             .filter(|(id, _, _)| matches!(id, DescriptorId::Ui(_)))
             .count();
-        assert!((7..80).contains(&ui));
+        assert_eq!(ui, 6);
         assert!(!trace
             .iter()
             .any(|(id, _, _)| *id == DescriptorId::Ui(UiRole::Notice)));
@@ -391,7 +391,6 @@ fn native_visual_radar_quadrants_are_actual_sprite_pixels() {
     for house in [House::Atreides, House::Harkonnen, House::Ordos] {
         let mut world = World::from_assets(&assets, house, 1).unwrap();
         world.set_radar_enabled(true);
-        let camera = Camera::new(&world);
         for animated in [false, true] {
             if animated {
                 world.radar_active = false;
@@ -408,11 +407,12 @@ fn native_visual_radar_quadrants_are_actual_sprite_pixels() {
                 phases: [None; 2],
             };
             let mut descriptors = Vec::new();
-            radar_descriptors(&assets, &world, camera, (-1, -1), true, &mut descriptors);
+            radar_descriptors(&assets, &world, true, &mut descriptors);
             p.paint_descriptors(
                 &descriptors,
                 &mut DescriptorOrder::default(),
                 &mut SpritePass::default(),
+                None,
             );
             let bank = if animated {
                 assets.radar.palettes[house.id()]

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170718-BN1SEF",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T08:30:24.045Z",
+  "verdict": "pass",
+  "summary": "The authored matrix exercises the retained publication in both regions and catches a fractional HUD boundary defect.",
+  "evaluated_sha": "9f5d80442466598c7736f6d3fdf8201d5c557086",
+  "blueprint_digest": "83b74e87c84c06b97f8eff09a29e3175f40edaa88275d0f1f8dc1e53541e3d4d",
+  "findings": [
+    "Checked lifetime and occurrence gates, synthesized inputs, exact Classic readback and independent Extended comparison."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170718-BN1SEF/README.md",
+    "docs/render-audit.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

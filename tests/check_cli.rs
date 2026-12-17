@@ -29,8 +29,7 @@ fn stock_assets() -> PathBuf {
 
 #[test]
 #[cfg(all(target_os = "macos", feature = "graphical"))]
-#[ignore = "requires a graphical macOS session"]
-fn native_graphical_entry_reports_missing_assets_and_returns() {
+fn native_graphical_entry_rejects_missing_assets_before_opening_the_window() {
     use std::{
         process::Stdio,
         thread,
@@ -55,7 +54,7 @@ fn native_graphical_entry_reports_missing_assets_and_returns() {
     }
     let output = child.wait_with_output().unwrap();
     let error = String::from_utf8(output.stderr).unwrap();
-    assert!(output.status.success(), "{error}");
+    assert_eq!(output.status.code(), Some(1), "{error}");
     assert!(error.contains("OpenBurseg: missing asset"), "{error}");
     assert!(error.contains("asset-format.txt"), "{error}");
 }

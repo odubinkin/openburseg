@@ -127,7 +127,7 @@ fn impact_descriptors_select_the_neutral_or_owner_palette_from_the_effect_class(
         None,
         None,
         false,
-        None,
+        false,
         None,
     );
     for (effect, palette) in [(1, 0), (3, 3)] {

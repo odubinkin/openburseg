@@ -18,7 +18,7 @@ fn pixel_reference(assets: &GameAssets, terrain: &TerrainSnapshot) -> (Raster, V
             if !pattern.tile_is_painted(i) {
                 continue;
             }
-            let (ground, overlay) = pattern.metatiles(i);
+            let (ground, overlay) = (pattern.ground, pattern.overlay);
             let (ground, over) = b.cell_patterns(ground, overlay).unwrap();
             let animated_sample = |tile: TileRef| {
                 let bytes = terrain
@@ -57,7 +57,7 @@ fn tiled_sampling_matches_the_pixel_reference_at_partial_viewport_boundaries() {
     };
     for elapsed in [1, 7, 12] {
         world.advance_visual_animations(&assets, elapsed);
-        let terrain = TerrainSnapshot::capture(&world, camera);
+        let terrain = TerrainSnapshot::capture(&assets, &world, camera);
         let (raster, priority) = pixel_reference(&assets, &terrain);
         let actual = terrain_snapshot_projection(&assets, &terrain).unwrap();
         assert!(actual.raster == raster, "tile scan changed raster pixels");

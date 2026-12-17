@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171000-V1AFRV",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T11:14:53.984Z",
+  "verdict": "pass",
+  "summary": "Final desktop and browser comparisons, physical wheel input, and independent recovery gates passed after correcting review findings.",
+  "evaluated_sha": "468cc6c90f44e0456077387d5f06b3bcacff3bb5",
+  "blueprint_digest": "a96f1a9991b9bc0fbd432ec4e28b594f317282809a6c60c29c6252ba37fe690e",
+  "findings": [
+    "The fixes kept the held mode and fade paired, filtered placement in the world, made WebGL Nearest sample explicitly and repaired manual diagnostic closeout. The normal menu workflow visibly applies each Extended filter on play."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171000-V1AFRV/README.md",
+    "docs/render-audit.md",
+    "examples/render_audit/composition.rs",
+    "examples/render_audit/qualification.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

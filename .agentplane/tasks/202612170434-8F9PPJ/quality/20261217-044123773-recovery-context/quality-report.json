@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170434-8F9PPJ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T04:41:23.773Z",
+  "verdict": "pass",
+  "summary": "The approved changes and the requested lower wheel sensitivity passed host and device checks.",
+  "evaluated_sha": "b017e7d0e41c0e98066dbcf1213d5ba2f651de9c",
+  "blueprint_digest": "1e73708e26b7f891e762549ec1c006c8523e190d373440f16ee96d615367336c",
+  "findings": [
+    "The projection is retained until the panel replaces it. Exit uses normal confirmation on both grids, including deferred input. Wheel and keyboard zoom increments are tested separately."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170434-8F9PPJ/README.md",
+    "examples/render_audit.rs",
+    "src/bin/host/tests/panel_returns.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

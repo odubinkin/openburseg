@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171000-KECQ3E",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T10:05:45.496Z",
+  "verdict": "pass",
+  "summary": "The synthetic fixture reproduces the reported asymmetry through the production decision and shows an outward hold independently of GPU cost.",
+  "evaluated_sha": "5975f450c8342d9467aec63e35f74653c87b3ff2",
+  "blueprint_digest": "27cbea06bf05b064479d4685fa4b96484cb0fa147ff9fef755fe0999881a59b4",
+  "findings": [
+    "Reviewed the extraction, exact publishing order and baseline timings. Both directed workloads completed on Apple M1. A separate task owns behavioral changes."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171000-KECQ3E/README.md",
+    "docs/render-audit.md",
+    "examples/render_audit/zoom.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

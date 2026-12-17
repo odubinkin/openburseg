@@ -17,7 +17,7 @@ fn native_visibility_contact_callbacks_preserve_source_order_and_gates() {
         owner_marker_stamps: BTreeMap::new(),
         pending_contacts: Vec::new(),
         replay_contacts: None,
-        terrain_display_changes: Vec::new(),
+        retired_terrain_writes: RetiredTerrainWrites,
         region: Region::Full,
         original_ground: vec![127; CELL_COUNT].into(),
         cells: vec![
@@ -80,7 +80,7 @@ fn native_terrain_impact_reveal_preserves_craters_and_refreshes_shroud_edges() {
         owner_marker_stamps: BTreeMap::new(),
         pending_contacts: Vec::new(),
         replay_contacts: None,
-        terrain_display_changes: Vec::new(),
+        retired_terrain_writes: RetiredTerrainWrites,
         region: Region::Full,
         original_ground: vec![127; CELL_COUNT].into(),
         cells: vec![
@@ -181,7 +181,7 @@ fn release_clears_only_the_owner_and_preserves_reservation_unless_forced() {
         owner_marker_stamps: BTreeMap::new(),
         pending_contacts: Vec::new(),
         replay_contacts: None,
-        terrain_display_changes: Vec::new(),
+        retired_terrain_writes: RetiredTerrainWrites,
         region: Region::Full,
         original_ground: vec![127; CELL_COUNT].into(),
         cells: vec![

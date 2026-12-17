@@ -120,20 +120,6 @@ impl Camera {
         let c = world.mission.initial_focus();
         (i32::from(c.x) * 32 - self.x, i32::from(c.y) * 32 - self.y)
     }
-    /// Source minimap cursor follows the continuous world-space pointer,
-    /// with its own full/compact projection rather than the hover cell.
-    ///
-    /// - `region` The region used by this operation.
-    /// - `cursor` The current pointer position or cursor state.
-    ///
-    /// Returns the radar cursor if it is available.
-    pub fn radar_cursor(self, region: Region, cursor: Point) -> Option<Point> {
-        screen_cursor(cursor.0, cursor.1).map(|(x, y)| {
-            let (x, y) =
-                crate::world::radar::RadarAssets::cursor_offset(region, (self.x + x, self.y + y));
-            (240 + x, 144 + y)
-        })
-    }
     /// Obtain the viewport for the camera.
     ///
     /// Returns the viewport.

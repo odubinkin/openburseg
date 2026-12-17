@@ -544,3 +544,7 @@ mod gameplay_tests;
 
 #[cfg(test)]
 mod replay_tests;
+
+/// Authored renderer workload, excluded from production builds.
+#[cfg(any(test, feature = "test-support"))]
+pub mod scenario;

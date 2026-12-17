@@ -4,8 +4,10 @@ use super::World;
 use crate::{
     assets::{read, text, AssetError, AssetSource, Result},
     battlefield::sprites::SpriteImageUpdate,
-    mission::{Cell, House, Region},
+    mission::{Cell, House},
 };
+#[cfg(test)]
+use crate::mission::Region;
 use std::sync::Arc;
 
 /// Side used by radar.
@@ -226,8 +228,7 @@ impl RadarAssets {
         if y == 0 || y == SIDE - 1 {
             return std::array::from_fn(|x| self.border[house][x % 8]);
         }
-        let stride = SIDE / world.map.region.side();
-        let margin = usize::from(world.map.region.margin());
+        let (margin, stride) = world.map.region.radar_grid();
         let mut row = std::array::from_fn(|x| {
             self.cell_color(
                 world,
@@ -254,24 +255,6 @@ impl RadarAssets {
             row[SIDE - 1] = self.edge[house];
         }
         row
-    }
-
-    /// Project world pixels, not cells. The full map's camera begins
-    /// one cell inside the border; the compact map begins at cell 16
-    /// and resolves half-cell movement. Source projection wraps across
-    /// the logical 64-cell world (including temporary edge shake).
-    ///
-    /// - `region` The region used by this operation.
-    /// - `world_pixel` The world pixel used by this operation.
-    ///
-    /// Returns the cursor offset values in the order shown by the signature.
-    pub fn cursor_offset(region: Region, world_pixel: (i32, i32)) -> (i32, i32) {
-        let (origin, pixels_per_dot) = match region {
-            Region::Full => (32, 32),
-            Region::Centered => (512, 16),
-        };
-        let project = |pixel: i32| (pixel - origin).rem_euclid(64 * 32) / pixels_per_dot;
-        (project(world_pixel.0), project(world_pixel.1))
     }
 }
 
@@ -668,7 +651,6 @@ mod tests {
     fn exterior_impact_during_a_powered_radar_reveal_requests_a_fresh_session() {
         use crate::world::{
             geometry::Position,
-            map::{EdgeImpactRedraw, TerrainDisplayChange},
             scheduler::{MissionSimulation, Progress},
             scripts::{GameRandom, Viewport},
         };
@@ -688,20 +670,13 @@ mod tests {
         let mut random = GameRandom::new([41, 86, 181]);
         let pos = Position { x: 53 * 256 + 128, y: 65 * 256 + 128 };
         let strength = assets.catalog.buildings[14].stats.max_health;
-        world.map.take_terrain_display_changes();
         let alias = Cell { x: 53, y: 1 };
         let tile = world.map.at(alias);
         let previous = (tile.ground, tile.overlay);
         world.impact(&assets, 1, pos, strength, None, &mut random).unwrap();
         assert_eq!(world.radar.interruption_overlay(), None);
-        assert_eq!(
-            world.map.take_terrain_display_changes(),
-            [TerrainDisplayChange::EdgeImpact(EdgeImpactRedraw {
-                cell: alias,
-                previous,
-                replacement: (assets.world_rules.wall_base, 70),
-            })]
-        );
+        let tile = world.map.at(alias);
+        assert_eq!((tile.ground, tile.overlay), previous);
 
         let mut sim = MissionSimulation::new(world, random, 0, u64::MAX);
         let viewport = Viewport { origin: Cell { x: 22, y: 24 } };
@@ -777,15 +752,6 @@ mod tests {
             assert_eq!(&row[stride..stride * 2], &vec![overlay_color; stride]);
             assert_eq!(row[63], radar.edge[h]);
             assert_eq!(radar.row(&world, 2, false)[stride], 12);
-            let pixel = (i32::from(cell.x) * 32, i32::from(cell.y) * 32);
-            assert_eq!(
-                RadarAssets::cursor_offset(region, pixel),
-                if region == Region::Full {
-                    (0, 1)
-                } else {
-                    (2, 2)
-                }
-            );
         }
     }
 }

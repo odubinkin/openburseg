@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170655-FH63RN",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T07:07:49.951Z",
+  "verdict": "pass",
+  "summary": "The Extended radar pointer meets the approved behavior and the source, host, and whitespace checks pass.",
+  "evaluated_sha": "607b394bee06d8178ba665d906021034af2327da",
+  "blueprint_digest": "5cd3a14bf7e05a7c74d8c67b3047da186b1af921b048be861f3ca994f6806fba",
+  "findings": [
+    "Input and presentation share the radar hit test. The synthetic regression verifies the white arrow, its exact right boundary, and restoration when the radar is hidden.",
+    "Both radar helpers have the Rustdoc required by the source check."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170655-FH63RN/README.md",
+    "5ddc7bee942a",
+    "607b394bee06",
+    "cargo test --offline --locked --features graphical --bin openburseg host::tests::pointer",
+    "cargo check --offline --locked --features graphical --bin openburseg",
+    "cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check",
+    "git diff --check",
+    "ap doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Interactive rendering on a native graphics device remains untested."
+  ]
+}

@@ -1,12 +1,13 @@
 //! Present the mouse separately from the logical game raster.
 
-use super::FrameView;
+use super::{FrameView, Host};
 use crate::graphics::*;
 use openburseg::{
     assets::GameAssets,
     presentation::live::{
         projection::{DescriptorId, UiRole},
-        MissionFrames,
+        view::View,
+        SpriteFrameSnapshot,
     },
 };
 
@@ -37,14 +38,12 @@ impl MenuPointer {
     }
 }
 
-/// Check for cursor artwork in the published battlefield frame.
-/// - `assets` The tiles used by the battlefield renderer.
-/// - `frames` The retained battlefield frames.
-/// Returns whether the published picture contains gameplay pointer artwork.
-pub(super) fn battlefield_cursor_visible(assets: &GameAssets, frames: &MissionFrames) -> bool {
-    let Some(frame) = frames.published() else {
-        return false;
-    };
+/// Check whether the retained game pointer contributes visible ink.
+/// - `assets` Cursor image resources of the observation.
+/// - `frame` The published sprite list.
+///
+/// Returns whether a cursor with a complete source bank is visible.
+pub(super) fn snapshot_cursor_visible(assets: &GameAssets, frame: &SpriteFrameSnapshot) -> bool {
     let Some(banks) = frame.cursor_banks() else {
         return false;
     };
@@ -67,7 +66,89 @@ pub(super) fn battlefield_cursor_visible(assets: &GameAssets, frames: &MissionFr
         })
 }
 
+impl Host {
+    /// Resolve the gameplay cursor hotspot in the Extended view.
+    /// - `view` The sampled window pointer and picture bounds.
+    /// - `project` The projection used to draw the current battlefield.
+    ///
+    /// Returns `None` when the HUD should leave room for the window pointer.
+    pub(super) fn extended_cursor(&self, view: FrameView, project: View) -> Option<Vec2> {
+        #[cfg(not(test))]
+        let frame = self.renderer.presented.as_ref().map(|scene| scene.sprites());
+        #[cfg(test)]
+        let frame = self.sprite_frames.published();
+        let frame = frame?;
+        if view.radar_target(project, frame).is_some() {
+            return None;
+        }
+        if let Some((x, y)) = frame.relative_cursor {
+            let (x, y) = project.project((f64::from(x), f64::from(y)));
+            Some(vec2(x as f32, y as f32))
+        } else if frame.placement_mode {
+            let cell = frame.placement.filter(|_| view.mouse_inside)?;
+            let (x, y) = project.project((cell.x as f64 * 32., cell.y as f64 * 32.));
+            Some(vec2(x as f32, y as f32))
+        } else {
+            view.window_mouse
+        }
+    }
+}
+
 impl FrameView {
+    /// Map this pointer through the last displayed Classic fit.
+    /// - `displayed` Window fit remembered when the current picture was drawn.
+    ///
+    /// Returns a sample for picking without changing the pending draw geometry.
+    pub(super) fn with_displayed_fit(mut self, displayed: Self) -> Self {
+        self.left = displayed.left;
+        self.top = displayed.top;
+        self.scale = displayed.scale;
+        self.mouse = self.window_mouse.and_then(|p| {
+            if self.scale <= 0. {
+                return None;
+            }
+            let x = (p.x - self.left) / self.scale;
+            let y = (p.y - self.top) / self.scale;
+            openburseg::presentation::live::screen_cursor(x.floor() as i32, y.floor() as i32)
+        });
+        self.mouse_inside = self.mouse.is_some();
+        self
+    }
+
+    /// Resolve the world cell on the displayed projection after HUD hit testing.
+    pub(super) fn extended_cell(self, displayed: View) -> Option<openburseg::mission::Cell> {
+        let p = self.window_mouse.filter(|_| self.mouse_inside)?;
+        displayed.cell((p.x.into(), p.y.into()))
+    }
+
+    /// Pick the radar image in the fitted Classic picture.
+    /// - `frame` Last displayed Classic battlefield observation.
+    ///
+    /// Returns the stable world target when a visible radar received the hit.
+    pub(super) fn classic_radar_target(self, frame: &SpriteFrameSnapshot) -> Option<(i32, i32)> {
+        let pointer = self.window_mouse?;
+        if self.scale <= 0. {
+            return None;
+        }
+        let point = ((pointer.x - self.left) / self.scale, (pointer.y - self.top) / self.scale);
+        View::logical(frame.camera, frame.region)
+            .radar_world((f64::from(point.0), f64::from(point.1)), frame.radar_visible())
+    }
+
+    /// Resolve a pointer hit on the published radar.
+    /// - `project` The layout used to place the radar in the window.
+    /// - `frame` The battlefield snapshot that determines radar visibility.
+    ///
+    /// Returns the world pixel represented by the radar hit, if any.
+    pub(super) fn radar_target(
+        self,
+        project: View,
+        frame: &SpriteFrameSnapshot,
+    ) -> Option<(i32, i32)> {
+        let point = self.window_mouse?;
+        project.radar_world((point.x.into(), point.y.into()), frame.radar_visible())
+    }
+
     /// Present the pointer over the completed frame and wait for the next frame.
     /// - `game_cursor` Whether the picture already contains a battlefield cursor.
     pub(crate) async fn finish_frame(self, game_cursor: bool) {

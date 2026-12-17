@@ -192,7 +192,7 @@ impl TitleOpening {
     ///
     /// Returns the pixel buffer.
     pub fn raster(&self) -> Raster {
-        self.before_pending_palette.clone().unwrap_or_else(|| self.fade.raster())
+        self.before_pending_palette.clone().or_else(|| self.fade.raster()).expect("title opening retains its authored picture")
     }
 }
 

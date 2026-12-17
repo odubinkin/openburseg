@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161752-D0C44E",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T18:01:51.378Z",
+  "verdict": "pass",
+  "summary": "Six scheduler tests and 32 host tests passed including pinned scenes, redraw reuse and modal returns.",
+  "evaluated_sha": "e25ab3e5a738416e3d2fcbeb83153b7b913dae0f",
+  "blueprint_digest": "b46af98b956e7f88039c7f1145ca00a1123b4c09a939365bfb8f2aa77faaa1e7",
+  "findings": [
+    "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 2."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161752-D0C44E/README.md",
+    "src/presentation/live/frames/scene.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171158-VXHTX1",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T12:06:37.122Z",
+  "verdict": "pass",
+  "summary": "All fixed-aspect frame routes use session effects and share the drawable mask with gameplay.",
+  "evaluated_sha": "d6e4a1b93b04cc756d0092479b6c8a805250ae9a",
+  "blueprint_digest": "618302dbfdcc66b7fc8707dd3d524caec16e6e430175c4987c871d9c036b273b",
+  "findings": [
+    "Verified startup, pause, production, dialogue, cutscene, retained and fade publications against synthetic references. The ordinary build is warning-free."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171158-VXHTX1/README.md",
+    "d6e4a1b93b04cc756d0092479b6c8a805250ae9a",
+    "Completed macOS and Chromium screen and world audits, 794 tests, and public provenance"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

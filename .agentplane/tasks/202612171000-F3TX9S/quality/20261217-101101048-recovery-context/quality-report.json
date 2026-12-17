@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171000-F3TX9S",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T10:11:01.048Z",
+  "verdict": "pass",
+  "summary": "Reviewed complete-pair selection, reversal, movement and resize hold. Exact outward coverage now advances with no skipped usable publication.",
+  "evaluated_sha": "b8c35b0c50ef4cc744ebd139f00b61096be409ec",
+  "blueprint_digest": "1cdfdda0fd05bb769163853200c66bbd02ebd6e8e07acc55a4fef31f713edb67",
+  "findings": [
+    "The selector validates coverage at the published camera and observes both region and generation boundaries. No lookahead added to the shipping path. Hardware wheel checks are part of final qualification."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171000-F3TX9S/README.md",
+    "examples/render_audit/zoom.rs",
+    "docs/render-audit.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

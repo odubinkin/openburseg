@@ -74,6 +74,28 @@ build the [local web bundle](#browser-build) from the complete pack.
 Use the arrow keys to scroll, WASD or the mouse to move the cursor, Enter
 or left click to confirm, and Backspace or right click to cancel.
 
+Press **P** during a mission to open the pause menu. **Graphics** and
+**Sound** are the last two entries. Find the radar toggle under **Graphics**.
+Use the pause cursor or mouse to select a row, Left and Right to change it,
+and Back or Escape to return. On desktop, menu preferences take effect
+immediately and are saved to `settings.ini` alongside `assets/` and `saves/`.
+In the browser, menu preferences last for the current session.
+Macroquad starts in Extended at the Classic magnification. Use the wheel or
+**+** and **−** to zoom out until the playable map spans the longer window
+axis and back to the Classic fit. Extended can
+show arrivals beyond the logical viewport when shroud allows. UI Scale
+adjusts the battlefield HUD from 50% to 150% of the Classic fit in 5-point
+steps. Extended **Pixel Filter** applies Scale2x, Scale3x, Sharpen or Smooth to
+the battlefield and HUD. **Display Effect** adds Scanlines or CRT at the
+drawable pixel grid and can be combined with any pixel filter. **Sampling**
+controls nearest or linear interpolation of the resulting colors.
+Both Extended effects update the Graphics page as you change them and apply
+throughout the game, including menus, production panels, dialogs and cutscenes.
+Classic uses the single **Effect** control for the same screens.
+Extended remembers its own choices.
+Reset Defaults restores Extended when available, sets both scales to 100% and
+turns off the effects. See the [rendering audit](docs/render-audit.md).
+
 A campaign victory automatically saves the next mission if one follows.
 Continue or Load Game opens that mission at its briefing.
 

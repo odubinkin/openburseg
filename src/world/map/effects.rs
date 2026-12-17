@@ -710,7 +710,10 @@ mod tests {
         let nav = Navigation::new((0, 0));
         observe_battlefield(&assets, &w, camera, &Control::default(), &nav, 0, &mut timeline, 1);
         let order = timeline.retained_order();
-        assert_eq!(&order.identities()[11..], &[DescriptorId::UnitBody(c), DescriptorId::UnitBody(a), DescriptorId::UnitBody(b)]);
+        assert_eq!(
+            order.identities().iter().copied().filter(|id| !matches!(id, DescriptorId::Ui(_))).collect::<Vec<_>>(),
+            [DescriptorId::UnitBody(c), DescriptorId::UnitBody(a), DescriptorId::UnitBody(b)]
+        );
         w.release_unit(&assets, a).unwrap();
         assert_eq!(w.map.sprite_order(), &[MissionSprite::Body(c), MissionSprite::Body(b)]);
     }

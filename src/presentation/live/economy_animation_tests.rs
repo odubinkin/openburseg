@@ -56,6 +56,7 @@ fn native_combat_lethal_body_pixels_are_hidden_before_final_release() {
                 &descriptors,
                 &mut DescriptorOrder::default(),
                 &mut SpritePass::default(),
+                None,
             );
         }
         p.raster.rgba
@@ -135,14 +136,16 @@ fn native_gameplay_chain_power_and_repair_hud_pixels() {
             &descriptors,
             &mut DescriptorOrder::default(),
             &mut SpritePass::default(),
+            None,
         );
         descriptors.clear();
         hud_descriptors(&a, world, &control, 1000, true, None, &mut descriptors);
-        radar_descriptors(&a, world, camera, (0, 0), true, &mut descriptors);
+        radar_descriptors(&a, world, true, &mut descriptors);
         p.paint_descriptors(
             &descriptors,
             &mut DescriptorOrder::default(),
             &mut SpritePass::default(),
+            None,
         );
         p.raster.rgba
     };
@@ -242,6 +245,7 @@ fn native_gameplay_chain_harvester_secondary_pixels() {
             &descriptors,
             &mut DescriptorOrder::default(),
             &mut SpritePass::default(),
+            None,
         );
         p.raster.rgba
     };

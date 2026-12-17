@@ -640,6 +640,10 @@ pub(super) fn paint(
         None,
         |d, p, xy| {
             if let Some(g) = d.graphic.as_deref() {
+                if let Some(list)=out.record(palette){
+                    list.piece(p,xy,|id|g.tile(id));
+                    return;
+                }
                 if let Some(rgba) = p.rgba_with(
                     |id| g.tile(id),
                     |c| color_rgb(palette[usize::from(p.tile.palette()) * 16 + usize::from(c)]),
@@ -658,6 +662,7 @@ pub(super) fn paint(
             }
         },
     );
+    if let Some(list)=out.record(palette){list.sprites.reverse();}
     state.timeline.commit_order(tick, pass, order);
 }
 

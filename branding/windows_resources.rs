@@ -60,7 +60,7 @@ pub fn configure_executable(binary: &str, png_path: &str, embed_png: bool) -> io
         "cargo:rustc-link-arg-bin={binary}={}",
         out.join(object).display()
     );
-    // Startup can exhaust the default Windows stack reserve.
+    /// Startup can exhaust the default Windows stack reserve.
     const STACK_RESERVE: usize = 16 * 1024 * 1024;
     if msvc {
         println!("cargo:rustc-link-arg-bin={binary}=/STACK:{STACK_RESERVE}");

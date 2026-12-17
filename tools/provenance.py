@@ -17,7 +17,7 @@ from pack_local import resources
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCOPE = ("src", "tests", "extractor", "tools", "web")
+SCOPE = ("src", "tests", "extractor", "tools", "web", "examples")
 BINARY_SUFFIXES = {".4bpp", ".bin", ".emc", ".gen", ".pack", ".png", ".rom", ".smd", ".wasm", ".wav"}
 WINDOW = 16
 INTEGER = (r"-?(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*)"

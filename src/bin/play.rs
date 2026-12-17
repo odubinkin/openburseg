@@ -373,7 +373,8 @@ mod tests {
         let (assets, mut audio) = stock_graphics_with_silent_audio();
         let mut sim = startup::new_session(&assets, House::Atreides, 1).unwrap();
         let texture = graphics::Texture2D::from_rgba8(1, 1, &[0; 4]);
-        let mut task = pin!(startup_host::run(&assets, &mut sim, &mut audio, &texture));
+        let mut settings = host::settings::Settings::default();
+        let mut task = pin!(startup_host::run(&assets, &mut sim, &mut audio, &texture, &mut settings));
         let mut seen_color = false;
         for tick in 0..1600 {
             let frame = graphics::Frame {

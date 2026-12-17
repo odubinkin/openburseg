@@ -4,6 +4,7 @@ use crate::mission::House;
 mod selection;
 mod modal_callbacks;
 mod paint_cache;
+mod radar;
 
 #[test]
 fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
@@ -11,7 +12,7 @@ fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
         pause::PauseMenu,
         presentation::{
             live::navigation::Button,
-            palette::{FadeDirection, RasterFade},
+            palette::{FadeDirection, RasterFade, MISSION_FADE_DELAY},
         },
         test_fixtures,
         world::{scheduler::MissionSimulation, scripts::GameRandom},
@@ -25,17 +26,12 @@ fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
     let control = Control::default();
     let mut frames = MissionFrames::default();
     frames.seed_battlefield(&assets, sim.world(), camera, &control, &navigation, 0, 17);
-    let initial = frames.raster(&assets).unwrap();
     let start_point = navigation.point();
-    let mut fade = RasterFade::new(
-        initial,
-        assets.battlefield.atlas.palette,
-        FadeDirection::Black,
-    );
+    let mut fade = RasterFade::battlefield(assets.battlefield.atlas.palette, FadeDirection::Black, MISSION_FADE_DELAY);
     let finished_at = (1..=32)
         .find(|_| {
             frames
-                .observe_settings_fade(
+                .advance_settings_fade(
                     &mut fade,
                     &assets,
                     &mut sim,
@@ -44,12 +40,12 @@ fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
                     &mut navigation,
                     [8, 0],
                 )
-                .unwrap()
         })
         .unwrap();
     assert!(finished_at >= 25);
-    assert!(fade
-        .raster()
+    let scene = frames.scene(0).unwrap();
+    let black = BattlefieldPaint::default().paint_faded(&assets, &scene, false, fade.blackening_steps()).unwrap().unwrap();
+    assert!(black
         .rgba
         .chunks_exact(4)
         .all(|pixel| pixel == [0, 0, 0, 255]));
@@ -169,6 +165,7 @@ fn native_radar_frame_publication_retains_geometry_across_image_changes() {
                     nav.relative_grid(),
                     tick,
                     None,
+                    false,
                 );
                 let published = frames.published().unwrap().clone();
                 assert_eq!(bank(frames.prepared().unwrap()), expected);
@@ -207,6 +204,7 @@ fn native_radar_frame_publication_retains_geometry_across_image_changes() {
                 nav.relative_grid(),
                 tick,
                 None,
+                false,
             );
             assert_ne!(geometry(&before), geometry(frames.prepared().unwrap()));
         }
@@ -260,6 +258,7 @@ fn native_cursor_frame_publication_uses_independent_image_observations() {
         nav.relative_grid(),
         1,
         None,
+        false,
     );
     let prepared = frames.prepared().unwrap().clone();
     assert_eq!(prepared.cursor_banks(), original.cursor_banks());
@@ -317,6 +316,7 @@ fn native_frame_publication_retains_input_tail_hud() {
         nav.relative_grid(),
         1,
         None,
+        false,
     );
     assert!(!has_primary(frames.prepared().unwrap()));
     frames.refresh_hud(&assets, &world, &selected);
@@ -334,6 +334,7 @@ fn native_frame_publication_retains_input_tail_hud() {
         nav.relative_grid(),
         2,
         None,
+        false,
     );
     assert!(has_primary(frames.prepared().unwrap()));
     assert!(!has_primary(frames.published().unwrap()));
@@ -354,6 +355,7 @@ fn native_frame_publication_retains_input_tail_hud() {
         nav.relative_grid(),
         3,
         None,
+        false,
     );
     assert!(!has_primary(frames.prepared().unwrap()));
     assert!(has_primary(frames.published().unwrap()));
@@ -411,7 +413,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
     assert_eq!(frames.published_terrain(), Some(&original_surface));
     assert_eq!(frames.raster(&assets).unwrap(), initial_raster);
     assert_ne!(
-        TerrainSnapshot::capture(&world, camera)
+        TerrainSnapshot::capture(&assets, &world, camera)
             .raster(&assets)
             .unwrap(),
         original_background
@@ -449,6 +451,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         next_nav.relative_grid(),
         1,
         None,
+        false,
     );
     let prepared = frames.prepared().unwrap().clone();
     assert_eq!(prepared.tick, 1);
@@ -476,6 +479,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         next_nav.relative_grid(),
         1,
         None,
+        false,
     );
     assert_eq!(
         frames, stable,
@@ -495,7 +499,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
     assert_eq!(frames.published(), Some(&prepared));
     assert_eq!(
         frames.published_terrain(),
-        Some(&TerrainSnapshot::capture(&world, next_camera))
+        Some(&TerrainSnapshot::capture(&assets, &world, next_camera))
     );
     // Two more callbacks with no raster in between must not skip the
     // old-list publication or consume a pulse on repaint.
@@ -510,6 +514,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         next_nav.relative_grid(),
         2,
         None,
+        false,
     );
     let second = frames.prepared().unwrap().clone();
     frames.publish_prepared(&assets, &world, 2000);
@@ -524,6 +529,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         next_nav.relative_grid(),
         3,
         None,
+        false,
     );
     assert_eq!(frames.published(), Some(&second));
     assert_eq!(frames.prepared().unwrap().tick, 3);
@@ -596,10 +602,10 @@ fn duplicate_mission_entry_keeps_the_first_published_frame() {
         frames.navigation_mode(&assets, &world, &control, camera, &navigation),
         navigation.mode(&assets, &world, &control, camera)
     );
-    frames.seed_mission_entry(&assets, &world, camera, &navigation, (83, 57), 217, 2);
+    frames.seed_mission_entry(&assets, &world, camera, &navigation, 217, 2);
     let first = frames.published().unwrap().clone();
 
-    frames.seed_mission_entry(&assets, &world, camera, &navigation, (187, 67), 901, 3);
+    frames.seed_mission_entry(&assets, &world, camera, &navigation, 901, 3);
     assert_eq!(frames.published(), Some(&first));
 }
 
@@ -610,10 +616,15 @@ fn frigate_raster_uses_the_image_bank_saved_with_the_sprite_snapshot() {
     let assets = crate::test_fixtures::mission_return_assets();
     let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
     let mut camera = Camera::new(&world);
-    let terrain = TerrainSnapshot::capture(&world, camera);
+    let terrain = TerrainSnapshot::capture(&assets, &world, camera);
     let actor = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
     let (x, y) = (103, 72);
     let mut snapshot = SpriteFrameSnapshot {
+        region: world.map.region,
+        placement: None,
+        placement_mode: false,
+        relative_cursor: None,
+        capture: None,
         tick: 12,
         camera,
         pieces: vec![FramePiece {
@@ -651,7 +662,7 @@ fn frigate_raster_uses_the_image_bank_saved_with_the_sprite_snapshot() {
     }
     camera.displace(32, 0);
     assert!(snapshot
-        .raster(&assets, &TerrainSnapshot::capture(&world, camera))
+        .raster(&assets, &TerrainSnapshot::capture(&assets, &world, camera))
         .unwrap_err()
         .to_string()
         .contains("viewport mismatch"));
@@ -832,7 +843,7 @@ fn panel_reveal_refreshes_primary_cursor_art_without_publishing_the_secondary_ea
 }
 
 #[test]
-fn observing_a_boundary_impact_updates_retained_terrain_without_repainting_the_world_map() {
+fn a_boundary_impact_does_not_leave_a_paint_on_the_aliased_cell() {
     use crate::world::{geometry::Position, scripts::GameRandom};
 
     let assets = crate::test_fixtures::mission_return_assets();
@@ -840,7 +851,7 @@ fn observing_a_boundary_impact_updates_retained_terrain_without_repainting_the_w
     let camera = Camera { x: 52 * 32, y: 0 };
     let nav = Navigation::new(camera.initial_cursor(&world));
     let mut frames = MissionFrames::default();
-    frames.seed_mission_entry(&assets, &world, camera, &nav, nav.point(), 210, 0);
+    frames.seed_mission_entry(&assets, &world, camera, &nav, 210, 0);
     assert!(frames.published().unwrap().pieces().is_empty());
     let wrapped = Cell { x: 59, y: 1 };
     let original = *world.map.at(wrapped);
@@ -862,10 +873,11 @@ fn observing_a_boundary_impact_updates_retained_terrain_without_repainting_the_w
     frames.observe_battlefield(&assets, &mut world, 210);
     let terrain = frames.published_terrain().unwrap();
     let pat = terrain.pattern(wrapped).unwrap();
-    assert_eq!(pat.metatiles(0).0, assets.world_rules.wall_base);
-    assert_eq!(pat.metatiles(15).0, assets.world_rules.wall_base);
+    assert_eq!((pat.ground, pat.overlay), (original.ground, original.overlay));
+    assert!(world.impact_cues.iter().any(|cue| cue.effect == 1));
 
     let misaligned = TerrainSnapshot::capture(
+        &assets,
         &world,
         Camera {
             x: camera.x + 1,
@@ -880,7 +892,7 @@ fn observing_a_boundary_impact_updates_retained_terrain_without_repainting_the_w
 }
 
 #[test]
-fn a_bloom_restores_logical_ground_while_the_display_retains_its_previous_tiles() {
+fn the_first_bloom_publication_shows_the_restored_ground() {
     use crate::{
         mission::{MissionDefinition, Setup},
         world::{combat::BloomMode, scripts::GameRandom},
@@ -910,7 +922,7 @@ fn a_bloom_restores_logical_ground_while_the_display_retains_its_previous_tiles(
     assert_eq!(world.map.at(cell).ground, previous);
     let nav = Navigation::new(camera.initial_cursor(&world));
     let mut frames = MissionFrames::default();
-    frames.seed_mission_entry(&assets, &world, camera, &nav, nav.point(), 210, 0);
+    frames.seed_mission_entry(&assets, &world, camera, &nav, 210, 0);
     world
         .apply_spice_bloom(
             &assets,
@@ -924,9 +936,10 @@ fn a_bloom_restores_logical_ground_while_the_display_retains_its_previous_tiles(
     frames.observe_ceremony(&assets, &mut world, 210);
 
     let displayed = frames.published_terrain().unwrap().pattern(cell).unwrap();
-    assert!((0..16).all(|tile| displayed.metatiles(tile).0 == previous));
-    let fresh = TerrainSnapshot::capture(&world, camera);
-    assert_eq!(fresh.pattern(cell).unwrap().metatiles(0).0, logical);
+    assert_eq!(displayed.ground, logical);
+    assert!(world.impact_cues.iter().any(|cue| cue.effect == 19));
+    let fresh = TerrainSnapshot::capture(&assets, &world, camera);
+    assert_eq!(fresh.pattern(cell).unwrap(), displayed);
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! Settings, house selection, and campaign briefing screens.
 
 use super::*;
+use renderer::BattlefieldSource;
 
 impl Host {
     /// Advance the active pause or campaign selection screen and present it.
@@ -51,25 +52,21 @@ impl Host {
                     *assets_left -= 1;
                 }
             }
-            if refresh_picture {
-                match self.sprite_frames.raster(&self.assets) {
-                    Ok(raster) => fade.replace_frame(raster),
-                    Err(e) => {
-                        eprintln!("OpenBurseg Settings fade: {e}");
-                        return FrameFlow::Abort;
-                    }
-                }
-            }
-            let raster = fade.raster();
-            let game_cursor = !fade.finished()
-                && pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
+            let steps = fade.blackening_steps();
             if ready {
                 self.settings_opening =
                     Some(PauseOpening::new(&self.assets, *opening_buttons, false));
                 self.settings_fade = None;
                 self.pause_clock.clear();
             }
-            present_live(&self.texture, &raster, left, top, scale);
+            let source = if refresh_picture { BattlefieldSource::Published } else { BattlefieldSource::Retained };
+            let game_cursor = match self.present_battlefield(view, source, steps, false) {
+                Ok(cursor) => cursor,
+                Err(e) => {
+                    eprintln!("OpenBurseg Settings fade: {e}");
+                    return FrameFlow::Abort;
+                }
+            };
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
@@ -139,8 +136,11 @@ impl Host {
                 let buttons = held | std::mem::take(&mut self.pause_edges);
                 let pointer = self.menu_pointer.take();
                 if let Some(menu) = self.pause_menu.as_mut() {
+                    #[cfg(not(test))]
+                    menu.sync_graphics(&self.assets, self.renderer.graphics());
                     let revealing = menu.revealing_mission();
                     let password_gameplay = menu.password_gameplay_wait();
+                    let before = settings::Preferences::capture(menu.graphics, &self.simulation);
                     let outcome = self.sprite_frames.step_pause_with_pointer(
                         &self.assets,
                         &mut self.simulation,
@@ -148,6 +148,9 @@ impl Host {
                         buttons,
                         pointer,
                     );
+                    self.settings.record(before, settings::Preferences::capture(menu.graphics, &self.simulation));
+                    #[cfg(not(test))]
+                    self.renderer.configure(menu.graphics);
                     if (revealing || password_gameplay) && outcome.is_ok() {
                         let directions = [
                             gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D]),
@@ -381,11 +384,6 @@ impl Host {
                 return FrameFlow::Next;
             }
             if let Some((house, stage, entry_input)) = reload {
-                let previous_pointer = if self.cold_entry {
-                    (0, 0)
-                } else {
-                    self.navigation.point()
-                };
                 let previous_camera = self.camera;
                 match self.simulation.reload_scenario(&self.assets, house, stage) {
                     Ok(next) => self.simulation = next,
@@ -394,6 +392,7 @@ impl Host {
                         return FrameFlow::Stop;
                     }
                 }
+                self.renderer.invalidate();
                 self.control = Control::for_mission(self.simulation.world());
                 self.camera = Camera::new(self.simulation.world());
                 let pointer = self.camera.initial_cursor(self.simulation.world());
@@ -410,6 +409,7 @@ impl Host {
                 };
                 self.gameplay_edges = 0;
                 self.pending_mouse = None;
+                self.pending_radar = None;
                 self.tick = 0;
                 self.halted = false;
                 self.selection = 0;
@@ -426,67 +426,50 @@ impl Host {
                 self.mission_entry =
                     Some(MissionEntry::after_briefing(&self.assets, self.cold_entry));
                 self.entry_clock.clear();
+                #[cfg(not(test))]
+                self.refit_battlefield();
                 self.sprite_frames.seed_mission_entry(
                     &self.assets,
                     self.simulation.world(),
                     self.camera,
                     &self.navigation,
-                    previous_pointer,
                     self.simulation.credit().glyphs(),
                     self.simulation.display_tick(),
                 );
                 resumed = true;
             }
-            let mut game_cursor = false;
-            let frame = if let Some(menu) = self
+            let screen = if let Some(menu) = self
                 .pause_menu
                 .as_ref()
                 .filter(|menu| !menu.revealing_mission())
             {
-                openburseg::presentation::pause::pause(&self.assets, menu, &self.simulation)
+                openburseg::presentation::pause::pause(&self.assets, menu, &self.simulation).map(Some)
             } else if let Some(chooser) = &self.house_chooser {
-                openburseg::presentation::pause::house_choice(&self.assets, chooser)
+                openburseg::presentation::pause::house_choice(&self.assets, chooser).map(Some)
             } else if let Some(flow) = &self.briefing_flow {
-                openburseg::presentation::briefing::briefing(&self.assets, flow)
+                openburseg::presentation::briefing::briefing(&self.assets, flow).map(Some)
             } else {
-                let battlefield = self.sprite_frames.battlefield(
-                    &self.assets,
-                    self.simulation.world(),
-                    self.camera,
-                    &self.control,
-                    &self.navigation,
-                    self.simulation.credit().glyphs(),
-                    self.simulation.display_tick(),
+                #[cfg(not(test))]
+                self.refit_battlefield();
+                self.sprite_frames.seed_battlefield(
+                    &self.assets, self.simulation.world(), self.camera, &self.control, &self.navigation,
+                    self.simulation.credit().glyphs(), self.simulation.display_tick(),
                 );
-                game_cursor = pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
-                battlefield
+                Ok(None)
             };
-            match frame {
-                Ok(raster) => {
-                    self.texture.update_from_bytes(
-                        raster.width.into(),
-                        raster.height.into(),
-                        &raster.rgba,
-                    );
-                    if self.pause_menu.is_none()
-                        && self.house_chooser.is_none()
-                        && self.briefing_flow.is_none()
-                    {
-                        self.last_live = raster;
-                        self.last_palette = self.assets.battlefield.atlas.palette;
-                        self.shown_panel = None;
-                    }
-                }
+            let screen = match screen {
+                Ok(screen) => screen,
                 Err(e) => {
                     eprintln!("OpenBurseg modal presentation: {e}");
                     return FrameFlow::Stop;
                 }
-            }
+            };
             if resumed {
                 self.pause_clock.clear();
                 self.pause_edges = 0;
                 self.gameplay_edges = 0;
                 self.pending_mouse = None;
+                self.pending_radar = None;
                 self.navigation
                     .reset_buttons(gameplay_actions(false) | (held & 128));
             }
@@ -499,16 +482,19 @@ impl Host {
                 view.finish_frame(false).await;
                 return FrameFlow::Next;
             }
-            draw_texture_ex(
-                &self.texture,
-                left,
-                top,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(WIDTH as f32 * scale, HEIGHT as f32 * scale)),
-                    ..Default::default()
-                },
-            );
+            let game_cursor = if let Some(raster) = screen {
+                view.present(&self.texture, &raster);
+                false
+            } else {
+                self.shown_panel = None;
+                match self.present_battlefield(view, BattlefieldSource::Published, 0, false) {
+                    Ok(cursor) => cursor,
+                    Err(e) => {
+                        eprintln!("OpenBurseg restored battlefield: {e}");
+                        return FrameFlow::Stop;
+                    }
+                }
+            };
             view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }

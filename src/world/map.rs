@@ -13,6 +13,7 @@ use crate::{
     battlefield::{animation::Footprint, BattlefieldAssets},
     catalog::TypeCatalog,
     mission::{Cell, House, MissionDefinition, Region, Setup, StructureSpawn},
+    save::Save,
 };
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -251,18 +252,18 @@ pub struct WorldMap {
     #[cfg(test)]
     #[transient]
     replay_contacts: Option<Vec<MapContact>>,
-    /// The terrain display changes stored for this world map.
-    terrain_display_changes: Vec<TerrainDisplayChange>,
+    /// Legacy save field for retired display-only terrain writes.
+    retired_terrain_writes: RetiredTerrainWrites,
     /// The terrain cells, shared until a transaction changes them.
     cells: Arc<Vec<TerrainCell>>,
     /// The restoration layer, shared independently of the live terrain.
     original_ground: Arc<Vec<u8>>,
 }
 
-/// An edge impact can repaint a wrapped cell without changing its terrain.
+/// Saved layout of an old display-only edge redraw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[derive(save_derive::Save)]
-pub(crate) struct EdgeImpactRedraw {
+struct EdgeImpactRedraw {
     /// The map cell to inspect or update.
     pub cell: Cell,
     /// The previous stored for this edge impact redraw.
@@ -271,10 +272,10 @@ pub(crate) struct EdgeImpactRedraw {
     pub replacement: (u16, u8),
 }
 
-/// Changes whose displayed terrain does not follow the live map directly.
+/// Saved variants of the old queue of display-only terrain writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[derive(save_derive::Save)]
-pub(crate) enum TerrainDisplayChange {
+enum TerrainDisplayChange {
     /// The edge impact alternative for terrain display change.
     EdgeImpact(EdgeImpactRedraw),
     /// The ground restored alternative for terrain display change.
@@ -290,8 +291,34 @@ pub(crate) enum TerrainDisplayChange {
     },
 }
 
-/// The first draw writes the owner's patterns directly. Later terrain
-/// redraws use the stored overlay, whose pattern can differ.
+/// Retain the queue's save slot while discarding legacy paints on restore.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RetiredTerrainWrites;
+
+impl Save for RetiredTerrainWrites {
+    /// Encode the legacy slot as an empty sequence.
+    /// - `out` Snapshot bytes in schema order.
+    fn write(&self, out: &mut Vec<u8>) {
+        0usize.write(out);
+    }
+
+    /// Consume the old records without preserving their view-dependent paints.
+    /// - `input` Unread snapshot bytes.
+    ///
+    /// Returns the marker for a valid legacy slot.
+    fn read(input: &mut &[u8]) -> Option<Self> {
+        let len = usize::read(input)?;
+        if len > input.len() {
+            return None;
+        }
+        for _ in 0..len {
+            TerrainDisplayChange::read(input)?;
+        }
+        Some(Self)
+    }
+}
+
+/// A marker admitted by the building clock. A replaced overlay ends its lifetime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[derive(save_derive::Save)]
 pub(crate) struct OwnerMarkerStamp {
@@ -425,22 +452,6 @@ impl WorldMap {
         );
     }
 
-    /// Read the owner marker revision recorded in the world map.
-    ///
-    /// Returns the owner marker revision.
-    pub(crate) fn owner_marker_revision(&self) -> u64 {
-        self.owner_marker_revision
-    }
-
-    /// Obtain the owner marker stamps for the world map.
-    ///
-    /// Returns an iterator over owner marker stamps.
-    pub(crate) fn owner_marker_stamps(&self) -> impl Iterator<Item = (Cell, OwnerMarkerStamp)> + '_ {
-        self.owner_marker_stamps
-            .iter()
-            .filter_map(|(&cell, _)| self.owner_marker_stamp(cell).map(|stamp| (cell, stamp)))
-    }
-
     /// Obtain the owner marker stamp for the world map.
     ///
     /// - `cell` The map cell to inspect or update.
@@ -536,27 +547,6 @@ impl WorldMap {
         std::mem::take(self.replay_contacts.as_mut().unwrap())
     }
 
-    /// Apply the redraw edge impact operation to the world map.
-    ///
-    /// - `cell` The map cell to inspect or update.
-    /// - `ground` The ground used by this operation.
-    /// - `overlay` The overlay used by this operation.
-    pub(super) fn redraw_edge_impact(&mut self, cell: Cell, ground: u16, overlay: u8) {
-        let tile = self.at(cell);
-        self.terrain_display_changes.push(TerrainDisplayChange::EdgeImpact(EdgeImpactRedraw {
-            cell,
-            previous: (tile.ground, tile.overlay),
-            replacement: (ground, overlay),
-        }));
-    }
-
-    /// Take the terrain display changes.
-    ///
-    /// Returns the collection of terrain display changes.
-    pub(crate) fn take_terrain_display_changes(&mut self) -> Vec<TerrainDisplayChange> {
-        std::mem::take(&mut self.terrain_display_changes)
-    }
-
     /// Check the active condition for the world map.
     ///
     /// - `c` The relevant map cell.
@@ -630,26 +620,8 @@ impl WorldMap {
         if self.at(cell).ground != rules.ground_patch {
             return false;
         }
-        self.restore_shadow_cell_without_repaint(cell);
-        true
-    }
-
-    /// Restores the map material while leaving the resident ground intact
-    /// until a terrain update or scroll repaints the cell.
-    ///
-    /// - `cell` The map cell to inspect or update.
-    pub(super) fn restore_shadow_cell_without_repaint(&mut self, cell: Cell) {
-        let previous = *self.at(cell);
         self.restore_shadow_cell(cell);
-        let restored = self.at(cell).ground;
-        if previous.ground != restored {
-            self.terrain_display_changes.push(TerrainDisplayChange::GroundRestored {
-                cell,
-                previous: previous.ground,
-                restored,
-                overlay: previous.overlay,
-            });
-        }
+        true
     }
 
     /// Construct the world map from the supplied template.
@@ -683,7 +655,7 @@ impl WorldMap {
             pending_contacts: Vec::new(),
             #[cfg(test)]
             replay_contacts: None,
-            terrain_display_changes: Vec::new(),
+            retired_terrain_writes: RetiredTerrainWrites,
             original_ground: Arc::new(ground.to_vec()),
             cells: Arc::new(ground
                 .into_iter()

@@ -99,6 +99,7 @@ impl Host {
     /// Returns whether the mission resumed.
     pub(super) fn restore(&mut self, mut snapshot: Snapshot) -> bool {
         snapshot.simulation.take_sound_commands();
+        self.settings.apply_mission(&mut snapshot.simulation);
         let briefing = match snapshot.simulation.next_victory_stage() {
             Some(stage) => {
                 let house = snapshot.simulation.world().mission.house;
@@ -140,6 +141,7 @@ impl Host {
         self.pause_edges = 0;
         self.gameplay_edges = 0;
         self.pending_mouse = None;
+        self.pending_radar = None;
         self.panel_was_open = false;
         self.shown_panel = None;
         self.panel_fade = None;
@@ -148,14 +150,15 @@ impl Host {
         self.clock.clear();
         self.pause_clock.clear();
         self.sprite_frames = live::MissionFrames::default();
-        self.battlefield_paint = live::BattlefieldPaint::default();
+        self.renderer.invalidate();
+        #[cfg(not(test))]
+        self.refit_battlefield();
         self.gameplay_texture = GameplayTexture::Unavailable;
         self.sprite_frames.seed_mission_entry(
             &self.assets,
             self.simulation.world(),
             self.camera,
             &self.navigation,
-            self.navigation.point(),
             self.simulation.credit().glyphs(),
             self.simulation.display_tick(),
         );

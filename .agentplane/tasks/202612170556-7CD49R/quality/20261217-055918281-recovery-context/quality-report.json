@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170556-7CD49R",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T05:59:18.281Z",
+  "verdict": "pass",
+  "summary": "Extended zoom and menu regressions passed on desktop and WebGL.",
+  "evaluated_sha": "859e6379ea52e33f62467983cd271ae168e78380",
+  "blueprint_digest": "6324205d92b3e53fc76e68ec664970345e94978024be02793726c5949d45938a",
+  "findings": [
+    "The longer window axis sets the lower zoom limit and the Graphics menu omits world zoom. Keyboard input shares wheel bounds."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170556-7CD49R/README.md",
+    "examples/render_audit.rs",
+    "tools/smoke_web.cjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

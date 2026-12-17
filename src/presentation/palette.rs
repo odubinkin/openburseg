@@ -117,8 +117,16 @@ impl PaletteFade {
     ///
     /// Returns the blacken published pixel buffer.
     pub fn blacken_published_raster(&self, raster: Raster) -> Raster {
-        let passes = self.passes - u32::from(self.awaiting_publication());
-        blacken(raster, passes)
+        blacken(raster, self.passes - u32::from(self.awaiting_publication()))
+    }
+
+    /// Returns the blackening step shown by the latest completed observation.
+    pub fn blackening_steps(&self) -> u8 {
+        if self.target == [0; 64] && self.equal_before && !self.awaiting_publication() {
+            // Procedural white must also be black during the equal-palette wait.
+            return 7;
+        }
+        (self.passes - u32::from(self.awaiting_publication())).min(7) as u8
     }
     /// Check the equal before condition for the palette fade.
     ///
@@ -396,7 +404,7 @@ impl ModalWindow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RasterFade {
     /// The original stored for this pixel buffer fade.
-    original: Raster,
+    original: Option<Raster>,
     /// The state stored for this pixel buffer fade.
     state: PaletteFade,
     /// The direction stored for this pixel buffer fade.
@@ -429,12 +437,24 @@ impl RasterFade {
         direction: FadeDirection,
         delay: u16,
     ) -> Self {
+        let mut fade = Self::battlefield(palette, direction, delay);
+        fade.original = Some(original);
+        fade
+    }
+
+    /// Run a palette fade over separately published battlefield observations.
+    /// - `palette` Battlefield colors.
+    /// - `direction` Direction of the transition.
+    /// - `delay` Display waits between color steps.
+    ///
+    /// Returns a fade clock without allocating a fixed-size picture.
+    pub fn battlefield(palette: Palette, direction: FadeDirection, delay: u16) -> Self {
         let (from, to) = match direction {
             FadeDirection::Black => (palette, [0; 64]),
             FadeDirection::Reveal => (palette, palette),
         };
         Self {
-            original,
+            original: None,
             state: PaletteFade::new(from, to, delay),
             direction,
         }
@@ -462,7 +482,7 @@ impl RasterFade {
     ///
     /// - `raster` The destination or source pixel buffer.
     pub fn replace_frame(&mut self, raster: Raster) {
-        self.original = raster;
+        self.original = Some(raster);
     }
 
     /// Observe the panel transition.
@@ -514,11 +534,20 @@ impl RasterFade {
     }
     /// Obtain the pixel buffer for the pixel buffer fade.
     ///
-    /// Returns the pixel buffer.
-    pub fn raster(&self) -> Raster {
+    /// Returns the authored picture when the fade owns one.
+    pub fn raster(&self) -> Option<Raster> {
+        let raster = self.original.clone()?;
+        Some(match self.direction {
+            FadeDirection::Black => self.state.blacken_published_raster(raster),
+            FadeDirection::Reveal => raster,
+        })
+    }
+
+    /// Returns the displayed blackening step for the original or a retained scene.
+    pub fn blackening_steps(&self) -> u8 {
         match self.direction {
-            FadeDirection::Black => self.state.blacken_published_raster(self.original.clone()),
-            FadeDirection::Reveal => self.original.clone(),
+            FadeDirection::Black => self.state.blackening_steps(),
+            FadeDirection::Reveal => 0,
         }
     }
 }
@@ -529,8 +558,9 @@ impl RasterFade {
 /// - `passes` The passes used by this operation.
 ///
 /// Returns the blacken.
-fn blacken(mut raster: Raster, passes: u32) -> Raster {
+pub(crate) fn blacken(mut raster: Raster, passes: u32) -> Raster {
     let steps = passes.min(7) as u16;
+    if raster.picture.is_some(){raster.fade=raster.fade.saturating_add(steps as u8).min(7);return raster;}
     let mut table = [0; 256];
     for (byte, result) in table.iter_mut().enumerate() {
         let level = (byte as u16 * 7 + 127) / 255;
@@ -617,7 +647,7 @@ mod tests {
         assert_eq!(reveal.direction(), FadeDirection::Reveal);
         raster.put(0, 0, [255, 36, 0]);
         reveal.replace_frame(raster.clone());
-        assert_eq!(reveal.raster(), raster);
+        assert_eq!(reveal.raster().as_ref(), Some(&raster));
         assert!(!reveal.observe_panel_transition(&assets, &mut sim, true));
         assert!(reveal.finished());
         assert!(reveal.observe_panel_transition(&assets, &mut sim, true));
@@ -655,6 +685,21 @@ mod tests {
     }
 
     #[test]
+    fn battlefield_white_reaches_black_during_a_sparse_palettes_final_wait() {
+        let mut fade = RasterFade::battlefield([2; 64], FadeDirection::Black, 2);
+        assert!(fade.raster().is_none());
+        assert_eq!(fade.blackening_steps(), 0);
+        assert!(!fade.observe());
+        assert_eq!(fade.blackening_steps(), 1);
+        assert!(!fade.observe());
+        assert_eq!(fade.blackening_steps(), 1);
+        assert!(!fade.observe());
+        assert_eq!(fade.blackening_steps(), 7);
+        assert!(fade.observe());
+        assert_eq!(fade.blackening_steps(), 7);
+    }
+
+    #[test]
     fn native_palette_raster_uses_exact_source_levels_and_final_equal_wait() {
         let palette = std::array::from_fn(|i| {
             ((i as u16 & 7) << 1) | (((i as u16 / 8) & 7) << 5) | (((i as u16 + 3) & 7) << 9)
@@ -666,7 +711,7 @@ mod tests {
         let mut fade = RasterFade::new(raster.clone(), palette, FadeDirection::Black);
         let mut displayed = palette;
         for observation in 0..24 {
-            let frame = fade.raster();
+            let frame = fade.raster().unwrap();
             for (x, &c) in displayed.iter().enumerate() {
                 assert_eq!(&frame.rgba[x * 4..x * 4 + 3], &color_rgb(c));
                 assert_eq!(frame.rgba[x * 4 + 3], 255);
@@ -676,7 +721,7 @@ mod tests {
         }
         let mut reveal = RasterFade::new(raster.clone(), palette, FadeDirection::Reveal);
         for observation in 0..3 {
-            assert_eq!(reveal.raster(), raster);
+            assert_eq!(reveal.raster().as_ref(), Some(&raster));
             assert_eq!(reveal.observe(), observation == 2);
         }
         assert!(reveal.observe());

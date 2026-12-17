@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170718-ERHRS6",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T07:26:05.650Z",
+  "verdict": "pass",
+  "summary": "Reviewed authored comparison and first-mismatch detection across all three paths.",
+  "evaluated_sha": "efc016af165c5147c530e8c9f154ef405a9f60b8",
+  "blueprint_digest": "0eb96d121e91bec5a18221d943c824cda327dd608716ba610dc5cdd36acf0584",
+  "findings": [
+    "CPU comparison uses an independent pixel compositor and pins observations. The audit explicitly records the old reload coverage issue for the projection task."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170718-ERHRS6/README.md",
+    "Desktop locked release audit, eight semantic replay tests, provenance scan, and reviewed staged paths"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

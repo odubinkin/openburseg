@@ -13,7 +13,8 @@ fn aborting_an_explicit_tutorial_returns_to_the_title_with_the_current_session()
         ..Default::default()
     };
     let destination = {
-        let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture));
+        let mut settings = Settings::default();
+        let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture, &mut settings));
         assert!((0..800).any(|_| {
             let (state, draw) = graphics::step(task.as_mut(), idle);
             assert!(state.is_pending());

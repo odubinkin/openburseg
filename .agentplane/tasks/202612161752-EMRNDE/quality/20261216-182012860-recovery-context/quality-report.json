@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161752-EMRNDE",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T18:20:12.860Z",
+  "verdict": "pass",
+  "summary": "Desktop and WebGL changed HUD scale without changing world pixels. Radar edge, focus, restore and replay tests passed.",
+  "evaluated_sha": "6f098bef92671556d21342a627e1f2ef579bfe97",
+  "blueprint_digest": "91c4eb7ae8903af35ab54dc90d1eb5a801b5f97a4744ff6578110f47c72e8576",
+  "findings": [
+    "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 8."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161752-EMRNDE/README.md",
+    "src/bin/host/renderer/video.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

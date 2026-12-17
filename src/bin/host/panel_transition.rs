@@ -5,7 +5,7 @@ use openburseg::world::{
     control::{panel_kind, PanelKind},
     World,
 };
-use pointer::battlefield_cursor_visible;
+use renderer::BattlefieldSource;
 
 /// Phase governed by the palette fade and the panel's asset waits.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -94,6 +94,13 @@ impl Host {
         )
     }
 
+    /// Request the current window and settings before capturing a modal return.
+    #[cfg(not(test))]
+    pub(super) fn refit_battlefield(&mut self) {
+        self.renderer.refit(self.simulation.world().map.region, 0.);
+        self.sprite_frames.request_view(self.renderer.preferences);
+    }
+
     /// Prepare and publish the restored battlefield within this host frame.
     ///
     /// - `caller` Which menu suspended the battlefield.
@@ -118,6 +125,8 @@ impl Host {
                 );
             }
         }
+        #[cfg(not(test))]
+        self.refit_battlefield();
         let mut loading = self.simulation.return_loading();
         let directions = Some([
             gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D]),
@@ -148,9 +157,6 @@ impl Host {
         frame_time: f32,
         view: FrameView,
     ) -> Result<PanelFrameState, FrameFlow> {
-        let FrameView {
-            left, top, scale, ..
-        } = view;
         // Source modal transitions suspend all normal input, simulation,
         // credit and idle RNG work while still observing display interrupts.
         let mut switch_ready = false;
@@ -162,6 +168,7 @@ impl Host {
             let entering =
                 matches!(phase, PanelFadePhase::Opening { .. }) && self.control.panel.is_some();
             let revealing = *phase == PanelFadePhase::Revealing;
+            let battlefield = revealing || matches!(phase, PanelFadePhase::Opening { .. });
             while self.fade_clock.take_tick() {
                 if entering && fade.finished() {
                     if self
@@ -210,34 +217,31 @@ impl Host {
                     break;
                 }
             }
-            if outgoing_updated && !finished {
-                match self.sprite_frames.raster(&self.assets) {
-                    Ok(raster) => fade.replace_frame(raster),
-                    Err(e) => {
-                        eprintln!("OpenBurseg outgoing panel fade: {e}");
-                        return Err(FrameFlow::Stop);
-                    }
-                }
-            }
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
             if !finished {
-                let raster = if revealing {
-                    match self.sprite_frames.raster(&self.assets) {
-                        Ok(raster) => raster,
+                let game_cursor = if battlefield {
+                    let source = if revealing || outgoing_updated {
+                        BattlefieldSource::Published
+                    } else {
+                        BattlefieldSource::Retained
+                    };
+                    let steps = fade.blackening_steps();
+                    match self.present_battlefield(view, source, steps, false) {
+                        Ok(cursor) => cursor,
                         Err(e) => {
-                            eprintln!("OpenBurseg reveal: {e}");
+                            eprintln!("OpenBurseg panel transition: {e}");
                             return Err(FrameFlow::Stop);
                         }
                     }
                 } else {
-                    fade.raster()
+                    let Some(raster) = fade.raster() else {
+                        return Err(FrameFlow::Stop);
+                    };
+                    view.present(&self.texture, &raster);
+                    false
                 };
-                let battlefield = revealing || (entering && !fade.finished());
-                present_live(&self.texture, &raster, left, top, scale);
-                let game_cursor = battlefield
-                    && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
                 view.finish_frame(game_cursor).await;
                 return Err(FrameFlow::Next);
             }
@@ -249,6 +253,7 @@ impl Host {
             self.panel_clock.clear();
             self.gameplay_edges = 0;
             self.pending_mouse = None;
+            self.pending_radar = None;
             self.ordinary_edges = 0;
             self.ordinary_pointer = None;
             self.ordinary_mouse = view.mouse;

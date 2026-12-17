@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161752-N5CQP4",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T18:07:23.828Z",
+  "verdict": "pass",
+  "summary": "Desktop and WebGL matched 70 terrain pictures and priority masks each, including cell edits and edges.",
+  "evaluated_sha": "16eb75f91f9142206a8587e3d8f320f2ed284291",
+  "blueprint_digest": "8739c93e3e9d3404f3f4780154063137ecc1c5bd71dc8bb668c6d9689eab63e1",
+  "findings": [
+    "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 4."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161752-N5CQP4/README.md",
+    "src/bin/host/renderer/land.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

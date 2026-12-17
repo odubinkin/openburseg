@@ -5,6 +5,7 @@ pub mod live;
 pub mod palette;
 pub mod pause;
 pub mod startup;
+pub mod retained;
 use crate::{
     assets::{AssetError, Result},
     battlefield::{color_rgb, BattlefieldAssets, TileRef},
@@ -20,6 +21,10 @@ pub struct Raster {
     pub height: u16,
     /// The RGBA stored for this pixel buffer.
     pub rgba: Vec<u8>,
+    /// Retained graphics instead of a CPU framebuffer in device mode.
+    pub picture:Option<std::sync::Arc<retained::Picture>>,
+    /// Quantized blackening applied to the retained palette.
+    pub fade:u8,
 }
 impl Raster {
     /// Construct the pixel buffer with the supplied initial state.
@@ -29,6 +34,9 @@ impl Raster {
     ///
     /// Returns the constructed pixel buffer.
     fn new(width: u16, height: u16) -> Self {
+        if retained::enabled() && (width,height)==(320,224) {
+            return Self{width,height,rgba:Vec::new(),picture:Some(Default::default()),fade:0};
+        }
         let mut rgba = vec![0; usize::from(width) * usize::from(height) * 4];
         for pixel in rgba.chunks_exact_mut(4) {
             pixel[3] = 255;
@@ -36,7 +44,7 @@ impl Raster {
         Self {
             width,
             height,
-            rgba,
+            rgba,picture:None,fade:0,
         }
     }
     /// Apply the put operation to the pixel buffer.
@@ -45,6 +53,10 @@ impl Raster {
     /// - `y` The vertical coordinate.
     /// - `rgb` The RGB used by this operation.
     fn put(&mut self, x: usize, y: usize, rgb: [u8; 3]) {
+        if let Some(list)=self.picture.as_mut(){
+            std::sync::Arc::make_mut(list).patches.push((x as u16,y as u16,rgb));
+            return;
+        }
         let at = (y * usize::from(self.width) + x) * 4;
         self.rgba[at..at + 3].copy_from_slice(&rgb);
     }

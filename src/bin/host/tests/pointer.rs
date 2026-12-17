@@ -131,6 +131,68 @@ fn white_pointer_gives_way_to_the_target_cursor_inside_the_window() {
 }
 
 #[test]
+fn white_arrow_takes_over_only_inside_the_visible_radar() {
+    use live::{
+        projection::UiRole,
+        view::{Mode, View},
+    };
+
+    let mut host = authored_mission();
+    let window = (960.0, 672.0);
+    let project = View::new(
+        window,
+        1.0,
+        host.camera,
+        host.simulation.world().map.region,
+        Mode::Extended(2.0),
+        false,
+        3.0,
+    )
+    .unwrap();
+    let (x, y) = project.hud().place(UiRole::Radar, (240, 144));
+    let inside = ((x + 32.0 * project.ui) as f32, (y + 32.0 * project.ui) as f32);
+    let outside = ((x + 64.0 * project.ui) as f32, inside.1);
+    let sample = |(x, y)| FrameView::from_window(window.0 as f32, window.1 as f32, x, y);
+    let mouse_frame = graphics::Frame {
+        mouse: outside,
+        ..Default::default()
+    };
+
+    host.simulation.set_radar_preference(true);
+    observe(&mut host, mouse_frame);
+    let frame = host.sprite_frames.published().unwrap();
+    assert!(sample(inside).radar_target(project, frame).is_some());
+    let classic = FrameView::from_window(960., 672., 725., 435.);
+    let resized = FrameView::from_window(744., 600., 725., 435.);
+    assert!(classic.classic_radar_target(frame).is_some());
+    assert!(resized.classic_radar_target(frame).is_none());
+    assert_eq!(
+        resized.with_displayed_fit(classic).classic_radar_target(frame),
+        classic.classic_radar_target(frame)
+    );
+    let game_cursor = host.extended_cursor(sample(inside), project);
+    assert_eq!(game_cursor, None);
+
+    let mut frame = pin!(sample(inside).finish_frame(game_cursor.is_some()));
+    assert!(graphics::step(frame.as_mut(), mouse_frame).0.is_pending());
+    assert_eq!(graphics::white_pointer_tip(), Some(inside));
+    // The mouse moved before the published cursor switched to absolute mode.
+    observe(&mut host, mouse_frame);
+    assert_eq!(
+        host.extended_cursor(sample(outside), project),
+        Some(vec2(outside.0, outside.1))
+    );
+
+    host.simulation.set_radar_preference(false);
+    observe(&mut host, mouse_frame);
+    observe(&mut host, mouse_frame);
+    assert_eq!(
+        host.extended_cursor(sample(inside), project),
+        Some(vec2(inside.0, inside.1))
+    );
+}
+
+#[test]
 fn production_keeps_the_game_pointer_through_transitions_and_cached_frames() {
     let mut host = authored_mission();
     let yard = host
@@ -142,7 +204,13 @@ fn production_keeps_the_game_pointer_through_transitions_and_cached_frames() {
         .unwrap();
     let (id, origin) = (yard.id, yard.origin);
     let frozen = begin_panel_opening(&mut host, id, origin);
-    let fade = host.panel_fade.as_ref().unwrap().fade.raster();
+    let fade = &host.panel_fade.as_ref().unwrap().fade;
+    assert!(fade.raster().is_none());
+    let pinned = host.renderer.presented.as_ref().unwrap();
+    let fade = live::BattlefieldPaint::default()
+        .paint_faded(&host.assets, pinned, false, fade.blackening_steps())
+        .unwrap()
+        .unwrap();
     let while_fading = graphics::Frame {
         elapsed: 0.0,
         window: (480.0, 400.0),

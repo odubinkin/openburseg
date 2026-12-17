@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170718-YRK4K3",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T07:51:14.991Z",
+  "verdict": "pass",
+  "summary": "Current published terrain is independent of the Classic boundary and legacy paint history.",
+  "evaluated_sha": "977604d52fb10e43d92ddf79de586cbf23b77821",
+  "blueprint_digest": "9956d6a3bdac434896fe17ef3a22b8e6ab2f5b12326db2fc889b03ade9814771",
+  "findings": [
+    "Reviewed current material, ownership and animation regressions, save-slot compatibility, unchanged authored replay and three-renderer comparison."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170718-YRK4K3/README.md",
+    "Terrain boundary and periodic tests, old save-slot test, release desktop audit, and all eight scheduler replay tests."
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

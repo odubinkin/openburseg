@@ -1,3 +1,4 @@
+//! Authored construction previews shared by headless tests and the device audit.
 use super::{
     camera::{screen_cursor, Camera, ScrollPolicy},
     descriptors::cursor_descriptors,
@@ -6,7 +7,7 @@ use super::{
     *,
 };
 use crate::{
-    mission::{BuildingKind, House, MissionDefinition, Setup, StructureMode, StructureSpawn},
+    mission::{BuildingKind, House, MissionDefinition, Region, Setup, StructureMode, StructureSpawn},
     world::{construction::Product, control::Selection, scripts::GameRandom},
 };
 
@@ -14,6 +15,27 @@ use crate::{
 /// changes cannot hide a missing or transparent footprint.
 #[test]
 fn native_gameplay_chain_placement_cursor_pixels() {
+    placement_observations(|_, _, _, _| {});
+}
+
+/// Publish authored valid and invalid construction previews for both device audits.
+///
+/// - `visit` Inspect each publication twice per site, with different logical pointer positions.
+pub fn placement_observations(
+    mut visit: impl FnMut(&GameAssets, &MissionFrames, view::View, bool),
+) {
+    for region in [Region::Full, Region::Centered] {
+        placement_region(region, &mut visit);
+    }
+}
+
+/// Exercise the same authored footprint and return sequence in one map region.
+/// - `region` Playable bounds for the fixture.
+/// - `visit` Comparer for the pending placement cursor.
+fn placement_region(
+    region: Region,
+    visit: &mut impl FnMut(&GameAssets, &MissionFrames, view::View, bool),
+) {
     let mut assets = crate::test_fixtures::assets();
     let outline = |tile| {
         let mut frame = crate::test_fixtures::sprite_frame(tile);
@@ -33,6 +55,15 @@ fn native_gameplay_chain_placement_cursor_pixels() {
     assets.battlefield.classes[usize::from(concrete)] = 10;
     let h = House::Atreides;
     let mut mission = MissionDefinition::from_assets(&assets, h, 1).unwrap();
+    if region == Region::Centered {
+        let side = region.side();
+        let margin = usize::from(region.margin());
+        let cells = assets.battlefield.maps[0].cells.chunks_exact(64).skip(margin).take(side)
+            .flat_map(|row| row[margin..margin + side].iter().copied()).collect();
+        assets.battlefield.maps.push(crate::battlefield::MapTemplate { side, cells });
+        mission.region = region;
+        mission.map_id = 2;
+    }
     for x in 19..=26 {
         for y in 19..=23 {
             mission.setup.push(Setup::Structure(StructureSpawn {
@@ -110,6 +141,35 @@ fn native_gameplay_chain_placement_cursor_pixels() {
                 .flat_map(|y| (17..43).map(move |x| Cell { x, y }))
                 .find(|&c| w.placement(&assets, h, kind, c).valid == valid)
                 .unwrap();
+            // Keep the hit outside the Classic camera. Moving inside this cell
+            // must not sample another footprint via the logical cursor.
+            let origin = Camera {
+                x: i32::from(site.x) * 32 + 64,
+                y: i32::from(site.y) * 32 + 64,
+            };
+            let view = view::View::new(
+                (1920., 1080.), 1., origin, w.map.region, view::Mode::Extended(2.), false, 2.,
+            ).unwrap();
+            for (delta, point) in [(0.5, (37, 37)), (31.5, (69, 53))] {
+                let mut navigation = navigation::Navigation::new(point);
+                navigation.mouse(Some(point), false);
+                let hit = view.cell(view.project((
+                    f64::from(site.x) * 32. + delta,
+                    f64::from(site.y) * 32. + delta,
+                )));
+                assert_eq!(hit, Some(site));
+                let mut frames = frames::MissionFrames::default();
+                frames.request_view(Some(super::view::ViewPreferences::for_extended(view)));
+                frames.request_pointer(hit);
+                assert_eq!(frames.pointer_cell(), Some(site));
+                frames.seed_battlefield(&assets, &w, origin, &control, &navigation, 0, 1);
+                let expected = cursor::CursorRequest::for_world(
+                    &assets, &w, &control, origin, point, Some(site),
+                );
+                assert_eq!(frames.cursor_state().geometry()[0], expected.primary);
+                assert_eq!(frames.published().unwrap().placement, Some(site));
+                visit(&assets, &frames, view, valid);
+            }
             let camera = Camera {
                 x: i32::from(site.x) * 32 - 25,
                 y: i32::from(site.y) * 32 - 25,
@@ -141,6 +201,7 @@ fn native_gameplay_chain_placement_cursor_pixels() {
                 &descriptors,
                 &mut DescriptorOrder::default(),
                 &mut SpritePass::default(),
+                None,
             );
             let mut pixels = Vec::new();
             for &(dx, dy) in &shape.cells {
@@ -265,6 +326,7 @@ fn native_gameplay_chain_placement_cursor_pixels() {
             &descriptors,
             &mut DescriptorOrder::default(),
             &mut SpritePass::default(),
+            None,
         );
         assert!(painter
             .raster

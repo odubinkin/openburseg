@@ -1,6 +1,7 @@
 //! Mission entry and full host restart.
 
 use super::*;
+use renderer::BattlefieldSource;
 
 impl Host {
     /// Observe mission entry or restart and present the appropriate frame.
@@ -16,9 +17,6 @@ impl Host {
         view: FrameView,
         restarting: bool,
     ) -> FrameFlow {
-        let FrameView {
-            left, top, scale, ..
-        } = view;
         if let Some(entry) = self.mission_entry.as_mut() {
             self.clock.clear();
             self.entry_clock.add_frame(frame_time);
@@ -40,21 +38,27 @@ impl Host {
                 self.audio.accept(command);
             }
             let loading = entry.loading();
-            if loading {
+            let game_cursor = if loading {
                 clear_background(BLACK);
+                false
             } else {
-                present_live(&self.texture, &self.last_live, left, top, scale);
-            }
+                match self.present_battlefield(view, BattlefieldSource::Published, 0, false) {
+                    Ok(cursor) => cursor,
+                    Err(e) => {
+                        eprintln!("OpenBurseg mission entry presentation: {e}");
+                        return FrameFlow::Abort;
+                    }
+                }
+            };
             if ready {
                 self.cold_entry = false;
                 self.mission_entry = None;
                 self.entry_clock.clear();
                 self.gameplay_edges = 0;
                 self.pending_mouse = None;
+                self.pending_radar = None;
                 self.navigation.reset_buttons(gameplay_actions(false));
             }
-            let game_cursor = !loading
-                && pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
             view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }
@@ -66,6 +70,7 @@ impl Host {
                 &mut self.simulation,
                 &mut self.audio,
                 &self.texture,
+                &mut self.settings,
             )
             .await
             {
@@ -107,8 +112,10 @@ impl Host {
             self.camera = Camera::new(self.simulation.world());
             self.navigation = Navigation::new(self.camera.initial_cursor(self.simulation.world()));
             self.sprite_frames = live::MissionFrames::default();
+            self.renderer.invalidate();
             self.gameplay_edges = 0;
             self.pending_mouse = None;
+            self.pending_radar = None;
             self.selection = 0;
             self.tick = 0;
             self.halted = false;

@@ -2,7 +2,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { createHash } = require("node:crypto");
 const root = path.resolve(__dirname, "..");
 const { chromium } = require(path.join(root, "target/web-smoke/node_modules/playwright"));
 const [dist, oversized, localPack] = process.argv.slice(2);
@@ -61,6 +60,29 @@ const types = {
     `;
     const workletSource = await fs.readFile(path.join(dist, "audio-worklet.js"), "utf8") + probeSource;
     await page.addInitScript(source => {
+      // Observe dimensions only. Ignore storage allocations and the test probe.
+      window.frameTransfers = {uploads: 0, reads: 0};
+      window.worldPasses = 0;
+      for (const api of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+        if (!api) continue;
+        const viewport = api.prototype.viewport;
+        api.prototype.viewport = function (x, y, width, height) {
+          if (width > 320 && height > 224 && this.getParameter(this.FRAMEBUFFER_BINDING)) {
+            window.worldPasses++;
+          }
+          return viewport.call(this, x, y, width, height);
+        };
+        for (const [name, offset] of [["texImage2D", 3], ["texSubImage2D", 4], ["readPixels", 2]]) {
+          const invoke = api.prototype[name];
+          api.prototype[name] = function (...args) {
+            if (args[offset] === 320 && args[offset + 1] === 224) {
+              if (name === "readPixels") window.frameTransfers.reads++;
+              else if (args[8]) window.frameTransfers.uploads++;
+            }
+            return invoke.apply(this, args);
+          };
+        }
+      }
       // Chromium's worklet fetch bypasses Playwright routing. Load the
       // packaged script through a local blob so the test needs no server.
       const addModule = AudioWorklet.prototype.addModule;
@@ -226,19 +248,53 @@ const types = {
     await page.waitForTimeout(700);
     await canvas.click({button: "right", delay: 100});
 
-    async function capture() {
-      // Render loop draws independently; allow the WASM asset decoder and
-      // first texture upload to finish before capturing the visible canvas.
+    // Compare only in the page. Never encode or export a local game image.
+    // Sample after the last window draw and before WebGL discards its buffer.
+    async function observePicture() {
       await page.waitForTimeout(700);
-      const pixels = await canvas.screenshot();
-      return createHash("sha256").update(pixels).digest("hex");
+      return canvas.evaluate(element => new Promise((resolve, reject) => {
+        const gl = element.getContext("webgl2") || element.getContext("webgl");
+        const clear = gl.clear;
+        const timeout = setTimeout(() => {
+          gl.clear = clear;
+          reject(Error("No window clear during observation"));
+        }, 5000);
+        gl.clear = function (...args) {
+          clear.apply(this, args);
+          if (this.getParameter(this.FRAMEBUFFER_BINDING)) return;
+          this.clear = clear;
+          queueMicrotask(() => {
+            const w = gl.drawingBufferWidth;
+            const h = gl.drawingBufferHeight;
+            const pixels = new Uint8Array(w * h * 4);
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            // Only an opaque observation number crosses the browser boundary.
+            let hash = 0;
+            for (const byte of pixels) hash = Math.imul(hash ^ byte, 16777619);
+            pixels.fill(0);
+            const seen = element.observations ??= new Map();
+            if (!seen.has(hash)) seen.set(hash, seen.size);
+            clearTimeout(timeout);
+            resolve(seen.get(hash));
+          });
+        };
+      }));
     }
-    const mission = await capture();
+    const mission = await observePicture();
+    const beforeScroll = await page.evaluate(() => window.frameTransfers);
     await page.keyboard.down("ArrowRight");
     await page.waitForTimeout(900);
     await page.keyboard.up("ArrowRight");
-    const scrolled = await capture();
+    const scrolled = await observePicture();
     assert.notEqual(mission, scrolled, "live battlefield did not scroll");
+    const afterScroll = await page.evaluate(() => window.frameTransfers);
+    if (process.env.OPENBURSEG_RENDERER !== "software") {
+      assert.equal(afterScroll.uploads, 0, "native play uploaded a CPU frame");
+      assert.equal(afterScroll.reads, 0, "native play read back a logical frame");
+      console.log("PASS: native battlefield starts and scrolls without logical frame transfers");
+    } else {
+      assert.ok(afterScroll.uploads > beforeScroll.uploads, "software reference was not selected");
+    }
 
     async function waitForQuiet(label) {
       try {
@@ -273,13 +329,45 @@ const types = {
       }});
       await page.waitForTimeout(150);
     }
+    const extended = process.env.OPENBURSEG_RENDERER !== "software" &&
+      process.env.OPENBURSEG_VIEW !== "classic";
+    if (extended) {
+      assert.ok(await page.evaluate(() => window.worldPasses > 0), "Extended world target absent");
+      await page.keyboard.press("Minus", {delay: 90});
+      await page.keyboard.press("Shift+Equal", {delay: 90});
+      await page.mouse.wheel(0, 120);
+      await page.waitForTimeout(300);
+    }
+    const worldPasses = await page.evaluate(() => window.worldPasses);
     await hear("p", "Settings opening");
-    await hoverSettingsRow(152); // Choose House
+    if (extended) {
+      assert.ok(await page.evaluate(() => window.worldPasses) > worldPasses,
+        "pause did not retain the Extended world target");
+      console.log("PASS: Extended world projection during pause");
+    }
+    await hoverSettingsRow(152); // Graphics
+    await page.keyboard.press("Enter", {delay: 90});
+    const reference = process.env.OPENBURSEG_RENDERER === "software";
+    await hoverSettingsRow(56); // View or reference sampling
+    await page.keyboard.press("ArrowRight", {delay: 90});
+    await hoverSettingsRow(reference ? 56 : 104); // Sampling or Effect
+    let previous = await observePicture();
+    for (let i = 0; i < (reference ? 2 : 7); i++) {
+      await page.keyboard.press("ArrowRight", {delay: 90});
+      const current = await observePicture();
+      assert.notEqual(current, previous, "graphics did not change");
+      previous = current;
+    }
+    await hoverSettingsRow(reference ? 88 : 136); // Reset display defaults
+    await page.keyboard.press("Enter", {delay: 90});
+    await hoverSettingsRow(40); // Back
+    await page.keyboard.press("Enter", {delay: 90});
+    await hoverSettingsRow(120); // Choose House
     await waitForQuiet("selecting Choose House");
     await hear("Enter", "opening the confirmation (FM)");
     await hear("ArrowRight", "confirmation cursor arrival (FM)");
     await hear("Enter", "declining the confirmation (FM)");
-    await hoverSettingsRow(88); // Sound
+    await hoverSettingsRow(168); // Sound
     await page.keyboard.press("Enter", {delay: 80});
     for (const label of ["Effects", "Music preview", "Effect preview"]) {
       await hear("ArrowDown", label);
@@ -290,26 +378,26 @@ const types = {
 
     await hoverSettingsRow(40); // Back
     await page.keyboard.press("Enter", {delay: 80});
-    await hoverSettingsRow(120); // Password
+    await hoverSettingsRow(88); // Password
     await page.keyboard.press("Enter", {delay: 80});
-    const password = await capture();
+    const password = await observePicture();
     await page.keyboard.type("pAx");
     await page.keyboard.press("Backspace");
-    assert.notEqual(await capture(), password, "the password buffer ignored typed text");
+    assert.notEqual(await observePicture(), password, "the password buffer ignored typed text");
     await waitForQuiet("typing a password");
     await hear("Enter", "submitting a typed password");
     await hear("Escape", "Settings reopening after password cancel");
-    const settings = await capture();
+    const settings = await observePicture();
     assert.notEqual(settings, password, "Start did not return from Password to Settings");
     await page.keyboard.down("p");
     await page.waitForTimeout(2000);
-    const resumed = await capture();
+    const resumed = await observePicture();
     await page.keyboard.up("p");
     assert.notEqual(resumed, settings, "holding Start did not return from Settings");
     await page.keyboard.down("ArrowLeft");
     await page.waitForTimeout(900);
     await page.keyboard.up("ArrowLeft");
-    assert.notEqual(await capture(), resumed, "resumed battlefield did not scroll");
+    assert.notEqual(await observePicture(), resumed, "resumed battlefield did not scroll");
 
     const stats = await sound();
     assert.equal(stats.rate, 48000);

@@ -240,8 +240,13 @@ fn background(
                 label_masks(font_masks, tiles, map_row, row == 24)
             });
         for (column, &mask) in masks.iter().enumerate() {
+            if let Some(list)=image.record(colors){
+                list.plane((column as i32*8,row as i32*8),TileRef(map_row[column]),tiles)?;
+                if mask==0{continue;}
+            }
             for y in 0..8 {
                 for x in 0..8 {
+                    if image.picture.is_some()&&mask&(1<<(y*8+x))==0{continue;}
                     let sample_y = if mask & (1 << (y * 8 + x)) == 0 {
                         row * 8 + y
                     } else {
@@ -278,6 +283,16 @@ fn sprite(
     cursor_first: u16,
 ) -> Result<()> {
     for piece in frame.pieces.iter().rev() {
+        if let Some(list)=image.record(colors){
+            let at=(origin.0 as i32+piece.x as i32,origin.1 as i32+piece.y as i32);
+            let mut p=*piece;
+            p.tile.0|=0x8000;
+            list.piece(p,at,|id|{
+                let (bank,local)=if (0x400..0x490).contains(&id){(glyphs,id-0x400)}else{(cursor,id.checked_sub(cursor_first)?)};
+                super::retained::Picture::source(bank,local).ok()
+            });
+            continue;
+        }
         let width = piece.columns() * 8;
         let height = piece.rows() * 8;
         for y in 0..height {
@@ -353,6 +368,11 @@ fn settings_text(
     let (left, top) = origin;
     for (i, ch) in text.bytes().take((320 - left) / 8).enumerate() {
         let tile = TileRef(palette | u16::from(ch & 127));
+        if let Some(list)=image.record(colors){
+            list.sprites.push(super::retained::Stamp{at:((left+i*8) as i32,top as i32),
+                tile:TileRef(tile.0|0x8000),pixels:*super::retained::Picture::source(font,tile.id())?});
+            continue;
+        }
         for y in 0..8 {
             for x in 0..8 {
                 if let Some((_, index)) = sample(font, tile, x, y)? {
@@ -390,6 +410,8 @@ pub fn pause(
     let colors = &menu.colors;
     let breadcrumb = if menu.screen == Screen::Password {
         Some((8, "OPTIONS > PASSWORD"))
+    } else if menu.graphics_menu {
+        Some((16, "OPTIONS > GRAPHICS"))
     } else if menu.sound_menu {
         Some((16, "OPTIONS > SOUND"))
     } else if menu.load_page.is_some() {
@@ -477,6 +499,12 @@ pub fn pause(
                     }
                     NextPage => ("NEXT PAGE", ""),
                     PreviousPage => ("PREVIOUS PAGE", ""),
+                    Graphics => ("GRAPHICS",""),
+                    Display(row) => {
+                        let (label,value)=menu.graphics.label(row);
+                        entry=value;
+                        (label,entry.as_str())
+                    }
                     Sound => ("SOUND", ""),
                     Radar => ("RADAR", toggle(simulation.world().radar_enabled)),
                     Save => ("SAVE GAME", ""),
@@ -520,12 +548,13 @@ pub fn pause(
                     0x4000,
                 )?;
             }
-            if let Some(message) = menu.message {
+            let hint = menu.graphics_hint();
+            if let Some(message) = menu.message.or(hint) {
                 settings_text(
                     &mut image,
                     &art.settings_font,
                     colors,
-                    (LABEL_LEFT, 184),
+                    (LABEL_LEFT, if menu.items().count()>9 {200}else{184}),
                     message,
                     0x4000,
                 )?;
@@ -598,7 +627,7 @@ pub(crate) fn house_choice_palette(assets: &GameAssets) -> Result<&[u16; 64]> {
 pub fn house_choice(assets: &GameAssets, chooser: &HouseChooser) -> Result<Raster> {
     use crate::pause::HouseChooserEntry;
     match &chooser.entry {
-        Some(HouseChooserEntry::Fading(fade)) => return Ok(fade.raster()),
+        Some(HouseChooserEntry::Fading(fade)) => return fade.raster().ok_or_else(|| bad("house chooser fade picture")),
         Some(HouseChooserEntry::Reveal(_)) | None => {}
         _ => return Ok(Raster::new(320, 224)),
     }

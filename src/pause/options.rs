@@ -7,7 +7,7 @@ impl PauseMenu {
 
     /// Returns the shared cursor and label positions for settings pages.
     /// - `_assets` Settings resource context.
-    pub(crate) fn option_rows(_assets: &GameAssets) -> [i16; 9] {
+    pub(crate) fn option_rows(_assets: &GameAssets) -> [i16; 10] {
         std::array::from_fn(|i| 36 + i as i16 * 16)
     }
 
@@ -31,15 +31,23 @@ impl PauseMenu {
                 &[]
             };
             (&slots[..=count], controls)
+        } else if self.graphics_menu {
+            if self.startup {
+                (&[Back, Radar], &[])
+            } else if self.graphics.native && self.graphics.extended {
+                (&graphics::EXTENDED, &[])
+            } else if self.graphics.native {
+                (&graphics::CLASSIC, &[])
+            } else {
+                (&graphics::RECOVERY, &[])
+            }
         } else if self.sound_menu {
             (&[Back, Music, Effects, MusicTest, EffectTest, Mix], &[])
         } else if self.startup {
-            (&[Back, Load, Sound, Radar, Password], &[])
+            (&[Back, Load, Password, Graphics, Sound], &[])
         } else {
             (
-                &[
-                    Back, Save, Load, Sound, Radar, Password, Restart, House, Exit,
-                ],
+                &[Back, Save, Load, Password, Restart, House, Exit, Graphics, Sound],
                 &[],
             )
         };
@@ -53,6 +61,7 @@ impl PauseMenu {
     fn switch_page(&mut self, assets: &GameAssets, sound: bool, load: Option<usize>) {
         self.load_page = load;
         self.sound_menu = sound;
+        self.graphics_menu=false;
         self.option = Self::DEFAULT_OPTION;
         self.highlighted = self.option;
         self.cursor_y = Self::option_rows(assets)[usize::from(self.option)];
@@ -100,7 +109,7 @@ impl PauseMenu {
     ///
     /// Returns the menu action shared by Back and Escape.
     fn back(&mut self, assets: &GameAssets, simulation: &mut MissionSimulation) -> Outcome {
-        if self.sound_menu || self.load_page.is_some() {
+        if self.graphics_menu || self.sound_menu || self.load_page.is_some() {
             self.stop_preview(assets, simulation);
             self.switch_page(assets, false, None);
             Outcome::Active
@@ -159,6 +168,22 @@ impl PauseMenu {
             }
             match item {
                 Back if confirm => return self.back(assets, simulation),
+                Graphics if confirm => {
+                    self.switch_page(assets,false,None);
+                    self.graphics_menu=true;
+                }
+                Display(row) if toggle => {
+                    let was_extended = self.graphics.extended;
+                    self.graphics.adjust(row, key);
+                    if self.graphics.extended != was_extended {
+                        let selected = self.items().position(|candidate| candidate == item).unwrap();
+                        self.option = selected as u8;
+                        self.highlighted = self.option;
+                        self.cursor_y = Self::option_rows(assets)[selected];
+                        self.option_motion = 0;
+                    }
+                    self.feedback(assets, simulation, 40);
+                }
                 Sound if confirm => self.switch_page(assets, true, None),
                 Exit if confirm => return Outcome::Exit,
                 Save if confirm => return Outcome::Save,
@@ -172,7 +197,7 @@ impl PauseMenu {
                 Music if toggle => {
                     self.feedback(assets, simulation, 40);
                     preferences.music = !preferences.music;
-                    simulation.pause_preferences(preferences);
+                    simulation.set_sound_preferences(preferences);
                     if !preferences.music {
                         self.stop_preview(assets, simulation);
                     }
@@ -180,7 +205,7 @@ impl PauseMenu {
                 Effects if toggle => {
                     self.feedback(assets, simulation, 40);
                     preferences.effects = !preferences.effects;
-                    simulation.pause_preferences(preferences);
+                    simulation.set_sound_preferences(preferences);
                 }
                 Radar if toggle => {
                     simulation.toggle_pause_radar(assets);
@@ -225,7 +250,7 @@ impl PauseMenu {
                 Mix if toggle => {
                     // Keep comparisons free of confirmation sounds and channel stealing.
                     preferences.mode = preferences.mode.cycle(key == Key::Left);
-                    simulation.pause_preferences(preferences);
+                    simulation.set_sound_preferences(preferences);
                 }
                 Password if confirm => {
                     self.feedback(assets, simulation, 40);

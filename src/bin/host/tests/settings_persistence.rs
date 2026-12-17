@@ -1,0 +1,107 @@
+use super::*;
+
+#[test]
+fn pause_persists_preferences_across_loads_without_writing_for_actions() {
+    use openburseg::{audio::dispatch::SoundMode, pause::Graphics};
+    use std::{fs, path::PathBuf};
+
+    struct Scratch(PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let scratch = Scratch(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("pause-settings-test-{}", std::process::id())),
+    );
+    let path = scratch.0.join("settings.ini");
+    let mut host = authored_mission();
+    host.settings = settings::Settings::read(Some(path.clone()));
+    host.pause_menu = PauseMenu::open(&host.assets, &mut host.simulation, 0);
+    assert!(host.pause_menu.is_some());
+
+    let idle = graphics::Frame {
+        window: (320., 224.),
+        ..Default::default()
+    };
+    let press = |host: &mut Host, row, keys: &'static [KeyCode]| {
+        let hover = graphics::Frame {
+            mouse: (85., 40. + row as f32 * 16.),
+            ..idle
+        };
+        observe(host, hover);
+        observe(host, graphics::Frame { keys, ..hover });
+        observe(host, hover);
+    };
+
+    press(&mut host, 1, &[KeyCode::Enter]);
+    let save = saves::entries()[0];
+    assert!(!path.exists());
+    press(&mut host, 8, &[KeyCode::Enter]);
+    press(&mut host, 3, &[KeyCode::Right]);
+    press(&mut host, 3, &[KeyCode::Enter]);
+    press(&mut host, 4, &[KeyCode::Enter]);
+    assert!(!path.exists());
+
+    press(&mut host, 1, &[KeyCode::Enter]);
+    press(&mut host, 2, &[KeyCode::Enter]);
+    press(&mut host, 5, &[KeyCode::Enter]);
+    press(&mut host, 0, &[KeyCode::Enter]);
+    press(&mut host, 7, &[KeyCode::Enter]);
+    for row in 1..=5 {
+        press(&mut host, row, &[KeyCode::Enter]);
+    }
+
+    let reloaded = settings::Settings::read(Some(path.clone()));
+    let graphics = reloaded.graphics(Graphics::default());
+    assert!(!graphics.extended);
+    assert_eq!(graphics.ui, 105);
+    assert!(graphics.linear);
+    assert_eq!(graphics.effect, 1);
+    let original = fs::read_to_string(&path).unwrap();
+    let marked = format!("{original}# check that actions leave the file untouched\n");
+    fs::write(&path, &marked).unwrap();
+    press(&mut host, 0, &[KeyCode::Enter]);
+    press(&mut host, 1, &[KeyCode::Enter]);
+    press(&mut host, 8, &[KeyCode::Enter]);
+    press(&mut host, 4, &[KeyCode::Enter]);
+    assert_eq!(fs::read_to_string(&path).unwrap(), marked);
+
+    host.settings = reloaded;
+    let snapshot = saves::load(&host.assets, save.millis).unwrap();
+    assert_eq!(
+        snapshot.simulation.sound_preferences(),
+        Preferences::default()
+    );
+    assert!(snapshot.simulation.world().radar_enabled);
+    assert!(host.restore(snapshot));
+    assert_eq!(
+        host.simulation.sound_preferences(),
+        Preferences {
+            music: false,
+            effects: false,
+            mode: SoundMode::Warm,
+        }
+    );
+    assert!(!host.simulation.world().radar_enabled);
+    assert_eq!(fs::read_to_string(&path).unwrap(), marked);
+
+    host.pause_menu = PauseMenu::open(&host.assets, &mut host.simulation, 0);
+    let persisted = host.settings.graphics(Graphics::default());
+    host.pause_menu.as_mut().unwrap().graphics = persisted;
+    press(&mut host, 7, &[KeyCode::Enter]);
+    press(&mut host, 1, &[KeyCode::Enter]);
+    for (row, times) in [(4, 2), (5, 2)] {
+        for _ in 0..times {
+            press(&mut host, row, &[KeyCode::Right]);
+        }
+    }
+    let reloaded = settings::Settings::read(Some(path)).graphics(Graphics::default());
+    assert!(reloaded.extended);
+    assert_eq!((reloaded.pixel_filter, reloaded.display_effect, reloaded.effect), (2, 2, 1));
+    assert_eq!((reloaded.ui, reloaded.linear, reloaded.zoom), (105, true, 100));
+
+}

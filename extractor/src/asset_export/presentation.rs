@@ -120,7 +120,6 @@ fn hud(rom: &Cartridge, files: &mut Files) -> Result<()> {
         ("status", 0x65b32),
         ("secondary-icon", 0x6a7b8),
         ("secondary-bar", 0x6a7cc),
-        ("cursor-tile", 0x6a82c),
         ("cursor-box", 0x6a83a),
         ("power", 0x658e0),
     ] {
@@ -147,7 +146,6 @@ fn hud(rom: &Cartridge, files: &mut Files) -> Result<()> {
         frame(rom, files, &format!("screens/menu/{name}"), p)?;
     }
     for (name, p, len) in [
-        ("hud/cursor-tile.4bpp", 0x6a80c, 32),
         ("hud/credit-font.4bpp", 0x50acc, 352),
         // A5D6 maps the signed minus through an unsigned word displacement.
         ("hud/credit-minus.4bpp", 0x60a8c, 32),

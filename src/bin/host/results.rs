@@ -1,6 +1,7 @@
 //! Campaign result screens and the finale.
 
 use super::*;
+use renderer::BattlefieldSource;
 
 impl Host {
     /// Advance a campaign result screen or the finale and present it.
@@ -38,21 +39,15 @@ impl Host {
                     return FrameFlow::Abort;
                 }
             };
-            self.texture
-                .update_from_bytes(raster.width.into(), raster.height.into(), &raster.rgba);
+            update_screen(&self.texture,&raster);
             clear_background(BLACK);
-            draw_texture_ex(
-                &self.texture,
-                left,
-                top,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(WIDTH as f32 * scale, HEIGHT as f32 * scale)),
-                    ..Default::default()
-                },
-            );
+            draw_screen(&self.texture,left,top,scale);
             view.finish_frame(false).await;
             return FrameFlow::Next;
+        }
+        #[cfg(not(test))]
+        if self.ending.is_some() {
+            self.refit_battlefield();
         }
         if let Some(result) = self.ending.as_mut() {
             if is_key_pressed(KeyCode::Escape) {
@@ -159,46 +154,35 @@ impl Host {
                 view.finish_frame(false).await;
                 return FrameFlow::Next;
             } else {
-                if !matches!(result.phase, ResultPhase::Returned(_)) {
-                    let frame = match result.banner_transition() {
-                        Some(BannerTransition::BattlefieldFade { fade, .. }) => self
-                            .sprite_frames
-                            .raster(&self.assets)
-                            .map(|raster| fade.blacken_published_raster(raster)),
-                        _ if matches!(result.phase, ResultPhase::Ceremony(_)) => {
-                            self.sprite_frames.raster(&self.assets)
+                let battlefield = match result.banner_transition() {
+                    Some(BannerTransition::BattlefieldFade { fade, .. }) => Some(fade.blackening_steps()),
+                    _ if matches!(result.phase, ResultPhase::Ceremony(_)) => Some(0),
+                    _ => None,
+                };
+                if let Some(steps) = battlefield {
+                    let cursor = match self.present_battlefield(view, BattlefieldSource::Published, steps, false) {
+                        Ok(cursor) => cursor,
+                        Err(e) => {
+                            eprintln!("OpenBurseg result battlefield: {e}");
+                            return FrameFlow::Stop;
                         }
-                        _ => openburseg::presentation::campaign::result(&self.assets, result),
                     };
-                    let raster = match frame {
+                    view.finish_frame(cursor).await;
+                    return FrameFlow::Next;
+                }
+                if !matches!(result.phase, ResultPhase::Returned(_)) {
+                    let raster = match openburseg::presentation::campaign::result(&self.assets, result) {
                         Ok(v) => v,
                         Err(e) => {
                             eprintln!("OpenBurseg campaign presentation: {e}");
                             return FrameFlow::Stop;
                         }
                     };
-                    self.texture.update_from_bytes(
-                        raster.width.into(),
-                        raster.height.into(),
-                        &raster.rgba,
-                    );
+                    update_screen(&self.texture, &raster);
                 } // coverage-exclude: Both returned transitions go through their handoff branches and leave before rendering.
                 clear_background(BLACK);
-                draw_texture_ex(
-                    &self.texture,
-                    left,
-                    top,
-                    WHITE,
-                    DrawTextureParams {
-                        dest_size: Some(vec2(WIDTH as f32 * scale, HEIGHT as f32 * scale)),
-                        ..Default::default()
-                    },
-                );
-                let game_cursor = matches!(
-                    result.banner_transition(),
-                    Some(BannerTransition::BattlefieldFade { fade, .. }) if !fade.finished()
-                ) && pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
-                view.finish_frame(game_cursor).await;
+                draw_screen(&self.texture, left, top, scale);
+                view.finish_frame(false).await;
                 return FrameFlow::Next;
             }
         }

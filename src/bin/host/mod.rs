@@ -29,7 +29,16 @@ use std::time::Duration;
 use super::{audio_output::HostAudio, frame_clock::FrameClock, startup_host};
 
 mod entry;
+mod renderer;
+#[cfg(not(test))]
+mod surface;
+#[cfg(not(test))]
+pub(super) use surface::ScreenTexture;
+/// The mock host keeps its inspectable software texture.
+#[cfg(test)]
+pub(super) type ScreenTexture=Texture2D;
 pub(super) mod saves;
+pub(super) mod settings;
 mod gameplay;
 use gameplay::GameplayTexture;
 #[cfg(all(target_os = "macos", not(test)))]
@@ -63,9 +72,9 @@ struct Host {
     /// Most recently published logical picture used by transitions.
     last_live: Raster,
     /// Host texture updated with the rendered logical picture.
-    texture: Texture2D,
+    texture: ScreenTexture,
     /// Cached publication and reusable buffers for ordinary battlefield drawing.
-    battlefield_paint: live::BattlefieldPaint,
+    renderer: renderer::Renderer,
     /// Controller edges latched for settings or campaign selection.
     pause_edges: u8,
     /// Movement queued for the next settings or campaign observation.
@@ -84,6 +93,8 @@ struct Host {
     settings_fade: Option<(RasterFade, u8, usize)>,
     /// Active settings or password menu.
     pause_menu: Option<PauseMenu>,
+    /// User preferences shared by the campaign and the title options.
+    settings: settings::Settings,
     /// Retained modal sprite projection for the current producer.
     modal_projection: Option<live::ModalProjection>,
     /// Most recent pointer position observed by the structure panel.
@@ -122,6 +133,8 @@ struct Host {
     selection: usize,
     /// Mouse command latched until a logical input pass can consume it.
     pending_mouse: Option<Input>,
+    /// Radar jump latched against the last displayed view until the next tick.
+    pending_radar: Option<(i32, i32)>,
     /// Controller action bits queued for the next gameplay observation.
     gameplay_edges: u8,
     /// Retained and pending picture state for the battlefield.
@@ -181,16 +194,19 @@ impl FrameView {
     ///
     /// Returns the letterboxed viewport and its pointer coordinates.
     fn from_window(width: f32, height: f32, mx: f32, my: f32) -> Self {
-        let scale = (width / WIDTH as f32).min(height / HEIGHT as f32).max(0.0);
-        let left = (width - WIDTH as f32 * scale) * 0.5;
-        let top = (height - HEIGHT as f32 * scale) * 0.5;
+        #[cfg(test)]
+        let dpi = 1.;
+        #[cfg(not(test))]
+        let dpi = screen_dpi_scale().into();
+        let fit = live::view::View::classic((width.into(), height.into()), dpi, false);
+        let (left, top, scale) = fit.map_or((0., 0., 0.), |v| {
+            (v.offset.0 as f32, v.offset.1 as f32, v.scale as f32)
+        });
         let window_mouse =
             ((0.0..width).contains(&mx) && (0.0..height).contains(&my)).then_some(vec2(mx, my));
         let mouse = window_mouse.and_then(|position| {
-            live::screen_cursor(
-                ((position.x - left) / scale).floor() as i32,
-                ((position.y - top) / scale).floor() as i32,
-            )
+            let (x, y) = fit?.world((position.x.into(), position.y.into()))?;
+            live::screen_cursor(x.floor() as i32, y.floor() as i32)
         });
         Self {
             left,
@@ -206,7 +222,7 @@ impl FrameView {
     ///
     /// - `texture` The host texture receiving the logical raster.
     /// - `raster` The picture to present.
-    pub(super) fn present(self, texture: &Texture2D, raster: &Raster) {
+    pub(super) fn present(self, texture: &ScreenTexture, raster: &Raster) {
         present_live(texture, raster, self.left, self.top, self.scale);
     }
 }
@@ -237,6 +253,13 @@ async fn start(
     mut audio: HostAudio,
     direct: bool,
 ) -> Option<Host> {
+    let mut settings = settings::Settings::load();
+    let old_mode = simulation.sound_preferences().mode;
+    settings.apply_mission(&mut simulation);
+    let mode = simulation.sound_preferences().mode;
+    if direct && mode != old_mode {
+        audio.accept(openburseg::audio::dispatch::Command::SetMode(mode));
+    }
     let control = Control::for_mission(simulation.world());
     let camera = Camera::new(simulation.world());
     let navigation = Navigation::new(camera.initial_cursor(simulation.world()));
@@ -269,15 +292,24 @@ async fn start(
     let mut briefing_flow: Option<BriefingFlow> = None;
     let pause_clock = FrameClock::default();
     let pause_edges = 0u8;
+    let renderer = renderer::Renderer::new();
+    #[cfg(not(test))]
+    let renderer = {
+        let mut renderer = renderer;
+        renderer.configure(settings.graphics(renderer.graphics()));
+        renderer.refit(simulation.world().map.region, 0.);
+        sprite_frames.request_view(renderer.preferences);
+        renderer
+    };
     sprite_frames.seed_mission_entry(
         &assets,
         simulation.world(),
         camera,
         &navigation,
-        (0, 0),
         simulation.credit().glyphs(),
         simulation.display_tick(),
     );
+    #[cfg(test)]
     let initial = match sprite_frames.raster(&assets) {
         Ok(v) => v,
         Err(e) => {
@@ -285,9 +317,14 @@ async fn start(
             return None;
         }
     };
-    let texture = Texture2D::from_rgba8(initial.width, initial.height, &initial.rgba);
-    texture.set_filter(FilterMode::Nearest);
+    #[cfg(not(test))]
+    let texture = renderer.screen_texture();
+    #[cfg(test)]
+    let texture=Texture2D::from_rgba8(initial.width,initial.height,&initial.rgba);
+    #[cfg(test)]
     let last_live = initial;
+    #[cfg(not(test))]
+    let last_live = Raster { width: WIDTH as u16, height: HEIGHT as u16, rgba: Vec::new(), picture: None, fade: 0 };
     let last_palette = assets.battlefield.atlas.palette;
     let cold_entry = true;
     let mission_entry = direct.then(|| MissionEntry::new(last_palette, true));
@@ -298,7 +335,7 @@ async fn start(
     let fade_clock = FrameClock::default();
     let mut restore = None;
     if !direct {
-        match startup_host::run(&assets, &mut simulation, &mut audio, &texture).await {
+        match startup_host::run(&assets, &mut simulation, &mut audio, &texture, &mut settings).await {
             Ok(openburseg::startup::Destination::Exit) => {
                 exit_game();
                 return None;
@@ -333,6 +370,7 @@ async fn start(
         sprite_frames,
         gameplay_edges,
         pending_mouse,
+        pending_radar: None,
         selection,
         tick,
         clock,
@@ -352,6 +390,7 @@ async fn start(
         ordinary_mouse,
         modal_projection,
         pause_menu,
+        settings,
         settings_fade,
         settings_opening,
         house_chooser,
@@ -361,7 +400,7 @@ async fn start(
         pause_edges,
         menu_pointer: MenuPointer::default(),
         texture,
-        battlefield_paint: live::BattlefieldPaint::default(),
+        renderer,
         gameplay_texture: GameplayTexture::Unavailable,
         last_live,
         last_palette,
@@ -429,6 +468,8 @@ impl Host {
             self.audio
                 .advance(Duration::from_secs_f32(frame_time.max(0.0)));
         }
+        #[cfg(not(test))]
+        self.renderer.synchronize();
         let mut view = FrameView::sample();
         self.last_mouse = view.mouse.or(self.last_mouse);
         view.mouse = self.last_mouse;
@@ -458,9 +499,33 @@ mod tests;
 /// - `left` The left used by this operation.
 /// - `top` The top used by this operation.
 /// - `scale` Output coordinate or value multiplier.
-fn present_live(texture: &Texture2D, raster: &Raster, left: f32, top: f32, scale: f32) {
-    texture.update_from_bytes(raster.width.into(), raster.height.into(), &raster.rgba);
-    draw_live(texture, left, top, scale);
+fn present_live(texture: &ScreenTexture, raster: &Raster, left: f32, top: f32, scale: f32) {
+    update_screen(texture,raster);
+    draw_screen(texture,left,top,scale);
+}
+
+/// Publish a fixed-aspect picture through the selected backend.
+///
+/// - `texture` Current session's destination.
+/// - `raster` Software pixels or immutable source description.
+fn update_screen(texture:&ScreenTexture,raster:&Raster){
+    #[cfg(test)]
+    texture.update_from_bytes(raster.width.into(),raster.height.into(),&raster.rgba);
+    #[cfg(not(test))]
+    texture.update(raster);
+}
+
+/// Draw the current retained screen.
+///
+/// - `texture` Session cache.
+/// - `left` Horizontal fit.
+/// - `top` Vertical fit.
+/// - `scale` Logical scale.
+fn draw_screen(texture:&ScreenTexture,left:f32,top:f32,scale:f32){
+    #[cfg(test)]
+    draw_live(texture,left,top,scale);
+    #[cfg(not(test))]
+    texture.draw(left,top,scale);
 }
 
 /// Draw the picture already uploaded to the texture.

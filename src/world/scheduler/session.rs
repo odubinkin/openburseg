@@ -237,6 +237,12 @@ impl MissionSimulation {
         }
         self.collect_sound(assets);
     }
+    /// Apply the user's radar preference to a new or restored mission.
+    ///
+    /// - `enabled` Whether gameplay should display the radar.
+    pub fn set_radar_preference(&mut self, enabled: bool) {
+        self.world.set_radar_enabled(enabled);
+    }
     /// Apply the pause cue operation to the mission simulation.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -248,10 +254,10 @@ impl MissionSimulation {
     pub fn pause_interrupt(&mut self) {
         self.result_sound_tick();
     }
-    /// Apply the pause preferences operation to the mission simulation.
+    /// Apply sound preferences while preserving playback state.
     ///
-    /// - `preferences` The preferences used by this operation.
-    pub(crate) fn pause_preferences(&mut self, preferences: Preferences) {
+    /// - `preferences` New sound settings.
+    pub fn set_sound_preferences(&mut self, preferences: Preferences) {
         self.preferences = preferences;
         if let Some(audio) = self.audio.as_mut() {
             audio.update_preferences(preferences);

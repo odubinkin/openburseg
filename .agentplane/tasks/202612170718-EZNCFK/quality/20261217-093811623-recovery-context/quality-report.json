@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170718-EZNCFK",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T09:38:11.623Z",
+  "verdict": "pass",
+  "summary": "Qualified native and browser rendering with the declared pairing and window matrix.",
+  "evaluated_sha": "a5762afb258984be7f990e91077ff0a761bb59a0",
+  "blueprint_digest": "571bb2f97b333f4014e0b8a559e5b949b402e07bf735521859c7854d63b17d83",
+  "findings": [
+    "The reviewed ownership-marker and local snapshot regressions now pass, and the authored evidence excludes local asset data."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170718-EZNCFK/README.md",
+    "docs/render-audit.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

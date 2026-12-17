@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161752-HA6WH5",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T19:09:01.774Z",
+  "verdict": "pass",
+  "summary": "Verified Macroquad Classic as requested with public and full suites, desktop and browser comparisons, fallback injection and documented hardware limits.",
+  "evaluated_sha": "3010c67581953f45b3bab5d41a26e9ab0c7b92e3",
+  "blueprint_digest": "b755ae83594225b7de11b513d4bf6d8c9bc42925d611aee19206a5734d0f907e",
+  "findings": [
+    "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 11."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161752-HA6WH5/README.md",
+    "docs/render-audit.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

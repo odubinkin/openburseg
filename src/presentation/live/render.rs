@@ -1,6 +1,20 @@
 //! Battlefield terrain and sprite rasterization.
 
 use super::*;
+use super::projection::{DescriptorId, UiRole};
+
+/// Front-to-back position behind the visible pointer and ahead of the radar.
+///
+/// - `ids` Accepted descriptors in front-to-back order.
+///
+/// Returns the number of pieces in front of the outline.
+pub(super) fn after_pointer(ids: impl Iterator<Item = projection::DescriptorId>) -> usize {
+    ids.enumerate()
+        .filter(|(_, id)| *id == DescriptorId::Ui(UiRole::Cursor))
+        .map(|(i, _)| i + 1)
+        .last()
+        .unwrap_or(0)
+}
 
 /// Apply the blit world piece operation to the render.
 ///
@@ -73,26 +87,56 @@ pub(super) struct Painter<'a> {
     pub(super) phases: [Option<usize>; 2],
 }
 impl Painter<'_> {
+    /// Paint uncovered outline pixels in sprite order.
+    ///
+    /// - `outline` Rounded Classic spans.
+    /// - `occupied` Pixels claimed by foreground sprites.
+    pub(super) fn paint_radar(&mut self, outline: view::RadarOutline, occupied: &mut [bool]) {
+        let white = view::RadarOutline::intensity(0);
+        let (width, height) = (usize::from(self.raster.width), usize::from(self.raster.height));
+        for (x, y) in outline.pixels(width, height) {
+            if !std::mem::replace(&mut occupied[y * width + x], true) {
+                self.raster.put(x, y, [white; 3]);
+            }
+        }
+    }
+
     /// Paint the descriptors.
     ///
     /// - `descriptors` The descriptors used by this operation.
     /// - `order` The order to assign or inspect.
     /// - `pass` The pass to update.
+    ///
+    /// - `view` Published view used when the battlefield outline is requested.
     pub(super) fn paint_descriptors(
         &mut self,
         descriptors: &[WorldDescriptor<'_>],
         order: &mut DescriptorOrder<projection::DescriptorId>,
         pass: &mut SpritePass,
+        view: Option<view::View>,
     ) {
         let mut occupied = vec![false; WIDTH * HEIGHT];
         let atlas = &self.assets.battlefield.atlas;
-        project(descriptors, order, pass, None, |d, p, xy| {
+        let mut pieces = Vec::new();
+        project(descriptors, order, pass, None, |d, p, xy| pieces.push((d, p, xy)));
+        let visible = pieces.iter().any(|(d, ..)| d.id == DescriptorId::Ui(UiRole::Radar));
+        let position = after_pointer(pieces.iter().map(|(d, ..)| d.id));
+        let mut outline = view.and_then(|v| v.radar_outline(visible));
+        for (i, (d, p, xy)) in pieces.into_iter().enumerate() {
+            if i == position {
+                if let Some(outline) = outline.take() {
+                    self.paint_radar(outline, &mut occupied);
+                }
+            }
             let phases = if d.screen_space { [None; 2] } else { self.phases };
             if let Some(rgba) = p.rgba_animated(atlas, d.graphic.as_deref(), Some(p.tile.palette()), phases) {
                 blit_world_piece(&mut self.raster, xy, &rgba, p.columns() * 8, p.rows() * 8,
                     &self.priority, &mut occupied, p.tile.priority());
             }
-        });
+        }
+        if let Some(outline) = outline {
+            self.paint_radar(outline, &mut occupied);
+        }
     }
 }
 
@@ -256,7 +300,7 @@ pub(super) fn observe_descriptors(
 ) {
     if timeline.has_observed(tick) { return; }
     timeline.refresh_hud(assets, world, control);
-    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, false, timeline.hud_history(), None);
+    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, false, false, timeline.hud_history());
     let mut order = timeline.retained_order();
     prepare_mission_order(&descriptors, &mut order);
     let mut pass = timeline.begin(tick);
@@ -295,13 +339,13 @@ pub(crate) fn render_battlefield(
         }
         timeline.hud_history()
     });
-    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, true, history, None);
+    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, true, true, history);
     let (mut order, mut pass) = observation.as_ref().map_or_else(
         || (DescriptorOrder::default(), SpritePass::default()),
         |(timeline, tick)| (timeline.retained_order(), timeline.begin(*tick)),
     );
     prepare_mission_order(&descriptors, &mut order);
-    p.paint_descriptors(&descriptors, &mut order, &mut pass);
+    p.paint_descriptors(&descriptors, &mut order, &mut pass, Some(view::View::logical(camera, world.map.region)));
     if let Some((timeline, tick)) = observation {
         timeline.commit_order(tick, pass, order);
     }
@@ -328,7 +372,7 @@ pub fn terrain_frame(assets: &GameAssets, world: &World, camera: Camera) -> Resu
 ///
 /// Returns the computed value, or an error if the operation cannot complete.
 fn terrain_projection<'a>(assets: &'a GameAssets, world: &World, camera: Camera) -> Result<Painter<'a>> {
-    terrain_snapshot_projection(assets, &TerrainSnapshot::capture(world, camera))
+    terrain_snapshot_projection(assets, &TerrainSnapshot::capture(assets, world, camera))
 }
 
 /// Obtain the terrain snapshot projection for the render.
@@ -351,26 +395,47 @@ pub(super) fn terrain_snapshot_projection<'a>(assets: &'a GameAssets, terrain: &
 pub(super) fn terrain_snapshot_projection_using<'a>(
     assets: &'a GameAssets,
     terrain: &TerrainSnapshot,
-    mut priority: Vec<bool>,
+    priority: Vec<bool>,
 ) -> Result<Painter<'a>> {
     let camera = terrain.camera;
-    if camera.x < 0 || camera.y < 0
-        || camera.x > 2048 - WIDTH as i32 || camera.y > 2048 - HEIGHT as i32
-    {
+    terrain_snapshot_crop(assets, terrain, view::Capture {
+        start: (camera.x, camera.y),
+        end: (camera.x + WIDTH as i32, camera.y + HEIGHT as i32),
+    }, priority)
+}
+
+/// Paint a crop in world coordinates without changing the published camera.
+///
+/// - `assets` Pinned resource generation.
+/// - `terrain` Captured cells and image banks.
+/// - `crop` Half-open absolute world bounds.
+/// - `priority` Reusable priority mask.
+///
+/// Returns the software plane and its priority mask.
+pub(super) fn terrain_snapshot_crop<'a>(
+    assets: &'a GameAssets,
+    terrain: &TerrainSnapshot,
+    crop: view::Capture,
+    mut priority: Vec<bool>,
+) -> Result<Painter<'a>> {
+    let ((left, top_edge), (right, bottom)) = (crop.start, crop.end);
+    if left < 0 || top_edge < 0 || right > 2048 || bottom > 2048
+        || right <= left || bottom <= top_edge {
         return Err(bad("terrain viewport outside map"));
     }
-    priority.resize(WIDTH * HEIGHT, false);
+    let (width, height) = ((right - left) as usize, (bottom - top_edge) as usize);
+    priority.resize(width * height, false);
     priority.fill(false);
     let mut p = Painter {
         assets,
-        raster: Raster::new(WIDTH as u16, HEIGHT as u16),
+        raster: Raster::new(width as u16, height as u16),
         priority,
         phases: terrain.phases(),
     };
     let b = &assets.battlefield;
     let palette = b.atlas.palette.map(color_rgb);
-    let (left, top_edge) = (camera.x as usize, camera.y as usize);
-    let (right, bottom) = (left + WIDTH, top_edge + HEIGHT);
+    let (left, top_edge, right, bottom) =
+        (left as usize, top_edge as usize, right as usize, bottom as usize);
     for tile_y in (top_edge & !7..bottom).step_by(8) {
         for tile_x in (left & !7..right).step_by(8) {
             let cell = Cell { x: (tile_x / 32) as u8, y: (tile_y / 32) as u8 };
@@ -379,7 +444,7 @@ pub(super) fn terrain_snapshot_projection_using<'a>(
             if !pattern.tile_is_painted(i) {
                 continue;
             }
-            let (ground, overlay) = pattern.metatiles(i);
+            let (ground, overlay) = (pattern.ground, pattern.overlay);
             let (ground, over) = b.cell_patterns(ground, overlay)
                 .ok_or_else(|| bad("unknown cell pattern"))?;
             let resolve = |tile: TileRef| {
@@ -407,7 +472,7 @@ pub(super) fn terrain_snapshot_projection_using<'a>(
                     let a = overlay.and_then(|tile| terrain_pixel(tile, tx, ty));
                     let g = terrain_pixel(ground, tx, ty);
                     p.raster.put(x, y, palette[top(a, g)]);
-                    p.priority[y * WIDTH + x] =
+                    p.priority[y * width + x] =
                         a.is_some_and(|(high, _)| high) || g.is_some_and(|(high, _)| high);
                 }
             }

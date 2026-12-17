@@ -28,13 +28,9 @@ impl MissionFrames {
     /// must seed fresh snapshots rather than publish a stale modal-era frame.
     pub fn resume_after_modal(&mut self) {
         self.history.resume_after_modal();
-        if let Some(coverage) = &mut self.terrain_coverage {
-            coverage.clear_direct_paints();
-        }
         self.prepared = None;
         self.published = None;
         self.images = None;
-        self.radar_anchor = None;
         self.cursor_request = None;
         self.placement_return = false;
         self.reload_cursor = true;
@@ -68,7 +64,7 @@ impl MissionFrames {
         world.camera_effects.observe_origin((camera.x, camera.y));
         let mut visited = Vec::new();
         self.prepare(assets, world, camera, control, navigation.point(), credits,
-            None, navigation.relative_grid(), tick, Some(&mut visited));
+            None, navigation.relative_grid(), tick, Some(&mut visited), navigation.relative());
         world.advance_visited_field_effects(&visited);
     }
 
@@ -294,37 +290,6 @@ impl MissionFrames {
             self.prepare_observed_battlefield(assets, world, *camera, control, navigation, credits, tick);
         });
         held
-    }
-
-    /// Settings fades the accepted battlefield while its gameplay callback
-    /// is still running. After blanking, the old image queue drains before
-    /// any observation can count toward loading the menu.
-    ///
-    /// - `fade` The fade to update.
-    /// - `assets` The loaded game assets and tables used for this operation.
-    /// - `simulation` The simulation to update.
-    /// - `control` The player's selection and input state.
-    /// - `camera` The battlefield camera used for coordinate projection.
-    /// - `navigation` The current cursor and navigation state.
-    /// - `directions` The directions used by this operation.
-    ///
-    /// Returns whether the requested condition held or the state transition completed, or an error if the operation cannot complete.
-    pub fn observe_settings_fade(
-        &mut self,
-        fade: &mut RasterFade,
-        assets: &GameAssets,
-        simulation: &mut MissionSimulation,
-        control: &Control,
-        camera: &mut Camera,
-        navigation: &mut Navigation,
-        directions: [u8; 2],
-    ) -> Result<bool> {
-        let live = !fade.finished();
-        let loading = self.advance_settings_fade(fade, assets, simulation, control, camera, navigation, directions);
-        if live {
-            fade.replace_frame(self.raster(assets)?);
-        }
-        Ok(loading)
     }
 
     /// Process a Settings observation without rasterizing its intermediate surface.

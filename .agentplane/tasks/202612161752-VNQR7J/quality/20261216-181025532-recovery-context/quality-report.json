@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612161752-VNQR7J",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-16T18:10:25.532Z",
+  "verdict": "pass",
+  "summary": "Matched 120 Classic pictures on desktop, WebGL and local desktop resources. Verified first-opaque occupancy and zero warm transfers.",
+  "evaluated_sha": "0c00af38dfae8c0744b39ca08240d82db2e5205a",
+  "blueprint_digest": "1ccd0f5ddd4fb35f57a67ddaad3df018f4fed0057bd18e86797010516795c6af",
+  "findings": [
+    "Verified the staged inventory, deterministic scheduler and task-specific evidence against block 5."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612161752-VNQR7J/README.md",
+    "src/bin/host/renderer/battle.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

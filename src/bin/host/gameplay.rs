@@ -2,7 +2,7 @@
 
 use super::*;
 use panel_transition::{PanelFade, PanelFadePhase, PanelFrameState};
-use pointer::battlefield_cursor_visible;
+use renderer::BattlefieldSource;
 use std::ops::ControlFlow;
 
 /// The last logical picture available for reuse in the shared host texture.
@@ -31,8 +31,60 @@ impl Host {
         view: FrameView,
         held: u8,
     ) -> FrameFlow {
+        #[cfg(not(test))]
+        let view = {
+            let mut sample = view;
+            if self.control.panel.is_none()
+                && self.panel_fade.is_none()
+                && self.shown_panel.is_none()
+            {
+                self.renderer.layout(&mut sample, self.simulation.world().map.region);
+                self.sprite_frames.request_view(self.renderer.preferences);
+                let frame = self.renderer.presented.as_ref().map(|scene| scene.sprites())
+                    .or_else(|| self.sprite_frames.published());
+                let mut radar = None;
+                let mut hud = false;
+                if let Some(frame) = frame {
+                    if let (Some(v), Some(p)) = (self.renderer.view, sample.window_mouse) {
+                        use live::projection::{DescriptorId, UiRole};
+                        let point = (p.x.into(), p.y.into());
+                        radar = sample.radar_target(v, frame);
+                        hud = frame.pieces().iter().any(|item| {
+                            let DescriptorId::Ui(role) = item.id else { return false };
+                            if matches!(role, UiRole::Cursor | UiRole::Selection | UiRole::Radar) {
+                                return false;
+                            }
+                            let (x, y) = v.hud().place(role, item.position);
+                            (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
+                                && (y..y + item.piece.rows() as f64 * 8. * v.ui).contains(&point.1)
+                        });
+                    } else {
+                        let picking = self.renderer.classic_fit.map_or(sample, |fit| sample.with_displayed_fit(fit));
+                        sample.mouse = picking.mouse;
+                        sample.mouse_inside = picking.mouse_inside;
+                        radar = picking.classic_radar_target(frame);
+                    }
+                }
+                if hud || radar.is_some() {
+                    sample.mouse_inside = false;
+                    sample.mouse = None;
+                }
+                if let Some(target) = radar.filter(|_| is_mouse_button_pressed(MouseButton::Left)) {
+                    self.pending_radar = Some(target);
+                    self.pending_mouse = None;
+                }
+                let cell = self.renderer.view.and_then(|displayed| sample.extended_cell(displayed));
+                self.sprite_frames.request_pointer(cell);
+            }
+            sample
+        };
         let mut texture = std::mem::take(&mut self.gameplay_texture);
         let display_tick = self.simulation.display_tick();
+        if self.control.panel.is_some() && is_key_pressed(KeyCode::Escape) {
+            if let Some(modal) = &mut self.ordinary_panel {
+                modal.request_exit();
+            }
+        }
         let transition = match self.step_panel_transition(frame_time, view).await {
             Ok(transition) => transition,
             Err(flow) => return flow,
@@ -182,127 +234,114 @@ impl Host {
                 self.ordinary_pointer = hit;
             }
             self.ordinary_mouse = mouse;
-            if (!self.panel_palette_pending || self.halted)
-                && !modal.moving()
-                && (is_key_pressed(KeyCode::Escape) || right_click)
-            {
-                // Desktop exit shortcut; source controllers confirm
-                // the exit card instead.
-                if let Err(e) = self.simulation.apply_input(
-                    &self.assets,
-                    &mut self.control,
-                    Input::B,
-                    self.camera.viewport(),
-                ) {
-                    eprintln!("OpenBurseg input: {e}"); // coverage-exclude: A suspended panel rejects direct input, and B closes either reconciled panel without a fallible action.
-                }
-            } else {
-                let buttons = |pressed: bool| {
-                    let key = |k| {
-                        if pressed {
-                            is_key_pressed(k)
-                        } else {
-                            is_key_down(k)
-                        }
-                    };
-                    let left = if pressed {
-                        left_click
+            if right_click || is_key_pressed(KeyCode::Escape) {
+                modal.request_exit();
+            }
+            let buttons = |pressed: bool| {
+                let key = |k| {
+                    if pressed {
+                        is_key_pressed(k)
                     } else {
-                        inside && is_mouse_button_down(MouseButton::Left)
-                    };
-                    (modal_buttons(pressed, inside) & 0x8f)
-                        | (u8::from(
-                            key(KeyCode::Enter) || key(KeyCode::Space) || (left && hit.is_some()),
-                        ) << 6)
+                        is_key_down(k)
+                    }
                 };
-                self.ordinary_edges |= buttons(true);
-                self.panel_clock.add_frame(frame_time);
-                while !self.halted && self.control.panel.is_some() && self.panel_clock.take_tick() {
-                    let held = buttons(false) | std::mem::take(&mut self.ordinary_edges);
-                    let pointer = self.ordinary_pointer.take();
-                    let result = if starport {
-                        self.simulation.advance_starport_panel(
-                            &self.assets,
-                            &mut self.control,
-                            modal,
-                            held,
-                            pointer,
-                            self.camera.viewport(),
-                        )
-                    } else {
-                        self.simulation.advance_product_panel(
-                            &self.assets,
-                            &mut self.control,
-                            modal,
-                            held,
-                            pointer,
-                            self.camera.viewport(),
-                        )
-                    };
-                    match result {
-                        Ok(InputResult::Unavailable) => {
-                            self.halted = true;
-                            break;
-                        }
-                        Ok(_) => {
-                            published_panel_entry = self.panel_palette_pending;
-                            self.panel_palette_pending = false;
-                            self.sprite_frames
-                                .observe_credit_glyphs(self.simulation.credit().glyphs());
-                            self.selection = modal.selection;
-                            if self.control.panel == Some(id) {
-                                if let Some(state) = &mut self.modal_projection {
-                                    if let Err(e) = state.observe(
-                                        &self.assets,
-                                        self.simulation.world(),
-                                        self.selection,
-                                        self.simulation.credit().glyphs(),
-                                        modal,
-                                        self.simulation.display_tick(),
-                                    ) {
-                                        eprintln!("OpenBurseg modal projection: {e}");
-                                        self.halted = true;
-                                        break;
-                                    }
-                                    // coverage-exclude-start: The panel loop starts only after projection initialization succeeds, and the loop never removes that projection.
-                                }
-                                // coverage-exclude-end
-                            } else {
-                                // The final menu wait publishes the
-                                // credit glyphs and, after a market
-                                // purchase, the updated stock label.
-                                match live::production_panel_frame_observed(
+                let left = if pressed {
+                    left_click
+                } else {
+                    inside && is_mouse_button_down(MouseButton::Left)
+                };
+                (modal_buttons(pressed, inside) & 0x8f)
+                    | (u8::from(
+                        key(KeyCode::Enter) || key(KeyCode::Space) || (left && hit.is_some()),
+                    ) << 6)
+            };
+            self.ordinary_edges |= buttons(true);
+            self.panel_clock.add_frame(frame_time);
+            while !self.halted && self.control.panel.is_some() && self.panel_clock.take_tick() {
+                let held = buttons(false) | std::mem::take(&mut self.ordinary_edges);
+                let pointer = self.ordinary_pointer.take();
+                let result = if starport {
+                    self.simulation.advance_starport_panel(
+                        &self.assets,
+                        &mut self.control,
+                        modal,
+                        held,
+                        pointer,
+                        self.camera.viewport(),
+                    )
+                } else {
+                    self.simulation.advance_product_panel(
+                        &self.assets,
+                        &mut self.control,
+                        modal,
+                        held,
+                        pointer,
+                        self.camera.viewport(),
+                    )
+                };
+                match result {
+                    Ok(InputResult::Unavailable) => {
+                        self.halted = true;
+                        break;
+                    }
+                    Ok(_) => {
+                        published_panel_entry = self.panel_palette_pending;
+                        self.panel_palette_pending = false;
+                        self.sprite_frames
+                            .observe_credit_glyphs(self.simulation.credit().glyphs());
+                        self.selection = modal.selection;
+                        if self.control.panel == Some(id) {
+                            if let Some(state) = &mut self.modal_projection {
+                                if let Err(e) = state.observe(
                                     &self.assets,
                                     self.simulation.world(),
-                                    id,
                                     self.selection,
                                     self.simulation.credit().glyphs(),
-                                    None,
-                                    Some(modal),
-                                    self.modal_projection
-                                        .as_mut()
-                                        .map(|state| (state, self.simulation.display_tick())),
+                                    modal,
+                                    self.simulation.display_tick(),
                                 ) {
-                                    Ok((raster, palette)) => {
-                                        *texture = GameplayTexture::Unavailable;
-                                        self.last_live = raster;
-                                        self.last_palette = palette;
-                                    }
-                                    Err(e) => {
-                                        eprintln!("OpenBurseg market return projection: {e}");
-                                        self.halted = true;
-                                    }
+                                    eprintln!("OpenBurseg modal projection: {e}");
+                                    self.halted = true;
+                                    break;
+                                }
+                                // coverage-exclude-start: The panel loop starts only after projection initialization succeeds, and the loop never removes that projection.
+                            }
+                            // coverage-exclude-end
+                        } else {
+                            // The final menu wait publishes the
+                            // credit glyphs and, after a market
+                            // purchase, the updated stock label.
+                            match live::production_panel_frame_observed(
+                                &self.assets,
+                                self.simulation.world(),
+                                id,
+                                self.selection,
+                                self.simulation.credit().glyphs(),
+                                None,
+                                Some(modal),
+                                self.modal_projection
+                                    .as_mut()
+                                    .map(|state| (state, self.simulation.display_tick())),
+                            ) {
+                                Ok((raster, palette)) => {
+                                    *texture = GameplayTexture::Unavailable;
+                                    self.last_live = raster;
+                                    self.last_palette = palette;
+                                }
+                                Err(e) => {
+                                    eprintln!("OpenBurseg market return projection: {e}");
+                                    self.halted = true;
                                 }
                             }
-                            if published_panel_entry {
-                                break;
-                            }
                         }
-                        Err(e) => {
-                            eprintln!("OpenBurseg product panel: {e}");
-                            self.halted = true;
+                        if published_panel_entry {
                             break;
                         }
+                    }
+                    Err(e) => {
+                        eprintln!("OpenBurseg product panel: {e}");
+                        self.halted = true;
+                        break;
                     }
                 }
             }
@@ -340,13 +379,24 @@ impl Host {
             } else {
                 None
             };
+            #[cfg(not(test))]
+            let clicked_camera = self.renderer.presented.as_ref().map(|scene| scene.sprites().camera)
+                .or_else(|| self.sprite_frames.published().map(|frame| frame.camera)).unwrap_or(self.camera);
+            #[cfg(test)]
+            let clicked_camera = self.camera;
             let input = self.navigation.command(
                 action,
-                self.camera,
+                clicked_camera,
                 &self.assets,
                 self.simulation.world(),
                 &self.control,
             );
+            #[cfg(not(test))]
+            let input = if self.renderer.view.is_some() && left_click {
+                self.sprite_frames.pointer_cell().map(Input::A)
+            } else {
+                input
+            };
             // Keep the sampled cell stable until a logical
             // observation can consume the edge. No actor or HUD
             // mutation occurs on a render-only host frame.
@@ -390,6 +440,13 @@ impl Host {
             self.simulation.credit().glyphs(),
             self.simulation.display_tick(),
         );
+        if let Some((x, y)) = self.pending_radar.take() {
+            self.camera.pan(
+                self.simulation.world().map.region,
+                x - self.camera.x - WIDTH as i32 / 2,
+                y - self.camera.y - HEIGHT as i32 / 2,
+            );
+        }
         let pan = gameplay_directions([KeyCode::Up, KeyCode::Down, KeyCode::Left, KeyCode::Right]);
         let relative = if self.pending_mouse.is_some() {
             0
@@ -449,8 +506,23 @@ impl Host {
                             pan,
                             actions & 0xf0,
                         );
+                        let action = observation.action;
+                        // Absolute confirmation must latch the same target as a click.
+                        #[cfg(not(test))]
+                        let (action, mouse_input) = if action == Some(Button::A)
+                            && self.renderer.view.is_some()
+                            && !self.navigation.relative()
+                        {
+                            (
+                                None,
+                                mouse_input
+                                    .or_else(|| self.sprite_frames.pointer_cell().map(Input::A)),
+                            )
+                        } else {
+                            (action, mouse_input)
+                        };
                         self.navigation.observe_gameplay_input(
-                            observation.action,
+                            action,
                             mouse_input,
                             self.camera,
                             &self.assets,
@@ -490,15 +562,8 @@ impl Host {
             self.control.reconcile(self.simulation.world());
         }
         if pause_requested {
-            let outgoing = match self.sprite_frames.raster(&self.assets) {
-                Ok(raster) => raster,
-                Err(e) => {
-                    eprintln!("OpenBurseg settings: {e}");
-                    return Err(FrameFlow::Abort);
-                }
-            };
             self.settings_fade = Some((
-                RasterFade::with_delay(outgoing, self.last_palette, FadeDirection::Black, 1),
+                RasterFade::battlefield(self.last_palette, FadeDirection::Black, 1),
                 held | 128,
                 ModalWindow::Settings.loading_observations(&self.assets),
             ));
@@ -616,11 +681,15 @@ impl Host {
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
-            present_live(&self.texture, &fade.raster(), left, top, scale);
-            view.finish_frame(
-                !fade.finished() && battlefield_cursor_visible(&self.assets, &self.sprite_frames),
-            )
-            .await;
+            let steps = fade.blackening_steps();
+            let cursor = match self.present_battlefield(view, BattlefieldSource::Retained, steps, texture == GameplayTexture::Battlefield) {
+                Ok(cursor) => cursor,
+                Err(e) => {
+                    eprintln!("OpenBurseg settings fade: {e}");
+                    return FrameFlow::Stop;
+                }
+            };
+            view.finish_frame(cursor).await;
             return FrameFlow::Next;
         }
         if self.simulation.outcome() != openburseg::world::economy::MissionOutcome::Running {
@@ -658,27 +727,33 @@ impl Host {
             } else {
                 PanelFadePhase::Closing
             };
-            let fade = if phase == PanelFadePhase::Closing {
-                RasterFade::with_delay(
-                    self.last_live.clone(),
-                    self.last_palette,
-                    FadeDirection::Black,
-                    1,
-                )
+            let (fade, game_cursor) = if phase == PanelFadePhase::Closing {
+                let fade = RasterFade::with_delay(
+                    self.last_live.clone(), self.last_palette, FadeDirection::Black, 1,
+                );
+                if let Some(raster) = fade.raster() {
+                    view.present(&self.texture, &raster);
+                }
+                (fade, false)
             } else {
-                RasterFade::new(
-                    self.last_live.clone(),
-                    self.last_palette,
-                    FadeDirection::Black,
-                )
+                let fade = RasterFade::battlefield(
+                    self.last_palette, FadeDirection::Black, openburseg::presentation::palette::MISSION_FADE_DELAY,
+                );
+                let cursor = match self.present_battlefield(
+                    view, BattlefieldSource::Retained, 0, texture == GameplayTexture::Battlefield,
+                ) {
+                    Ok(cursor) => cursor,
+                    Err(e) => {
+                        eprintln!("OpenBurseg panel fade: {e}");
+                        return FrameFlow::Stop;
+                    }
+                };
+                (fade, cursor)
             };
-            present_live(&self.texture, &fade.raster(), left, top, scale);
             self.panel_fade = Some(PanelFade { phase, fade });
             self.fade_clock.clear();
             self.clock.clear();
             self.panel_clock.clear();
-            let game_cursor = self.shown_panel.is_none()
-                && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
             view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }
@@ -768,13 +843,23 @@ impl Host {
                 self.simulation.credit().glyphs(),
                 self.simulation.display_tick(),
             );
-            self.battlefield_paint
-                .update(
-                    &self.assets,
-                    &self.sprite_frames,
-                    texture == GameplayTexture::Battlefield,
-                )
-                .map(|raster| (raster, self.assets.battlefield.atlas.palette))
+            let source = if switch_ready { BattlefieldSource::Published } else { BattlefieldSource::Playing };
+            let game_cursor = match self.present_battlefield(view, source, 0, texture == GameplayTexture::Battlefield) {
+                Ok(cursor) => cursor,
+                Err(e) => {
+                    eprintln!("OpenBurseg battlefield presentation: {e}");
+                    return FrameFlow::Stop;
+                }
+            };
+            self.shown_panel = None;
+            self.panel_palette_pending = false;
+            if switch_ready {
+                let fade = RasterFade::battlefield(self.last_palette, FadeDirection::Reveal, 1);
+                self.panel_fade = Some(PanelFade { phase: PanelFadePhase::Revealing, fade });
+                self.fade_clock.clear();
+            }
+            view.finish_frame(game_cursor).await;
+            return FrameFlow::Next;
         };
         let (raster, palette) = match frame {
             Ok(v) => v,
@@ -793,38 +878,17 @@ impl Host {
         // hidden wait. The first modal observation publishes those colors.
         self.panel_palette_pending =
             self.shown_panel.is_some() && (switch_ready || self.panel_palette_pending);
-        if switch_ready && self.shown_panel.is_none() {
-            // Selector four has already published the mission palette.
-            // Keep it visible while the source's equal pass waits.
-            let fade = RasterFade::with_delay(
-                self.last_live.clone(),
-                self.last_palette,
-                FadeDirection::Reveal,
-                1,
-            );
-            present_live(&self.texture, &fade.raster(), left, top, scale);
-            self.panel_fade = Some(PanelFade {
-                phase: PanelFadePhase::Revealing,
-                fade,
-            });
-            self.fade_clock.clear();
-        } else if self.panel_palette_pending {
+        if self.panel_palette_pending {
             clear_background(BLACK);
         } else {
             if repaint {
                 present_live(&self.texture, &self.last_live, left, top, scale);
             } else {
-                draw_live(&self.texture, left, top, scale);
+                draw_screen(&self.texture, left, top, scale);
             }
-            self.gameplay_texture = if self.shown_panel.is_some() {
-                GameplayTexture::Panel
-            } else {
-                GameplayTexture::Battlefield
-            };
+            self.gameplay_texture = GameplayTexture::Panel;
         }
-        let game_cursor = self.shown_panel.is_none()
-            && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
-        view.finish_frame(game_cursor).await;
+        view.finish_frame(false).await;
         FrameFlow::Next
     }
 }

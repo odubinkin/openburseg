@@ -201,6 +201,8 @@ impl ImagePublication {
                 }
                 SpriteImageUpdate::Credits(value) => self.stage_credits(credit_suffix(value)),
                 SpriteImageUpdate::RadarImage(image) => {
+                    #[cfg(feature = "test-support")]
+                    super::audit::WORK.with_borrow_mut(|work| work.radar_updates += 32);
                     let bank = ImageBank::Hud(UiRole::Radar);
                     let first = self.banks[&bank].first;
                     let mut graphic = TileChunk { first, bytes: vec![0; 512] };
@@ -212,10 +214,14 @@ impl ImagePublication {
                     self.waiting.push_back(ImageWrite::Replace(bank, Arc::new(graphic)));
                 }
                 SpriteImageUpdate::RadarRow { y, packed } => {
+                    #[cfg(feature = "test-support")]
+                    super::audit::WORK.with_borrow_mut(|work| work.radar_updates += 1);
                     let bank = self.banks.get_mut(&ImageBank::Hud(UiRole::Radar)).unwrap();
                     Self::write_radar_row(&mut Arc::make_mut(bank).bytes, y, &packed);
                 }
                 SpriteImageUpdate::RadarClear(house) => {
+                    #[cfg(feature = "test-support")]
+                    super::audit::WORK.with_borrow_mut(|work| work.radar_updates += 64);
                     let bank = self.banks.get_mut(&ImageBank::Hud(UiRole::Radar)).unwrap();
                     let bytes = &mut Arc::make_mut(bank).bytes;
                     for y in 0..64 {

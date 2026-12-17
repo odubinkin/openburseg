@@ -102,12 +102,26 @@ impl SpritePiece {
     ///
     /// Returns the world if it is available.
     pub fn project_world(self, origin: (i32, i32), palette: u8, flips: u16) -> Option<Self> {
+        self.project_in(origin,palette,flips,None)
+    }
+
+    /// Preserve Classic admission while allowing additional visible pieces.
+    ///
+    /// - `origin` Anchor relative to the logical camera.
+    /// - `palette` Descriptor palette.
+    /// - `flips` Descriptor reflections.
+    /// - `bounds` Extra half-open clip rectangle.
+    ///
+    /// Returns the projected piece when it intersects either view.
+    pub(crate) fn project_in(self, origin:(i32,i32),palette:u8,flips:u16,bounds:Option<[i32;4]>)->Option<Self>{
         let x = origin.0 + i32::from(self.x);
         let y = origin.1 + i32::from(self.y);
-        if x > 319
+        if (x > 319
             || y > 223
             || x + i32::from(self.cull_width) < 0
-            || y + i32::from(self.cull_height) < 0
+            || y + i32::from(self.cull_height) < 0)
+            && !bounds.is_some_and(|[l,t,r,b]| x<r && y<b &&
+                x+self.columns() as i32*8>l && y+self.rows() as i32*8>t)
         {
             return None;
         }
