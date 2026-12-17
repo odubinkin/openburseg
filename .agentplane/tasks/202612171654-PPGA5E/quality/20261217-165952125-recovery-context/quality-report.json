@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171654-PPGA5E",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T16:59:52.125Z",
+  "verdict": "pass",
+  "summary": "Normal cursor and mouse drag changes verified across rendering modes.",
+  "evaluated_sha": "8a494a39a1095fa22460eaea9c8c6fe3e5b9379c",
+  "blueprint_digest": "8037f400ef8723c7bb2f035680972bd1ca0f8363ed215a879e5d0a9a35765b3f",
+  "findings": [
+    "Tests cover threshold, drag, cancellation and release without waiting for a simulation tick."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171654-PPGA5E/README.md",
+    "src/bin/host/tests/pointer.rs",
+    "src/bin/host/renderer/mod.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Input was simulated."
+  ]
+}
