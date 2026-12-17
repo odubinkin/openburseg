@@ -1,10 +1,11 @@
 ---
 id: "202612170352-KJFDA7"
 title: "Review rendering requirements and correct Extended projection"
-status: "DOING"
+result_summary: "Fixed fractional zoom seams, placement targeting and radar coverage. Expanded screen fade verification and documented limitations."
+status: "DONE"
 priority: "high"
 owner: "CODER"
-revision: 11
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -40,7 +41,9 @@ quality_review:
     - "docs/render-audit.md"
   findings:
     - "Reviewed all eleven rendering blocks. The atlas covers sample ties, placement publishes its scoring cell, and the radar projects clipped coverage. Device and campaign coverage limits remain documented."
-commit: null
+commit:
+  hash: "10fc4781f0c5f77a0f7b85fe7f06b69f7db85ac0"
+  message: "🧩 KJFDA7 code: align Extended shroud, construction previews and radar with the visible map"
 comments:
   -
     author: "CODER"
@@ -51,6 +54,9 @@ comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout and document the shared fixture."
+  -
+    author: "CODER"
+    body: "Verified: Extended shroud, construction previews and radar pass desktop and WebGL audits with full local and public suites."
 events:
   -
     type: "status"
@@ -79,8 +85,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified the Extended corrections with headless tests, replay, desktop and WebGL comparison, full local and public suites plus staged inventory review."
+  -
+    type: "status"
+    at: "2026-12-17T04:24:10.478Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Extended shroud, construction previews and radar pass desktop and WebGL audits with full local and public suites."
 doc_version: 3
-doc_updated_at: "2026-12-17T04:23:49.451Z"
+doc_updated_at: "2026-12-17T04:24:10.479Z"
 doc_updated_by: "CODER"
 description: "Review all eleven refactoring-03 blocks, fix fractional terrain seams, placement and radar projection and related regressions, verify desktop and WebGL without embedding pack data."
 sections:
