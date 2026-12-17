@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171633-1QQ3ZR",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T16:36:56.021Z",
+  "verdict": "pass",
+  "summary": "Fractional projection follows trigger travel without the old repeat delay.",
+  "evaluated_sha": "43a3d8de67aad57d4d0c3d661acb400e8dd8bb54",
+  "blueprint_digest": "704d5b94c12d5df16652ae33224c8cc6da9a8e91845bf604167474e1868d37c5",
+  "findings": [
+    "Tests verify changes every frame at three rates, stable HUD and smooth tap completion. Wheel input retains its step accumulator."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171633-1QQ3ZR/README.md",
+    "src/bin/host/gamepad.rs",
+    "src/bin/host/renderer/zoom.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Physical DualShock 4 feel was not tested."
+  ]
+}
