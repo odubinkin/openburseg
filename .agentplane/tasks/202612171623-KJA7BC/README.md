@@ -1,10 +1,11 @@
 ---
 id: "202612171623-KJA7BC"
 title: "Complete gamepad selection, pause, pan and DualShock zoom"
-status: "DOING"
+result_summary: "Completed gamepad controls and reference fixes with held trigger zoom."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -40,11 +41,16 @@ quality_review:
     - "web/gamepad.test.cjs"
   findings:
     - "Test coverage includes both stages of selection, cancellation, zoom repeats at three frame rates, Start and independent camera movement."
-commit: null
+commit:
+  hash: "bc0f84136068f1f762d0eaea44747f8ca44dd7ec"
+  message: "🎮 KJA7BC code: add gamepad drag selection, pause, camera pan and held trigger zoom"
 comments:
   -
     author: "CODER"
     body: "Start: Complete gamepad controls and handle DualShock 4 analog triggers on macOS."
+  -
+    author: "CODER"
+    body: "Verified: Controller input, hold timing, native and web builds, help and menu rendering passed the declared checks."
 events:
   -
     type: "status"
@@ -59,8 +65,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "All five controls and text changes verified including trigger repeats. Passed 56 host, 23 pause, 3 browser tests, native and WASM builds and source checks."
+  -
+    type: "status"
+    at: "2026-12-17T16:30:48.794Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Controller input, hold timing, native and web builds, help and menu rendering passed the declared checks."
 doc_version: 3
-doc_updated_at: "2026-12-17T16:30:43.750Z"
+doc_updated_at: "2026-12-17T16:30:48.796Z"
 doc_updated_by: "CODER"
 description: "Fix macOS DualShock 4 triggers, support Modern A-drag selection, Start pause and right stick scrolling, and update both Controls references with printable labels."
 sections:
