@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170624-BTHSWP",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T07:06:10.134Z",
+  "verdict": "pass",
+  "summary": "The user verified the full-resolution source and desktop and WebGL checks passed.",
+  "evaluated_sha": "b7541234126f02f73fd990fe6951e27af04d6c69",
+  "blueprint_digest": "34b1b0a8af56384af7c2078349f80be5c48507f1d0eb0d88e3f9f075c1d66a29",
+  "findings": [
+    "Sampling and effects apply to the battlefield. Upscalers cap the output and retain native detail in the source. Source documentation failures belong to the separate radar task."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170624-BTHSWP/README.md",
+    "examples/render_audit.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

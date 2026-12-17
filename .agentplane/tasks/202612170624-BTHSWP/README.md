@@ -4,7 +4,7 @@ title: "Apply Extended display filters to the battlefield pixel grid"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -22,6 +22,22 @@ verification:
   updated_by: "CODER"
   note: "User confirmed final behavior. Scope checks passed on desktop and WebGL. Repository source check exception is isolated to the separate radar task and recorded."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-17T07:06:10.134Z"
+  updated_by: "EVALUATOR"
+  note: "The user verified the full-resolution source and desktop and WebGL checks passed."
+  evaluated_sha: "b7541234126f02f73fd990fe6951e27af04d6c69"
+  blueprint_digest: "34b1b0a8af56384af7c2078349f80be5c48507f1d0eb0d88e3f9f075c1d66a29"
+  evidence_refs:
+    - ".agentplane/tasks/202612170624-BTHSWP/README.md"
+    - ".agentplane/tasks/202612170624-BTHSWP/quality/20261217-070610134-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612170624-BTHSWP/quality/20261217-070610134-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612170624-BTHSWP/quality/20261217-070610134-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612170624-BTHSWP/blueprint/resolved-snapshot.json"
+    - "examples/render_audit.rs"
+  findings:
+    - "Sampling and effects apply to the battlefield. Upscalers cap the output and retain native detail in the source. Source documentation failures belong to the separate radar task."
 commit: null
 comments:
   -
