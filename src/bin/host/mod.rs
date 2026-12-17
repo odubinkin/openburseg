@@ -136,8 +136,8 @@ struct Host {
     pending_mouse: Option<Input>,
     /// In-progress gesture and session-local group selection.
     mouse: mouse::BattleMouse,
-    /// Radar jump latched against the last displayed view until the next tick.
-    pending_radar: Option<(i32, i32)>,
+    /// Pointer-driven camera gestures and latched navigation.
+    camera_mouse: mouse::CameraMouse,
     /// Controller action bits queued for the next gameplay observation.
     gameplay_edges: u8,
     /// Retained and pending picture state for the battlefield.
@@ -374,7 +374,7 @@ async fn start(
         gameplay_edges,
         pending_mouse,
         mouse: Default::default(),
-        pending_radar: None,
+        camera_mouse: Default::default(),
         selection,
         tick,
         clock,

@@ -417,6 +417,17 @@ impl View {
         Some((start + x * step + step / 2, start + y * step + step / 2))
     }
 
+    /// Invert the radar transform for a captured drag, including beyond the image.
+    /// - `point` Pointer in the same coordinates as the radar rectangle.
+    /// Returns continuous world pixels so small pointer movements keep their precision.
+    pub fn radar_position(self, point: Pair) -> Pair {
+        let origin = self.hud().radar_origin();
+        let (margin, stride) = self.region.radar_grid();
+        let start = (margin * 32) as f64;
+        let scale = self.ui * stride as f64 / 32.;
+        (start + (point.0 - origin.0) / scale, start + (point.1 - origin.1) / scale)
+    }
+
     /// Project a world anchor into window points.
     ///
     /// - `world` Unrounded world coordinates.
@@ -444,6 +455,16 @@ impl View {
             axis(point.0, self.offset.0, self.size.0, self.origin.0)?,
             axis(point.1, self.offset.1, self.size.1, self.origin.1)?,
         ))
+    }
+
+    /// Map a captured pointer outside the picture to the nearest world edge.
+    /// - `point` Pointer in window points.
+    /// Returns the world point on or within the visible terrain.
+    pub fn world_clamped(self, point: Pair) -> Pair {
+        (
+            self.origin.0 + (point.0 - self.offset.0).clamp(0., self.size.0) / self.scale,
+            self.origin.1 + (point.1 - self.offset.1).clamp(0., self.size.1) / self.scale,
+        )
     }
 
     /// Pick an absolute cell without clamping to the logical viewport.

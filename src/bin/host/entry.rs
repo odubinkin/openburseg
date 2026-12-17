@@ -57,7 +57,7 @@ impl Host {
                 self.gameplay_edges = 0;
                 self.mouse = Default::default();
                 self.pending_mouse = None;
-                self.pending_radar = None;
+                self.camera_mouse = Default::default();
                 self.navigation.reset_buttons(gameplay_actions(false));
             }
             view.finish_frame(game_cursor).await;
@@ -117,7 +117,7 @@ impl Host {
             self.gameplay_edges = 0;
             self.mouse = Default::default();
             self.pending_mouse = None;
-            self.pending_radar = None;
+            self.camera_mouse = Default::default();
             self.selection = 0;
             self.tick = 0;
             self.halted = false;

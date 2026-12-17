@@ -1,5 +1,6 @@
 //! Sample pointer gestures in the displayed view and consume them on simulation ticks.
 use super::*;
+use live::view::{Pair, View};
 use openburseg::{mission::Cell, world::control::MouseGroup};
 use std::collections::VecDeque;
 
@@ -28,6 +29,11 @@ pub(super) struct BattleMouse {
 }
 
 impl BattleMouse {
+    /// Returns whether a primary press already belongs to the battlefield.
+    pub(super) fn selecting(&self) -> bool {
+        self.drag.is_some()
+    }
+
     /// Clear any unfinished drag and queued gestures.
     pub(super) fn cancel(&mut self) {
         self.drag = None;
@@ -61,6 +67,70 @@ impl BattleMouse {
                 });
             }
         }
+    }
+}
+
+/// A radar grab keeps the same point of the displayed rectangle under the mouse.
+struct RadarGrab {
+    /// The latest continuous radar position in world pixels.
+    last: Pair,
+    /// The offset from the grabbed point to the center of the visible region.
+    offset: Pair,
+    /// The ordinary radar click to deliver if the button is released without movement.
+    click: Option<Point>,
+}
+
+/// Pointer-driven camera input sampled against the last displayed battlefield.
+#[derive(Default)]
+pub(super) struct CameraMouse {
+    /// Primary press captured by the radar rectangle until release.
+    grab: Option<RadarGrab>,
+    /// Latest requested camera center, latched until a gameplay tick.
+    pub(super) center: Option<Point>,
+}
+
+impl CameraMouse {
+    /// Sample the radar before dispatching battlefield mouse actions.
+    /// - `radar` Visible radar projection and unmasked pointer, when available.
+    /// - `pressed` Whether an unclaimed primary press occurred.
+    /// - `held` Whether the primary button remains down.
+    /// Returns whether the radar owns the pointer for this sample.
+    pub(super) fn radar(&mut self, radar: Option<(View, Pair)>, pressed: bool, held: bool) -> bool {
+        let Some((view, point)) = radar else {
+            self.grab = None;
+            return false;
+        };
+        let hit = view.radar_world(point, true);
+        let position = view.radar_position(point);
+        if let Some(grab) = &mut self.grab {
+            if grab.last != position {
+                grab.last = position;
+                grab.click = None;
+                self.center = Some((
+                    (position.0 + grab.offset.0).round() as i32,
+                    (position.1 + grab.offset.1).round() as i32,
+                ));
+            }
+            if !held {
+                self.center = grab.click.or(self.center);
+                self.grab = None;
+            }
+            return true;
+        }
+        if let Some(target) = hit.filter(|_| pressed) {
+            let ((x, y), (w, h)) = view.radar_rect();
+            if (x..x + w).contains(&point.0) && (y..y + h).contains(&point.1) && held {
+                let center = view.radar_position((x + w / 2., y + h / 2.));
+                self.grab = Some(RadarGrab {
+                    last: position,
+                    offset: (center.0 - position.0, center.1 - position.1),
+                    click: Some(target),
+                });
+            } else {
+                self.center = Some(target);
+            }
+        }
+        hit.is_some()
     }
 }
 
@@ -118,7 +188,12 @@ impl Host {
             .filter(|_| view.mouse_inside)
             .and_then(|p| {
                 if let Some(project) = self.renderer.view {
-                    let (x, y) = project.world((p.x.into(), p.y.into()))?;
+                    let point = (p.x.into(), p.y.into());
+                    let (x, y) = if self.mouse.selecting() {
+                        project.world_clamped(point)
+                    } else {
+                        project.world(point)?
+                    };
                     if !(0.0..2048.).contains(&x) || !(0.0..2048.).contains(&y) {
                         return None;
                     }

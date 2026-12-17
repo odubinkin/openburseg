@@ -1,6 +1,7 @@
 //! Mission frame input, production panels, simulation, and presentation.
 
 use super::*;
+use live::projection::{DescriptorId, UiRole};
 use panel_transition::{PanelFade, PanelFadePhase, PanelFrameState};
 use renderer::BattlefieldSource;
 use std::ops::ControlFlow;
@@ -33,52 +34,23 @@ impl Host {
     ) -> FrameFlow {
         let (primary, secondary) = self.action_buttons();
         self.sprite_frames.modern_mouse = self.modern_field();
-        #[cfg(not(test))]
-        let view = {
-            let mut sample = view;
-            if self.control.panel.is_none()
-                && self.panel_fade.is_none()
-                && self.shown_panel.is_none()
-            {
-                self.renderer.layout(&mut sample, self.simulation.world().map.region);
+        let (view, selection_view) = if self.control.panel.is_none()
+            && self.panel_fade.is_none()
+            && self.shown_panel.is_none()
+        {
+            #[cfg(not(test))]
+            let view = {
+                let mut view = view;
+                let region = self.simulation.world().map.region;
+                if let Some(center) = self.renderer.layout(&mut view, region, self.camera) {
+                    self.camera_mouse.center = Some(center);
+                }
                 self.sprite_frames.request_view(self.renderer.preferences);
-                let frame = self.renderer.presented.as_ref().map(|scene| scene.sprites())
-                    .or_else(|| self.sprite_frames.published());
-                let mut radar = None;
-                let mut hud = false;
-                if let Some(frame) = frame {
-                    if let (Some(v), Some(p)) = (self.renderer.view, sample.window_mouse) {
-                        use live::projection::{DescriptorId, UiRole};
-                        let point = (p.x.into(), p.y.into());
-                        radar = sample.radar_target(v, frame);
-                        hud = frame.pieces().iter().any(|item| {
-                            let DescriptorId::Ui(role) = item.id else { return false };
-                            if matches!(role, UiRole::Cursor | UiRole::Selection | UiRole::Radar) {
-                                return false;
-                            }
-                            let (x, y) = v.hud().place(role, item.position);
-                            (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
-                                && (y..y + item.piece.rows() as f64 * 8. * v.ui).contains(&point.1)
-                        });
-                    } else {
-                        let picking = self.renderer.classic_fit.map_or(sample, |fit| sample.with_displayed_fit(fit));
-                        sample.mouse = picking.mouse;
-                        sample.mouse_inside = picking.mouse_inside;
-                        radar = picking.classic_radar_target(frame);
-                    }
-                }
-                if hud || radar.is_some() {
-                    sample.mouse_inside = false;
-                    sample.mouse = None;
-                }
-                if let Some(target) = radar.filter(|_| is_mouse_button_pressed(primary)) {
-                    self.pending_radar = Some(target);
-                    self.pending_mouse = None;
-                }
-                let cell = self.renderer.view.and_then(|displayed| sample.extended_cell(displayed));
-                self.sprite_frames.request_pointer(cell);
-            }
-            sample
+                view
+            };
+            self.battlefield_pointer(view, primary)
+        } else {
+            (view, view)
         };
         let mut texture = std::mem::take(&mut self.gameplay_texture);
         let display_tick = self.simulation.display_tick();
@@ -101,7 +73,7 @@ impl Host {
                 self.poll_product_panel(id, frame_time, view, left_click, right_click, &mut texture)
             } else {
                 if let Err(flow) =
-                    self.advance_gameplay(frame_time, view, held, left_click, right_click)
+                    self.advance_gameplay(frame_time, view, selection_view, held, left_click, right_click)
                 {
                     return flow;
                 }
@@ -118,6 +90,61 @@ impl Host {
             published_panel_entry,
         )
         .await
+    }
+
+    /// Route the pointer using the HUD and viewport of the last displayed frame.
+    /// - `view` Window fit and pointer projected into the battlefield.
+    /// - `primary` Physical button selected by the handedness setting.
+    /// Returns the filtered navigation sample and the sample for Modern selection.
+    fn battlefield_pointer(&mut self, mut view: FrameView, primary: MouseButton) -> (FrameView, FrameView) {
+        let frame = self.renderer.presented.as_ref().map(|scene| scene.sprites())
+            .or_else(|| self.sprite_frames.published());
+        let extended = self.renderer.view;
+        let mut hud = false;
+        let mut radar = None;
+        if let Some(frame) = frame {
+            #[cfg(not(test))]
+            let picking = if let (None, Some(fit)) = (extended, self.renderer.classic_fit) {
+                view.with_displayed_fit(fit)
+            } else {
+                view
+            };
+            #[cfg(test)]
+            let picking = view;
+            view.mouse = picking.mouse;
+            view.mouse_inside = picking.mouse_inside;
+            let projection = picking.radar_projection(extended, frame);
+            radar = projection.filter(|_| frame.radar_visible());
+            if let Some((v, point)) = projection.filter(|_| extended.is_some()) {
+                hud = frame.pieces().iter().any(|item| {
+                    let DescriptorId::Ui(role) = item.id else { return false };
+                    if matches!(role, UiRole::Cursor | UiRole::Selection | UiRole::Radar) {
+                        return false;
+                    }
+                    let (x, y) = v.hud().place(role, item.position);
+                    (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
+                        && (y..y + item.piece.rows() as f64 * 8. * v.ui).contains(&point.1)
+                });
+            }
+        }
+        let selecting = self.mouse.selecting() && self.modern_field();
+        let pressed = !selecting && is_mouse_button_pressed(primary);
+        let radar = self.camera_mouse.radar(radar, pressed, is_mouse_button_down(primary));
+        if radar && pressed {
+            self.pending_mouse = None;
+        }
+        let unmasked = view;
+        if hud || radar {
+            view.mouse_inside = false;
+            view.mouse = None;
+        }
+        self.sprite_frames.request_pointer(extended.and_then(|v| view.extended_cell(v)));
+        let selection = if selecting && radar {
+            FrameView { mouse_inside: unmasked.window_mouse.is_some(), ..unmasked }
+        } else {
+            view
+        };
+        (view, selection)
     }
 
     /// Reconcile controls and remember opening and closing input boundaries.
@@ -360,6 +387,7 @@ impl Host {
     ///
     /// - `frame_time` The duration of the current host frame.
     /// - `view` The current pointer projection.
+    /// - `selection_view` The pointer for a selection gesture captured on the battlefield.
     /// - `held` The controller buttons currently held.
     /// - `left_click` Whether the primary pointer button was pressed.
     /// - `right_click` Whether the secondary pointer button was pressed.
@@ -369,6 +397,7 @@ impl Host {
         &mut self,
         frame_time: f32,
         view: FrameView,
+        selection_view: FrameView,
         held: u8,
         left_click: bool,
         right_click: bool,
@@ -381,7 +410,7 @@ impl Host {
             #[cfg(test)]
             let clicked_camera = self.camera;
             if self.modern_field() {
-                self.sample_mouse(view, clicked_camera, left_click, right_click);
+                self.sample_mouse(selection_view, clicked_camera, left_click, right_click);
             } else {
                 self.mouse = Default::default();
                 let action = if left_click {
@@ -448,7 +477,7 @@ impl Host {
             self.simulation.credit().glyphs(),
             self.simulation.display_tick(),
         );
-        if let Some((x, y)) = self.pending_radar.take() {
+        if let Some((x, y)) = self.camera_mouse.center.take() {
             self.camera.pan(
                 self.simulation.world().map.region,
                 x - self.camera.x - WIDTH as i32 / 2,
@@ -573,6 +602,7 @@ impl Host {
         }
         if pause_requested {
             self.mouse.cancel();
+            self.camera_mouse = Default::default();
             self.settings_fade = Some((
                 RasterFade::battlefield(self.last_palette, FadeDirection::Black, 1),
                 held | 128,

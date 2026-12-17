@@ -142,7 +142,7 @@ impl Host {
         self.gameplay_edges = 0;
         self.mouse = Default::default();
         self.pending_mouse = None;
-        self.pending_radar = None;
+        self.camera_mouse = Default::default();
         self.panel_was_open = false;
         self.shown_panel = None;
         self.panel_fade = None;

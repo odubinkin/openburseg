@@ -6,7 +6,7 @@ use openburseg::{
     assets::GameAssets,
     presentation::live::{
         projection::{DescriptorId, UiRole},
-        view::View,
+        view::{Pair, View},
         SpriteFrameSnapshot,
     },
 };
@@ -130,13 +130,31 @@ impl FrameView {
     ///
     /// Returns the stable world target when a visible radar received the hit.
     pub(super) fn classic_radar_target(self, frame: &SpriteFrameSnapshot) -> Option<(i32, i32)> {
+        let (view, point) = self.radar_projection(None, frame)?;
+        view.radar_world(point, frame.radar_visible())
+    }
+
+    /// Resolve the pointer in the coordinate system of the displayed radar.
+    /// - `extended` The displayed Extended projection, absent in Classic.
+    /// - `frame` The published scene that supplied the radar geometry.
+    /// Returns a projection and pointer even if the pointer is outside the radar image.
+    pub(super) fn radar_projection(
+        self,
+        extended: Option<View>,
+        frame: &SpriteFrameSnapshot,
+    ) -> Option<(View, Pair)> {
         let pointer = self.window_mouse?;
+        if let Some(view) = extended {
+            return Some((view, (pointer.x.into(), pointer.y.into())));
+        }
         if self.scale <= 0. {
             return None;
         }
-        let point = ((pointer.x - self.left) / self.scale, (pointer.y - self.top) / self.scale);
-        View::logical(frame.camera, frame.region)
-            .radar_world((f64::from(point.0), f64::from(point.1)), frame.radar_visible())
+        let point = (
+            f64::from((pointer.x - self.left) / self.scale),
+            f64::from((pointer.y - self.top) / self.scale),
+        );
+        Some((View::logical(frame.camera, frame.region), point))
     }
 
     /// Resolve a pointer hit on the published radar.
@@ -149,8 +167,8 @@ impl FrameView {
         project: View,
         frame: &SpriteFrameSnapshot,
     ) -> Option<(i32, i32)> {
-        let point = self.window_mouse?;
-        project.radar_world((point.x.into(), point.y.into()), frame.radar_visible())
+        let (view, point) = self.radar_projection(Some(project), frame)?;
+        view.radar_world(point, frame.radar_visible())
     }
 
     /// Present the pointer over the completed frame and wait for the next frame.

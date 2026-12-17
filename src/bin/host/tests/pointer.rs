@@ -520,3 +520,84 @@ fn modern_orders_follow_the_displayed_extended_view_after_zoom() {
         assert_eq!(host.control.selection, Some(Selection::Unit(id)));
     }
 }
+
+#[test]
+fn a_battlefield_box_selects_multiple_units_when_released_over_the_radar() {
+    use live::view::{Mode, View};
+
+    for extended in [false, true] {
+        let mut host = authored_mission();
+        let primary = if extended { MouseButton::Right } else { MouseButton::Left };
+        host.settings = settings::Settings::with_mouse(true, extended);
+        host.camera = Camera { x: 624, y: 752 };
+        host.simulation.set_radar_preference(true);
+        let start = graphics::Frame { window: (320., 224.), mouse: (48., 70.), ..Default::default() };
+        let end = graphics::Frame { mouse: (275., 188.), ..start };
+        for _ in 0..4 {
+            observe(&mut host, start);
+        }
+        let frame = host.sprite_frames.published().unwrap();
+        let project = View::new((320., 224.), 1., host.camera, frame.region, Mode::Extended(0.75), false, 1.).unwrap();
+        assert!(project.radar_world((275., 188.), frame.radar_visible()).is_some());
+        if extended {
+            host.renderer.view = Some(project);
+        }
+        let buttons = if primary == MouseButton::Right { &[MouseButton::Right] } else { &[MouseButton::Left] };
+        let camera = host.camera;
+        observe(&mut host, graphics::Frame { buttons, ..start });
+        observe(&mut host, graphics::Frame { buttons, ..end });
+        observe(&mut host, end);
+        assert!(host.mouse.group.members().len() >= 2);
+        assert_eq!(host.camera, camera);
+    }
+}
+
+#[test]
+fn the_radar_drags_its_viewport_and_keeps_click_navigation() {
+    use live::view::View;
+
+    let mut host = authored_mission();
+    host.camera = Camera { x: 720, y: 800 };
+    host.simulation.set_radar_preference(true);
+    let idle = graphics::Frame { window: (320., 224.), mouse: (150., 110.), ..Default::default() };
+    for _ in 0..4 {
+        observe(&mut host, idle);
+    }
+    let frame = host.sprite_frames.published().unwrap();
+    assert!(frame.radar_visible());
+    let region = frame.region;
+    let radar = View::logical(host.camera, region);
+    let ((x, y), (w, h)) = radar.radar_rect();
+    let grab = (x + w / 4., y + h / 4.);
+    let buttons = &[MouseButton::Left];
+    let drag = graphics::Frame { buttons, mouse: (grab.0 as f32, grab.1 as f32), ..idle };
+    let initial = host.camera;
+    observe(&mut host, drag);
+    assert_eq!(host.camera, initial);
+
+    let step = 32 * region.side() as i32 / 64;
+    for motion in [(6, -4), (18, 2)] {
+        let mut expected = initial;
+        expected.pan(region, motion.0 * step, motion.1 * step);
+        observe(&mut host, graphics::Frame {
+            mouse: (drag.mouse.0 + motion.0 as f32, drag.mouse.1 + motion.1 as f32),
+            ..drag
+        });
+        assert_eq!(host.camera, expected);
+    }
+    let release = graphics::Frame { mouse: (310., drag.mouse.1), ..idle };
+    let mut expected = initial;
+    expected.pan(region, ((310. - grab.0) * f64::from(step)).round() as i32, 0);
+    observe(&mut host, release);
+    assert_eq!(host.camera, expected);
+    observe(&mut host, idle);
+    assert_eq!(host.camera, expected);
+
+    let click = graphics::Frame { mouse: (245., 151.), ..idle };
+    let target = radar.radar_world((245., 151.), true).unwrap();
+    expected.pan(region, target.0 - expected.x - 160, target.1 - expected.y - 112);
+    observe(&mut host, graphics::Frame { buttons, ..click });
+    observe(&mut host, click);
+    assert_eq!(host.camera, expected);
+    assert!(host.mouse.group.members().is_empty());
+}

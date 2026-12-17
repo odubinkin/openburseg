@@ -5,7 +5,8 @@ use openburseg::{
     pause::Graphics,
     presentation::live::{
         scene::Scene,
-        view::{Mode, View, ViewPreferences},
+        view::{Mode, Pair, View, ViewPreferences},
+        Camera,
     },
 };
 
@@ -54,12 +55,41 @@ fn same_window(view: View, window: (f64, f64), dpi: f64) -> bool {
     view.dpi == dpi && (seen.0 - window.0).abs() <= 1e-7 && (seen.1 - window.1).abs() <= 1e-7
 }
 
+/// Find the camera center that holds the world point under the mouse as scale increases.
+/// - `displayed` The last battlefield projection seen by the player.
+/// - `requested` The next zoom and window settings.
+/// - `camera` Current logical viewport, used to resolve the requested scale.
+/// - `region` Bounds of the current battlefield.
+/// - `point` Mouse position in window points.
+/// Returns a logical camera center for inward zoom over the displayed world.
+pub(super) fn inward_zoom_center(
+    displayed: View,
+    requested: ViewPreferences,
+    camera: Camera,
+    region: Region,
+    point: Pair,
+) -> Option<(i32, i32)> {
+    if displayed.region != region || !same_window(displayed, requested.window, requested.dpi) {
+        return None;
+    }
+    let next = requested.project(camera, region)?;
+    if next.scale <= displayed.scale {
+        return None;
+    }
+    let (x, y) = displayed.world(point)?;
+    Some((
+        (x + (requested.window.0 / 2. - point.0) / next.scale).round() as i32,
+        (y + (requested.window.1 / 2. - point.1) / next.scale).round() as i32,
+    ))
+}
+
 /// Choose a complete scene and projection without advancing the mission clock.
 ///
 /// - `scene` Latest complete scene publication.
 /// - `requested` Preferred projection, if the Extended view is active.
 /// - `previous` Last scene and projection available for fallback.
 /// - `direction` Direction of the current wheel gesture.
+/// - `awaiting_anchor` Whether an inward zoom is waiting for its camera to be published.
 ///
 /// Returns a compatible scene and optional projection, or none when no complete pair can be shown.
 pub fn complete_observation(
@@ -67,11 +97,19 @@ pub fn complete_observation(
     requested: Option<ViewPreferences>,
     previous: Option<(&Scene, Option<View>)>,
     direction: i8,
+    awaiting_anchor: bool,
 ) -> Option<(Scene, Option<View>)> {
     let Some(requested) = requested else {
         return Some((scene, None));
     };
     let sprites = scene.sprites();
+    if awaiting_anchor && scene.coverage_view() != Some(requested) {
+        if let Some((last, Some(view))) = previous.filter(|(last, _)| {
+            last.generation == scene.generation && last.sprites().region == sprites.region
+        }) {
+            return Some((last.clone(), Some(view)));
+        }
+    }
     let project = |mode| {
         let view = ViewPreferences { mode, ..requested }.project(sprites.camera, sprites.region)?;
         scene.supports(view).then_some(view)
@@ -216,5 +254,39 @@ fn zoom_preferences(
         mode: Mode::Extended(zoom),
         integer: false,
         ui: reference * (f64::from(display.ui) / 100.),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn inward_zoom_keeps_the_sampled_world_point_under_the_mouse() {
+    use openburseg::presentation::live::{HEIGHT, WIDTH};
+
+    for region in [Region::Full, Region::Centered] {
+        let settings = ViewPreferences {
+            window: (960., 672.),
+            dpi: 1.5,
+            mode: Mode::Extended(1.6),
+            integer: false,
+            ui: 3.,
+        };
+        let camera = Camera { x: 880, y: 928 };
+        let displayed = settings.project(camera, region).unwrap();
+        let requested = ViewPreferences { mode: Mode::Extended(2.4), ..settings };
+        let mouse = (245., 475.);
+        let anchor = displayed.world(mouse).unwrap();
+        let center = inward_zoom_center(displayed, requested, camera, region, mouse).unwrap();
+        let mut moved = camera;
+        moved.pan(
+            region,
+            center.0 - camera.x - WIDTH as i32 / 2,
+            center.1 - camera.y - HEIGHT as i32 / 2,
+        );
+        let zoomed = requested.project(moved, region).unwrap();
+        let anchored = zoomed.project(anchor);
+        assert!((anchored.0 - mouse.0).abs() <= zoomed.scale / 2.);
+        assert!((anchored.1 - mouse.1).abs() <= zoomed.scale / 2.);
+        assert_eq!(inward_zoom_center(displayed, settings, camera, region, mouse), None);
+        assert_eq!(inward_zoom_center(displayed, requested, camera, region, (-1., 475.)), None);
     }
 }

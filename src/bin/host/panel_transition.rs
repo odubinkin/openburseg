@@ -253,7 +253,7 @@ impl Host {
             self.panel_clock.clear();
             self.gameplay_edges = 0;
             self.pending_mouse = None;
-            self.pending_radar = None;
+            self.camera_mouse = Default::default();
             self.ordinary_edges = 0;
             self.ordinary_pointer = None;
             self.ordinary_mouse = view.mouse;

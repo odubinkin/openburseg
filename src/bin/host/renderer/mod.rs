@@ -18,6 +18,8 @@ mod video;
 mod zoom;
 
 use zoom::{complete_observation, projection, WheelInput};
+#[cfg(not(test))]
+use zoom::inward_zoom_center;
 
 #[cfg(not(test))]
 use openburseg::assets::GameAssets;
@@ -77,6 +79,9 @@ pub(super) struct Renderer {
     /// Fractional wheel motion accumulated before the next zoom step.
     #[cfg(not(test))]
     wheel: WheelInput,
+    /// Hold the last complete view while the anchored camera is being published.
+    #[cfg(not(test))]
+    awaiting_zoom_anchor: bool,
     /// Postprocess the resolved world before presentation.
     #[cfg(not(test))]
     filter: filter::Chain,
@@ -145,6 +150,7 @@ impl Renderer {
             self.cursor = None;
             self.preferences = None;
             self.wheel = WheelInput::default();
+            self.awaiting_zoom_anchor = false;
             self.presented_steps = 0;
             self.filter = Default::default();
         }
@@ -179,12 +185,15 @@ impl Renderer {
     ///
     /// - `frame` Window sample before gameplay.
     /// - `region` Current playable map.
+    /// - `camera` Current logical camera used to resolve the requested view.
+    /// Returns a camera center when an inward step can anchor to the mouse.
     #[cfg(not(test))]
     pub(super) fn layout(
         &mut self,
         frame: &mut super::FrameView,
         region: openburseg::mission::Region,
-    ) {
+        camera: openburseg::presentation::live::Camera,
+    ) -> Option<(i32, i32)> {
         use macroquad::prelude::*;
         let zoom_in = is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd);
         let zoom_out = is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract);
@@ -195,8 +204,16 @@ impl Renderer {
         } else {
             mouse_wheel().1
         };
+        let previous = self.preferences;
+        let zoom = self.display.zoom;
         self.refit(region, delta);
+        let mut center = None;
         if let Some(view) = self.view {
+            if delta > 0. && self.display.zoom > zoom {
+                center = self.preferences.zip(frame.window_mouse).and_then(|(requested, p)| {
+                    inward_zoom_center(view, requested, camera, region, (p.x.into(), p.y.into()))
+                });
+            }
             frame.mouse = frame.window_mouse.and_then(|p| {
                 view.world((p.x.into(), p.y.into()))?;
                 Some((
@@ -206,6 +223,10 @@ impl Renderer {
             });
             frame.mouse_inside = frame.mouse.is_some();
         }
+        if self.preferences != previous {
+            self.awaiting_zoom_anchor = center.is_some();
+        }
+        center
     }
 
     /// Draw the selected publication using the device.
@@ -296,7 +317,12 @@ impl super::Host {
         let (scene, steps) = if self.renderer.backend == Backend::Macroquad {
             let previous = self.renderer.presented.as_ref().map(|last| (last, self.renderer.view));
             let latest = (source == BattlefieldSource::Published).then(|| scene.clone());
-            let Some((shown, view)) = complete_observation(scene, self.renderer.preferences, previous, self.renderer.wheel.direction) else {
+            let awaiting_anchor = source == BattlefieldSource::Playing
+                && !self.halted
+                && self.renderer.awaiting_zoom_anchor;
+            let Some((shown, view)) = complete_observation(
+                scene, self.renderer.preferences, previous, self.renderer.wheel.direction, awaiting_anchor,
+            ) else {
                 macroquad::prelude::clear_background(macroquad::prelude::BLACK);
                 return Ok(false);
             };
@@ -308,6 +334,9 @@ impl super::Host {
             let scene = shown;
             match self.renderer.native(&self.assets, &scene, view, steps) {
                 Ok(color) => {
+                    if scene.coverage_view() == self.renderer.preferences {
+                        self.renderer.awaiting_zoom_anchor = false;
+                    }
                     self.renderer.view = view;
                     self.renderer.presented = Some(scene.clone());
                     self.renderer.presented_steps = steps;
@@ -445,14 +474,14 @@ fn a_resize_holds_the_previous_complete_projection_until_publication() {
     let mut classic = MissionFrames::default();
     classic.seed_battlefield(&assets, &world, camera, &control, &nav, 0, 0);
     let classic = classic.scene(1).unwrap();
-    let shown = complete_observation(classic.clone(), Some(wide), Some((&classic, None)), 0).unwrap();
+    let shown = complete_observation(classic.clone(), Some(wide), Some((&classic, None)), 0, false).unwrap();
     assert!(shown.0.same(&classic) && shown.1.is_none(), "hold Classic during unsupported mode switch");
     frames.request_view(Some(narrow));
     frames.seed_battlefield(&assets, &world, camera, &control, &nav, 0, 0);
     let first = frames.scene(1).unwrap();
     let view = narrow.project(camera, world.map.region).unwrap();
     assert!(first.supports(view));
-    let held = complete_observation(first.clone(), Some(wide), Some((&first, Some(view))), 0).unwrap();
+    let held = complete_observation(first.clone(), Some(wide), Some((&first, Some(view))), 0, false).unwrap();
     assert!(held.0.same(&first));
     assert_eq!(held.1, Some(view));
 
@@ -463,7 +492,7 @@ fn a_resize_holds_the_previous_complete_projection_until_publication() {
     assert!(frames.scene(1).unwrap().same(&first));
     frames.observe_battlefield(&assets, &mut world, 0);
     let second = frames.scene(1).unwrap();
-    let shown = complete_observation(second.clone(), Some(wide), Some((&first, Some(view))), 0).unwrap();
+    let shown = complete_observation(second.clone(), Some(wide), Some((&first, Some(view))), 0, false).unwrap();
     let next = shown.1.unwrap();
     assert_eq!(next, wide.project(moved, world.map.region).unwrap());
     assert!(shown.0.same(&second) && shown.0.supports(next));
@@ -472,6 +501,12 @@ fn a_resize_holds_the_previous_complete_projection_until_publication() {
     assert_eq!(sampled, view.cell((256., 176.)));
     assert!(sampled.is_some() && sampled != p.extended_cell(next));
     assert!(!second.supports(wide.project(moved, Region::Centered).unwrap()));
+
+    let inward = ViewPreferences { mode: Mode::Extended(1.5), ..wide };
+    assert!(second.supports(inward.project(moved, world.map.region).unwrap()));
+    let held = complete_observation(second.clone(), Some(inward), Some((&second, Some(next))), 1, true).unwrap();
+    assert!(held.0.same(&second));
+    assert_eq!(held.1, Some(next));
 
     let mut restored = frames.reload_mission();
     world.map.region = Region::Centered;

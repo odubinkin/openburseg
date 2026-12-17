@@ -4,7 +4,7 @@ title: "Fix battlefield mouse gestures and bump version to 0.3.1"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -17,10 +17,10 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-17T14:47:05.563Z"
+  updated_by: "CODER"
+  note: "Passed 767 runnable engine and host tests, the graphical client check, repository source validation, and locked Cargo version resolution for 0.3.1."
   attempts: 0
 commit: null
 comments:
@@ -35,8 +35,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-17T14:47:05.563Z"
+    author: "CODER"
+    state: "ok"
+    note: "Passed 767 runnable engine and host tests, the graphical client check, repository source validation, and locked Cargo version resolution for 0.3.1."
 doc_version: 3
-doc_updated_at: "2026-12-17T14:38:53.365Z"
+doc_updated_at: "2026-12-17T14:47:05.640Z"
 doc_updated_by: "CODER"
 description: "Complete box selection over the radar, preserve radar click navigation and add viewport dragging, anchor inward Extended zoom under the pointer, and bump the local application version to 0.3.1."
 sections:
@@ -48,9 +54,67 @@ sections:
     2. `cargo check --offline --locked -p openburseg --features graphical --bin openburseg` compiles the live graphical input path.
     3. `cargo run --offline --locked -p openburseg-source-check` validates repository Rust source quality.
     4. `cargo pkgid --offline --locked -p openburseg` reports the local application version 0.3.1.
-  Verification: "Pending implementation."
+  Verification: |-
+    Pending implementation.
+
+    <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-17T14:47:05.563Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Passed 767 runnable engine and host tests, the graphical client check, repository source validation, and locked Cargo version resolution for 0.3.1.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T14:47:05.045Z, excerpt_hash=sha256:9ec79fa575450d8569b8bbf7719a60deca3df781c9b0c4afb06966971efc812a
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171438-AYDH5X/blueprint/resolved-snapshot.json
+    - old_digest: affaeaa2100dd202a83312cb600e98be19a75808d4fd42bb2c25ffa87fcb2c3c
+    - current_digest: affaeaa2100dd202a83312cb600e98be19a75808d4fd42bb2c25ffa87fcb2c3c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612171438-AYDH5X
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612171438-AYDH5X
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the task's local implementation and Cargo version changes."
-  Findings: "No findings yet."
+  Findings: |-
+    Command: cargo test --offline --locked -p openburseg --features graphical --bin openburseg --lib
+    Result: pass
+    Evidence: Library 721 passed and 31 ignored; graphical host 46 passed and 63 ignored. The new box selection, radar drag and click, and inward zoom regressions passed.
+    Scope: Engine and graphical host tests under the default asset-independent test selection.
+
+    Command: cargo check --offline --locked -p openburseg --features graphical --bin openburseg
+    Result: pass
+    Evidence: The graphical binary compiled as openburseg v0.3.1.
+    Scope: Production graphical host input and presentation.
+
+    Command: cargo run --offline --locked -p openburseg-source-check
+    Result: pass
+    Evidence: Checked 1017 project paths, including 290 production Rust files.
+    Scope: Repository source structure and documentation contract.
+
+    Command: cargo pkgid --offline --locked -p openburseg
+    Result: pass
+    Evidence: Cargo resolved openburseg#0.3.1 with the locked manifest.
+    Scope: Local application version parity.
+
+    Command: git diff --check
+    Result: pass
+    Evidence: No whitespace errors.
+    Scope: Task changes.
 id_source: "generated"
 ---
 ## Summary
@@ -76,10 +140,66 @@ Capture battlefield selection through release; preserve radar clicks and drag th
 
 Pending implementation.
 
+<!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-17T14:47:05.563Z — VERIFY — ok
+
+By: CODER
+
+Note: Passed 767 runnable engine and host tests, the graphical client check, repository source validation, and locked Cargo version resolution for 0.3.1.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T14:47:05.045Z, excerpt_hash=sha256:9ec79fa575450d8569b8bbf7719a60deca3df781c9b0c4afb06966971efc812a
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171438-AYDH5X/blueprint/resolved-snapshot.json
+- old_digest: affaeaa2100dd202a83312cb600e98be19a75808d4fd42bb2c25ffa87fcb2c3c
+- current_digest: affaeaa2100dd202a83312cb600e98be19a75808d4fd42bb2c25ffa87fcb2c3c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612171438-AYDH5X
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612171438-AYDH5X
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+<!-- END VERIFICATION RESULTS -->
+
 ## Rollback Plan
 
 Revert the task's local implementation and Cargo version changes.
 
 ## Findings
 
-No findings yet.
+Command: cargo test --offline --locked -p openburseg --features graphical --bin openburseg --lib
+Result: pass
+Evidence: Library 721 passed and 31 ignored; graphical host 46 passed and 63 ignored. The new box selection, radar drag and click, and inward zoom regressions passed.
+Scope: Engine and graphical host tests under the default asset-independent test selection.
+
+Command: cargo check --offline --locked -p openburseg --features graphical --bin openburseg
+Result: pass
+Evidence: The graphical binary compiled as openburseg v0.3.1.
+Scope: Production graphical host input and presentation.
+
+Command: cargo run --offline --locked -p openburseg-source-check
+Result: pass
+Evidence: Checked 1017 project paths, including 290 production Rust files.
+Scope: Repository source structure and documentation contract.
+
+Command: cargo pkgid --offline --locked -p openburseg
+Result: pass
+Evidence: Cargo resolved openburseg#0.3.1 with the locked manifest.
+Scope: Local application version parity.
+
+Command: git diff --check
+Result: pass
+Evidence: No whitespace errors.
+Scope: Task changes.
