@@ -7,6 +7,8 @@ mod battle;
 mod device;
 #[path = "render_audit/effects.rs"]
 mod effects;
+#[path = "render_audit/parity.rs"]
+mod parity;
 #[path = "../src/bin/host/renderer/filter.rs"]
 mod filter;
 #[path = "../src/bin/host/renderer/screen.rs"]
@@ -136,6 +138,7 @@ async fn main() {
     };
     info!("audit cold_ms={:.3}", 1000. * (get_time() - start));
     terrain_audit(&assets);
+    parity::run(&assets, true).await;
     extended_audit(&assets);
     screens::run(&assets);
     let mut scenario = Scenario::new(&assets, true);
@@ -588,33 +591,7 @@ async fn local_comparison() {
         error!("local pack unavailable");
         std::process::exit(2);
     };
-    screens::run(&assets);
-    let mut gpu = battle::Battle::new(&assets).unwrap();
-    let mut scenario = Scenario::new(&assets, true);
-    for tick in 1..=120 {
-        let frames = scenario.observe(&assets, tick);
-        let reference = frames.raster(&assets).expect("local reference");
-        gpu.render(&assets, &frames.scene(1).unwrap())
-            .expect("local device");
-        let output = gpu.color.target.texture.get_texture_data();
-        if let Err((n, x, y)) = compare(
-            tick,
-            &reference.rgba,
-            Readback {
-                bytes: &output.bytes,
-                stride: WIDTH * 4,
-                bottom_up: false,
-                bgra: false,
-            },
-        ) {
-            error!("local comparison failed observation={} x={} y={}", n, x, y);
-            std::process::exit(1);
-        }
-        if tick % 10 == 0 {
-            next_frame().await;
-        }
-    }
-    info!("audit local Classic comparisons=120");
+    parity::run(&assets, false).await;
 }
 
 /// Exercise the drawable target, additional coverage and aligned Classic area.

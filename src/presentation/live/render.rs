@@ -351,26 +351,40 @@ pub(super) fn terrain_snapshot_projection<'a>(assets: &'a GameAssets, terrain: &
 pub(super) fn terrain_snapshot_projection_using<'a>(
     assets: &'a GameAssets,
     terrain: &TerrainSnapshot,
-    mut priority: Vec<bool>,
+    priority: Vec<bool>,
 ) -> Result<Painter<'a>> {
     let camera = terrain.camera;
-    if camera.x < 0 || camera.y < 0
-        || camera.x > 2048 - WIDTH as i32 || camera.y > 2048 - HEIGHT as i32
-    {
+    terrain_snapshot_crop(assets, terrain, view::Capture {
+        start: (camera.x, camera.y),
+        end: (camera.x + WIDTH as i32, camera.y + HEIGHT as i32),
+    }, priority)
+}
+
+/// Paint a crop in world coordinates without changing the published camera.
+pub(super) fn terrain_snapshot_crop<'a>(
+    assets: &'a GameAssets,
+    terrain: &TerrainSnapshot,
+    crop: view::Capture,
+    mut priority: Vec<bool>,
+) -> Result<Painter<'a>> {
+    let ((left, top_edge), (right, bottom)) = (crop.start, crop.end);
+    if left < 0 || top_edge < 0 || right > 2048 || bottom > 2048
+        || right <= left || bottom <= top_edge {
         return Err(bad("terrain viewport outside map"));
     }
-    priority.resize(WIDTH * HEIGHT, false);
+    let (width, height) = ((right - left) as usize, (bottom - top_edge) as usize);
+    priority.resize(width * height, false);
     priority.fill(false);
     let mut p = Painter {
         assets,
-        raster: Raster::new(WIDTH as u16, HEIGHT as u16),
+        raster: Raster::new(width as u16, height as u16),
         priority,
         phases: terrain.phases(),
     };
     let b = &assets.battlefield;
     let palette = b.atlas.palette.map(color_rgb);
-    let (left, top_edge) = (camera.x as usize, camera.y as usize);
-    let (right, bottom) = (left + WIDTH, top_edge + HEIGHT);
+    let (left, top_edge, right, bottom) =
+        (left as usize, top_edge as usize, right as usize, bottom as usize);
     for tile_y in (top_edge & !7..bottom).step_by(8) {
         for tile_x in (left & !7..right).step_by(8) {
             let cell = Cell { x: (tile_x / 32) as u8, y: (tile_y / 32) as u8 };
@@ -407,7 +421,7 @@ pub(super) fn terrain_snapshot_projection_using<'a>(
                     let a = overlay.and_then(|tile| terrain_pixel(tile, tx, ty));
                     let g = terrain_pixel(ground, tx, ty);
                     p.raster.put(x, y, palette[top(a, g)]);
-                    p.priority[y * WIDTH + x] =
+                    p.priority[y * width + x] =
                         a.is_some_and(|(high, _)| high) || g.is_some_and(|(high, _)| high);
                 }
             }

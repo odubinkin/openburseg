@@ -134,11 +134,26 @@ impl SpriteFrameSnapshot {
         let mut painter = super::render::terrain_snapshot_projection_using(
             assets, terrain, std::mem::take(priority),
         )?;
+        self.paint_pieces(assets, terrain, &mut painter, occupied, (0, 0), &self.pieces);
+        *priority = painter.priority;
+        Ok(painter.raster)
+    }
+
+    /// Draw accepted pieces relative to the destination crop using CPU pixels.
+    fn paint_pieces<'a>(
+        &self,
+        assets: &GameAssets,
+        terrain: &TerrainSnapshot,
+        painter: &mut super::render::Painter<'_>,
+        occupied: &mut Vec<bool>,
+        offset: Point,
+        pieces: impl IntoIterator<Item = &'a FramePiece>,
+    ) {
         let atlas = &assets.battlefield.atlas;
-        occupied.resize(WIDTH * HEIGHT, false);
+        occupied.resize(painter.priority.len(), false);
         occupied.fill(false);
         let mut piece_pixels = [0; SpritePiece::MAX_RGBA_BYTES];
-        for item in &self.pieces {
+        for item in pieces {
             let p = item.piece;
             let graphic = match &item.graphic {
                 Some(PieceGraphic::Private(graphic)) => Some(graphic.as_ref()),
@@ -165,13 +180,12 @@ impl SpriteFrameSnapshot {
                 |color| crate::battlefield::color_rgb(atlas.palette[usize::from(p.tile.palette()) * 16 + usize::from(color)]),
             ) {
                 blit_world_piece(
-                    &mut painter.raster, item.position, rgba, p.columns() * 8, p.rows() * 8,
+                    &mut painter.raster, (item.position.0 + offset.0, item.position.1 + offset.1),
+                    rgba, p.columns() * 8, p.rows() * 8,
                     &painter.priority, occupied, p.tile.priority(),
                 );
             }
         }
-        *priority = painter.priority;
-        Ok(painter.raster)
     }
 }
 

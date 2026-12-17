@@ -39,6 +39,28 @@ raster per update and keeps one texture, with no additional render target
 during measurement. Driver allocation overhead and GPU timings are unknown.
 Use identical display settings, hardware, and build flags for comparisons.
 
+### Battlefield parity
+
+The parity run drives independent Classic and Extended simulation histories
+with the same commands for 120 observations. It compares the scheduler
+report, pass order, audio commands, logical camera, display tick and serialized
+simulation state in memory. Both Classic renderers use one pinned publication.
+For Extended, the software compositor samples the requested world crop.
+The audit checks every world pixel, including terrain priority and sprite
+occupancy, then independently samples the HUD and pointer over the world.
+It counts occurrences of scrolling, the production screen, pause and restore,
+and a campaign reload. A missing role, delayed display tick, incorrect
+priority, displaced camera and stale outer tile each exercise the first
+mismatch reporting. The optional local-pack run uses the same comparisons
+without injected faults.
+
+The two Classic reference changes in Refactoring 04 have separate causes.
+The baseline radar draws a pointer-linked sprite in Classic and a viewport
+outline in Extended. The baseline terrain uses retained paint inside Classic
+and current cells in the extra area. Changes to those rules can affect the
+visual replay fields. Ordering, animation phases and simulation state retain
+their own checks.
+
 ## Native Classic
 
 The example also draws terrain, ordered sprites and palette resolve directly

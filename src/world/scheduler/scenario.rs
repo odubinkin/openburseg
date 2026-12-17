@@ -1,11 +1,26 @@
 //! Shared, independently authored scheduler workload for renderer tests.
 use super::*;
 use crate::{
+    audio::dispatch::Command,
     mission::Cell,
     presentation::live::{navigation::Navigation, Camera, MissionFrames},
+    save::Save,
     world::control::{Control, Input, InputResult},
 };
 use std::time::{Duration, Instant};
+
+/// Replay evidence for a single scheduler observation, kept in memory.
+pub struct Observation {
+    pub report: FrameReport,
+    pub input: Option<InputResult>,
+    pub passes: Vec<PassBoundary>,
+    pub sound: Vec<Command>,
+    pub logical_camera: Camera,
+    pub region: crate::mission::Region,
+    pub stage: u8,
+    pub display_tick: u32,
+    pub state: Vec<u8>,
+}
 
 /// Fixed-seed simulation with retained display history.
 pub struct Scenario {
@@ -80,6 +95,26 @@ impl Scenario {
         self.step(assets, tick, false, false, &mut Duration::default(), |_| {});
         self.simulation.take_sound_commands();
         &self.frames
+    }
+
+    /// Run the same workload and compare its actual simulation and event stream.
+    pub fn audit_observe(&mut self, assets: &GameAssets, tick: u64) -> Observation {
+        let mut passes = Vec::new();
+        let (report, input) = self.step(
+            assets, tick, false, false, &mut Duration::default(), |boundary| passes.push(boundary),
+        );
+        let sound = self.simulation.take_sound_commands();
+        let mut state = Vec::new();
+        self.simulation.write(&mut state);
+        self.control.write(&mut state);
+        self.navigation.write(&mut state);
+        Observation {
+            report, input, passes, sound, state,
+            logical_camera: self.camera,
+            region: self.simulation.world.map.region,
+            stage: self.simulation.world.mission.stage,
+            display_tick: self.simulation.display_tick(),
+        }
     }
     /// Execute the replay with optional test fault injection.
     ///

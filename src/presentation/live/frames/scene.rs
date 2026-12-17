@@ -31,6 +31,17 @@ pub struct Ground<'a> {
     pub overlay: Option<Tile<'a>>,
 }
 
+/// CPU samples of the pinned world before compositing the screen HUD.
+#[cfg(feature = "test-support")]
+pub struct WorldReference {
+    /// Resolved colors including selection and effects.
+    pub raster: Raster,
+    /// Terrain priority at each pixel, independently of sprite occlusion.
+    pub priority: Vec<bool>,
+    /// First opaque world sprite at each pixel, even behind high terrain.
+    pub occupied: Vec<bool>,
+}
+
 impl MissionFrames {
     /// Pin the last published picture, ignoring any newer preparation.
     ///
@@ -53,6 +64,14 @@ impl MissionFrames {
 }
 
 impl Scene {
+    /// Force an omitted role on the device path to test the audit's detection.
+    #[cfg(feature = "test-support")]
+    pub fn audit_without_role(&self, role: UiRole) -> Self {
+        let mut frame = (*self.frame).clone();
+        Arc::make_mut(&mut frame.sprites).pieces.retain(|p| p.id != DescriptorId::Ui(role));
+        Self { frame: Arc::new(frame), generation: self.generation }
+    }
+
     /// Compare retained identities without comparing pixels or simulation ticks.
     ///
     /// - `other` Previously presented scene.
@@ -105,11 +124,34 @@ impl Scene {
     /// Returns Classic world pixels excluding independently positioned HUD pieces.
     #[cfg(feature = "test-support")]
     pub fn world_reference(&self, assets: &GameAssets) -> Result<Raster> {
-        let mut sprites = self.sprites().clone();
-        sprites
-            .pieces
-            .retain(|item| !matches!(item.id,DescriptorId::Ui(role) if role!=UiRole::Selection));
-        sprites.raster(assets, self.terrain())
+        let camera = self.sprites().camera;
+        let crop = super::super::view::Capture {
+            start: (camera.x, camera.y),
+            end: (camera.x + WIDTH as i32, camera.y + HEIGHT as i32),
+        };
+        self.world_reference_crop(assets, crop).map(|world| world.raster)
+    }
+
+    /// Compose an arbitrary captured world rectangle using software pixels.
+    #[cfg(feature = "test-support")]
+    pub fn world_reference_crop(
+        &self,
+        assets: &GameAssets,
+        crop: super::super::view::Capture,
+    ) -> Result<WorldReference> {
+        let sprites = self.sprites();
+        let pieces = sprites.pieces.iter().filter(|item| {
+            !matches!(item.id, DescriptorId::Ui(role) if role != UiRole::Selection)
+        });
+        let mut painter = super::super::render::terrain_snapshot_crop(
+            assets, self.terrain(), crop, Vec::new(),
+        )?;
+        let mut occupied = Vec::new();
+        sprites.paint_pieces(
+            assets, self.terrain(), &mut painter, &mut occupied,
+            (sprites.camera.x - crop.start.0, sprites.camera.y - crop.start.1), pieces,
+        );
+        Ok(WorldReference { raster: painter.raster, priority: painter.priority, occupied })
     }
 
     /// Returns captured coverage, animation phases and retained terrain state.

@@ -42,6 +42,12 @@ pub struct Battle {
 }
 
 impl Battle {
+    /// Indexed layers read back only by the in-memory audit.
+    #[cfg(feature = "test-support")]
+    pub fn audit_layers(&self) -> (&Texture2D, &Texture2D) {
+        (&self.land.surface.target.texture, &self.sprites.target.texture)
+    }
+
     /// Initialize the three single-sample pass targets.
     ///
     /// - `assets` Current resource pack.
