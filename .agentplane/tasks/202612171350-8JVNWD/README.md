@@ -1,10 +1,11 @@
 ---
 id: "202612171350-8JVNWD"
 title: "Integrate controls and set OpenBurseg 0.3.0"
-status: "DOING"
+result_summary: "Integrate controls into local main and verify OpenBurseg 0.3.0"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on:
@@ -24,9 +25,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-17T13:56:13.872Z"
+  updated_at: "2026-12-17T13:56:32.568Z"
   updated_by: "CODER"
-  note: "OpenBurseg 0.3.0 passed the local Source quality checks and local main was fast-forwarded to the verified controls commit."
+  note: "Integrate controls into local main and verify OpenBurseg 0.3.0"
   attempts: 0
 quality_review:
   state: "pass"
@@ -48,11 +49,16 @@ quality_review:
   findings:
     - "Version 0.3.0 matches Cargo metadata, the manifest and the lockfile."
     - "The unchanged CI commands passed locally and main advanced by fast-forward to the verified candidate."
-commit: null
+commit:
+  hash: "4a642c27bfb177ef6d779e14c9fda15a04f6682b"
+  message: "📦 8JVNWD code: set OpenBurseg package version to 0.3.0"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Local main contains the Modern mouse changes and OpenBurseg 0.3.0. Public native tests, Chromium, coverage, and strict Rustdoc all passed on macOS."
 events:
   -
     type: "status"
@@ -67,8 +73,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "OpenBurseg 0.3.0 passed the local Source quality checks and local main was fast-forwarded to the verified controls commit."
+  -
+    type: "verify"
+    at: "2026-12-17T13:56:32.568Z"
+    author: "CODER"
+    state: "ok"
+    note: "Integrate controls into local main and verify OpenBurseg 0.3.0"
+  -
+    type: "status"
+    at: "2026-12-17T13:56:32.709Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Local main contains the Modern mouse changes and OpenBurseg 0.3.0. Public native tests, Chromium, coverage, and strict Rustdoc all passed on macOS."
 doc_version: 3
-doc_updated_at: "2026-12-17T13:56:13.942Z"
+doc_updated_at: "2026-12-17T13:56:32.709Z"
 doc_updated_by: "CODER"
 description: "Advance local main to the verified controls branch with the OpenBurseg package version set to 0.3.0."
 sections:
@@ -134,6 +153,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-17T13:56:32.568Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Integrate controls into local main and verify OpenBurseg 0.3.0
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T13:56:13.942Z, excerpt_hash=sha256:8c4f58acfab4f087d8cc75f3c06190c1fa55c77dc81b6cb709e77ed5fb4ffa81
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171350-8JVNWD/blueprint/resolved-snapshot.json
+    - old_digest: 0cc3519937f664b89c2272d4912d2f8e5cb62f2ca978a82007fe2902172f6b2e
+    - current_digest: 0cc3519937f664b89c2272d4912d2f8e5cb62f2ca978a82007fe2902172f6b2e
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612171350-8JVNWD
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612171350-8JVNWD --result verified-202612171350-8JVNWD --commit 9ddfc833cdecaff5c01dc83fa334647f16bc8f4a
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -215,6 +264,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-17T13:56:32.568Z — VERIFY — ok
+
+By: CODER
+
+Note: Integrate controls into local main and verify OpenBurseg 0.3.0
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T13:56:13.942Z, excerpt_hash=sha256:8c4f58acfab4f087d8cc75f3c06190c1fa55c77dc81b6cb709e77ed5fb4ffa81
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171350-8JVNWD/blueprint/resolved-snapshot.json
+- old_digest: 0cc3519937f664b89c2272d4912d2f8e5cb62f2ca978a82007fe2902172f6b2e
+- current_digest: 0cc3519937f664b89c2272d4912d2f8e5cb62f2ca978a82007fe2902172f6b2e
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612171350-8JVNWD
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612171350-8JVNWD --result verified-202612171350-8JVNWD --commit 9ddfc833cdecaff5c01dc83fa334647f16bc8f4a
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
