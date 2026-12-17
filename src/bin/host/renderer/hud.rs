@@ -1,0 +1,370 @@
+//! Bounded transparent HUD surfaces in authored pixel coordinates.
+use super::{
+    device::{shader_with_pipeline, Atlas, Region, Surface},
+    filter::{extent, Kernel, Settings, SETTINGS},
+};
+use macroquad::{
+    miniquad::{BlendFactor, BlendState, BlendValue, Equation, PipelineParams},
+    prelude::*,
+};
+use openburseg::presentation::live::{projection::UiRole, view::View};
+
+pub(super) type Tile = (UiRole, Region, (i32, i32));
+
+const WARNING: &str = "HUD filter bypassed";
+const TILE: i32 = 8;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Style {
+    linear: bool,
+    mode: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Anchor {
+    Panel,
+    Credits,
+    Notice,
+    Radar,
+}
+
+impl Anchor {
+    fn of(role: UiRole) -> Option<Self> {
+        Some(match role {
+            UiRole::Cursor | UiRole::Selection => return None,
+            UiRole::Credits => Self::Credits,
+            UiRole::Notice => Self::Notice,
+            UiRole::Radar => Self::Radar,
+            _ => Self::Panel,
+        })
+    }
+
+    fn role(self) -> UiRole {
+        match self {
+            Self::Panel => UiRole::Primary,
+            Self::Credits => UiRole::Credits,
+            Self::Notice => UiRole::Notice,
+            Self::Radar => UiRole::Radar,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Bounds {
+    origin: (i32, i32),
+    size: (u32, u32),
+}
+
+impl Bounds {
+    fn of(tiles: &[Tile]) -> Self {
+        // A transparent pixel around the union participates in interpolation
+        // and gives the reconstruction a complete edge neighborhood.
+        let (left, top, right, bottom) = tiles.iter().fold(
+            (i32::MAX, i32::MAX, i32::MIN, i32::MIN),
+            |(left, top, right, bottom), (_, _, (x, y))| {
+                (
+                    left.min(*x - 1),
+                    top.min(*y - 1),
+                    right.max(*x + TILE + 1),
+                    bottom.max(*y + TILE + 1),
+                )
+            },
+        );
+        Self {
+            origin: (left, top),
+            size: ((right - left) as u32, (bottom - top) as u32),
+        }
+    }
+}
+
+struct Group {
+    anchor: Anchor,
+    run: usize,
+    bounds: Bounds,
+    content: Vec<Tile>,
+    palette: Option<(u64, u8)>,
+    source: Surface,
+    filtered: Option<(usize, Surface)>,
+}
+
+impl Group {
+    fn new(anchor: Anchor, run: usize, bounds: Bounds) -> Result<Self, &'static str> {
+        Ok(Self {
+            anchor,
+            run,
+            bounds,
+            content: Vec::new(),
+            palette: None,
+            source: Surface::new(bounds.size)?,
+            filtered: None,
+        })
+    }
+
+    fn update(
+        &mut self,
+        tiles: &[Tile],
+        palette: (u64, u8),
+        bounds: Bounds,
+        atlas: &Atlas,
+        resolve: &Material,
+        kernel: Option<&Kernel>,
+        linear: bool,
+    ) -> Result<(), &'static str> {
+        let changed = self.palette != Some(palette) || self.content != tiles;
+        if changed {
+            if self.bounds.size != bounds.size {
+                self.source = Surface::new(bounds.size)?;
+                self.filtered = None;
+            }
+            self.source.pass(Some(resolve), || {
+                for (_, region, (x, y)) in tiles {
+                    atlas.draw(region, (x - bounds.origin.0, y - bounds.origin.1), false);
+                }
+            });
+            self.bounds = bounds;
+            self.content.clear();
+            self.content.extend_from_slice(tiles);
+            self.palette = Some(palette);
+            #[cfg(feature = "test-support")]
+            super::device::METRICS.with_borrow_mut(|stats| stats.hud_rebuilds += 1);
+        }
+
+        let mut filtered = false;
+        if let Some(kernel) = kernel {
+            let size = extent(bounds.size, kernel.mode)?;
+            let replace = self.filtered.as_ref().is_none_or(|(_, output)| {
+                output.target.texture.width() as u32 != size.0
+                    || output.target.texture.height() as u32 != size.1
+            });
+            if replace {
+                self.filtered = Some((0, Surface::new(size)?));
+            }
+            let (mode, output) = self.filtered.as_mut().unwrap();
+            if changed || *mode != kernel.mode {
+                kernel.render(&self.source.target.texture, output);
+                *mode = kernel.mode;
+                filtered = true;
+                #[cfg(feature = "test-support")]
+                super::device::METRICS.with_borrow_mut(|stats| {
+                    stats.hud_filter_pixels += u64::from(size.0) * u64::from(size.1)
+                });
+            }
+        } else {
+            self.filtered = None;
+        }
+        self.texture().set_filter(if linear {
+            FilterMode::Linear
+        } else {
+            FilterMode::Nearest
+        });
+        #[cfg(feature = "test-support")]
+        super::device::METRICS.with_borrow_mut(|stats| {
+            if changed || filtered {
+                stats.hud_cache_misses += 1;
+            } else {
+                stats.hud_cache_hits += 1;
+            }
+        });
+        let _ = filtered;
+        Ok(())
+    }
+
+    fn texture(&self) -> &Texture2D {
+        &self
+            .filtered
+            .as_ref()
+            .map_or(&self.source, |(_, output)| output)
+            .target
+            .texture
+    }
+
+    fn draw(&self, view: View) {
+        let (x, y) = view.hud().place(self.anchor.role(), self.bounds.origin);
+        draw_texture_ex(
+            self.texture(),
+            x as f32,
+            y as f32,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(
+                    vec2(self.bounds.size.0 as f32, self.bounds.size.1 as f32) * view.ui as f32,
+                ),
+                ..Default::default()
+            },
+        );
+        #[cfg(feature = "test-support")]
+        super::device::METRICS.with_borrow_mut(|stats| stats.hud_composition_draws += 1);
+    }
+}
+
+/// Group sources and results stay independent of the current HUD placement.
+#[derive(Default)]
+pub(super) struct Hud {
+    style: Option<Style>,
+    groups: Vec<Group>,
+    previous: Vec<Group>,
+    kernel: Option<Kernel>,
+    over: Option<Material>,
+    dirty: bool,
+    failed: bool,
+}
+
+impl Hud {
+    pub fn configure(&mut self, settings: Option<Settings>) {
+        let style = settings.and_then(|settings| {
+            let mode = if (1..=4).contains(&settings.mode) {
+                settings.mode
+            } else {
+                0
+            };
+            (settings.linear || mode != 0).then_some(Style {
+                linear: settings.linear,
+                mode,
+            })
+        });
+        if style == self.style {
+            return;
+        }
+        self.dirty = true;
+        self.failed = false;
+        self.style = style;
+        if style.is_none() {
+            self.groups.clear();
+            self.previous.clear();
+        }
+        if SETTINGS.get().warning == Some(WARNING) {
+            let mut settings = SETTINGS.get();
+            settings.warning = None;
+            SETTINGS.set(settings);
+        }
+    }
+
+    /// Discard optional resources before retrying a required world allocation.
+    pub fn bypass(&mut self) {
+        self.groups.clear();
+        self.previous.clear();
+        self.failed = true;
+        let mut settings = SETTINGS.get();
+        settings.warning = Some(WARNING);
+        SETTINGS.set(settings);
+    }
+
+    pub fn prepare(
+        &mut self,
+        tiles: &[Tile],
+        palette: (u64, u8),
+        atlas: &Atlas,
+        resolve: &Material,
+        changed: bool,
+    ) {
+        let Some(style) = self.style.filter(|_| !self.failed) else {
+            return;
+        };
+        if !changed && !self.dirty {
+            #[cfg(feature = "test-support")]
+            super::device::METRICS
+                .with_borrow_mut(|stats| stats.hud_cache_hits += self.groups.len());
+            return;
+        }
+        self.dirty = false;
+        if self.rebuild(tiles, palette, atlas, resolve, style).is_err() {
+            self.bypass();
+        }
+    }
+
+    fn rebuild(
+        &mut self,
+        mut tiles: &[Tile],
+        palette: (u64, u8),
+        atlas: &Atlas,
+        resolve: &Material,
+        style: Style,
+    ) -> Result<(), &'static str> {
+        if self.over.is_none() {
+            let blend = BlendState::new(
+                Equation::Add,
+                BlendFactor::One,
+                BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
+            );
+            self.over = Some(shader_with_pipeline(
+                PREMULTIPLIED,
+                &[],
+                Vec::new(),
+                PipelineParams {
+                    color_blend: Some(blend),
+                    alpha_blend: Some(blend),
+                    ..Default::default()
+                },
+            )?);
+        }
+        if style.mode != 0
+            && self
+                .kernel
+                .as_ref()
+                .is_none_or(|kernel| kernel.mode != style.mode)
+        {
+            self.kernel = Some(Kernel::new(style.mode)?);
+        }
+        let kernel = self.kernel.as_ref().filter(|_| style.mode != 0);
+        atlas.bind_palette(resolve);
+        std::mem::swap(&mut self.groups, &mut self.previous);
+        let mut runs = [0; 4];
+        while let Some((role, ..)) = tiles.first() {
+            let anchor = Anchor::of(*role);
+            let len = tiles
+                .iter()
+                .take_while(|(role, ..)| Anchor::of(*role) == anchor)
+                .count();
+            let (group, remaining) = tiles.split_at(len);
+            tiles = remaining;
+            let Some(anchor) = anchor else { continue };
+            let run = runs[anchor as usize];
+            runs[anchor as usize] += 1;
+            let bounds = Bounds::of(group);
+            let index = self
+                .previous
+                .iter()
+                .position(|old| old.anchor == anchor && old.run == run);
+            let mut cache = match index {
+                Some(index) => self.previous.swap_remove(index),
+                None => Group::new(anchor, run, bounds)?,
+            };
+            cache.update(group, palette, bounds, atlas, resolve, kernel, style.linear)?;
+            self.groups.push(cache);
+        }
+        self.previous.clear();
+        Ok(())
+    }
+
+    /// Draw the filtered groups in the original order, independently of the pointer.
+    pub fn draw(&self, view: View) -> bool {
+        if self.style.is_none() || self.failed {
+            return false;
+        }
+        if let Some(over) = &self.over {
+            gl_use_material(over);
+            for group in &self.groups {
+                group.draw(view);
+            }
+            gl_use_default_material();
+        }
+        true
+    }
+
+    #[cfg(feature = "test-support")]
+    pub fn invalidate(&mut self) {
+        self.groups.clear();
+        self.dirty = true;
+    }
+
+    pub fn has_surfaces(&self) -> bool {
+        !self.groups.is_empty()
+    }
+}
+
+const PREMULTIPLIED: &str = r#"#version 100
+precision highp float;
+varying highp vec2 uv;
+uniform sampler2D Texture;
+void main(){gl_FragColor=texture2D(Texture,uv);}
+"#;

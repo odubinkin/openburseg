@@ -1,5 +1,5 @@
 //! Ordered sprite occupancy and final indexed battlefield composition.
-use super::{device::*, land::Land};
+use super::{device::*, hud::Hud, land::Land};
 use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
@@ -20,7 +20,8 @@ pub struct Battle {
     /// Current target dimensions.
     size: (u32, u32),
     /// Runtime glyph images in HUD order.
-    hud: Vec<(UiRole, Region, (i32, i32))>,
+    hud: Vec<super::hud::Tile>,
+    hud_groups: Hud,
     /// Transparent glyph palette lookup.
     hud_shader: Material,
     /// One generation of decoded graphics.
@@ -67,6 +68,7 @@ impl Battle {
             fade: 0,
             size,
             hud: Vec::new(),
+            hud_groups: Hud::default(),
             hud_shader: shader(HUD, &["Palette"])?,
             index: shader(INDEX, &[])?,
             resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
@@ -87,6 +89,7 @@ impl Battle {
     ///
     /// Returns a recovery reason if the requested surfaces exceed device limits.
     pub fn configure(&mut self, view: Option<View>) -> Result<(), &'static str> {
+        self.hud_groups.configure(None);
         self.configure_targets(
             view,
             view.map_or((WIDTH as u32, HEIGHT as u32), View::extent),
@@ -104,16 +107,23 @@ impl Battle {
         view: Option<View>,
         settings: super::filter::Settings,
     ) -> Result<(), &'static str> {
-        if let Some(v) = view.filter(|_| settings.linear || settings.mode != 0) {
-            return self.configure_targets(view, super::filter::world_source(v));
+        self.hud_groups.configure(view.map(|_| settings));
+        let size = view.map_or((WIDTH as u32, HEIGHT as u32), |v| {
+            if settings.linear || settings.mode != 0 { super::filter::world_source(v) } else { v.extent() }
+        });
+        let result = self.configure_targets(view, size);
+        if result == Err("live texture budget exceeded") && self.hud_groups.has_surfaces() {
+            self.hud_groups.bypass();
+            return self.configure_targets(view, size);
         }
-        self.configure(view)
+        result
     }
 
     /// Rebuild all indexed targets on the next draw for the audit's reference.
     #[cfg(feature = "test-support")]
     pub fn force_redraw(&mut self) {
         self.land.reset();
+        self.hud_groups.invalidate();
         self.last = None;
     }
 
@@ -247,17 +257,18 @@ impl Battle {
             return;
         };
         self.atlas.bind_palette(&self.hud_shader);
-        gl_use_material(&self.hud_shader);
-        for (role, region, at) in &self.hud {
-            if *role != UiRole::Cursor {
-                #[cfg(feature = "test-support")]
-                METRICS.with_borrow_mut(|stats| stats.overlay[0] += 1);
-                let p = view.hud().place(*role, *at);
-                self.atlas
-                    .scaled(region, vec2(p.0 as f32, p.1 as f32), view.ui as f32, false);
+        if !self.hud_groups.draw(view) {
+            gl_use_material(&self.hud_shader);
+            for (role, region, at) in &self.hud {
+                if *role != UiRole::Cursor {
+                    #[cfg(feature = "test-support")]
+                    METRICS.with_borrow_mut(|stats| stats.overlay[0] += 1);
+                    let p = view.hud().place(*role, *at);
+                    self.atlas.scaled(region, vec2(p.0 as f32, p.1 as f32), view.ui as f32, false);
+                }
             }
+            gl_use_default_material();
         }
-        gl_use_default_material();
         if self.last.as_ref().is_some_and(|scene| scene.sprites().radar_visible()) {
             draw_radar_rect(view, self.fade);
         }
@@ -297,6 +308,7 @@ impl Battle {
         steps: u8,
     ) -> Result<usize, &'static str> {
         check("context lost")?;
+        let fade_changed = self.fade != steps;
         self.fade = steps;
         let before = self.atlas.transfers;
         let mut palette = assets.battlefield.atlas.palette;
@@ -311,6 +323,7 @@ impl Battle {
         let palette_changed = before != self.atlas.transfers;
         let same = self.last.as_ref().is_some_and(|last| last.same(scene));
         if same && !palette_changed {
+            self.hud_groups.prepare(&self.hud, (scene.generation, steps), &self.atlas, &self.hud_shader, fade_changed);
             return Ok(0);
         }
         let mut draws = 0;
@@ -370,6 +383,7 @@ impl Battle {
             self.pending.clear();
         }
         self.last = Some(scene.clone());
+        self.hud_groups.prepare(&self.hud, (scene.generation, steps), &self.atlas, &self.hud_shader, !same || fade_changed);
         if !world_changed && !palette_changed { return Ok(0); }
         self.atlas.resolve(
             &self.resolve,

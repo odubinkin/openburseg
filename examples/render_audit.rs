@@ -19,6 +19,8 @@ mod parity;
 mod qualification;
 #[path = "../src/bin/host/renderer/filter.rs"]
 mod filter;
+#[path = "../src/bin/host/renderer/hud.rs"]
+mod hud;
 #[path = "../src/bin/host/renderer/screen.rs"]
 mod screen;
 #[path = "render_audit/screens.rs"]

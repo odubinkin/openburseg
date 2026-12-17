@@ -18,6 +18,11 @@ pub(super) struct DrawMetrics {
     pub atlas_misses: usize,
     pub compositions: usize,
     pub hud_collections: usize,
+    pub hud_rebuilds: usize,
+    pub hud_filter_pixels: u64,
+    pub hud_composition_draws: usize,
+    pub hud_cache_hits: usize,
+    pub hud_cache_misses: usize,
     pub world_filter_draws: usize,
     pub world_filter_pixels: u64,
     /// Indexed terrain, sprite and palette-resolve submissions.
@@ -270,6 +275,15 @@ pub fn shader(fragment: &str, textures: &[&str]) -> Result<Material, &'static st
 /// - `uniforms` Per-draw values supplied by the effect.
 /// Returns a material or an initialization failure.
 pub(super) fn shader_with_uniforms(fragment: &str, textures: &[&str], uniforms: Vec<macroquad::miniquad::UniformDesc>) -> Result<Material, &'static str> {
+    shader_with_pipeline(fragment, textures, uniforms, Default::default())
+}
+
+pub(super) fn shader_with_pipeline(
+    fragment: &str,
+    textures: &[&str],
+    uniforms: Vec<macroquad::miniquad::UniformDesc>,
+    pipeline_params: macroquad::miniquad::PipelineParams,
+) -> Result<Material, &'static str> {
     check("shader unavailable")?;
     #[cfg(feature = "test-support")]
     let start = get_time();
@@ -281,7 +295,7 @@ pub(super) fn shader_with_uniforms(fragment: &str, textures: &[&str], uniforms: 
         MaterialParams {
             textures: textures.iter().map(|s| s.to_string()).collect(),
             uniforms,
-            ..Default::default()
+            pipeline_params,
         },
     )
     .map_err(|_| "render shader unavailable");

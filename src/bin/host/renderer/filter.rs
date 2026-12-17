@@ -35,7 +35,7 @@ pub struct Chain {
     /// Effect resources for the most recent supported source.
     pass: Option<Pass>,
     /// Current effect program, independent of the source and target dimensions.
-    program: Option<(usize, Material)>,
+    program: Option<Kernel>,
     /// Last unsupported extent and effect, with the reason shown in Graphics.
     failure: Option<(EffectKey, &'static str)>,
 }
@@ -185,10 +185,8 @@ impl Chain {
             } else {
                 extent((w, h), mode)?
             };
-            if self.program.as_ref().is_none_or(|(compiled, _)| *compiled != mode) {
-                let code = PROGRAM.replace("EFFECT", &mode.to_string());
-                let program = shader_with_uniforms(&code, &[], vec![UniformDesc::new("SourceSize", UniformType::Float2)])?;
-                self.program = Some((mode, program));
+            if self.program.as_ref().is_none_or(|program| program.mode != mode) {
+                self.program = Some(Kernel::new(mode)?);
             }
             self.pass = Some(Pass {
                 key,
@@ -205,59 +203,78 @@ impl Chain {
                     stats.world_filter_pixels += result.width() as u64 * result.height() as u64;
                 });
             }
-            source.set_filter(FilterMode::Nearest);
-            let (_, program) = self.program.as_ref().unwrap();
-            program.set_uniform("SourceSize", vec2(w as f32, h as f32));
-            pass.output.pass(Some(program), || {
-                draw_texture_ex(
-                    source,
-                    0.,
-                    0.,
-                    WHITE,
-                    DrawTextureParams {
-                        dest_size: Some(vec2(result.width(), result.height())),
-                        ..Default::default()
-                    },
-                )
-            });
+            self.program.as_ref().unwrap().render(source, &pass.output);
         }
         Ok(result.clone())
     }
 }
 
-/// Integer channel arithmetic on opaque bytes with explicit edge replication.
+/// One neighborhood program reusable across source and destination sizes.
+pub(super) struct Kernel {
+    pub mode: usize,
+    material: Material,
+}
+
+impl Kernel {
+    pub fn new(mode: usize) -> Result<Self, &'static str> {
+        let code = PROGRAM.replace("EFFECT", &mode.to_string());
+        let material = shader_with_uniforms(&code, &[], vec![UniformDesc::new("SourceSize", UniformType::Float2)])?;
+        Ok(Self { mode, material })
+    }
+
+    pub fn render(&self, source: &Texture2D, output: &Surface) {
+        source.set_filter(FilterMode::Nearest);
+        self.material.set_uniform("SourceSize", vec2(source.width(), source.height()));
+        let texture = &output.target.texture;
+        output.pass(Some(&self.material), || {
+            draw_texture_ex(source, 0., 0., WHITE, DrawTextureParams {
+                dest_size: Some(vec2(texture.width(), texture.height())),
+                ..Default::default()
+            });
+        });
+    }
+}
+
+/// Byte-valued premultiplied colors with explicit edge replication.
+/// Neighborhood replacements carry coverage. Convolution keeps center coverage.
 const PROGRAM: &str = r#"#version 100
 precision highp float;
 varying highp vec2 uv;
 uniform sampler2D Texture;
 uniform vec2 SourceSize;
-vec3 sampleAt(vec2 p) {
+vec4 sampleAt(vec2 p) {
  vec2 q=clamp(p,vec2(0.),SourceSize-1.);
- return floor(texture2D(Texture,(q+0.5)/SourceSize).rgb*255.+0.5);
+ vec4 c=floor(texture2D(Texture,(q+0.5)/SourceSize)*255.+0.5);
+ return c.a==0.?vec4(0.):c;
 }
 void main(){
  vec2 p=floor(uv*SourceSize);
- vec3 e=sampleAt(p);
- vec3 b=sampleAt(p-vec2(0.,1.)),h=sampleAt(p+vec2(0.,1.));
- vec3 d=sampleAt(p-vec2(1.,0.)),f=sampleAt(p+vec2(1.,0.));
- vec3 v=e;
+ vec4 e=sampleAt(p);
+ vec4 b=sampleAt(p-vec2(0.,1.)),h=sampleAt(p+vec2(0.,1.));
+ vec4 d=sampleAt(p-vec2(1.,0.)),f=sampleAt(p+vec2(1.,0.));
+ vec4 v=e;
  if(EFFECT==1 || EFFECT==2){
    float scale=EFFECT==1?2.:3.;
    vec2 q=sign(floor(fract(uv*SourceSize)*scale)-(scale-1.)*0.5);
    if(b!=h && d!=f){
-     vec3 x=q.x<0.?d:f, y=q.y<0.?b:h;
+     vec4 x=q.x<0.?d:f, y=q.y<0.?b:h;
      if(q.x!=0. && q.y!=0. && x==y) v=x;
      if(q.x==0. && q.y!=0. && ((y==d && e!=sampleAt(p+vec2(1.,q.y))) || (y==f && e!=sampleAt(p+vec2(-1.,q.y))))) v=y;
      if(q.y==0. && q.x!=0. && ((x==b && e!=sampleAt(p+vec2(q.x,1.))) || (x==h && e!=sampleAt(p+vec2(q.x,-1.))))) v=x;
    }
- }else if(EFFECT==3) v=clamp(5.*e-b-d-f-h,0.,255.);
- else if(EFFECT==4) v=floor((4.*e+b+d+f+h+4.)/8.);
- else{
-   if(mod(p.y,2.)==1.) v=floor(0.75*v);
+ }else if(EFFECT==3 || EFFECT==4){
+   vec3 n=(b.a==0.?e.rgb:b.rgb)+(d.a==0.?e.rgb:d.rgb)
+         +(f.a==0.?e.rgb:f.rgb)+(h.a==0.?e.rgb:h.rgb);
+   if(e.a!=0.) {
+     if(EFFECT==3) v.rgb=clamp(5.*e.rgb-n,0.,e.a);
+     else v.rgb=min(floor((4.*e.rgb+n+4.)/8.),vec3(e.a));
+   }
+ }else{
+   if(mod(p.y,2.)==1.) v.rgb=floor(0.75*v.rgb);
    if(EFFECT==6){
      float stripe=mod(p.x,3.);
-     v=floor(v*(0.75+0.25*vec3(equal(vec3(stripe),vec3(0.,1.,2.)))));
+     v.rgb=floor(v.rgb*(0.75+0.25*vec3(equal(vec3(stripe),vec3(0.,1.,2.)))));
    }
  }
- gl_FragColor=vec4(v/255.,1.);
+ gl_FragColor=v/255.;
 }"#;

@@ -1,4 +1,4 @@
-//! Independent discrete reference for synthetic opaque images.
+//! Independent discrete reference for synthetic colors and coverage.
 use super::filter::*;
 use macroquad::prelude::*;
 use openburseg::pause::EFFECTS as MODES;
@@ -12,7 +12,14 @@ use openburseg::pause::EFFECTS as MODES;
 /// - `mode` Menu choice.
 ///
 /// Returns the expected opaque output.
-pub(super) fn reference(data: &[[u8; 4]], w: usize, h: usize, x: usize, y: usize, mode: usize) -> [u8; 4] {
+pub(super) fn reference(
+    data: &[[u8; 4]],
+    w: usize,
+    h: usize,
+    x: usize,
+    y: usize,
+    mode: usize,
+) -> [u8; 4] {
     let scale = match mode {
         1 => 2,
         2 => 3,
@@ -20,7 +27,13 @@ pub(super) fn reference(data: &[[u8; 4]], w: usize, h: usize, x: usize, y: usize
     };
     let (i, j) = (x / scale, y / scale);
     let at = |dx: isize, dy: isize| {
-        data[j.saturating_add_signed(dy).min(h - 1) * w + i.saturating_add_signed(dx).min(w - 1)]
+        let p = data
+            [j.saturating_add_signed(dy).min(h - 1) * w + i.saturating_add_signed(dx).min(w - 1)];
+        if p[3] == 0 {
+            [0; 4]
+        } else {
+            p
+        }
     };
     let [a, b, c, d, e, f, g, h, k] = [
         at(-1, -1),
@@ -55,13 +68,19 @@ pub(super) fn reference(data: &[[u8; 4]], w: usize, h: usize, x: usize, y: usize
             _ => e,
         };
     }
+    if e[3] == 0 {
+        return e;
+    }
     let mut out = e;
     for ch in 0..3 {
-        let adjacent = [b, d, f, h].iter().map(|v| v[ch] as i32).sum::<i32>();
+        let adjacent = [b, d, f, h]
+            .iter()
+            .map(|v| i32::from(if v[3] == 0 { e[ch] } else { v[ch] }))
+            .sum::<i32>();
         let mut v = e[ch] as i32;
         match mode {
-            3 => v = (5 * v - adjacent).clamp(0, 255),
-            4 => v = (4 * v + adjacent + 4) / 8,
+            3 => v = (5 * v - adjacent).clamp(0, i32::from(e[3])),
+            4 => v = ((4 * v + adjacent + 4) / 8).min(i32::from(e[3])),
             5 | 6 => {
                 if j % 2 == 1 {
                     v = v * 3 / 4
@@ -76,8 +95,39 @@ pub(super) fn reference(data: &[[u8; 4]], w: usize, h: usize, x: usize, y: usize
     }
     out
 }
+/// Coverage must survive enlargement, convolution and premultiplied sampling.
+fn alpha_reference() {
+    let (w, h) = (5, 7);
+    let data: Vec<_> = (0..w * h)
+        .map(|i| match (i % w + i / h) % 5 {
+            0 | 1 => [251, 13, 197, 0],
+            2 => [64, 32, 0, 64],
+            _ => [30, 224, 75, 255],
+        })
+        .collect();
+    let source = Texture2D::from_rgba8(w as u16, h as u16, data.as_flattened());
+    let mut chain = Chain::default();
+    for mode in 1..=4 {
+        SETTINGS.set(Settings {
+            mode,
+            ..Default::default()
+        });
+        let result = chain.apply(&source, true).get_texture_data();
+        let width = usize::from(result.width);
+        for (i, pixel) in result.bytes.chunks_exact(4).enumerate() {
+            let (x, y) = (i % width, i / width);
+            assert!(
+                pixel == reference(&data, w, h, x, y, mode),
+                "premultiplied filter {mode} at ({x}, {y})"
+            );
+        }
+    }
+    SETTINGS.set(Default::default());
+}
+
 /// Check all sampling and reconstruction modes.
 pub(super) fn run() {
+    alpha_reference();
     let mut chain = Chain::default();
     let pair = Texture2D::from_rgba8(2, 1, &[0, 0, 0, 255, 240, 240, 240, 255]);
     let target = super::device::Surface::new((4, 1)).unwrap();

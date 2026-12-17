@@ -6,6 +6,8 @@ mod device;
 #[cfg(not(test))]
 pub(super) mod filter;
 #[cfg(not(test))]
+mod hud;
+#[cfg(not(test))]
 mod land;
 #[cfg(not(test))]
 pub(super) mod screen;

@@ -256,7 +256,7 @@ fn hud_publication(n: u64, assets: &GameAssets, a: &Scene, b: &Scene) -> Result<
 /// - `origin` Piece destination origin.
 /// - `scale` Destination pixels per source pixel.
 /// - `steps` Published blackening steps.
-fn hud_piece(
+pub(super) fn hud_piece(
     pixels: &mut [u8],
     scene: &Scene,
     assets: &GameAssets,
@@ -305,6 +305,7 @@ fn hud_piece(
                 ).map(|value| darken(value, steps));
                 let at = (y * size.0 + x) * 4;
                 pixels[at..at + 3].copy_from_slice(&rgb);
+                pixels[at + 3] = 255;
             }
         }
     }
@@ -317,7 +318,7 @@ fn hud_piece(
 /// - `at` Authored piece position.
 ///
 /// Returns the relocated piece origin.
-fn hud_origin(role: UiRole, view: View, at: (i32, i32)) -> Pair {
+pub(super) fn hud_origin(role: UiRole, view: View, at: (i32, i32)) -> Pair {
     let right = view.size.0 - WIDTH as f64 * view.ui;
     let bottom = view.size.1 - HEIGHT as f64 * view.ui;
     let (x, y) = (f64::from(at.0) * view.ui, f64::from(at.1) * view.ui);
@@ -396,10 +397,8 @@ pub(super) fn composed(
     steps: u8,
 ) -> Vec<u8> {
     let size = (usize::from(world.width), usize::from(world.height));
-    let mut visible_radar = false;
     for (index, item) in scene.sprites().pieces().iter().enumerate().rev() {
         if let Some(role) = hud_role(item.id).filter(|r| *r != UiRole::Cursor) {
-            visible_radar |= role == UiRole::Radar;
             hud_piece(
                 &mut world.rgba,
                 scene,
@@ -412,7 +411,15 @@ pub(super) fn composed(
             );
         }
     }
-    if visible_radar {
+    overlay_finish(assets, scene, view, pointer, world, steps)
+}
+
+/// Paint the outline and free pointer over an independently composed HUD.
+pub(super) fn overlay_finish(
+    assets: &GameAssets, scene: &Scene, view: View, pointer: Vec2, mut world: Raster, steps: u8,
+) -> Vec<u8> {
+    let size = (usize::from(world.width), usize::from(world.height));
+    if scene.sprites().radar_visible() {
         radar(&mut world.rgba, view, size, steps);
     }
     for (index, item) in scene.sprites().pieces().iter().enumerate().rev() {

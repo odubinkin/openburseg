@@ -290,12 +290,14 @@ pub(super) async fn run(assets: &GameAssets) {
             intervals.sort_by(f64::total_cmp);
             let percentile = |percentage: usize| intervals[(FRAMES * percentage).div_ceil(100) - 1];
             METRICS.with_borrow(|stats| info!(
-                "audit profile {work:?} run={run} frames={FRAMES} hz={:.2} prep_ms={:.3} configure_ms={:.3} layers_ms={:.3} filtering_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} cells={} lookups={} atlas_hits={} atlas_misses={} terrain={} sprites={} resolve={} hud={} hud_collect={} pointer={} compositions={} world_filter_draws={} world_filter_pixels={} targets={} shaders={} target_ms={:.3} compile_ms={:.3} peak_bytes={} uploads={} upload_bytes={} allocations={allocated} requested_bytes={requested} copied_bytes={} full_radar_rows={} radar_updates={}",
+                "audit profile {work:?} run={run} frames={FRAMES} hz={:.2} prep_ms={:.3} configure_ms={:.3} layers_ms={:.3} filtering_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} cells={} lookups={} atlas_hits={} atlas_misses={} terrain={} sprites={} resolve={} hud={} hud_collect={} hud_rebuilds={} hud_filter_pixels={} hud_composition_draws={} hud_hits={} hud_misses={} pointer={} compositions={} world_filter_draws={} world_filter_pixels={} targets={} shaders={} target_ms={:.3} compile_ms={:.3} peak_bytes={} uploads={} upload_bytes={} allocations={allocated} requested_bytes={requested} copied_bytes={} full_radar_rows={} radar_updates={}",
                 FRAMES as f64 * 1000. / intervals.iter().sum::<f64>(), 1000. * prep / FRAMES as f64,
                 1000. * configure / FRAMES as f64, 1000. * layers / FRAMES as f64, 1000. * filtering / FRAMES as f64,
                 1000. * submit / FRAMES as f64,
                 percentile(50), percentile(95), percentile(99), stats.ground_cells, stats.lookups, stats.atlas_hits, stats.atlas_misses, stats.indexed[0], stats.indexed[1], stats.indexed[2],
-                stats.overlay[0], stats.hud_collections, stats.overlay[1], stats.compositions,
+                stats.overlay[0], stats.hud_collections, stats.hud_rebuilds, stats.hud_filter_pixels,
+                stats.hud_composition_draws, stats.hud_cache_hits, stats.hud_cache_misses,
+                stats.overlay[1], stats.compositions,
                 stats.world_filter_draws, stats.world_filter_pixels, stats.targets, stats.shaders,
                 stats.target_seconds * 1000. / FRAMES as f64, stats.shader_seconds * 1000. / FRAMES as f64, stats.peak,
                 battle.atlas.transfers.updates - before.updates, battle.atlas.transfers.bytes - before.bytes,
@@ -324,13 +326,12 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
         let mut cached = Battle::new(assets).unwrap();
         let mut forced = Battle::new(assets).unwrap();
         let mut driver = Driver::new(assets, work);
+        let mode = if matches!(work, Work::Hud | Work::Radar | Work::Resize) { 3 } else { 0 };
+        let settings = filter::Settings { mode, ..Default::default() };
+        let mut final_target = None;
         let mut first = None;
         for n in 0..OBSERVATIONS {
             let (scene, view, step) = driver.observe(assets, work, n);
-            let settings = filter::Settings {
-                mode: usize::from(work == Work::Resize) * 3,
-                ..Default::default()
-            };
             cached.configure_display(Some(view), settings).unwrap();
             forced.configure_display(Some(view), settings).unwrap();
             let cached_work = cached.render_faded(assets, &scene, step).unwrap();
@@ -363,6 +364,13 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
                     "{work:?} rebuild observation {n}, {layer}"
                 );
             }
+            if matches!(work, Work::Hud | Work::Radar) {
+                let destination = final_target.get_or_insert_with(|| super::device::Surface::new(view.extent()).unwrap());
+                let cached = super::parity::draw(&cached, destination, vec2(80., 120.));
+                let forced = super::parity::draw(&forced, destination, vec2(80., 120.));
+                super::parity::hud_pixels(n as u64, &cached.bytes, &forced.bytes, usize::from(cached.width))
+                    .expect("first filtered HUD rebuild difference");
+            }
             if n == 0 {
                 first = Some((scene, view, cached.color.target.texture.get_texture_data()));
             }
@@ -375,10 +383,7 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
         cached
             .configure_display(
                 Some(view),
-                filter::Settings {
-                    mode: usize::from(work == Work::Resize) * 3,
-                    ..Default::default()
-                },
+                settings,
             )
             .unwrap();
         cached.render(assets, &pinned).unwrap();
