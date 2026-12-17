@@ -1,10 +1,11 @@
 ---
 id: "202612171330-YBKA87"
 title: "Restore Source quality CI"
-status: "DOING"
+result_summary: "verified-202612171330-YBKA87"
+status: "DONE"
 priority: "high"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -22,7 +23,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-17T13:38:35.780Z"
+  updated_at: "2026-12-17T13:38:48.704Z"
   updated_by: "CODER"
   note: "verified-202612171330-YBKA87"
   attempts: 0
@@ -45,11 +46,16 @@ quality_review:
   findings:
     - "The source checker reports zero violations. The diff adds Rustdoc and expands two enum variants to document their fields."
     - "All public Rust tests, Chromium smoke tests, coverage reports and strict workspace Rustdoc passed on macOS."
-commit: null
+commit:
+  hash: "75f9a93379f5b4fe2eb203822bc5408440c8cba9"
+  message: "✅ YBKA87 task: record Source quality verification evidence"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612171330-YBKA87. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -70,8 +76,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612171330-YBKA87"
+  -
+    type: "verify"
+    at: "2026-12-17T13:38:48.704Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612171330-YBKA87"
+  -
+    type: "status"
+    at: "2026-12-17T13:38:48.901Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612171330-YBKA87. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-17T13:38:36.326Z"
+doc_updated_at: "2026-12-17T13:38:48.901Z"
 doc_updated_by: "CODER"
 description: "Complete missing Rustdoc reported by the Source quality workflow and verify the public checks."
 sections:
@@ -164,11 +183,45 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-17T13:38:48.704Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612171330-YBKA87
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T13:38:36.326Z, excerpt_hash=sha256:e7f82c7b00bf75bb3082c74a2a2ba50275b6d2996104d76b8131bbbb6abe5064
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171330-YBKA87/blueprint/resolved-snapshot.json
+    - old_digest: 42b363fc357c196ee94a64f5613fec286c43b9edf866370dc65c4f3d16e7a3e3
+    - current_digest: 42b363fc357c196ee94a64f5613fec286c43b9edf866370dc65c4f3d16e7a3e3
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612171330-YBKA87
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612171330-YBKA87 --result verified-202612171330-YBKA87 --commit 75f9a93379f5b4fe2eb203822bc5408440c8cba9
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
   Findings: ""
+extensions:
+  implementation_commit:
+    hash: "40d38259b1639f61828a771f8f231098f445b6da"
+    message: "📝 YBKA87 code: complete Rustdoc for Source quality CI"
 id_source: "generated"
 ---
 ## Summary
@@ -263,6 +316,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612171330-YBKA87 --result verified-202612171330-YBKA87 --commit 40d38259b1639f61828a771f8f231098f445b6da
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-17T13:38:48.704Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612171330-YBKA87
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T13:38:36.326Z, excerpt_hash=sha256:e7f82c7b00bf75bb3082c74a2a2ba50275b6d2996104d76b8131bbbb6abe5064
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171330-YBKA87/blueprint/resolved-snapshot.json
+- old_digest: 42b363fc357c196ee94a64f5613fec286c43b9edf866370dc65c4f3d16e7a3e3
+- current_digest: 42b363fc357c196ee94a64f5613fec286c43b9edf866370dc65c4f3d16e7a3e3
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612171330-YBKA87
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612171330-YBKA87 --result verified-202612171330-YBKA87 --commit 75f9a93379f5b4fe2eb203822bc5408440c8cba9
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
