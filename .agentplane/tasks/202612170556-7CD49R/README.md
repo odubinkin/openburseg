@@ -1,10 +1,11 @@
 ---
 id: "202612170556-7CD49R"
 title: "Simplify graphics settings and stop zoom-out at the map edge"
-status: "DOING"
+result_summary: "Preserved the window aspect ratio at maximum zoom-out and added keyboard zoom alongside the wheel."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "tools/smoke_web.cjs"
   findings:
     - "The longer window axis sets the lower zoom limit and the Graphics menu omits world zoom. Keyboard input shares wheel bounds."
-commit: null
+commit:
+  hash: "859e6379ea52e33f62467983cd271ae168e78380"
+  message: "🧩 7CD49R code: limit zoom-out and add keyboard zoom"
 comments:
   -
     author: "CODER"
     body: "Start: apply the requested corrections to the approved Extended display work."
+  -
+    author: "CODER"
+    body: "Verified: Removed the zoom row and tested the new viewport limit and keyboard controls."
 events:
   -
     type: "status"
@@ -58,8 +64,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified menu rows, keyboard and wheel zoom, both map sizes, pause and provenance."
+  -
+    type: "status"
+    at: "2026-12-17T05:59:29.313Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Removed the zoom row and tested the new viewport limit and keyboard controls."
 doc_version: 3
-doc_updated_at: "2026-12-17T05:59:17.870Z"
+doc_updated_at: "2026-12-17T05:59:29.314Z"
 doc_updated_by: "CODER"
 description: "Apply the requested follow-up to adaptive Extended zoom. Remove the world zoom menu row and stop zoom-out when the map fills the longer window axis."
 sections:
