@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171438-AYDH5X",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T14:47:33.369Z",
+  "verdict": "pass",
+  "summary": "The local 0.3.1 change meets the approved battlefield input and version checks.",
+  "evaluated_sha": "6c3f0b53c24339048c47927228a1ede49df2f61f",
+  "blueprint_digest": "affaeaa2100dd202a83312cb600e98be19a75808d4fd42bb2c25ffa87fcb2c3c",
+  "findings": [
+    "The regression tests exercise Classic and Extended radar overlap, both primary button mappings, grabbed drag through release outside the radar, click navigation, and point-preserving inward zoom."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171438-AYDH5X/README.md",
+    "6c3f0b53c24339048c47927228a1ede49df2f61f",
+    "Locked graphical and library suite: 767 passed",
+    "Graphical cargo check, source-check, cargo pkgid, ap doctor, routing validator"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Verification uses device-independent host tests and compilation; native mouse and display interaction was not exercised manually."
+  ]
+}

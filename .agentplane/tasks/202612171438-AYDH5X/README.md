@@ -4,7 +4,7 @@ title: "Fix battlefield mouse gestures and bump version to 0.3.1"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -18,10 +18,28 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-17T14:47:05.563Z"
+  updated_at: "2026-12-17T14:47:40.779Z"
   updated_by: "CODER"
-  note: "Passed 767 runnable engine and host tests, the graphical client check, repository source validation, and locked Cargo version resolution for 0.3.1."
+  note: "verified-202612171438-AYDH5X"
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-17T14:47:33.369Z"
+  updated_by: "EVALUATOR"
+  note: "The local 0.3.1 change meets the approved battlefield input and version checks."
+  evaluated_sha: "6c3f0b53c24339048c47927228a1ede49df2f61f"
+  blueprint_digest: "affaeaa2100dd202a83312cb600e98be19a75808d4fd42bb2c25ffa87fcb2c3c"
+  evidence_refs:
+    - ".agentplane/tasks/202612171438-AYDH5X/README.md"
+    - ".agentplane/tasks/202612171438-AYDH5X/quality/20261217-144733369-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612171438-AYDH5X/quality/20261217-144733369-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612171438-AYDH5X/quality/20261217-144733369-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612171438-AYDH5X/blueprint/resolved-snapshot.json"
+    - "6c3f0b53c24339048c47927228a1ede49df2f61f"
+    - "Locked graphical and library suite: 767 passed"
+    - "Graphical cargo check, source-check, cargo pkgid, ap doctor, routing validator"
+  findings:
+    - "The regression tests exercise Classic and Extended radar overlap, both primary button mappings, grabbed drag through release outside the radar, click navigation, and point-preserving inward zoom."
 commit: null
 comments:
   -
@@ -41,8 +59,14 @@ events:
     author: "CODER"
     state: "ok"
     note: "Passed 767 runnable engine and host tests, the graphical client check, repository source validation, and locked Cargo version resolution for 0.3.1."
+  -
+    type: "verify"
+    at: "2026-12-17T14:47:40.779Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612171438-AYDH5X"
 doc_version: 3
-doc_updated_at: "2026-12-17T14:47:05.640Z"
+doc_updated_at: "2026-12-17T14:47:40.857Z"
 doc_updated_by: "CODER"
 description: "Complete box selection over the radar, preserve radar click navigation and add viewport dragging, anchor inward Extended zoom under the pointer, and bump the local application version to 0.3.1."
 sections:
@@ -86,6 +110,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-17T14:47:40.779Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612171438-AYDH5X
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T14:47:05.640Z, excerpt_hash=sha256:9ec79fa575450d8569b8bbf7719a60deca3df781c9b0c4afb06966971efc812a
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171438-AYDH5X/blueprint/resolved-snapshot.json
+    - old_digest: affaeaa2100dd202a83312cb600e98be19a75808d4fd42bb2c25ffa87fcb2c3c
+    - current_digest: affaeaa2100dd202a83312cb600e98be19a75808d4fd42bb2c25ffa87fcb2c3c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612171438-AYDH5X
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612171438-AYDH5X --result verified-202612171438-AYDH5X --commit 6c3f0b53c24339048c47927228a1ede49df2f61f
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -169,6 +223,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-17T14:47:40.779Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612171438-AYDH5X
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T14:47:05.640Z, excerpt_hash=sha256:9ec79fa575450d8569b8bbf7719a60deca3df781c9b0c4afb06966971efc812a
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171438-AYDH5X/blueprint/resolved-snapshot.json
+- old_digest: affaeaa2100dd202a83312cb600e98be19a75808d4fd42bb2c25ffa87fcb2c3c
+- current_digest: affaeaa2100dd202a83312cb600e98be19a75808d4fd42bb2c25ffa87fcb2c3c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612171438-AYDH5X
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612171438-AYDH5X --result verified-202612171438-AYDH5X --commit 6c3f0b53c24339048c47927228a1ede49df2f61f
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
