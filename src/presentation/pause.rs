@@ -4,7 +4,7 @@ use super::{bad, index, sample, Raster};
 use crate::{
     assets::{GameAssets, Result},
     battlefield::{color_rgb, sprites::SpriteFrame, TileRef},
-    pause::{HouseChooser, PasswordEditor, PauseMenu, Screen},
+    pause::{ControlGuide, HouseChooser, PasswordEditor, PauseMenu, Screen},
     screens::PaletteSource,
     world::scheduler::MissionSimulation,
 };
@@ -384,6 +384,46 @@ fn settings_text(
     Ok(())
 }
 
+/// List the bindings in the same order as the controls on each device.
+/// - `guide` Selected reference page.
+/// - `menu` Current mouse mode and handedness.
+/// Returns the button and action labels for the two columns.
+fn guide_rows(guide: ControlGuide, menu: &PauseMenu) -> Vec<(&'static str, &'static str)> {
+    match guide {
+        ControlGuide::Gamepad => vec![
+            ("LEFT STICK", "MOVE CURSOR"),
+            ("D-PAD", "MOVE CURSOR"),
+            ("STICK / D-PAD", "NAVIGATE MENUS"),
+            ("A", "ACT / CONFIRM"),
+            ("B", "CANCEL / BACK"),
+            ("RT", "ZOOM IN"),
+            ("LT", "ZOOM OUT"),
+        ],
+        ControlGuide::KeyboardMouse => {
+            let (primary, secondary) = if menu.left_hand {
+                ("RIGHT CLICK", "LEFT CLICK")
+            } else {
+                ("LEFT CLICK", "RIGHT CLICK")
+            };
+            let mut rows = vec![
+                ("WASD / MOUSE", "MOVE CURSOR"),
+                ("ARROW KEYS", "SCROLL MAP"),
+                ("ARROW KEYS", "NAVIGATE MENUS"),
+                ("ENTER / SPACE", "ACT / CONFIRM"),
+                ("BACKSPACE", "CANCEL ACTION"),
+                ("P / ESC", "PAUSE / BACK"),
+                ("WHEEL OR + -", "ZOOM MAP"),
+                (primary, if menu.modern_mouse { "SELECT / ORDER" } else { "ACT" }),
+                (secondary, "CANCEL ACTION"),
+            ];
+            if menu.modern_mouse {
+                rows.push((if menu.left_hand { "RIGHT DRAG" } else { "LEFT DRAG" }, "SELECT GROUP"));
+            }
+            rows
+        }
+    }
+}
+
 /// Obtain the pause for the pause.
 ///
 /// - `assets` The loaded game assets and tables used for this operation.
@@ -410,6 +450,12 @@ pub fn pause(
     let colors = &menu.colors;
     let breadcrumb = if menu.screen == Screen::Password {
         Some((8, "OPTIONS > PASSWORD"))
+    } else if menu.controls_menu {
+        Some((16, match menu.guide {
+            Some(ControlGuide::KeyboardMouse) => "CONTROLS > KEYBOARD & MOUSE",
+            Some(ControlGuide::Gamepad) => "CONTROLS > GAMEPAD",
+            None => "OPTIONS > CONTROLS",
+        }))
     } else if menu.graphics_menu {
         Some((16, "OPTIONS > GRAPHICS"))
     } else if menu.sound_menu {
@@ -506,6 +552,8 @@ pub fn pause(
                         (label,entry.as_str())
                     }
                     Controls => ("CONTROLS", ""),
+                    Guide(ControlGuide::KeyboardMouse) => ("KEYBOARD & MOUSE", ""),
+                    Guide(ControlGuide::Gamepad) => ("GAMEPAD", ""),
                     MouseMode => ("MOUSE MODE", if menu.modern_mouse { "MODERN" } else { "CLASSIC" }),
                     LeftHand => ("LEFT HAND MODE", toggle(menu.left_hand)),
                     Sound => ("SOUND", ""),
@@ -550,6 +598,13 @@ pub fn pause(
                     value,
                     0x4000,
                 )?;
+            }
+            if let Some(guide) = menu.guide {
+                for (i, (button, action)) in guide_rows(guide, menu).into_iter().enumerate() {
+                    let y = 56 + i * 16;
+                    settings_text(&mut image, &art.settings_font, colors, (LABEL_LEFT, y), button, 0x6000)?;
+                    settings_text(&mut image, &art.settings_font, colors, (152, y), action, 0x4000)?;
+                }
             }
             let hint = menu.graphics_hint();
             if let Some(message) = menu.message.or(hint) {

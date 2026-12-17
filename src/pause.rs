@@ -225,6 +225,15 @@ fn password_colors(assets: &GameAssets) -> [u16; 64] {
         .expect("validated palette")
 }
 
+/// Read-only control references available from both settings menus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ControlGuide {
+    /// Keyboard shortcuts and current mouse bindings.
+    KeyboardMouse,
+    /// Standard gamepad layout.
+    Gamepad,
+}
+
 /// One selectable settings row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Item {
@@ -234,12 +243,14 @@ pub(crate) enum Item {
     Display(graphics::Row),
     /// Open audio preferences and previews.
     Sound,
-    /// Open mouse settings.
+    /// Open input settings and references.
     Controls,
     /// Choose modern or classic mouse interaction.
     MouseMode,
     /// Reverse the primary and secondary actions.
     LeftHand,
+    /// Show a control reference.
+    Guide(ControlGuide),
     /// Toggle the battlefield radar.
     Radar,
     /// Save the paused mission.
@@ -281,6 +292,8 @@ pub struct PauseMenu {
     pub sound_menu: bool,
     /// Whether the controls page is open.
     pub controls_menu: bool,
+    /// Open reference within Controls.
+    pub(crate) guide: Option<ControlGuide>,
     /// Use direct selection and persistent group orders.
     pub modern_mouse: bool,
     /// Swap the two mouse actions.
@@ -543,6 +556,7 @@ impl PauseMenu {
             screen: Screen::Options,
             sound_menu: false,
             controls_menu: false,
+            guide: None,
             modern_mouse: true,
             left_hand: false,
             graphics_menu:false,

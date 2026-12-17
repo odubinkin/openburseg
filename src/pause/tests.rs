@@ -692,8 +692,34 @@ fn controls_are_shared_by_startup_and_pause_and_exit_is_last() {
         };
         assert_eq!(choose(&mut menu, &mut sim, if startup { 5 } else { 8 }), Outcome::Active);
         assert!(menu.controls_menu && menu.modern_mouse && !menu.left_hand);
-        assert_eq!(menu.items().collect::<Vec<_>>(), [Item::Back, Item::MouseMode, Item::LeftHand]);
+        assert_eq!(menu.items().collect::<Vec<_>>(), [
+            Item::Back, Item::MouseMode, Item::LeftHand,
+            Item::Guide(ControlGuide::KeyboardMouse), Item::Guide(ControlGuide::Gamepad),
+        ]);
         let first = crate::presentation::pause::pause(&assets, &menu, &sim).unwrap();
+        let mut previous = first.clone();
+        for (row, guide) in [(3, ControlGuide::KeyboardMouse), (4, ControlGuide::Gamepad)] {
+            assert_eq!(choose(&mut menu, &mut sim, row), Outcome::Active);
+            assert_eq!(menu.guide, Some(guide));
+            assert_eq!(menu.items().collect::<Vec<_>>(), [Item::Back]);
+            assert_eq!(menu.option, 0);
+            let image = crate::presentation::pause::pause(&assets, &menu, &sim).unwrap();
+            assert_ne!(image, previous);
+            previous = image;
+            for key in [0, 2, 4, 8, 0] {
+                assert_eq!(menu.step(&assets, &mut sim, key).unwrap(), Outcome::Active);
+                assert_eq!(menu.option, 0);
+                assert_eq!(menu.guide, Some(guide));
+            }
+            if row == 3 {
+                assert_eq!(choose(&mut menu, &mut sim, 0), Outcome::Active);
+            } else {
+                assert_eq!(menu.step(&assets, &mut sim, 128).unwrap(), Outcome::Active);
+            }
+            assert_eq!(menu.guide, None);
+            assert_eq!(i32::from(menu.option), row);
+            assert!(menu.controls_menu && menu.modern_mouse && !menu.left_hand);
+        }
         choose(&mut menu, &mut sim, 1);
         choose(&mut menu, &mut sim, 2);
         assert!(!menu.modern_mouse && menu.left_hand);

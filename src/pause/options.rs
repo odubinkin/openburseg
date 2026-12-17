@@ -42,7 +42,12 @@ impl PauseMenu {
                 (&graphics::RECOVERY, &[])
             }
         } else if self.controls_menu {
-            (&[Back, MouseMode, LeftHand], &[])
+            if self.guide.is_some() {
+                (&[Back], &[])
+            } else {
+                (&[Back, MouseMode, LeftHand, Guide(ControlGuide::KeyboardMouse),
+                   Guide(ControlGuide::Gamepad)], &[])
+            }
         } else if self.sound_menu {
             (&[Back, Music, Effects, MusicTest, EffectTest, Mix], &[])
         } else if self.startup {
@@ -64,8 +69,16 @@ impl PauseMenu {
         self.load_page = load;
         self.sound_menu = sound;
         self.controls_menu = false;
+        self.guide = None;
         self.graphics_menu=false;
-        self.option = Self::DEFAULT_OPTION;
+        self.focus_row(assets, Self::DEFAULT_OPTION);
+    }
+
+    /// Move the cursor immediately on page transitions.
+    /// - `assets` Menu geometry.
+    /// - `row` Destination row on the new page.
+    fn focus_row(&mut self, assets: &GameAssets, row: u8) {
+        self.option = row;
         self.highlighted = self.option;
         self.cursor_y = Self::option_rows(assets)[usize::from(self.option)];
         self.option_motion = 0;
@@ -112,6 +125,11 @@ impl PauseMenu {
     ///
     /// Returns the menu action shared by Back and Escape.
     fn back(&mut self, assets: &GameAssets, simulation: &mut MissionSimulation) -> Outcome {
+        if let Some(guide) = self.guide.take() {
+            let row = self.items().position(|item| item == Item::Guide(guide)).unwrap();
+            self.focus_row(assets, row as u8);
+            return Outcome::Active;
+        }
         if self.controls_menu || self.graphics_menu || self.sound_menu || self.load_page.is_some() {
             self.stop_preview(assets, simulation);
             self.switch_page(assets, false, None);
@@ -190,6 +208,10 @@ impl PauseMenu {
                 Controls if confirm => {
                     self.switch_page(assets, false, None);
                     self.controls_menu = true;
+                }
+                Guide(guide) if confirm => {
+                    self.guide = Some(guide);
+                    self.focus_row(assets, 0);
                 }
                 MouseMode if toggle => {
                     self.modern_mouse = !self.modern_mouse;
