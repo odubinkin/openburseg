@@ -1,10 +1,11 @@
 ---
 id: "202612171000-F3TX9S"
 title: "Refactoring 05.2 — Present the best complete zoom step"
-status: "DOING"
+result_summary: "Present complete outward zoom steps while the wheel continues"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "docs/render-audit.md"
   findings:
     - "The selector validates coverage at the published camera and observes both region and generation boundaries. No lookahead added to the shipping path. Hardware wheel checks are part of final qualification."
-commit: null
+commit:
+  hash: "b8c35b0c50ef4cc744ebd139f00b61096be409ec"
+  message: "✨ F3TX9S code: present supported outward zoom steps during input"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: the exact fixture advances through 96%, 92% and 88%, and the graphical suite passes."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Full graphical test suite and three focused zoom regressions passed. Exact outward coverage progressed with zero skips, both timed delivery schedules converged immediately once covered, and the Aqua profile and lookahead trial completed."
+  -
+    type: "status"
+    at: "2026-12-17T10:11:04.369Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: the exact fixture advances through 96%, 92% and 88%, and the graphical suite passes."
 doc_version: 3
-doc_updated_at: "2026-12-17T10:11:00.251Z"
+doc_updated_at: "2026-12-17T10:11:04.370Z"
 doc_updated_by: "CODER"
 description: "Retain the prepared zoom with its publication, coalesce requests and select a compatible supported projection with the published camera. Preserve input and hit latching, transitions, generations, map fit and resize hold. Convert the reproducer to the release gate."
 sections:
