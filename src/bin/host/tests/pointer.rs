@@ -409,7 +409,7 @@ fn only_a_right_click_inside_the_picture_queues_selection_restore() {
 }
 
 #[test]
-fn modern_mouse_draws_an_arrow_and_selects_by_click_or_drag_in_both_hands() {
+fn modern_mouse_selects_orders_and_cancels_in_both_hands() {
     for left in [false, true] {
         let mut host = authored_mission();
         if left {
@@ -455,13 +455,34 @@ fn modern_mouse_draws_an_arrow_and_selects_by_click_or_drag_in_both_hands() {
         }
         observe(&mut host, graphics::Frame { buttons: &[], ..end });
         assert_eq!(host.control.selection, Some(Selection::Unit(id)));
-        for dx in [32, 64] {
-            let target = graphics::Frame { mouse: ((x+dx) as f32, y as f32), buttons: secondary, ..center };
+        for dy in [-32, 32] {
+            let (target_x, cell) = [0, 32, -32, 64, -64]
+                .into_iter()
+                .find_map(|dx| {
+                    let cell = host.camera.cell(x + dx, y + dy)?;
+                    let map = &host.simulation.world().map;
+                    (map.active(cell) && map.at(cell).unit.is_none()
+                        && map.at(cell).building.is_none())
+                        .then_some((x + dx, cell))
+                })
+                .unwrap();
+            let target = graphics::Frame { mouse: (target_x as f32, (y + dy) as f32), ..center };
+            observe(&mut host, graphics::Frame { buttons: primary, ..target });
             observe(&mut host, target);
             assert_eq!(host.control.selection, Some(Selection::Unit(id)));
-            assert_eq!(host.simulation.world().clicked_cell(), host.camera.cell(x+dx,y).unwrap());
-            observe(&mut host, center);
+            assert_eq!(host.simulation.world().clicked_cell(), cell);
         }
+        let last_order = host.simulation.world().clicked_cell();
+        observe(&mut host, start);
+        observe(&mut host, graphics::Frame { buttons: secondary, ..end });
+        observe(&mut host, graphics::Frame { buttons: &[], ..end });
+        assert_eq!(host.control.selection, Some(Selection::Unit(id)));
+        assert_eq!(host.simulation.world().clicked_cell(), last_order);
+
+        observe(&mut host, graphics::Frame { buttons: secondary, ..center });
+        assert_eq!(host.control.selection, None);
+        assert!(host.mouse.group.members().is_empty());
+        assert_eq!(host.simulation.world().clicked_cell(), last_order);
     }
 }
 
@@ -493,8 +514,8 @@ fn modern_orders_follow_the_displayed_extended_view_after_zoom() {
         let view = View::new((960.,672.), 1., host.camera, host.simulation.world().map.region,
             Mode::Extended(zoom), false, 3.).unwrap();
         host.renderer.view = Some(view);
+        observe(&mut host, graphics::Frame { buttons: &[MouseButton::Left], ..idle });
         observe(&mut host, idle);
-        observe(&mut host, graphics::Frame { buttons: &[MouseButton::Right], ..idle });
         assert_eq!(host.simulation.world().clicked_cell(), view.cell((350.,300.)).unwrap());
         assert_eq!(host.control.selection, Some(Selection::Unit(id)));
     }

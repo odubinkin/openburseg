@@ -71,35 +71,68 @@ impl MouseGroup {
         control.selection = self.0.first().copied().map(Selection::Unit);
     }
 
-    /// Select a unit or forward a building click to the ordinary dispatcher.
+    /// Select a different friendly unit, issue a contextual order, or inspect the clicked object.
     ///
     /// - `assets` Game data used for selection rules.
-    /// - `world` Current world used to resolve the clicked tile.
+    /// - `world` Current world used to resolve the clicked tile and carry out orders.
     /// - `control` Selection state updated by the click.
     /// - `cell` Battlefield cell under the primary click.
     ///
-    /// Returns the input to forward, if any.
+    /// Returns a building input to forward, if any, or an error from the order dispatcher.
     pub fn click(
         &mut self,
         assets: &GameAssets,
-        world: &World,
+        world: &mut World,
         control: &mut Control,
         cell: Cell,
-    ) -> Option<Input> {
-        self.0.clear();
+    ) -> Result<Option<Input>, LiveError> {
+        if !world.map.active(cell) {
+            return Ok(None);
+        }
+        self.reconcile(world, control);
         let tile = world.map.at(cell);
         let unit = tile.unit.filter(|&id| {
             selectable(assets, world, cell) && Control::unit_selection_is_live(world, id)
         });
+        if let Some(Selection::Unit(selected)) = control.selection {
+            let switching = unit.is_some_and(|id| id != selected && Self::eligible(world, id));
+            if Self::eligible(world, selected) && !switching {
+                self.order(assets, world, control, cell)?;
+                return Ok(None);
+            }
+        }
+
+        self.0.clear();
         if unit.is_none() && tile.building.is_some() {
             if matches!(control.selection, Some(Selection::Unit(_))) {
                 control.selection = None;
             }
-            return Some(Input::A(cell));
+            return Ok(Some(Input::A(cell)));
         }
         control.retained_building = None;
         control.selection = unit.map(Selection::Unit);
         self.0.extend(unit.filter(|&id| Self::eligible(world, id)));
+        control.sync_indicator_selection(world);
+        Ok(None)
+    }
+
+    /// Cancel an armed field action or clear the current selection and mouse group.
+    ///
+    /// - `world` Current world providing the selected actor and indicator state.
+    /// - `control` Selection state to clear when there is no armed action.
+    ///
+    /// Returns the ordinary cancel input for an armed field action, if any.
+    pub fn cancel(&mut self, world: &mut World, control: &mut Control) -> Option<Input> {
+        if let Some(Selection::Unit(id)) = control.selection {
+            if world.unit(id).is_some_and(|unit| unit.combat.effect.armed()) {
+                return Some(Input::B);
+            }
+        }
+        self.0.clear();
+        control.selection = None;
+        control.retained_building = None;
+        control.reselected_destroying_building = None;
+        control.sync_indicator_selection(world);
         None
     }
 
@@ -108,20 +141,16 @@ impl MouseGroup {
     /// - `assets` Game data used to resolve each unit's contextual action.
     /// - `world` World that receives the queued actions.
     /// - `control` Selection state used to dispatch actions for each selected unit.
-    /// - `cell` Battlefield target of the secondary click.
+    /// - `cell` Battlefield target of the primary click.
     ///
     /// Returns success or the first error reported by the unit action dispatcher.
-    pub fn order(
+    fn order(
         &mut self,
         assets: &GameAssets,
         world: &mut World,
         control: &mut Control,
         cell: Cell,
     ) -> Result<(), LiveError> {
-        if !world.map.active(cell) {
-            return Ok(());
-        }
-        self.reconcile(world, control);
         if self.0.is_empty() {
             if let Some(Selection::Unit(id)) = control.selection {
                 if Self::eligible(world, id) {
@@ -151,7 +180,7 @@ mod tests {
     use crate::{mission::Heading, world::allocation::FieldPresence};
 
     #[test]
-    fn modern_selection_retargets_the_group_and_switches_focus_without_orders() {
+    fn modern_primary_click_retargets_the_group_and_switches_to_other_friendly_units() {
         let assets = crate::test_fixtures::assets();
         let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
         let mut random = GameRandom::new([77, 113, 161]);
@@ -173,6 +202,7 @@ mod tests {
         let a = spawn(House::Atreides, 34);
         let b = spawn(House::Atreides, 36);
         let enemy = spawn(House::Harkonnen, 39);
+        let other = spawn(House::Atreides, 33);
         world.reveal_radius(&assets, site(39), 6).unwrap();
         let mut control = Control::default();
         let mut group = MouseGroup::default();
@@ -181,9 +211,7 @@ mod tests {
         let focus = control.selection;
         for x in [37, 38] {
             world.map.at_mut(site(x)).ground = 5;
-            group
-                .order(&assets, &mut world, &mut control, site(x))
-                .unwrap();
+            assert_eq!(group.click(&assets, &mut world, &mut control, site(x)), Ok(None));
             assert_eq!(control.selection, focus);
             for id in [a, b] {
                 assert_eq!(
@@ -192,9 +220,7 @@ mod tests {
                 );
             }
         }
-        group
-            .order(&assets, &mut world, &mut control, site(39))
-            .unwrap();
+        assert_eq!(group.click(&assets, &mut world, &mut control, site(39)), Ok(None));
         for id in [a, b] {
             assert_eq!(
                 world.unit(id).unwrap().attack_target,
@@ -206,14 +232,17 @@ mod tests {
         group.reconcile(&world, &mut control);
         assert_eq!(group.members(), &[b]);
         assert_eq!(control.selection, Some(Selection::Unit(b)));
-        group.click(&assets, &world, &mut control, site(39));
+        assert_eq!(group.cancel(&mut world, &mut control), None);
+        assert_eq!(control.selection, None);
+        assert!(group.members().is_empty());
+        group.click(&assets, &mut world, &mut control, site(39)).unwrap();
         assert_eq!(control.selection, Some(Selection::Unit(enemy)));
         assert!(group.members().is_empty());
-        group.click(&assets, &world, &mut control, site(36));
+        group.click(&assets, &mut world, &mut control, site(36)).unwrap();
         assert_eq!(group.members(), &[b]);
-        group.click(&assets, &world, &mut control, site(38));
-        assert!(group.members().is_empty());
-        assert_eq!(control.selection, None);
+        group.click(&assets, &mut world, &mut control, site(33)).unwrap();
+        assert_eq!(group.members(), &[other]);
+        assert_eq!(control.selection, Some(Selection::Unit(other)));
         assert_eq!(
             world.unit(b).unwrap().attack_target,
             Some(Target::Unit(enemy))

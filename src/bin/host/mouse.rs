@@ -1,9 +1,6 @@
 //! Sample pointer gestures in the displayed view and consume them on simulation ticks.
 use super::*;
-use openburseg::{
-    mission::Cell,
-    world::control::{MouseGroup, Selection},
-};
+use openburseg::{mission::Cell, world::control::MouseGroup};
 use std::collections::VecDeque;
 
 /// A point in battlefield pixels.
@@ -11,12 +8,12 @@ type Point = (i32, i32);
 
 /// A completed mouse gesture waiting for a simulation tick.
 enum Gesture {
-    /// Select at the cell where the primary button was pressed.
-    Select(Cell),
+    /// Select or issue a contextual order at the primary press cell.
+    Click(Cell),
     /// Select units between the press and release points.
     Box(Point, Point),
-    /// Issue the contextual order at the clicked cell.
-    Order(Cell),
+    /// Cancel the current action or selection.
+    Cancel,
 }
 
 /// Host-side mouse input for Modern battlefield controls.
@@ -45,9 +42,10 @@ impl BattleMouse {
     /// - `held` Whether the primary button remains down.
     fn sample(&mut self, hit: Option<(Point, Vec2)>, primary: bool, secondary: bool, held: bool) {
         if secondary {
-            self.drag = None;
-            if let Some((point, _)) = hit {
-                self.pending.push_back(Gesture::Order(cell(point)));
+            let dragging = self.drag.is_some();
+            self.cancel();
+            if !dragging {
+                self.pending.push_back(Gesture::Cancel);
             }
             return;
         }
@@ -59,7 +57,7 @@ impl BattleMouse {
                 self.pending.push_back(if press.distance(release) >= 4. {
                     Gesture::Box(start, end)
                 } else {
-                    Gesture::Select(cell(start))
+                    Gesture::Click(cell(start))
                 });
             }
         }
@@ -134,35 +132,25 @@ impl Host {
         self.mouse.sample(hit, primary, secondary, held);
     }
 
-    /// Building interactions still need the normal panel dispatch and its wait state.
+    /// Consume the next Modern gesture at a gameplay tick.
     ///
-    /// Returns an input to forward to the ordinary dispatcher when the gesture requires it.
+    /// Returns an input to forward for building interactions or special action cancellation.
     pub(super) fn dispatch_mouse(&mut self) -> Option<Input> {
         let world = self.simulation.world_mut()?;
         let gesture = self.mouse.pending.pop_front()?;
         let previous = self.control.selection;
         match gesture {
-            Gesture::Select(c) => {
-                if let Some(input) =
-                    self.mouse
-                        .group
-                        .click(&self.assets, world, &mut self.control, c)
-                {
-                    return Some(input);
+            Gesture::Click(c) => {
+                match self.mouse.group.click(&self.assets, world, &mut self.control, c) {
+                    Ok(Some(input)) => return Some(input),
+                    Ok(None) => {}
+                    Err(error) => eprintln!("OpenBurseg mouse action: {error}"),
                 }
             }
             Gesture::Box(a, b) => self.mouse.group.rectangle(world, &mut self.control, a, b),
-            // Keep quick production available when a structure has focus.
-            Gesture::Order(_) if matches!(previous, Some(Selection::Building(_))) => {
-                return Some(Input::B);
-            }
-            Gesture::Order(c) => {
-                if let Err(error) =
-                    self.mouse
-                        .group
-                        .order(&self.assets, world, &mut self.control, c)
-                {
-                    eprintln!("OpenBurseg mouse order: {error}");
+            Gesture::Cancel => {
+                if let Some(input) = self.mouse.group.cancel(world, &mut self.control) {
+                    return Some(input);
                 }
             }
         }

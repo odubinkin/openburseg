@@ -73,6 +73,9 @@ build the [local web bundle](#browser-build) from the complete pack.
 
 Use the arrow keys to scroll, WASD or the mouse to move the cursor, Enter
 or left click to confirm, and Backspace or right click to cancel.
+With Modern mouse controls, left click selects or gives orders to selected
+units. Drag with the left button to select a group. Right click cancels an
+action or clears the selection. The left-handed option swaps these buttons.
 
 Press **P** during a mission to open the pause menu. **Graphics** and
 **Sound** are the last two entries. Find the radar toggle under **Graphics**.
