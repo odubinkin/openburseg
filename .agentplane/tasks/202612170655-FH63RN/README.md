@@ -1,10 +1,11 @@
 ---
 id: "202612170655-FH63RN"
 title: "Show the white pointer over the clickable radar"
-status: "DOING"
+result_summary: "verified-202612170655-FH63RN"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 14
+revision: 16
 origin:
   system: "manual"
 depends_on: []
@@ -21,7 +22,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-17T07:07:57.364Z"
+  updated_at: "2026-12-17T07:08:08.805Z"
   updated_by: "CODER"
   note: "verified-202612170655-FH63RN"
   attempts: 0
@@ -62,6 +63,9 @@ comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612170655-FH63RN. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -108,8 +112,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612170655-FH63RN"
+  -
+    type: "verify"
+    at: "2026-12-17T07:08:08.805Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612170655-FH63RN"
+  -
+    type: "status"
+    at: "2026-12-17T07:08:08.921Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612170655-FH63RN. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-17T07:07:57.421Z"
+doc_updated_at: "2026-12-17T07:08:08.922Z"
 doc_updated_by: "CODER"
 description: "Use the existing radar hit test to show the white mouse arrow over the clickable Extended battlefield radar and restore the gameplay cursor outside it. Keep radar camera clicks and other pointer behavior intact."
 sections:
@@ -210,6 +227,36 @@ sections:
     Attempts: 0
 
     VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T07:07:41.258Z, excerpt_hash=sha256:1c1f38bd05837fe9068a178bd856c838e4df1a261c852e7fde9c2d1344ab2903
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170655-FH63RN/blueprint/resolved-snapshot.json
+    - old_digest: 5cd3a14bf7e05a7c74d8c67b3047da186b1af921b048be861f3ca994f6806fba
+    - current_digest: 5cd3a14bf7e05a7c74d8c67b3047da186b1af921b048be861f3ca994f6806fba
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612170655-FH63RN
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612170655-FH63RN --result verified-202612170655-FH63RN --commit 607b394bee06d8178ba665d906021034af2327da
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-17T07:08:08.805Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612170655-FH63RN
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T07:07:57.421Z, excerpt_hash=sha256:1c1f38bd05837fe9068a178bd856c838e4df1a261c852e7fde9c2d1344ab2903
 
     Details:
 
@@ -346,6 +393,36 @@ Note: verified-202612170655-FH63RN
 Attempts: 0
 
 VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T07:07:41.258Z, excerpt_hash=sha256:1c1f38bd05837fe9068a178bd856c838e4df1a261c852e7fde9c2d1344ab2903
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170655-FH63RN/blueprint/resolved-snapshot.json
+- old_digest: 5cd3a14bf7e05a7c74d8c67b3047da186b1af921b048be861f3ca994f6806fba
+- current_digest: 5cd3a14bf7e05a7c74d8c67b3047da186b1af921b048be861f3ca994f6806fba
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612170655-FH63RN
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612170655-FH63RN --result verified-202612170655-FH63RN --commit 607b394bee06d8178ba665d906021034af2327da
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-17T07:08:08.805Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612170655-FH63RN
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T07:07:57.421Z, excerpt_hash=sha256:1c1f38bd05837fe9068a178bd856c838e4df1a261c852e7fde9c2d1344ab2903
 
 Details:
 
