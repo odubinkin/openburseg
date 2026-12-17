@@ -4,7 +4,7 @@ title: "Smooth return to the main construction yard on H or Y"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 6
 origin:
   system: "manual"
 depends_on: []
@@ -36,7 +36,7 @@ events:
     to: "DOING"
     note: "Start: Add H and Y camera movement with independent tests and glossary entries."
 doc_version: 3
-doc_updated_at: "2026-12-17T16:02:32.269Z"
+doc_updated_at: "2026-12-17T16:05:13.739Z"
 doc_updated_by: "CODER"
 description: "Pan the camera rapidly and smoothly to the player construction yard from gameplay, preserve selection, and list H and Y in Controls."
 sections:
@@ -53,7 +53,7 @@ sections:
     - git diff --check
   Verification: "Pending camera and input checks."
   Rollback Plan: "Revert the return to base implementation commit."
-  Findings: "A missing player yard should leave the camera alone."
+  Findings: "Initial source check flagged the local TICKS constant without a summary. Add the duration comment and rerun the check."
 id_source: "generated"
 ---
 ## Summary
@@ -88,4 +88,4 @@ Revert the return to base implementation commit.
 
 ## Findings
 
-A missing player yard should leave the camera alone.
+Initial source check flagged the local TICKS constant without a summary. Add the duration comment and rerun the check.

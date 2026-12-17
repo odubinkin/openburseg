@@ -396,6 +396,7 @@ fn guide_rows(guide: ControlGuide, menu: &PauseMenu) -> Vec<(&'static str, &'sta
             ("STICK / D-PAD", "NAVIGATE MENUS"),
             ("A", "ACT / CONFIRM"),
             ("B", "CANCEL / BACK"),
+            ("Y", "RETURN TO BASE"),
             ("RT", "ZOOM IN"),
             ("LT", "ZOOM OUT"),
         ],
@@ -407,8 +408,8 @@ fn guide_rows(guide: ControlGuide, menu: &PauseMenu) -> Vec<(&'static str, &'sta
             };
             let mut rows = vec![
                 ("WASD / MOUSE", "MOVE CURSOR"),
-                ("ARROW KEYS", "SCROLL MAP"),
-                ("ARROW KEYS", "NAVIGATE MENUS"),
+                ("ARROW KEYS", "SCROLL MAP / MENU"),
+                ("H", "RETURN TO BASE"),
                 ("ENTER / SPACE", "ACT / CONFIRM"),
                 ("BACKSPACE", "CANCEL ACTION"),
                 ("P / ESC", "PAUSE / BACK"),

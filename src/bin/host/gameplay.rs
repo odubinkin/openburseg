@@ -444,6 +444,9 @@ impl Host {
             }
         }
         if !self.halted && self.control.panel.is_none() {
+            if is_key_pressed(KeyCode::H) || gamepad::return_to_base() {
+                self.camera_mouse.base_pan = mouse::BasePan::new(self.simulation.world(), self.camera);
+            }
             self.gameplay_edges |= self.field_actions(true) | (modal_buttons(true, inside) & 128);
             self.clock.add_frame(frame_time);
             // One observed tick at a time. Never manufacture an actor
@@ -479,6 +482,15 @@ impl Host {
             self.simulation.credit().glyphs(),
             self.simulation.display_tick(),
         );
+        let pan = gameplay_directions([KeyCode::Up, KeyCode::Down, KeyCode::Left, KeyCode::Right]);
+        let relative = if self.pending_mouse.is_some() { 0 } else { cursor_directions() };
+        if pan != 0 || relative != 0 || self.camera_mouse.center.is_some() {
+            self.camera_mouse.base_pan = None;
+        } else if let Some(movement) = &mut self.camera_mouse.base_pan {
+            if movement.advance(&mut self.camera) {
+                self.camera_mouse.base_pan = None;
+            }
+        }
         if let Some((x, y)) = self.camera_mouse.center.take() {
             self.camera.pan(
                 self.simulation.world().map.region,
@@ -486,12 +498,6 @@ impl Host {
                 y - self.camera.y - HEIGHT as i32 / 2,
             );
         }
-        let pan = gameplay_directions([KeyCode::Up, KeyCode::Down, KeyCode::Left, KeyCode::Right]);
-        let relative = if self.pending_mouse.is_some() {
-            0
-        } else {
-            cursor_directions()
-        };
         let mouse_input = self.pending_mouse.take();
         let actions =
             self.field_actions(false) | (held & 128) | std::mem::take(&mut self.gameplay_edges);

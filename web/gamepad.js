@@ -17,8 +17,8 @@
             if (y > 0.4) mask |= 2;
             if (x < -0.4) mask |= 4;
             if (x > 0.4) mask |= 8;
-            // Up, down, left, right, B, LT, A, RT.
-            [12, 13, 14, 15, 1, 6, 0, 7].forEach((index, bit) => {
+            // Up, down, left, right, B, LT, A, RT, Y.
+            [12, 13, 14, 15, 1, 6, 0, 7, 3].forEach((index, bit) => {
                 if (pad.buttons[index]?.pressed) mask |= 1 << bit;
             });
         }

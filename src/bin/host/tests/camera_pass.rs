@@ -128,3 +128,67 @@ fn the_host_restores_cursor_and_grid_pan_changes_made_during_the_actor_pass() {
     );
     assert_eq!(host.simulation.battlefield_cursor_y(), Some(expected_y));
 }
+
+#[test]
+fn h_and_y_pan_to_the_same_yard_without_changing_selection() {
+    use openburseg::world::control::Selection;
+    let mut destinations = Vec::new();
+    for shortcut in [
+        graphics::Frame { keys: &[KeyCode::H], ..Default::default() },
+        graphics::Frame { gamepad: 256, ..Default::default() },
+    ] {
+        let mut host = authored_mission();
+        let world = host.simulation.world();
+        let yard = world.buildings().iter()
+            .find(|b| b.owner == world.mission.house && b.kind.id() == 8).unwrap();
+        let selected = Some(Selection::Building(yard.id));
+        host.control.selection = selected;
+        let mut target = host.camera;
+        let right = yard.footprint.iter().map(|c| c.x).max().unwrap();
+        let bottom = yard.footprint.iter().map(|c| c.y).max().unwrap();
+        target.pan(world.map.region,
+            (i32::from(yard.origin.x) + i32::from(right) + 1) * 16 - 160 - target.x,
+            (i32::from(yard.origin.y) + i32::from(bottom) + 1) * 16 - 112 - target.y,
+        );
+        host.camera.pan(world.map.region, 512, 512);
+        let start = host.camera;
+        let mut steps = Vec::new();
+        for _ in 0..16 {
+            let before = host.camera;
+            observe(&mut host, shortcut);
+            assert!(host.camera.x < before.x && host.camera.x >= target.x);
+            assert!(host.camera.y < before.y && host.camera.y >= target.y);
+            steps.push(before.x - host.camera.x);
+            assert_eq!(host.control.selection, selected);
+        }
+        assert_ne!(start, target);
+        assert_eq!(host.camera, target);
+        assert!(steps[0] < steps[7] && steps[15] < steps[8]);
+        assert!(host.camera_mouse.base_pan.is_none());
+        destinations.push(host.camera);
+    }
+    assert_eq!(destinations[0], destinations[1]);
+}
+
+#[test]
+fn manual_pan_interrupts_return_and_held_y_does_not_restart_it() {
+    let mut host = authored_mission();
+    host.camera.pan(host.simulation.world().map.region, 512, 512);
+    let held = graphics::Frame { gamepad: 256, ..Default::default() };
+    observe(&mut host, held);
+    assert!(host.camera_mouse.base_pan.is_some());
+    let x = host.camera.x;
+    observe(&mut host, graphics::Frame { keys: &[KeyCode::Right], ..held });
+    assert!(host.camera_mouse.base_pan.is_none());
+    assert!(host.camera.x > x);
+    observe(&mut host, held);
+    assert!(host.camera_mouse.base_pan.is_none());
+}
+
+#[test]
+fn return_to_base_ignores_other_houses_when_the_player_has_no_yard() {
+    let mut host = authored_mission();
+    let world = host.simulation.world_mut().unwrap();
+    world.mission.house = House::Ordos;
+    assert!(mouse::BasePan::new(world, host.camera).is_none());
+}

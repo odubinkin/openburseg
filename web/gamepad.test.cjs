@@ -16,7 +16,7 @@ function reader(getGamepads, hidden = false) {
 test("standard layout maps each button and ignores bumpers", () => {
     const pad = { connected: true, mapping: "standard", buttons: [], axes: [0.3, -0.3] };
     const read = reader(() => [null, pad]);
-    for (const [index, mask] of [[0,64], [1,16], [6,32], [7,128], [12,1], [13,2],
+    for (const [index, mask] of [[0,64], [1,16], [3,256], [6,32], [7,128], [12,1], [13,2],
                                 [14,4], [15,8], [4,0], [5,0]]) {
         pad.buttons[index] = { pressed: true };
         assert.equal(read(), mask);

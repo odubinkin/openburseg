@@ -83,6 +83,10 @@ at the cursor. **B** (right button) cancels or goes back. In Extended view,
 press **RT** to zoom in or **LT** to zoom out one step. In a browser, press
 a gamepad button while the page is active so the browser can detect it.
 
+Press **H** or gamepad **Y** to pan back to your first surviving construction
+yard without changing the selection. Manual scrolling interrupts the move.
+Open **Controls** in Settings for the keyboard, mouse and gamepad references.
+
 Press **P** during a mission to open the pause menu. **Graphics** and
 **Sound** are the last two entries. Find the radar toggle under **Graphics**.
 Use the pause cursor or mouse to select a row, Left and Right to change it,

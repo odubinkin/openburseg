@@ -80,9 +80,61 @@ struct RadarGrab {
     click: Option<Point>,
 }
 
-/// Pointer-driven camera input sampled against the last displayed battlefield.
+/// A short camera move in logical world pixels, independent of render rate.
+pub(super) struct BasePan {
+    /// Camera origin when the shortcut was pressed.
+    start: Camera,
+    /// Clamped destination centered on the yard footprint.
+    end: Camera,
+    /// Elapsed 20 ms gameplay ticks.
+    tick: u8,
+}
+
+impl BasePan {
+    /// Find the oldest placed, surviving construction yard owned by the player.
+    /// - `world` Active mission.
+    /// - `start` Current camera origin.
+    /// Returns no move if the player has no yard or is already there.
+    pub(super) fn new(world: &openburseg::world::World, start: Camera) -> Option<Self> {
+        let yard = world.buildings().iter().find(|b| {
+            b.owner == world.mission.house && b.kind.id() == 8 && b.placed()
+                && b.health > 0 && !b.destroying
+        })?;
+        let (mut x, mut y) = (0, 0);
+        for cell in &yard.footprint {
+            x += i32::from(cell.x) * 32 + 16;
+            y += i32::from(cell.y) * 32 + 16;
+        }
+        let count = yard.footprint.len() as i32;
+        let mut end = start;
+        end.pan(world.map.region,
+            x.checked_div(count)? - WIDTH as i32 / 2 - start.x,
+            y.checked_div(count)? - HEIGHT as i32 / 2 - start.y,
+        );
+        (start != end).then_some(Self { start, end, tick: 0 })
+    }
+
+    /// Ease in and out over 320 ms, interpolating from fixed endpoints.
+    /// - `camera` Logical battlefield camera to position.
+    /// Returns true at the destination.
+    pub(super) fn advance(&mut self, camera: &mut Camera) -> bool {
+        /// Number of simulation ticks in a complete return to base.
+        const TICKS: u8 = 16;
+        self.tick += 1;
+        let t = f32::from(self.tick) / f32::from(TICKS);
+        let weight = t * t * (3.0 - 2.0 * t);
+        let lerp = |a: i32, b: i32| a + ((b - a) as f32 * weight).round() as i32;
+        camera.x = lerp(self.start.x, self.end.x);
+        camera.y = lerp(self.start.y, self.end.y);
+        self.tick == TICKS
+    }
+}
+
+/// Camera requests cleared together at mission and panel boundaries.
 #[derive(Default)]
 pub(super) struct CameraMouse {
+    /// An active return to the construction yard.
+    pub(super) base_pan: Option<BasePan>,
     /// Primary press captured by the radar rectangle until release.
     grab: Option<RadarGrab>,
     /// Latest requested camera center, latched until a gameplay tick.
