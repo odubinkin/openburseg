@@ -4,7 +4,7 @@ title: "Restore primary click actions in Modern mouse controls"
 status: "DOING"
 priority: "high"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -25,6 +25,25 @@ verification:
   updated_by: "CODER"
   note: "The Modern primary and secondary gestures work in both handedness modes, including selection, group orders, drag cancellation, and zoomed targeting."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-17T13:52:02.410Z"
+  updated_by: "EVALUATOR"
+  note: "Modern input now uses primary clicks for orders and secondary clicks for cancellation."
+  evaluated_sha: "575b87be5d068bcb3a17260d54b4e500abefbcfe"
+  blueprint_digest: "57b850f083e2522143278b64cb02304b5413433a1890b2caf27144595b317e98"
+  evidence_refs:
+    - ".agentplane/tasks/202612171347-V0D340/README.md"
+    - ".agentplane/tasks/202612171347-V0D340/quality/20261217-135202410-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612171347-V0D340/quality/20261217-135202410-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612171347-V0D340/quality/20261217-135202410-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612171347-V0D340/blueprint/resolved-snapshot.json"
+    - "575b87be5d068bcb3a17260d54b4e500abefbcfe"
+    - "target/V0D340-pointer.log"
+    - "target/V0D340-group.log"
+  findings:
+    - "Seven public host pointer tests passed, including both handedness layouts, drag cancellation, Classic behavior, and orders in the displayed Extended view."
+    - "The world group test and source checker passed."
 commit: null
 comments:
   -
