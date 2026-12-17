@@ -71,46 +71,16 @@ pub(in crate::presentation::live) fn radar_graphic(
 ///
 /// - `assets` The loaded game assets and tables used for this operation.
 /// - `world` The mission world with the current entity and terrain state.
-/// - `camera` The battlefield camera used for coordinate projection.
-/// - `cursor` The current pointer position or cursor state.
 /// - `pixels` Whether pixels applies to this operation.
 /// - `out` The out to update.
 pub(in crate::presentation::live) fn radar_descriptors<'a>(
     assets: &'a GameAssets,
     world: &World,
-    camera: Camera,
-    cursor: Point,
-    pixels: bool,
-    out: &mut Vec<WorldDescriptor<'a>>,
-) {
-    radar_descriptors_at(assets, world, camera.radar_cursor(world.map.region, cursor), pixels, out);
-}
-
-/// Apply the radar descriptors at operation to the radar.
-///
-/// - `assets` The loaded game assets and tables used for this operation.
-/// - `world` The mission world with the current entity and terrain state.
-/// - `anchor` The anchor, if supplied.
-/// - `pixels` Whether pixels applies to this operation.
-/// - `out` The out to update.
-pub(super) fn radar_descriptors_at<'a>(
-    assets: &'a GameAssets,
-    world: &World,
-    anchor: Option<Point>,
     pixels: bool,
     out: &mut Vec<WorldDescriptor<'a>>,
 ) {
     let h = &assets.live;
     let palette = assets.radar.palettes[world.mission.house.id()];
-    out.push(WorldDescriptor::ui(
-        UiRole::RadarCursor,
-        &h.radar_cursor_frame,
-        (pixels && world.radar_enabled && anchor.is_some())
-            .then(|| local_graphic(&h.radar_cursor_frame, h.radar_cursor.clone())),
-        anchor.unwrap_or((240, 144)),
-        palette,
-        world.radar_enabled && anchor.is_some(),
-    ));
     let animated = world.radar.animation_active();
     let frame = h.radar_descriptor(animated);
     out.push(WorldDescriptor::ui(

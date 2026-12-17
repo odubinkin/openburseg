@@ -1,8 +1,5 @@
 use super::{
     camera::{screen_cursor, Camera, ScrollPolicy},
-    descriptors::radar::radar_descriptors,
-    projection::{DescriptorOrder, SpritePass},
-    render::Painter,
     *,
 };
 
@@ -18,92 +15,6 @@ fn absolute_mouse_reaches_every_pixel_and_rejects_letterbox() {
         assert_eq!(ScrollPolicy::delta(Some((x, y)), (0, 0)), (0, 0));
     }
     assert_eq!(ScrollPolicy::delta(None, (0, 0)), (0, 0));
-}
-
-#[test]
-fn radar_cursor_tracks_full_and_half_cell_world_pixels() {
-    let full = Camera { x: 32, y: 32 };
-    assert_eq!(full.radar_cursor(Region::Full, (0, 0)), Some((240, 144)));
-    assert_eq!(full.radar_cursor(Region::Full, (31, 31)), Some((240, 144)));
-    assert_eq!(full.radar_cursor(Region::Full, (32, 32)), Some((241, 145)));
-    let compact = Camera { x: 512, y: 512 };
-    assert_eq!(
-        compact.radar_cursor(Region::Centered, (15, 15)),
-        Some((240, 144))
-    );
-    assert_eq!(
-        compact.radar_cursor(Region::Centered, (16, 16)),
-        Some((241, 145))
-    );
-    assert_eq!(
-        compact.radar_cursor(Region::Centered, (32, 32)),
-        Some((242, 146))
-    );
-    let scrolled = Camera { x: 513, y: 527 };
-    assert_eq!(
-        scrolled.radar_cursor(Region::Centered, (15, 1)),
-        Some((241, 145))
-    );
-    assert_eq!(compact.radar_cursor(Region::Centered, (-1, 0)), None);
-    assert_eq!(compact.radar_cursor(Region::Centered, (320, 0)), None);
-}
-
-#[test]
-fn radar_cursor_raster_keeps_original_sprite_palette_and_visibility() {
-    use crate::mission::House;
-    let assets = crate::test_fixtures::assets();
-    for house in [House::Atreides, House::Harkonnen, House::Ordos] {
-        let mut world = World::from_assets(&assets, house, 1).unwrap();
-        for region in [Region::Full, Region::Centered] {
-            world.map.region = region;
-            let min = if region == Region::Full { 32 } else { 512 };
-            let camera = Camera { x: min, y: min };
-            let pointer = (176, 176);
-            let draw = |w: &World, cursor: Point| {
-                let mut p = Painter {
-                    assets: &assets,
-                    raster: Raster::new(WIDTH as u16, HEIGHT as u16),
-                    priority: vec![false; WIDTH * HEIGHT],
-                    phases: [None; 2],
-                };
-                let mut descriptors = Vec::new();
-                radar_descriptors(&assets, w, camera, cursor, true, &mut descriptors);
-                p.paint_descriptors(
-                    &descriptors,
-                    &mut DescriptorOrder::default(),
-                    &mut SpritePass::default(),
-                );
-                p.raster
-            };
-            world.set_radar_enabled(true);
-            let baseline = draw(&world, (-1, -1));
-            let raster = draw(&world, pointer);
-            let (cx, cy) = camera.radar_cursor(region, pointer).unwrap();
-            let mut expected = baseline.clone();
-            let source = &assets.live.radar_cursor;
-            // 6A82C: fixed palette two, x/y offset -3, no flips.
-            for y in 0..8 {
-                for x in 0..8 {
-                    let packed = source[y * 4 + x / 2];
-                    let index = if x % 2 == 0 { packed >> 4 } else { packed & 15 };
-                    if index != 0 {
-                        expected.put(
-                            (cx - 3 + x as i32) as usize,
-                            (cy - 3 + y as i32) as usize,
-                            color_rgb(assets.battlefield.atlas.palette[32 + usize::from(index)]),
-                        );
-                    }
-                }
-            }
-            assert_eq!(raster, expected);
-            assert_ne!(raster, baseline);
-            world.set_radar_enabled(false);
-            assert_eq!(
-                draw(&world, pointer),
-                Raster::new(WIDTH as u16, HEIGHT as u16)
-            );
-        }
-    }
 }
 
 #[test]

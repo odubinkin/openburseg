@@ -11,14 +11,23 @@ use std::time::{Duration, Instant};
 
 /// Replay evidence for a single scheduler observation, kept in memory.
 pub struct Observation {
+    /// Completed scheduler report.
     pub report: FrameReport,
+    /// Committed result of this observation’s scheduled command.
     pub input: Option<InputResult>,
+    /// Ordered actor and scheduler boundaries.
     pub passes: Vec<PassBoundary>,
+    /// Audio commands emitted by this observation.
     pub sound: Vec<Command>,
+    /// Simulation camera after this observation.
     pub logical_camera: Camera,
+    /// Active mission geometry.
     pub region: crate::mission::Region,
+    /// Active campaign stage.
     pub stage: u8,
+    /// Scheduler display clock after the observation.
     pub display_tick: u32,
+    /// Encoded semantic state compared only in memory.
     pub state: Vec<u8>,
 }
 
@@ -98,6 +107,11 @@ impl Scenario {
     }
 
     /// Run the same workload and compare its actual simulation and event stream.
+    ///
+    /// - `assets` Resource generation driving the synthetic workload.
+    /// - `tick` Sequential host observation number.
+    ///
+    /// Returns the replay evidence retained for the comparison.
     pub fn audit_observe(&mut self, assets: &GameAssets, tick: u64) -> Observation {
         let mut passes = Vec::new();
         let (report, input) = self.step(

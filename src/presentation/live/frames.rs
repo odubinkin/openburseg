@@ -2,6 +2,7 @@
 //! simulation that generated it; a display tick publishes that list before
 //! preparing the next one. No physical sprite table or device is modeled.
 mod modal;
+mod sprites;
 pub mod scene;
 
 use super::{
@@ -76,6 +77,8 @@ pub struct SpriteFrameSnapshot {
     pub tick: u32,
     /// The battlefield camera used for coordinate projection.
     pub camera: Camera,
+    /// Playable geometry paired with the published camera.
+    pub region: crate::mission::Region,
     /// Absolute pointer cell that supplied the placement score, when extended.
     pub placement: Option<Cell>,
     /// The pieces stored for this sprite frame snapshot.
@@ -87,108 +90,6 @@ pub struct SpriteFrameSnapshot {
     /// The shared sprite images stored for this sprite frame snapshot.
     shared_sprite_images: SharedSpriteImages,
 }
-impl SpriteFrameSnapshot {
-    /// Obtain the pieces for the sprite frame snapshot.
-    ///
-    /// Returns the pieces.
-    pub fn pieces(&self) -> &[FramePiece] {
-        &self.pieces
-    }
-
-    /// Read the cursor banks recorded in the sprite frame snapshot.
-    ///
-    /// Returns the cursor banks if it is available.
-    pub fn cursor_banks(&self) -> Option<CursorBanks> {
-        self.cursor_banks
-    }
-
-    /// Composite only retained state. The surface was sampled at publication,
-    /// after the preceding actor pass, using this prepared list's camera.
-    ///
-    /// - `assets` The loaded game assets and tables used for this operation.
-    /// - `terrain` The terrain used by this operation.
-    ///
-    /// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
-    pub fn raster(&self, assets: &GameAssets, terrain: &TerrainSnapshot) -> Result<Raster> {
-        self.raster_using(assets, terrain, &mut Vec::new(), &mut Vec::new())
-    }
-
-    /// Render with reusable pixel masks.
-    ///
-    /// - `assets` The loaded game resources.
-    /// - `terrain` The captured terrain for this sprite list.
-    /// - `priority` Scratch storage for terrain pixel priority.
-    /// - `occupied` Scratch storage for pixels already painted by sprites.
-    ///
-    /// Returns the composited raster or a projection error.
-    fn raster_using(
-        &self,
-        assets: &GameAssets,
-        terrain: &TerrainSnapshot,
-        priority: &mut Vec<bool>,
-        occupied: &mut Vec<bool>,
-    ) -> Result<Raster> {
-        if terrain.camera != self.camera {
-            return Err(super::bad("sprite and terrain viewport mismatch"));
-        }
-        let mut painter = super::render::terrain_snapshot_projection_using(
-            assets, terrain, std::mem::take(priority),
-        )?;
-        self.paint_pieces(assets, terrain, &mut painter, occupied, (0, 0), &self.pieces);
-        *priority = painter.priority;
-        Ok(painter.raster)
-    }
-
-    /// Draw accepted pieces relative to the destination crop using CPU pixels.
-    fn paint_pieces<'a>(
-        &self,
-        assets: &GameAssets,
-        terrain: &TerrainSnapshot,
-        painter: &mut super::render::Painter<'_>,
-        occupied: &mut Vec<bool>,
-        offset: Point,
-        pieces: impl IntoIterator<Item = &'a FramePiece>,
-    ) {
-        let atlas = &assets.battlefield.atlas;
-        occupied.resize(painter.priority.len(), false);
-        occupied.fill(false);
-        let mut piece_pixels = [0; SpritePiece::MAX_RGBA_BYTES];
-        for item in pieces {
-            let p = item.piece;
-            let graphic = match &item.graphic {
-                Some(PieceGraphic::Private(graphic)) => Some(graphic.as_ref()),
-                Some(PieceGraphic::FrigateBank) => self.frigate_variant.and_then(|variant| {
-                    assets.battlefield.sprites.frigate_variants.get(usize::from(variant))
-                }),
-                Some(PieceGraphic::SharedBank(bank)) => self.shared_sprite_images
-                    .graphic(*bank, &assets.battlefield.sprites),
-                None => None,
-            };
-            // Static atlas references resolve at publication, not at
-            // geometry preparation. Private descriptor graphics stay owned.
-            if let Some(rgba) = p.rgba_into(
-                &mut piece_pixels,
-                |id| {
-                    if matches!(item.id, DescriptorId::Ui(UiRole::Cursor | UiRole::Selection)) {
-                        if let Some(banks) = &self.cursor_banks {
-                            return banks.tile(assets, id);
-                        }
-                    }
-                    graphic.and_then(|g| g.tile(id))
-                        .or_else(|| terrain.tile(atlas, id))
-                },
-                |color| crate::battlefield::color_rgb(atlas.palette[usize::from(p.tile.palette()) * 16 + usize::from(color)]),
-            ) {
-                blit_world_piece(
-                    &mut painter.raster, (item.position.0 + offset.0, item.position.1 + offset.1),
-                    rgba, p.columns() * 8, p.rows() * 8,
-                    &painter.priority, occupied, p.tile.priority(),
-                );
-            }
-        }
-    }
-}
-
 /// The published frame used by the frames module.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PublishedFrame {
@@ -244,8 +145,6 @@ pub struct MissionFrames {
     prepared: Option<Arc<SpriteFrameSnapshot>>,
     /// The published associated with this mission frames, when present.
     published: Option<Arc<PublishedFrame>>,
-    /// The radar anchor associated with this mission frames, when present.
-    radar_anchor: Option<Option<Point>>,
     /// The cursor state stored for this mission frames.
     cursor_state: CursorPublication,
     /// The cursor request associated with this mission frames, when present.
@@ -821,10 +720,6 @@ impl MissionFrames {
         if self.history.hud_history().is_none() || ceremony.is_some() {
             self.history.refresh_hud(assets, world, control);
         }
-        let next_radar = camera.radar_cursor(world.map.region, cursor);
-        let radar_anchor = if ceremony.is_some() { None } else {
-            self.radar_anchor.unwrap_or(next_radar)
-        };
         let placement = self.placement.filter(|_| relative_grid.is_none() && ceremony.is_none());
         let cursor = placement.map_or(cursor, |c| {
             (i32::from(c.x) * 32 - camera.x, i32::from(c.y) * 32 - camera.y)
@@ -832,7 +727,7 @@ impl MissionFrames {
         let relative_grid = relative_grid.or(placement);
         let mut descriptors = mission_descriptors(
             assets, world, camera, control, cursor, credits, ceremony, relative_grid, true,
-            self.history.hud_history(), Some(radar_anchor),
+            self.history.hud_history(),
         );
         if let Some(request) = self.cursor_request {
             descriptors.retain(|d| !matches!(d.id, DescriptorId::Ui(UiRole::Cursor | UiRole::Selection)));
@@ -869,14 +764,10 @@ impl MissionFrames {
         let shared_sprite_images = world.map.shared_sprite_images();
         self.history.commit_order(tick, pass, order);
         self.prepared = Some(Arc::new(SpriteFrameSnapshot {
-            tick, camera, placement, pieces, cursor_banks: self.cursor_request.map(|_| self.cursor_state.banks()),
+            tick, camera, region: world.map.region, placement, pieces,
+            cursor_banks: self.cursor_request.map(|_| self.cursor_state.banks()),
             frigate_variant, shared_sprite_images,
         }));
-        // 5518 runs after the ordinary/grid projection. Its result is
-        // visible to the next preparation, not this already prepared list.
-        if ceremony.is_none() {
-            self.radar_anchor = Some(next_radar);
-        }
     }
 
     /// Initial mission entry or return from a modal has no previous native
@@ -937,12 +828,11 @@ impl MissionFrames {
     /// - `world` The mission world with the current entity and terrain state.
     /// - `camera` The battlefield camera used for coordinate projection.
     /// - `navigation` The current cursor and navigation state.
-    /// - `previous_pointer` The previous pointer for this update.
     /// - `credits` The current credit amount.
     /// - `tick` The logical tick at which to perform the operation.
     pub fn seed_mission_entry(
         &mut self, assets: &GameAssets, world: &World, camera: Camera,
-        navigation: &Navigation, previous_pointer: Point, credits: u32, tick: u32,
+        navigation: &Navigation, credits: u32, tick: u32,
     ) {
         if self.published.is_some() {
             return;
@@ -958,9 +848,6 @@ impl MissionFrames {
         self.observe_credit_glyphs(credits);
         request.update(&mut self.cursor_state, assets, world.mission.house);
         self.cursor_request = Some(request);
-        // The minimap upload samples the retained pointer at the new camera.
-        // Projection picks up the newly placed pointer one list later.
-        self.radar_anchor = Some(camera.radar_cursor(world.map.region, previous_pointer));
         self.prepare(assets, world, camera, &Control::default(), navigation.point(), credits,
             None, navigation.relative_grid(), tick, None);
         self.published = Some(Arc::new(PublishedFrame {
@@ -968,6 +855,7 @@ impl MissionFrames {
             sprites: Arc::new(SpriteFrameSnapshot {
                 tick,
                 camera,
+                region: world.map.region,
                 placement: None,
                 pieces: Vec::new(),
                 cursor_banks: None,

@@ -34,7 +34,6 @@ impl MissionFrames {
         self.prepared = None;
         self.published = None;
         self.images = None;
-        self.radar_anchor = None;
         self.cursor_request = None;
         self.placement_return = false;
         self.reload_cursor = true;

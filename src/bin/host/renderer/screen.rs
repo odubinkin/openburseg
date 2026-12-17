@@ -87,7 +87,8 @@ impl Screens {
             }
             word
         });
-        self.atlas.recolor(colors);
+        let outline = openburseg::presentation::live::view::RadarOutline::intensity(frame.fade);
+        self.atlas.recolor_with_outline(colors, outline);
         if !same {
             let planes = Self::regions(&mut self.atlas, &list.planes)?;
             let sprites = Self::regions(&mut self.atlas, &list.sprites)?;
@@ -122,8 +123,15 @@ impl Screens {
                 }
             });
             self.sprites.pass(Some(&self.index), || {
-                for (stamp, region) in list.sprites.iter().zip(&sprites) {
+                let mut radar = list.radar;
+                for (i, (stamp, region)) in list.sprites.iter().zip(&sprites).enumerate() {
+                    if radar.is_some_and(|(at, _)| at == i) {
+                        indexed_outline(radar.take().unwrap().1);
+                    }
                     self.atlas.draw(region, stamp.at, false);
+                }
+                if let Some((_, outline)) = radar {
+                    indexed_outline(outline);
                 }
             });
         }

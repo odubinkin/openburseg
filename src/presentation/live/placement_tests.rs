@@ -180,6 +180,7 @@ pub fn placement_observations(
                 &descriptors,
                 &mut DescriptorOrder::default(),
                 &mut SpritePass::default(),
+                None,
             );
             let mut pixels = Vec::new();
             for &(dx, dy) in &shape.cells {
@@ -304,6 +305,7 @@ pub fn placement_observations(
             &descriptors,
             &mut DescriptorOrder::default(),
             &mut SpritePass::default(),
+            None,
         );
         assert!(painter
             .raster

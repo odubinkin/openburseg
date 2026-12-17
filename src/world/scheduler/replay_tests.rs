@@ -326,7 +326,7 @@ fn native_replay_matches_authored_reference_and_detects_a_changed_stream() {
             17131323803844131287,
             14995759275540679913,
             9003814389122893039,
-            7484757489352029227,
+            3547291371580861014,
         ],
         [
             13123245717297792677,
@@ -334,7 +334,7 @@ fn native_replay_matches_authored_reference_and_detects_a_changed_stream() {
             12372534926534001450,
             11427023768792377685,
             18242793507865052238,
-            7770348721690338717,
+            1580965759298341298,
         ],
     ];
     for (interval, (observed, expected)) in observed.into_iter().zip(expected).enumerate() {

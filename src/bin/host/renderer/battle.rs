@@ -6,7 +6,7 @@ use openburseg::{
     presentation::live::{
         projection::{DescriptorId, UiRole},
         scene::Scene,
-        view::View,
+        view::{RadarOutline, View},
         HEIGHT, WIDTH,
     },
 };
@@ -39,10 +39,14 @@ pub struct Battle {
     pub last: Option<Scene>,
     /// Scratch list of accepted tiles in back-to-front order.
     pieces: Vec<(Region, (i32, i32))>,
+    /// Position of the procedural outline in the back-to-front tile list.
+    radar: Option<(usize, RadarOutline)>,
 }
 
 impl Battle {
     /// Indexed layers read back only by the in-memory audit.
+    ///
+    /// Returns indexed terrain and sprite surfaces before color resolve.
     #[cfg(feature = "test-support")]
     pub fn audit_layers(&self) -> (&Texture2D, &Texture2D) {
         (&self.land.surface.target.texture, &self.sprites.target.texture)
@@ -70,6 +74,7 @@ impl Battle {
             color: Surface::new(size)?,
             last: None,
             pieces: Vec::new(),
+            radar: None,
         })
     }
 
@@ -146,9 +151,13 @@ impl Battle {
     fn collect(&mut self, assets: &GameAssets, scene: &Scene) -> Result<(), &'static str> {
         self.pieces.clear();
         self.hud.clear();
-        for (i, item) in scene.sprites().pieces().iter().enumerate().rev() {
-            if self.view.is_some() && item.id == DescriptorId::Ui(UiRole::RadarCursor) {
-                continue;
+        let sprites = scene.sprites();
+        let outline = self.view.is_none().then(|| sprites.radar_outline()).flatten();
+        let order = sprites.radar_order();
+        self.radar = None;
+        for (i, item) in sprites.pieces().iter().enumerate().rev() {
+            if i + 1 == order {
+                self.radar = outline.map(|outline| (self.pieces.len(), outline));
             }
             let p = item.piece;
             let start = self.pieces.len();
@@ -191,6 +200,9 @@ impl Battle {
                 }
             }
         }
+        if order == 0 {
+            self.radar = outline.map(|outline| (self.pieces.len(), outline));
+        }
         Ok(())
     }
 
@@ -203,17 +215,15 @@ impl Battle {
         };
         self.atlas.bind_palette(&self.hud_shader);
         gl_use_material(&self.hud_shader);
-        let mut radar = false;
         for (role, region, at) in &self.hud {
             if *role != UiRole::Cursor {
-                radar |= *role == UiRole::Radar;
                 let p = view.hud().place(*role, *at);
                 self.atlas
                     .scaled(region, vec2(p.0 as f32, p.1 as f32), view.ui as f32, false);
             }
         }
         gl_use_default_material();
-        if radar {
+        if self.last.as_ref().is_some_and(|scene| scene.sprites().radar_visible()) {
             draw_radar_rect(view, self.fade);
         }
         if let Some(cursor) = cursor {
@@ -256,7 +266,11 @@ impl Battle {
         for _ in 0..steps {
             palette = palette.map(|word| openburseg::presentation::palette::color_step(word, 0));
         }
-        self.atlas.recolor(palette);
+        if self.view.is_none() && scene.sprites().radar_visible() {
+            self.atlas.recolor_with_outline(palette, RadarOutline::intensity(steps));
+        } else {
+            self.atlas.recolor(palette);
+        }
         let same = self.last.as_ref().is_some_and(|last| last.same(scene));
         if same && before == self.atlas.transfers {
             return Ok(0);
@@ -281,11 +295,18 @@ impl Battle {
                 .land
                 .render(&mut self.atlas, &self.index, assets, scene.terrain())?;
             self.sprites.pass(Some(&self.index), || {
-                for (region, at) in &self.pieces {
+                let mut radar = self.radar;
+                for (i, (region, at)) in self.pieces.iter().enumerate() {
+                    if radar.is_some_and(|(at, _)| at == i) {
+                        indexed_outline(radar.take().unwrap().1);
+                    }
                     self.atlas.draw(region, *at, false);
                 }
+                if let Some((_, outline)) = radar {
+                    indexed_outline(outline);
+                }
             });
-            draws += self.pieces.len();
+            draws += self.pieces.len() + self.radar.map_or(0, |(_, outline)| outline.spans().count());
         }
         self.atlas.resolve(
             &self.resolve,
@@ -303,15 +324,8 @@ impl Battle {
 /// - `view` Displayed projection and independent HUD scale.
 /// - `steps` Published blackening passes.
 pub fn draw_radar_rect(view: View, steps: u8) {
-    let intensity = 7u8.saturating_sub(steps) as f32 / 7.;
-    let color = Color::new(intensity, intensity, intensity, 1.);
-    let ((x, y), (w, h)) = view.radar_rect();
-    let (x, y, w, h) = (x as f32, y as f32, w as f32, h as f32);
-    let line = (view.ui.max(1. / view.dpi) as f32)
-        .min(w * 0.5)
-        .min(h * 0.5);
-    draw_rectangle(x, y, w, line, color);
-    draw_rectangle(x, y + h - line, w, line, color);
-    draw_rectangle(x, y, line, h, color);
-    draw_rectangle(x + w - line, y, line, h, color);
+    if let Some(outline) = view.radar_outline(true) {
+        let intensity = RadarOutline::intensity(steps);
+        draw_outline(outline, view.dpi.recip() as f32, Color::from_rgba(intensity, intensity, intensity, 255));
+    }
 }

@@ -1,5 +1,6 @@
 //! Device-independent screen descriptions. Only the graphical host opts in.
 use super::{bad, Raster, TileRef};
+use super::live::view::RadarOutline;
 use crate::{assets::Result, battlefield::sprites::SpritePiece};
 use std::{cell::Cell, sync::Arc};
 
@@ -42,6 +43,8 @@ pub struct Picture {
     pub planes: Vec<Stamp>,
     /// Ordered sprites, last drawn wins.
     pub sprites: Vec<Stamp>,
+    /// Procedural radar ink after this many back-to-front sprite stamps.
+    pub radar: Option<(usize, RadarOutline)>,
     /// Sparse text mask corrections applied before sprites.
     pub patches: Vec<(u16, u16, [u8; 3])>,
     /// When false, uncovered terrain starts black.
@@ -57,6 +60,7 @@ impl Default for Picture {
             colors: [0; 64],
             planes: Vec::new(),
             sprites: Vec::new(),
+            radar: None,
             patches: Vec::new(),
             backdrop: true,
             covered: Vec::new(),
@@ -213,13 +217,29 @@ impl Raster {
             high[i] = false;
         }
         let mut occupied = vec![false; pixels.len()];
-        for stamp in list.sprites.iter().rev() {
+        let mut radar = list.radar;
+        let paint_radar = |outline: RadarOutline, occupied: &mut [bool], pixels: &mut [[u8; 3]]| {
+            let white = RadarOutline::intensity(self.fade);
+            for (x, y) in outline.pixels(320, 224) {
+                let i = y * 320 + x;
+                if !std::mem::replace(&mut occupied[i], true) {
+                    pixels[i] = [white; 3];
+                }
+            }
+        };
+        for (i, stamp) in list.sprites.iter().enumerate().rev() {
+            if radar.is_some_and(|(at, _)| at == i + 1) {
+                paint_radar(radar.take().unwrap().1, &mut occupied, &mut pixels);
+            }
             stamp.opaque(|i, entry| {
                 if !occupied[i] && (!high[i] || stamp.tile.priority()) {
                     pixels[i] = colors[entry];
                 }
                 occupied[i] = true;
             });
+        }
+        if let Some((_, outline)) = radar {
+            paint_radar(outline, &mut occupied, &mut pixels);
         }
         let rgba = pixels
             .into_iter()

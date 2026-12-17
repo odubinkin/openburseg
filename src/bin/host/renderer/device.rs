@@ -158,6 +158,7 @@ varying mediump vec4 flags;
 uniform sampler2D Texture;
 void main(){
  float ink=floor(texture2D(Texture,uv).r*255.0+0.5);
+ if(flags.b>3.5){gl_FragColor=vec4(64.0/255.0,1.,1.,1.);return;}
  if(flags.b>2.5){gl_FragColor=vec4(0.,0.,1.,1.);return;}
  if(flags.b>1.5){gl_FragColor=vec4(flags.r/255.,0.,1.,1.);return;}
  if(flags.b>0.5 && ink<0.5){gl_FragColor=vec4(0.,0.,1.,1.);return;}
@@ -177,7 +178,7 @@ void main(){
  vec4 piece=texture2D(Sprites,uv);
  vec4 winner=(piece.b>0.5 && piece.g>=land.g)?piece:land;
  float index=floor(winner.r*255.0+0.5);
- gl_FragColor=winner.b<0.5?vec4(0.,0.,0.,1.):texture2D(Palette,vec2((index+0.5)/64.0,0.5));
+ gl_FragColor=winner.b<0.5?vec4(0.,0.,0.,1.):texture2D(Palette,vec2((index+0.5)/65.0,0.5));
 }"#;
 
 /// A stable region in the current pack's indexed pages.
@@ -224,6 +225,8 @@ pub struct Atlas {
     palette: Texture2D,
     /// Last observed palette.
     colors: [u16; 64],
+    /// Dedicated procedural ink, independent of the four source banks.
+    outline: u8,
     /// Actual uploads, including initial allocations.
     pub transfers: Transfers,
 }
@@ -233,11 +236,14 @@ pub struct Atlas {
 /// - `colors` Runtime palette banks.
 ///
 /// Returns a packed row of opaque RGBA texels.
-fn palette_bytes(colors: &[u16; 64]) -> [u8; 256] {
-    let mut bytes = [255; 256];
+///
+/// - `outline` Independent procedural ink intensity.
+fn palette_bytes(colors: &[u16; 64], outline: u8) -> [u8; 260] {
+    let mut bytes = [255; 260];
     for (pixel, &word) in bytes.chunks_exact_mut(4).zip(colors) {
         pixel[..3].copy_from_slice(&color_rgb(word));
     }
+    bytes[256..259].fill(outline);
     bytes
 }
 
@@ -248,7 +254,7 @@ impl Atlas {
     ///
     /// Returns a context-local resource owner.
     pub fn new(colors: [u16; 64]) -> Self {
-        let palette = Texture2D::from_rgba8(64, 1, &palette_bytes(&colors));
+        let palette = Texture2D::from_rgba8(65, 1, &palette_bytes(&colors, 255));
         palette.set_filter(FilterMode::Nearest);
         Self {
             pages: Vec::new(),
@@ -256,9 +262,10 @@ impl Atlas {
             free: Vec::new(),
             palette,
             colors,
+            outline: 255,
             transfers: Transfers {
                 updates: 1,
-                bytes: 256,
+                bytes: 260,
             },
         }
     }
@@ -266,12 +273,21 @@ impl Atlas {
     ///
     /// - `colors` Current presentation palette.
     pub fn recolor(&mut self, colors: [u16; 64]) {
-        if colors != self.colors {
+        self.recolor_with_outline(colors, 255);
+    }
+
+    /// Upload the source banks and the independently faded procedural ink.
+    ///
+    /// - `colors` Current source palette banks.
+    /// - `outline` Procedural white after blackening.
+    pub fn recolor_with_outline(&mut self, colors: [u16; 64], outline: u8) {
+        if colors != self.colors || outline != self.outline {
             self.palette
-                .update_from_bytes(64, 1, &palette_bytes(&colors));
+                .update_from_bytes(65, 1, &palette_bytes(&colors, outline));
             self.colors = colors;
+            self.outline = outline;
             self.transfers.updates += 1;
-            self.transfers.bytes += 256;
+            self.transfers.bytes += 260;
         }
     }
     /// Resolve packed source content, decoding only on first use.
@@ -405,5 +421,30 @@ uniform sampler2D Palette;
 void main(){
  float ink=floor(texture2D(Texture,uv).r*255.0+0.5);
  if(ink<0.5) discard;
- gl_FragColor=texture2D(Palette,vec2((flags.r*16.0+ink+0.5)/64.0,0.5));
+ gl_FragColor=texture2D(Palette,vec2((flags.r*16.0+ink+0.5)/65.0,0.5));
 }"#;
+
+/// Fill the shared geometry using the requested draw coordinate system.
+///
+/// - `outline` Rounded drawable spans.
+/// - `scale` Draw coordinates per drawable pixel.
+/// - `color` Procedural ink for the active pass.
+pub fn draw_outline(
+    outline: openburseg::presentation::live::view::RadarOutline,
+    scale: f32,
+    color: Color,
+) {
+    for r in outline.spans() {
+        draw_rectangle(
+            r.x as f32 * scale, r.y as f32 * scale,
+            r.width as f32 * scale, r.height as f32 * scale, color,
+        );
+    }
+}
+
+/// Draw into an indexed sprite pass using the procedural palette entry.
+///
+/// - `outline` Rounded spans in the logical Classic grid.
+pub fn indexed_outline(outline: openburseg::presentation::live::view::RadarOutline) {
+    draw_outline(outline, 1., Color::from_rgba(0, 0, 4, 255));
+}

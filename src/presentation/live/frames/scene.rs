@@ -65,6 +65,10 @@ impl MissionFrames {
 
 impl Scene {
     /// Force an omitted role on the device path to test the audit's detection.
+    ///
+    /// - `role` HUD role to omit.
+    ///
+    /// Returns a separate synthetic test publication.
     #[cfg(feature = "test-support")]
     pub fn audit_without_role(&self, role: UiRole) -> Self {
         let mut frame = (*self.frame).clone();
@@ -104,11 +108,19 @@ impl Scene {
                 });
             }
         })?;
+        let outline = self.sprites().radar_outline();
+        let order = self.sprites().radar_order();
         for (i, item) in self.sprites().pieces.iter().enumerate().rev() {
+            if i + 1 == order {
+                list.radar = outline.map(|outline| (list.sprites.len(), outline));
+            }
             list.piece(item.piece, item.position, |id| {
                 self.sprite_tile(assets, i, (id - item.piece.tile.id()) as usize)
                     .map(|t| t.pixels)
             });
+        }
+        if order == 0 {
+            list.radar = outline.map(|outline| (list.sprites.len(), outline));
         }
         Ok(out)
     }
@@ -133,6 +145,11 @@ impl Scene {
     }
 
     /// Compose an arbitrary captured world rectangle using software pixels.
+    ///
+    /// - `assets` The pinned resource generation.
+    /// - `crop` Half-open absolute world bounds.
+    ///
+    /// Returns software colors and both comparison masks for this crop.
     #[cfg(feature = "test-support")]
     pub fn world_reference_crop(
         &self,
@@ -149,7 +166,7 @@ impl Scene {
         let mut occupied = Vec::new();
         sprites.paint_pieces(
             assets, self.terrain(), &mut painter, &mut occupied,
-            (sprites.camera.x - crop.start.0, sprites.camera.y - crop.start.1), pieces,
+            (sprites.camera.x - crop.start.0, sprites.camera.y - crop.start.1), pieces, None,
         );
         Ok(WorldReference { raster: painter.raster, priority: painter.priority, occupied })
     }

@@ -17,16 +17,29 @@ use openburseg::{
     world::scheduler::scenario::{Observation, Scenario},
 };
 
+/// Drawable size for the aligned integral world comparison.
 const WINDOW: Pair = (480., 352.);
+/// Number of scheduler observations driven by each history.
 const OBSERVATIONS: u64 = 120;
 
+/// First differing sample or observation field.
 #[derive(Debug, PartialEq, Eq)]
 struct Mismatch {
+    /// Scheduler observation containing the failure.
     observation: u64,
+    /// First differing layer or field.
     layer: &'static str,
+    /// Location within the failing observation.
     location: (i32, i32),
 }
 
+/// Identify the first failure without retaining its pixel values.
+///
+/// - `observation` Scheduler observation.
+/// - `layer` Compared layer or field.
+/// - `location` World or drawable coordinates.
+///
+/// Returns a location suitable for audit logs.
 fn mismatch(observation: u64, layer: &'static str, location: (i32, i32)) -> Mismatch {
     Mismatch {
         observation,
@@ -35,6 +48,13 @@ fn mismatch(observation: u64, layer: &'static str, location: (i32, i32)) -> Mism
     }
 }
 
+/// Compare scheduler and simulation evidence.
+///
+/// - `n` Observation number.
+/// - `classic` Classic history evidence.
+/// - `extended` Extended history evidence.
+///
+/// Returns the first differing field, if any.
 fn replay(n: u64, classic: &Observation, extended: &Observation) -> Result<(), Mismatch> {
     let checks = [
         (
@@ -67,6 +87,13 @@ fn replay(n: u64, classic: &Observation, extended: &Observation) -> Result<(), M
         })
 }
 
+/// Compare the cameras and phases of pinned publications.
+///
+/// - `n` Observation number.
+/// - `classic` Classic publication.
+/// - `extended` Extended publication.
+///
+/// Returns the first differing publication field, if any.
 fn publication(n: u64, classic: &Scene, extended: &Scene) -> Result<(), Mismatch> {
     let a = classic.sprites();
     let b = extended.sprites();
@@ -80,10 +107,27 @@ fn publication(n: u64, classic: &Scene, extended: &Scene) -> Result<(), Mismatch
     Ok(())
 }
 
+/// Build an integral-scale world projection with an independent HUD.
+///
+/// - `camera` Published camera.
+/// - `region` Map geometry.
+/// - `size` Drawable dimensions.
+/// - `ui` Requested HUD scale.
+///
+/// Returns the projection used by this audit observation.
 fn view(camera: Camera, region: Region, size: Pair, ui: f64) -> View {
     View::new(size, 1., camera, region, Mode::Extended(1.), false, ui).unwrap()
 }
 
+/// Compare the two software publications where their world samples coincide.
+///
+/// - `n` Observation number.
+/// - `classic` Classic color and masks.
+/// - `extended` Extended color and masks.
+/// - `camera` Classic origin.
+/// - `crop` Extended bounds.
+///
+/// Returns the first differing aligned sample.
 fn overlap(
     n: u64,
     classic: &WorldReference,
@@ -110,6 +154,16 @@ fn overlap(
     Ok(())
 }
 
+/// Compare indexed layers and resolved Extended colors.
+///
+/// - `n` Observation number.
+/// - `expected` Software color and masks.
+/// - `crop` World coordinates of the samples.
+/// - `color` Resolved device image.
+/// - `terrain` Indexed terrain readback.
+/// - `sprites` Indexed sprite readback.
+///
+/// Returns the first differing layer and world coordinate.
 fn world(
     n: u64,
     expected: &WorldReference,
@@ -140,6 +194,11 @@ fn world(
     Ok(())
 }
 
+/// Recognize a screen-space HUD role.
+///
+/// - `id` Published descriptor identity.
+///
+/// Returns its role if composed separately from the world.
 fn hud_role(id: DescriptorId) -> Option<UiRole> {
     match id {
         DescriptorId::Ui(role) if role != UiRole::Selection => Some(role),
@@ -147,6 +206,14 @@ fn hud_role(id: DescriptorId) -> Option<UiRole> {
     }
 }
 
+/// Compare role visibility, order, anchors, attributes and tile revisions.
+///
+/// - `n` Observation number.
+/// - `assets` Resource generation.
+/// - `a` Classic publication.
+/// - `b` Extended publication.
+///
+/// Returns the first differing role and its anchor.
 fn hud_publication(n: u64, assets: &GameAssets, a: &Scene, b: &Scene) -> Result<(), Mismatch> {
     let roles = |s: &Scene| {
         s.sprites()
@@ -180,6 +247,14 @@ fn hud_publication(n: u64, assets: &GameAssets, a: &Scene, b: &Scene) -> Result<
 }
 
 /// An independent nearest sampler uses the destination pixel center to select ink.
+///
+/// - `pixels` Expected final image.
+/// - `scene` Pinned sources.
+/// - `assets` Resource generation.
+/// - `index` Accepted piece index.
+/// - `size` Destination pixel dimensions.
+/// - `origin` Piece destination origin.
+/// - `scale` Destination pixels per source pixel.
 fn hud_piece(
     pixels: &mut [u8],
     scene: &Scene,
@@ -233,6 +308,13 @@ fn hud_piece(
     }
 }
 
+/// Derive the expected HUD anchor independently of device layout.
+///
+/// - `role` Screen-space role.
+/// - `view` Projection with the active HUD scale.
+/// - `at` Authored piece position.
+///
+/// Returns the relocated piece origin.
 fn hud_origin(role: UiRole, view: View, at: (i32, i32)) -> Pair {
     let right = WINDOW.0 - WIDTH as f64 * view.ui;
     let bottom = WINDOW.1 - HEIGHT as f64 * view.ui;
@@ -245,24 +327,36 @@ fn hud_origin(role: UiRole, view: View, at: (i32, i32)) -> Pair {
     }
 }
 
-/// Expected pixels for the pre-refactoring Extended outline, isolated from HUD ink.
+/// Expected outline pixels, derived independently of the renderer's spans.
+///
+/// - `pixels` Expected final image.
+/// - `view` Published world projection.
+/// - `size` Drawable dimensions.
 fn radar(pixels: &mut [u8], view: View, size: (usize, usize)) {
     let start = hud_origin(UiRole::Radar, view, (240, 144));
     let stride = (view.region.side() * 32) as f64 / 64.;
     let world_start = f64::from(view.region.margin()) * 32.;
-    let (l, t) = (
-        start.0 + (view.origin.0 - world_start) * view.ui / stride,
-        start.1 + (view.origin.1 - world_start) * view.ui / stride,
-    );
-    let (w, h) = (
-        view.size.0 * view.ui / view.scale / stride,
-        view.size.1 * view.ui / view.scale / stride,
-    );
-    let line = view.ui.max(1.).min(w / 2.).min(h / 2.);
-    for y in (t - 0.5).ceil() as usize..((t + h - 0.5).ceil() as usize).min(size.1) {
-        for x in (l - 0.5).ceil() as usize..((l + w - 0.5).ceil() as usize).min(size.0) {
-            let (cx, cy) = (x as f64 + 0.5, y as f64 + 0.5);
-            if cx < l + line || cx >= l + w - line || cy < t + line || cy >= t + h - line {
+    let bounds = if view.region == Region::Full {
+        32. ..2016.
+    } else {
+        512. ..1536.
+    };
+    let axis = |anchor: f64, origin: f64, width: f64| {
+        let edge = |world: f64| {
+            anchor + (world.clamp(bounds.start, bounds.end) - world_start) * view.ui / stride
+        };
+        (
+            edge(origin).floor() as i32,
+            edge(origin + width / view.scale).ceil() as i32,
+        )
+    };
+    let (l, r) = axis(start.0, view.origin.0, view.size.0);
+    let (t, b) = axis(start.1, view.origin.1, view.size.1);
+    let line = view.ui.round().max(1.) as i32;
+    for y in t.max(0)..b.min(size.1 as i32) {
+        for x in l.max(0)..r.min(size.0 as i32) {
+            if x < l + line || x >= r - line || y < t + line || y >= b - line {
+                let (x, y) = (x as usize, y as usize);
                 let at = (y * size.0 + x) * 4;
                 pixels[at..at + 4].fill(255);
             }
@@ -270,6 +364,15 @@ fn radar(pixels: &mut [u8], view: View, size: (usize, usize)) {
     }
 }
 
+/// Sample HUD ink and the pointer over the verified world.
+///
+/// - `assets` Resource generation.
+/// - `scene` Pinned sources.
+/// - `view` World coverage and UI scale.
+/// - `pointer` Free pointer position.
+/// - `world` Independent world raster.
+///
+/// Returns the composed RGBA bytes.
 fn composed(
     assets: &GameAssets,
     scene: &Scene,
@@ -280,9 +383,7 @@ fn composed(
     let size = (usize::from(world.width), usize::from(world.height));
     let mut visible_radar = false;
     for (index, item) in scene.sprites().pieces().iter().enumerate().rev() {
-        if let Some(role) =
-            hud_role(item.id).filter(|r| !matches!(r, UiRole::Cursor | UiRole::RadarCursor))
-        {
+        if let Some(role) = hud_role(item.id).filter(|r| *r != UiRole::Cursor) {
             visible_radar |= role == UiRole::Radar;
             hud_piece(
                 &mut world.rgba,
@@ -318,6 +419,14 @@ fn composed(
     world.rgba
 }
 
+/// Find a final composition mismatch.
+///
+/// - `n` Observation number.
+/// - `a` Expected destination bytes.
+/// - `b` Readback bytes.
+/// - `width` Drawable row width.
+///
+/// Returns the first differing drawable pixel, if any.
 fn hud_pixels(n: u64, a: &[u8], b: &[u8], width: usize) -> Result<(), Mismatch> {
     assert_eq!(a.len(), b.len());
     a.chunks_exact(4)
@@ -332,6 +441,13 @@ fn hud_pixels(n: u64, a: &[u8], b: &[u8], width: usize) -> Result<(), Mismatch> 
         })
 }
 
+/// Read back the completed device composition.
+///
+/// - `battle` Rendered battlefield.
+/// - `target` Audit-only target.
+/// - `pointer` Free pointer position.
+///
+/// Returns the in-memory image with HUD.
 fn draw(battle: &Battle, target: &Surface, pointer: Vec2) -> Image {
     target.pass(None, || {
         draw_texture(&battle.color.target.texture, 0., 0., WHITE);
@@ -340,16 +456,27 @@ fn draw(battle: &Battle, target: &Surface, pointer: Vec2) -> Image {
     target.target.texture.get_texture_data()
 }
 
+/// Occurrences counted during the paired audit histories.
 #[derive(Default)]
 struct Coverage {
+    /// Shared and extra world samples checked.
     samples: (u64, u64),
+    /// Published camera changes during the scrolling interval.
     scroll: usize,
+    /// Observed production replacements.
     panel: usize,
+    /// Observed pause and save restorations.
     restore: usize,
+    /// Observed campaign reloads.
     reload: usize,
+    /// Injected mutations caught at their expected observation.
     faults: usize,
 }
 
+/// Run the three display paths against the same authored command stream.
+///
+/// - `assets` Synthesized or optional local resources.
+/// - `synthetic` Whether to demonstrate fault detection on authored data.
 pub async fn run(assets: &GameAssets, synthetic: bool) {
     let mut classic = Scenario::new(assets, true);
     let mut extended = Scenario::new(assets, true);

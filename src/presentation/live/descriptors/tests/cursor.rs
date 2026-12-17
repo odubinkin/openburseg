@@ -128,7 +128,6 @@ fn impact_descriptors_select_the_neutral_or_owner_palette_from_the_effect_class(
         None,
         false,
         None,
-        None,
     );
     for (effect, palette) in [(1, 0), (3, 3)] {
         let clip = world

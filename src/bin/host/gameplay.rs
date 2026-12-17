@@ -61,7 +61,6 @@ impl Host {
                             role,
                             UiRole::Cursor
                                 | UiRole::Selection
-                                | UiRole::RadarCursor
                                 | UiRole::Radar
                         ) {
                             return false;

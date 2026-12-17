@@ -110,12 +110,7 @@ impl FrameView {
         frame: &SpriteFrameSnapshot,
     ) -> Option<(i32, i32)> {
         let point = self.window_mouse?;
-        let target = project.radar_world((point.x.into(), point.y.into()), true)?;
-        frame
-            .pieces()
-            .iter()
-            .any(|item| item.id == DescriptorId::Ui(UiRole::Radar))
-            .then_some(target)
+        project.radar_world((point.x.into(), point.y.into()), frame.radar_visible())
     }
 
     /// Present the pointer over the completed frame and wait for the next frame.

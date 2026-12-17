@@ -673,7 +673,8 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
     let hud = device::Surface::new(view.extent()).unwrap();
     // Exact integral edges give two independently predictable outlines.
     for zoom in [2., 4.] {
-        let radar = projection((1920., 1024.), zoom);
+        let mut radar = projection((1920., 1024.), zoom);
+        radar.origin = (640., 640.);
         hud.pass(None, || battle::draw_radar_rect(radar, 0));
         let rgba = hud.target.texture.get_texture_data();
         let width = (120. / zoom) as usize;

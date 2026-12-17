@@ -4,6 +4,7 @@ use crate::mission::House;
 mod selection;
 mod modal_callbacks;
 mod paint_cache;
+mod radar;
 
 #[test]
 fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
@@ -596,10 +597,10 @@ fn duplicate_mission_entry_keeps_the_first_published_frame() {
         frames.navigation_mode(&assets, &world, &control, camera, &navigation),
         navigation.mode(&assets, &world, &control, camera)
     );
-    frames.seed_mission_entry(&assets, &world, camera, &navigation, (83, 57), 217, 2);
+    frames.seed_mission_entry(&assets, &world, camera, &navigation, 217, 2);
     let first = frames.published().unwrap().clone();
 
-    frames.seed_mission_entry(&assets, &world, camera, &navigation, (187, 67), 901, 3);
+    frames.seed_mission_entry(&assets, &world, camera, &navigation, 901, 3);
     assert_eq!(frames.published(), Some(&first));
 }
 
@@ -614,6 +615,7 @@ fn frigate_raster_uses_the_image_bank_saved_with_the_sprite_snapshot() {
     let actor = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
     let (x, y) = (103, 72);
     let mut snapshot = SpriteFrameSnapshot {
+        region: world.map.region,
         placement: None,
         tick: 12,
         camera,
@@ -841,7 +843,7 @@ fn observing_a_boundary_impact_updates_retained_terrain_without_repainting_the_w
     let camera = Camera { x: 52 * 32, y: 0 };
     let nav = Navigation::new(camera.initial_cursor(&world));
     let mut frames = MissionFrames::default();
-    frames.seed_mission_entry(&assets, &world, camera, &nav, nav.point(), 210, 0);
+    frames.seed_mission_entry(&assets, &world, camera, &nav, 210, 0);
     assert!(frames.published().unwrap().pieces().is_empty());
     let wrapped = Cell { x: 59, y: 1 };
     let original = *world.map.at(wrapped);
@@ -911,7 +913,7 @@ fn a_bloom_restores_logical_ground_while_the_display_retains_its_previous_tiles(
     assert_eq!(world.map.at(cell).ground, previous);
     let nav = Navigation::new(camera.initial_cursor(&world));
     let mut frames = MissionFrames::default();
-    frames.seed_mission_entry(&assets, &world, camera, &nav, nav.point(), 210, 0);
+    frames.seed_mission_entry(&assets, &world, camera, &nav, 210, 0);
     world
         .apply_spice_bloom(
             &assets,

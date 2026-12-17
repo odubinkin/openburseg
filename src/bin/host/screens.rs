@@ -388,11 +388,6 @@ impl Host {
                 return FrameFlow::Next;
             }
             if let Some((house, stage, entry_input)) = reload {
-                let previous_pointer = if self.cold_entry {
-                    (0, 0)
-                } else {
-                    self.navigation.point()
-                };
                 let previous_camera = self.camera;
                 match self.simulation.reload_scenario(&self.assets, house, stage) {
                     Ok(next) => self.simulation = next,
@@ -440,7 +435,6 @@ impl Host {
                     self.simulation.world(),
                     self.camera,
                     &self.navigation,
-                    previous_pointer,
                     self.simulation.credit().glyphs(),
                     self.simulation.display_tick(),
                 );

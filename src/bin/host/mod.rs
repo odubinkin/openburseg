@@ -304,7 +304,6 @@ async fn start(
         simulation.world(),
         camera,
         &navigation,
-        (0, 0),
         simulation.credit().glyphs(),
         simulation.display_tick(),
     );

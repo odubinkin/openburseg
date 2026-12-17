@@ -56,10 +56,11 @@ without injected faults.
 
 The two Classic reference changes in Refactoring 04 have separate causes.
 The baseline radar draws a pointer-linked sprite in Classic and a viewport
-outline in Extended. The baseline terrain uses retained paint inside Classic
-and current cells in the extra area. Changes to those rules can affect the
-visual replay fields. Ordering, animation phases and simulation state retain
-their own checks.
+outline in Extended. The common outline now uses the published view in both
+modes. The authored replay updates the published pieces and pixels for this
+change. Its camera, palette, scheduler, audio and simulation fields still
+match the original expectations. The baseline terrain uses retained paint
+inside Classic and current cells in the extra area.
 
 ## Native Classic
 

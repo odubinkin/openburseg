@@ -1,6 +1,20 @@
 //! Battlefield terrain and sprite rasterization.
 
 use super::*;
+use super::projection::{DescriptorId, UiRole};
+
+/// Front-to-back position behind the visible pointer and ahead of the radar.
+///
+/// - `ids` Accepted descriptors in front-to-back order.
+///
+/// Returns the number of pieces in front of the outline.
+pub(super) fn after_pointer(ids: impl Iterator<Item = projection::DescriptorId>) -> usize {
+    ids.enumerate()
+        .filter(|(_, id)| *id == DescriptorId::Ui(UiRole::Cursor))
+        .map(|(i, _)| i + 1)
+        .last()
+        .unwrap_or(0)
+}
 
 /// Apply the blit world piece operation to the render.
 ///
@@ -73,26 +87,56 @@ pub(super) struct Painter<'a> {
     pub(super) phases: [Option<usize>; 2],
 }
 impl Painter<'_> {
+    /// Paint uncovered outline pixels in sprite order.
+    ///
+    /// - `outline` Rounded Classic spans.
+    /// - `occupied` Pixels claimed by foreground sprites.
+    pub(super) fn paint_radar(&mut self, outline: view::RadarOutline, occupied: &mut [bool]) {
+        let white = view::RadarOutline::intensity(0);
+        let (width, height) = (usize::from(self.raster.width), usize::from(self.raster.height));
+        for (x, y) in outline.pixels(width, height) {
+            if !std::mem::replace(&mut occupied[y * width + x], true) {
+                self.raster.put(x, y, [white; 3]);
+            }
+        }
+    }
+
     /// Paint the descriptors.
     ///
     /// - `descriptors` The descriptors used by this operation.
     /// - `order` The order to assign or inspect.
     /// - `pass` The pass to update.
+    ///
+    /// - `view` Published view used when the battlefield outline is requested.
     pub(super) fn paint_descriptors(
         &mut self,
         descriptors: &[WorldDescriptor<'_>],
         order: &mut DescriptorOrder<projection::DescriptorId>,
         pass: &mut SpritePass,
+        view: Option<view::View>,
     ) {
         let mut occupied = vec![false; WIDTH * HEIGHT];
         let atlas = &self.assets.battlefield.atlas;
-        project(descriptors, order, pass, None, |d, p, xy| {
+        let mut pieces = Vec::new();
+        project(descriptors, order, pass, None, |d, p, xy| pieces.push((d, p, xy)));
+        let visible = pieces.iter().any(|(d, ..)| d.id == DescriptorId::Ui(UiRole::Radar));
+        let position = after_pointer(pieces.iter().map(|(d, ..)| d.id));
+        let mut outline = view.and_then(|v| v.radar_outline(visible));
+        for (i, (d, p, xy)) in pieces.into_iter().enumerate() {
+            if i == position {
+                if let Some(outline) = outline.take() {
+                    self.paint_radar(outline, &mut occupied);
+                }
+            }
             let phases = if d.screen_space { [None; 2] } else { self.phases };
             if let Some(rgba) = p.rgba_animated(atlas, d.graphic.as_deref(), Some(p.tile.palette()), phases) {
                 blit_world_piece(&mut self.raster, xy, &rgba, p.columns() * 8, p.rows() * 8,
                     &self.priority, &mut occupied, p.tile.priority());
             }
-        });
+        }
+        if let Some(outline) = outline {
+            self.paint_radar(outline, &mut occupied);
+        }
     }
 }
 
@@ -256,7 +300,7 @@ pub(super) fn observe_descriptors(
 ) {
     if timeline.has_observed(tick) { return; }
     timeline.refresh_hud(assets, world, control);
-    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, false, timeline.hud_history(), None);
+    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, false, timeline.hud_history());
     let mut order = timeline.retained_order();
     prepare_mission_order(&descriptors, &mut order);
     let mut pass = timeline.begin(tick);
@@ -295,13 +339,13 @@ pub(crate) fn render_battlefield(
         }
         timeline.hud_history()
     });
-    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, true, history, None);
+    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, true, history);
     let (mut order, mut pass) = observation.as_ref().map_or_else(
         || (DescriptorOrder::default(), SpritePass::default()),
         |(timeline, tick)| (timeline.retained_order(), timeline.begin(*tick)),
     );
     prepare_mission_order(&descriptors, &mut order);
-    p.paint_descriptors(&descriptors, &mut order, &mut pass);
+    p.paint_descriptors(&descriptors, &mut order, &mut pass, Some(view::View::logical(camera, world.map.region)));
     if let Some((timeline, tick)) = observation {
         timeline.commit_order(tick, pass, order);
     }
@@ -361,6 +405,13 @@ pub(super) fn terrain_snapshot_projection_using<'a>(
 }
 
 /// Paint a crop in world coordinates without changing the published camera.
+///
+/// - `assets` Pinned resource generation.
+/// - `terrain` Captured cells and image banks.
+/// - `crop` Half-open absolute world bounds.
+/// - `priority` Reusable priority mask.
+///
+/// Returns the software plane and its priority mask.
 pub(super) fn terrain_snapshot_crop<'a>(
     assets: &'a GameAssets,
     terrain: &TerrainSnapshot,

@@ -25,10 +25,6 @@ pub struct LiveAssets {
     pub(super) edges: [u32; 8],
     /// The colors stored for this live assets.
     pub(super) colors: [u32; 4],
-    /// The radar cursor stored for this live assets.
-    pub(super) radar_cursor: Vec<u8>,
-    /// The radar cursor frame stored for this live assets.
-    pub(super) radar_cursor_frame: SpriteFrame,
     /// The radar frame stored for this live assets.
     radar_frame: SpriteFrame,
     /// The radar animation frame stored for this live assets.
@@ -279,8 +275,6 @@ impl LiveAssets {
             fills: longs(root, &h("bar-fill-masks.bin"))?,
             edges: longs(root, &h("bar-edge-masks.bin"))?,
             colors: longs(root, &h("bar-colors.bin"))?,
-            radar_cursor: exact(root, &h("cursor-tile.4bpp"), 32)?,
-            radar_cursor_frame: f("cursor-tile")?,
             radar_frame,
             radar_animation_frame,
             notice_frame: f("minimap")?,
@@ -478,6 +472,135 @@ pub(crate) mod tests {
         test_fixtures,
     };
 
+    #[test]
+    fn authored_directory_and_browser_layouts_allow_surplus_legacy_radar_files() {
+        use std::{collections::BTreeMap, fs};
+        use crate::assets::bundle;
+
+        let ui = LiveAssets::synthetic();
+        let mut files = BTreeMap::new();
+        let mut add = |name: &str, bytes: Vec<u8>| {
+            assert!(files.insert(name.to_owned(), bytes).is_none(), "{name}");
+        };
+        for (name, len) in [
+            ("ui/panels/starport/flight-positions.bin", 720),
+            ("ui/panels/starport/animation-positions.bin", 40),
+            ("ui/panels/product/power-indicator-position.bin", 6),
+            ("ui/panels/product/power-indicator-shapes.bin", 7),
+            ("ui/panels/product/blink-colors.bin", 4),
+            ("ui/panels/starport/blink-colors.bin", 4),
+            ("ui/panels/product/damage-colors.bin", 16),
+            ("ui/panels/starport/damage-colors.bin", 16),
+            ("ui/panels/product/map-animation-0.bin", 64),
+            ("ui/panels/product/map-animation-1.bin", 4),
+            ("ui/panels/product/map-animation-2.bin", 4),
+            ("ui/panels/starport/map-animation-0.bin", 32),
+            ("ui/panels/starport/map-animation-1.bin", 96),
+            ("ui/panels/product/indicator.4bpp", 512),
+            ("ui/panels/cursor-mask.4bpp", 384),
+            ("ui/panels/card-text-offsets.bin", 36),
+            ("ui/hud/credit-font.4bpp", 352),
+            ("ui/hud/credit-minus.4bpp", 32),
+            ("ui/hud/bar-fill-masks.bin", 32),
+            ("ui/hud/bar-edge-masks.bin", 32),
+            ("ui/hud/bar-colors.bin", 16),
+        ] {
+            add(name, vec![0; len]);
+        }
+        for (family, count) in [("field", 27), ("building", 19)] {
+            let mut attributes = String::from("id\tword_20\n");
+            for id in 0..count {
+                use std::fmt::Write;
+                writeln!(&mut attributes, "{id}\t{}", id + 13).unwrap();
+            }
+            add(&format!("gameplay/{family}-attributes.tsv"), attributes.into_bytes());
+        }
+        for (family, count) in [("product", 18), ("starport", 12), ("labels", 3)] {
+            add(&format!("ui/panels/{family}/positions.bin"), vec![0; count * 4]);
+            for i in 0..count {
+                add(&format!("ui/panels/{family}/slot-{i:02}.frame"), ui.panel_cursor.encode());
+            }
+        }
+        for i in 0..10 {
+            add(&format!("ui/panels/starport/animation-{i:02}.frame"), ui.panel_cursor.encode());
+        }
+        for i in 0..4 {
+            add(&format!("ui/panels/product/power-indicator-{i:02}.frame"),
+                test_fixtures::sprite_frame(748 + i).encode());
+        }
+        for (path, frame) in [
+            ("ui/panels/damage.frame", &ui.damage_frame),
+            ("ui/panels/starport/flight.frame", &ui.starport_flight),
+            ("ui/panels/cursor.frame", &ui.panel_cursor),
+            ("ui/hud/cursor-box.frame", &ui.radar_frame),
+            ("ui/hud/minimap.frame", &ui.notice_frame),
+            ("ui/hud/primary-icon.frame", &ui.primary),
+            ("ui/hud/secondary-icon.frame", &ui.secondary),
+            ("ui/hud/credits.frame", &ui.credits_frame),
+            ("ui/hud/primary-bar.frame", &ui.primary_bar),
+            ("ui/hud/secondary-bar.frame", &ui.secondary_bar),
+            ("ui/hud/status.frame", &ui.status),
+            ("ui/hud/power.frame", &ui.power_shortage),
+        ] {
+            add(path, frame.encode());
+        }
+        for (family, frames) in [("ready", &ui.ready), ("repair", &ui.ready)] {
+            for (i, frame) in frames.iter().enumerate() {
+                add(&format!("ui/hud/{family}-{i}.frame"), frame.encode());
+            }
+        }
+
+        let check = |source: &dyn AssetSource| {
+            let actual = LiveAssets::load(source).unwrap();
+            assert_eq!(actual.radar_descriptor(false), ui.radar_descriptor(false));
+            assert_eq!(actual.radar_descriptor(true), ui.radar_descriptor(true));
+        };
+        let browser = |entries: &BTreeMap<String, Vec<u8>>| {
+            let mut bytes = bundle::MAGIC.to_vec();
+            bytes.extend((entries.len() as u32).to_le_bytes());
+            for (name, data) in entries {
+                bytes.extend((name.len() as u16).to_le_bytes());
+                bytes.extend((data.len() as u32).to_le_bytes());
+                bytes.extend(name.as_bytes());
+                bytes.extend(data);
+            }
+            bytes
+        };
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("target/radar-loader-fixture-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let write = |name: &str, bytes: &[u8]| {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, bytes).unwrap();
+        };
+        for (name, bytes) in &files {
+            write(name, bytes);
+        }
+        let directory = FileAssets(&root);
+        check(&directory);
+        check(&bundle::index(&browser(&files)).unwrap());
+        for (name, bytes) in [
+            ("ui/hud/cursor-tile.frame", b"surplus frame".as_slice()),
+            ("ui/hud/cursor-tile.4bpp", b"surplus tile".as_slice()),
+        ] {
+            write(name, bytes);
+            files.insert(name.into(), bytes.into());
+        }
+        check(&directory);
+        check(&bundle::index(&browser(&files)).unwrap());
+
+        let needed = "ui/hud/credit-font.4bpp";
+        fs::remove_file(root.join(needed)).unwrap();
+        files.remove(needed).unwrap();
+        let missing = |source: &dyn AssetSource| {
+            assert!(LiveAssets::load(source).unwrap_err().to_string().contains(needed));
+        };
+        missing(&directory);
+        missing(&bundle::index(&browser(&files)).unwrap());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
     pub(crate) fn malformed_hud_resources() -> Vec<(&'static str, Vec<u8>, &'static str)> {
         vec![
             (
@@ -584,11 +707,6 @@ impl LiveAssets {
     /// Returns the live menu and battlefield graphics.
     pub(crate) fn synthetic() -> Self {
         let frame = crate::test_fixtures::sprite_frame;
-        let mut radar_cursor_frame = frame(1);
-        let cursor = &mut radar_cursor_frame.pieces[0];
-        cursor.x = -3;
-        cursor.y = -3;
-        cursor.tile.0 |= 2 << 13;
         let radar_frame = SpriteFrame {
             source_header: 3,
             pieces: (0..4)
@@ -627,8 +745,6 @@ impl LiveAssets {
             fills: [0x55555555; 8],
             edges: [0x66666666; 8],
             colors: [0x33333333, 0x77777777, 0xaaaa_aaaa, 0xdddd_dddd],
-            radar_cursor: vec![0x71; 32],
-            radar_cursor_frame,
             radar_frame,
             radar_animation_frame,
             notice_frame: frame(4),

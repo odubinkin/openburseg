@@ -156,7 +156,6 @@ impl Host {
             self.simulation.world(),
             self.camera,
             &self.navigation,
-            self.navigation.point(),
             self.simulation.credit().glyphs(),
             self.simulation.display_tick(),
         );

@@ -27,8 +27,6 @@ pub enum UiRole {
     Secondary,
     /// The secondary bar alternative for UI role.
     SecondaryBar,
-    /// The radar cursor alternative for UI role.
-    RadarCursor,
     /// The radar alternative for UI role.
     Radar,
     /// The cursor alternative for UI role.
@@ -49,7 +47,6 @@ impl UiRole {
             | Self::Status
             | Self::Secondary
             | Self::SecondaryBar => 255,
-            Self::RadarCursor => 252,
             Self::Radar => 251,
             Self::Cursor => 253,
             Self::Selection => 250,
