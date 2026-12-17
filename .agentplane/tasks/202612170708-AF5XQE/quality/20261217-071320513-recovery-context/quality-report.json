@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170708-AF5XQE",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T07:13:20.513Z",
+  "verdict": "pass",
+  "summary": "Refactoring 04 meets the documentation scope and distinguishes target behavior from observed coverage.",
+  "evaluated_sha": "e4a75bade8efabcbda36b432f1e8ac572a3480ed",
+  "blueprint_digest": "9d1b2b266bce9ebac0018b06c4d176d8b2bf6fe27a6ae882af02ceb719aae5ae",
+  "findings": [
+    "The three rendering paths share one viewport indicator and terrain policy. The migration preserves existing user packs, normal pointer behavior and animation timing. Acceptance checks distinguish backend, layout and simulation.",
+    "The scoped commit contains only original English Markdown. All relative references resolve and the repository checks passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170708-AF5XQE/README.md",
+    "docs/specs/refactoring-04.md",
+    "git diff --check a09ba1a e4a75ba -- docs/specs/refactoring-04.md",
+    "node .agentplane/policy/check-routing.mjs",
+    "ap doctor",
+    "python3 -B tools/provenance.py public"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Full runtime parity must be established during implementation."
+  ]
+}
