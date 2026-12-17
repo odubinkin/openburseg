@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170718-FTMJ02",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T08:00:14.826Z",
+  "verdict": "pass",
+  "summary": "Displayed input and immutable capture use the appropriate observation boundaries.",
+  "evaluated_sha": "84d7a075ab7d7c0b821384b24fa8e53e532a543b",
+  "blueprint_digest": "8a449191f9e4379aa827e8efaf3cb1452e427222772a83c3d6266eb51680f9a9",
+  "findings": [
+    "A larger resize holds the old pair; reload and region restoration seed complete Extended coverage. Replay changes are confined to the post-reload display digest."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170718-FTMJ02/README.md",
+    "Focused renderer hold/restore test, published radar hit test, semantic replay and desktop parity."
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
