@@ -3,7 +3,7 @@
 use std::cell::Cell;
 
 /// Directions and B/A share the game's layout. Bits 5 and 7 control zoom.
-/// Bits 8 and 9 hold Y and Start. Bits 10 through 13 carry the right stick.
+/// Bits 8 and 9 hold Y and Start. Bits 10 through 13 carry the right stick. Bits 14 and 15 are LB and RB.
 #[derive(Clone, Copy, Default)]
 struct Sample {
     /// Current physical buttons.
@@ -63,6 +63,15 @@ pub(super) fn buttons(pressed: bool) -> u8 {
 /// Returns the right stick as camera directions, independent of the cursor.
 pub(super) fn pan() -> u8 {
     ((FRAME.get().held >> 10) & 15) as u8
+}
+
+/// Returns the direction of a new shoulder press, ignoring simultaneous edges.
+pub(super) fn cycle_forward() -> Option<bool> {
+    match FRAME.get().pressed >> 14 {
+        1 => Some(false),
+        2 => Some(true),
+        _ => None,
+    }
 }
 
 /// Returns whether Y was pressed on this frame.
@@ -136,7 +145,9 @@ fn read() -> u16 {
         input.gamepads().fold(0, |mask, (_, pad)| {
             let directions = stick(pad.value(Axis::LeftStickX), pad.value(Axis::LeftStickY));
             let pan = stick(pad.value(Axis::RightStickX), pad.value(Axis::RightStickY));
-            let mask = mask | (u16::from(pan) << 10);
+            let mask = mask | (u16::from(pan) << 10)
+                | (u16::from(pad.is_pressed(Button::LeftTrigger)) << 14)
+                | (u16::from(pad.is_pressed(Button::RightTrigger)) << 15);
             #[cfg(target_os = "macos")]
             let mask = mask | dualshock_zoom(&pad);
             let keys = [

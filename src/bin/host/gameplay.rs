@@ -449,6 +449,9 @@ impl Host {
             }
         }
         if !self.halted && self.control.panel.is_none() {
+            if let Some(forward) = gamepad::cycle_forward() {
+                self.camera_mouse.cycles.push_back(forward);
+            }
             if is_key_pressed(KeyCode::H) || gamepad::return_to_base() {
                 self.camera_mouse.base_pan = mouse::BasePan::new(self.simulation.world(), self.camera);
             }
@@ -629,7 +632,10 @@ impl Host {
         // Dispatch the latched button before FIELD.
         if !self.halted {
             let observed_input = observed_input.or_else(|| {
-                if !callback_free && self.modern_field() {
+                if !callback_free && !self.camera_mouse.cycles.is_empty() {
+                    self.cycle_focus();
+                    None
+                } else if !callback_free && self.modern_field() {
                     self.dispatch_mouse()
                 } else {
                     None

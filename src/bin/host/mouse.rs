@@ -141,7 +141,7 @@ struct RadarGrab {
 pub(super) struct BasePan {
     /// Camera origin when the shortcut was pressed.
     start: Camera,
-    /// Clamped destination centered on the yard footprint.
+    /// Clamped destination centered on the target.
     end: Camera,
     /// Elapsed 20 ms gameplay ticks.
     tick: u8,
@@ -157,16 +157,35 @@ impl BasePan {
             b.owner == world.mission.house && b.kind.id() == 8 && b.placed()
                 && b.health > 0 && !b.destroying
         })?;
-        let (mut x, mut y) = (0, 0);
-        for cell in &yard.footprint {
-            x += i32::from(cell.x) * 32 + 16;
-            y += i32::from(cell.y) * 32 + 16;
-        }
-        let count = yard.footprint.len() as i32;
+        Self::focus(world, start, Selection::Building(yard.id))
+    }
+
+    /// Center a smooth camera move on a footprint or deployed unit.
+    /// - `world` Active mission.
+    /// - `start` Current camera origin.
+    /// - `target` Selected actor.
+    /// Returns a move when the clamped destination differs from the current view.
+    fn focus(world: &openburseg::world::World, start: Camera, target: Selection) -> Option<Self> {
+        let (x, y) = match target {
+            Selection::Unit(id) => {
+                let p = world.unit(id)?.position()?;
+                (p.x / 8, p.y / 8)
+            }
+            Selection::Building(id) => {
+                let cells = &world.building(id)?.footprint;
+                let count = cells.len() as i32;
+                let (mut x, mut y) = (0, 0);
+                for cell in cells {
+                    x += i32::from(cell.x) * 32 + 16;
+                    y += i32::from(cell.y) * 32 + 16;
+                }
+                (x.checked_div(count)?, y.checked_div(count)?)
+            }
+        };
         let mut end = start;
         end.pan(world.map.region,
-            x.checked_div(count)? - WIDTH as i32 / 2 - start.x,
-            y.checked_div(count)? - HEIGHT as i32 / 2 - start.y,
+            x - WIDTH as i32 / 2 - start.x,
+            y - HEIGHT as i32 / 2 - start.y,
         );
         (start != end).then_some(Self { start, end, tick: 0 })
     }
@@ -190,7 +209,9 @@ impl BasePan {
 /// Camera requests cleared together at mission and panel boundaries.
 #[derive(Default)]
 pub(super) struct CameraMouse {
-    /// An active return to the construction yard.
+    /// Shoulder presses waiting for a gameplay tick in either mouse mode.
+    pub(super) cycles: VecDeque<bool>,
+    /// An active return to base or focus change.
     pub(super) base_pan: Option<BasePan>,
     /// Primary press captured by the radar rectangle until release.
     grab: Option<RadarGrab>,
@@ -385,6 +406,20 @@ impl Host {
                 }
                 self.mouse.pad_press = Some(press);
             }
+        }
+    }
+
+    /// Apply one queued shoulder press without activating the selected actor.
+    pub(super) fn cycle_focus(&mut self) {
+        let Some(forward) = self.camera_mouse.cycles.pop_front() else { return };
+        let Some(world) = self.simulation.world_mut() else { return };
+        if self.control.ready_placement(world).is_some() || world.palace.targeting.is_some() {
+            return;
+        }
+        let previous = self.control.selection;
+        if let Some(target) = self.mouse.group.cycle(world, &mut self.control, forward) {
+            self.camera_mouse.base_pan = BasePan::focus(world, self.camera, target);
+            self.sprite_frames.observe_cursor_action(previous, self.control.selection);
         }
     }
 

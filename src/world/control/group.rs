@@ -45,6 +45,49 @@ impl MouseGroup {
         control.selection = self.0.first().copied().map(Selection::Unit);
     }
 
+    /// Step through friendly actors in allocation order without issuing an order.
+    /// - `world` Mission containing the selectable actors.
+    /// - `control` Focus whose type determines the cycle.
+    /// - `forward` Advance for RB or go back for LB.
+    /// Returns the new single focus, or none if there is no eligible actor.
+    pub fn cycle(&mut self, world: &mut World, control: &mut Control, forward: bool) -> Option<Selection> {
+        let choices: Vec<_> = match control.selection {
+            Some(Selection::Unit(_)) => world.units().iter()
+                .filter(|u| Self::eligible(world, u.id))
+                .map(|u| Selection::Unit(u.id)).collect(),
+            _ => world.buildings().iter()
+                .filter(|b| b.owner == world.mission.house && b.placed() && b.health > 0 && !b.destroying)
+                .map(|b| Selection::Building(b.id)).collect(),
+        };
+        let n = choices.len();
+        if n == 0 {
+            return None;
+        }
+        let current = choices.iter().position(|&s| Some(s) == control.selection);
+        let next = match (current, forward) {
+            (Some(i), true) => (i + 1) % n,
+            (Some(i), false) => (i + n - 1) % n,
+            (None, true) => 0,
+            (None, false) => n - 1,
+        };
+        let selected = choices[next];
+        self.0.clear();
+        control.reselected_destroying_building = None;
+        control.retained_building = match selected {
+            Selection::Building(id) => {
+                control.previous_building = Some(id);
+                Some(id)
+            }
+            Selection::Unit(id) => {
+                self.0.push(id);
+                None
+            }
+        };
+        control.selection = Some(selected);
+        control.sync_indicator_selection(world);
+        Some(selected)
+    }
+
     /// Select deployed units by center, in battlefield pixels, in either drag direction.
     ///
     /// - `world` Current world providing eligible units and their positions.

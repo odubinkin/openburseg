@@ -398,6 +398,8 @@ fn guide_rows(guide: ControlGuide, menu: &PauseMenu) -> Vec<(&'static str, &'sta
             ("B", "CANCEL / BACK"),
             ("Y", "RETURN TO BASE"),
             ("START", "PAUSE MENU"),
+            ("LB / L1", "PREV BLDG / UNIT"),
+            ("RB / R1", "NEXT BLDG / UNIT"),
             ("RT / R2", "HOLD TO ZOOM IN"),
             ("LT / L2", "HOLD TO ZOOM OUT"),
             ("HOLD A + MOVE", "GROUP IN MODERN"),
@@ -603,8 +605,10 @@ pub fn pause(
                 )?;
             }
             if let Some(guide) = menu.guide {
-                for (i, (button, action)) in guide_rows(guide, menu).into_iter().enumerate() {
-                    let y = 56 + i * 16;
+                let rows = guide_rows(guide, menu);
+                let spacing = if rows.len() > 10 { 13 } else { 16 };
+                for (i, (button, action)) in rows.into_iter().enumerate() {
+                    let y = 56 + i * spacing;
                     settings_text(&mut image, &art.settings_font, colors, (LABEL_LEFT, y), button, 0x6000)?;
                     settings_text(&mut image, &art.settings_font, colors, (152, y), action, 0x4000)?;
                 }

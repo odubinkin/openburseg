@@ -790,3 +790,56 @@ fn modern_mouse_switches_to_arrow_only_for_a_visible_box_on_render_only_frames()
     check(&mut host, drag, true);
     check(&mut host, release, false);
 }
+
+#[test]
+fn bumpers_wrap_friendly_buildings_once_per_press_and_pan_in_both_modes() {
+    for modern in [true, false] {
+        let mut host = authored_mission();
+        host.settings = settings::Settings::with_mouse(modern, false);
+        let world = host.simulation.world();
+        let buildings: Vec<_> = world.buildings().iter()
+            .filter(|b| b.owner == world.mission.house && b.placed() && b.health > 0 && !b.destroying)
+            .map(|b| Some(Selection::Building(b.id))).collect();
+        assert!(!buildings.is_empty());
+        host.camera.pan(world.map.region, 512, 512);
+        let start = host.camera;
+        let rb = graphics::Frame { gamepad: 1 << 15, ..Default::default() };
+        let lb = graphics::Frame { gamepad: 1 << 14, ..Default::default() };
+        observe(&mut host, graphics::Frame { elapsed: 0., ..rb });
+        assert_eq!(host.control.selection, None);
+        observe(&mut host, rb);
+        assert_eq!(host.control.selection, buildings[0]);
+        assert!(host.camera_mouse.base_pan.is_some());
+        for _ in 0..16 { observe(&mut host, rb); }
+        assert_ne!(host.camera, start);
+        assert!(host.camera_mouse.base_pan.is_none());
+        assert_eq!(host.control.selection, buildings[0]);
+        observe(&mut host, lb);
+        assert_eq!(host.control.selection, *buildings.last().unwrap());
+        observe(&mut host, rb);
+        assert_eq!(host.control.selection, buildings[0]);
+        assert!(host.control.panel.is_none());
+    }
+}
+
+#[test]
+fn bumpers_replace_a_group_with_one_unit_and_cycle_only_friendly_units() {
+    let (mut host, frame) = selected_squad_at_tile_edge();
+    let world = host.simulation.world();
+    let units: Vec<_> = world.units().iter()
+        .filter(|u| u.owner == world.mission.house && u.position().is_some() && u.health > 0 && u.kind.id() != 6)
+        .map(|u| u.id).collect();
+    let first = units.iter().position(|&id| id == host.mouse.group.members()[0]).unwrap();
+    let rb = graphics::Frame { gamepad: 1 << 15, ..frame };
+    let lb = graphics::Frame { gamepad: 1 << 14, ..frame };
+    for offset in 1..=units.len() {
+        let expected = units[(first + offset) % units.len()];
+        observe(&mut host, rb);
+        observe(&mut host, rb);
+        assert_eq!(host.control.selection, Some(Selection::Unit(expected)));
+        assert_eq!(host.mouse.group.members(), &[expected]);
+        observe(&mut host, frame);
+    }
+    observe(&mut host, lb);
+    assert_eq!(host.mouse.group.members(), &[units[(first + units.len() - 1) % units.len()]]);
+}
