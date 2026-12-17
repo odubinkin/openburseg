@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170533-5V5TWR",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T05:45:15.386Z",
+  "verdict": "pass",
+  "summary": "The adaptive display and pause changes passed host, desktop, browser and inventory checks.",
+  "evaluated_sha": "83a1e7b20e7d80ca5db17d90e819e1317019f717",
+  "blueprint_digest": "d8f88932731c514a03227faca2dfaf0bfcbcf1233046fad7a718b662ca0116b1",
+  "findings": [
+    "Default Extended and reset match Classic scale at 100 percent. Both playable areas fit at minimum, the HUD has independent percentage settings, and pause keeps the world target."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170533-5V5TWR/README.md",
+    "examples/render_audit.rs",
+    "tools/smoke_web.cjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
