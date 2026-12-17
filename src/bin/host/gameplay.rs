@@ -45,7 +45,12 @@ impl Host {
                 if let Some(center) = self.renderer.layout(&mut view, region, self.camera) {
                     self.camera_mouse.center = Some(center);
                 }
-                self.sprite_frames.request_view(self.renderer.preferences);
+                let coverage = if gamepad::zoom() < 0. {
+                    self.renderer.preferences.map(renderer::zoom::outward_coverage)
+                } else {
+                    self.renderer.preferences
+                };
+                self.sprite_frames.request_view(coverage);
                 view
             };
             self.battlefield_pointer(view, primary)

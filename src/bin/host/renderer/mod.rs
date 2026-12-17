@@ -17,7 +17,7 @@ pub(super) mod screen;
 mod video;
 pub(super) mod zoom;
 
-use zoom::{complete_observation, projection, WheelInput};
+use zoom::{complete_observation, projection, WheelInput, ZoomDelta};
 #[cfg(not(test))]
 use zoom::inward_zoom_center;
 
@@ -164,7 +164,7 @@ impl Renderer {
     pub(super) fn refit(
         &mut self,
         region: openburseg::mission::Region,
-        delta: f32,
+        delta: ZoomDelta,
     ) {
         use macroquad::prelude::*;
         if screen_width() <= 0. || screen_height() <= 0. {
@@ -198,7 +198,7 @@ impl Renderer {
         let zoom_in = is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd);
         let zoom_out = is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract);
         let trigger = super::gamepad::zoom();
-        let keyboard_step = i8::from(zoom_in || trigger > 0) - i8::from(zoom_out || trigger < 0);
+        let keyboard_step = i8::from(zoom_in) - i8::from(zoom_out);
         let delta = if keyboard_step != 0 {
             self.wheel.remainder = 0.;
             f32::from(keyboard_step)
@@ -207,10 +207,15 @@ impl Renderer {
         };
         let previous = self.preferences;
         let zoom = self.display.zoom;
-        self.refit(region, delta);
+        let input = if trigger != 0. {
+            ZoomDelta::Trigger(trigger)
+        } else {
+            ZoomDelta::Wheel(delta)
+        };
+        self.refit(region, input);
         let mut center = None;
         if let Some(view) = self.view {
-            if trigger == 0 && delta > 0. && self.display.zoom > zoom {
+            if trigger == 0. && delta > 0. && self.display.zoom > zoom {
                 center = self.preferences.zip(frame.window_mouse).and_then(|(requested, p)| {
                     inward_zoom_center(view, requested, camera, region, (p.x.into(), p.y.into()))
                 });
@@ -420,7 +425,7 @@ fn adaptive_world_and_hud_scales() {
         ] {
             let classic = View::classic(window, dpi, false).unwrap();
             let mut project = |d: &mut Graphics, delta| {
-                projection(d, &mut pending, delta, window, dpi, region, None).unwrap()
+                projection(d, &mut pending, ZoomDelta::Wheel(delta), window, dpi, region, None).unwrap()
                     .project(camera, region).unwrap()
             };
             let initial = project(&mut display, 120.);

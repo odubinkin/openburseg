@@ -10,10 +10,10 @@ struct Sample {
     held: u16,
     /// Rising edges for menus and actions between simulation ticks.
     pressed: u16,
-    /// Signed step for this frame only, independent of mouse-wheel input.
-    zoom_step: i8,
-    /// Seconds until the next held trigger step.
-    zoom_wait: f32,
+    /// Signed change in percentage points this frame.
+    zoom_delta: f64,
+    /// Unfinished portion of the minimum four-point tap.
+    tap_left: f64,
 }
 
 thread_local! {
@@ -30,27 +30,25 @@ pub(super) fn poll() {
 /// - `elapsed` Seconds since the last frame.
 fn update(held: u16, elapsed: f32) {
     let last = FRAME.get();
-    let direction = |mask: u16| i8::from(mask & 128 != 0) - i8::from(mask & 32 != 0);
+    let direction = |mask: u16| f64::from(mask & 128 != 0) - f64::from(mask & 32 != 0);
     let zoom = direction(held);
-    // One immediate step for a tap. Preserve fractional frame time on repeats,
-    // but never replay an entire stall when the game regains focus.
-    let (zoom_step, zoom_wait) = if zoom == 0 {
-        (0, 0.)
-    } else if zoom != direction(last.held) {
-        (zoom, 0.20)
+    // A tap covers four percentage points in 80 ms. Continuing to hold
+    // maintains that speed, without a delay or a second discrete step.
+    let travel = 50. * f64::from(elapsed.max(0.).min(0.05));
+    let remaining = if held & 160 == 160 {
+        0.
+    } else if zoom != 0. && zoom != direction(last.held) {
+        zoom * 4.
     } else {
-        let remaining = last.zoom_wait - elapsed.clamp(0., 0.08);
-        if remaining <= 0. {
-            (zoom, remaining + 0.08)
-        } else {
-            (0, remaining)
-        }
+        last.tap_left
     };
+    let tap_delta = remaining.clamp(-travel, travel);
+    let zoom_delta = if zoom == 0. { tap_delta } else { zoom * travel };
     FRAME.set(Sample {
         held,
         pressed: held & !last.held,
-        zoom_step,
-        zoom_wait,
+        zoom_delta,
+        tap_left: remaining - tap_delta,
     });
 }
 
@@ -72,9 +70,9 @@ pub(super) fn return_to_base() -> bool {
     FRAME.get().pressed & 0x100 != 0
 }
 
-/// Returns the current zoom step, including timed repeats for held triggers.
-pub(super) fn zoom() -> i8 {
-    FRAME.get().zoom_step
+/// Returns the fractional change in zoom for this frame in percentage points.
+pub(super) fn zoom() -> f64 {
+    FRAME.get().zoom_delta
 }
 
 /// Convert left stick axes (positive Y up) into the same bits as WASD.
@@ -221,14 +219,14 @@ mod tests {
     fn actions_work_outside_window_and_triggers_never_press_start() {
         for (trigger, action, step) in [(128, 64, 1), (32, 16, -1), (160, 0, 0)] {
             update(u16::from(trigger | action), 0.02);
-            assert_eq!(zoom(), step);
+            assert!((zoom() - f64::from(step)).abs() < 1e-6);
             assert_eq!(modal_buttons(true, false), action & 64);
             let options = Some(openburseg::pause::Screen::Options);
             let menu = super::super::menu_buttons(true, false, options);
             assert_eq!(menu, if action == 16 { 128 } else { action });
             assert_eq!(gameplay_actions(true), action);
             update(u16::from(trigger | action), 0.02);
-            assert_eq!(zoom(), 0);
+            assert!((zoom() - f64::from(step)).abs() < 1e-6);
             assert_eq!(gameplay_actions(true), 0);
             assert_eq!(gameplay_actions(false), action);
             poll();
@@ -236,65 +234,73 @@ mod tests {
         }
     }
 
-    #[test]
-    fn dualshock_analog_taps_step_the_extended_projection() {
-        use super::super::renderer::zoom::{projection, WheelInput};
-        use openburseg::{mission::Region, pause::Graphics};
+    /// Exercise the same fractional projection used by the graphical host.
+    fn trigger_view() -> impl FnMut(u16, f32) -> f64 {
+        use super::super::renderer::zoom::{projection, WheelInput, ZoomDelta};
+        use openburseg::{mission::Region, pause::Graphics, presentation::live::view::Mode};
         let mut display = Graphics::default();
         let mut wheel = WheelInput::default();
-        let mut project = |mask| {
-            update(mask, 0.02);
-            projection(
+        move |mask, dt| {
+            update(mask, dt);
+            let view = projection(
                 &mut display,
                 &mut wheel,
-                f32::from(zoom()),
+                ZoomDelta::Trigger(zoom()),
                 (960., 672.),
                 1.,
                 Region::Full,
                 None,
             )
             .unwrap();
-            display.zoom
-        };
-        let initial = project(0);
+            let Mode::Extended(scale) = view.mode else {
+                panic!("expected Extended view")
+            };
+            scale * 100. / 3.
+        }
+    }
+
+    #[test]
+    fn dualshock_tap_finishes_one_smooth_step_after_release() {
+        let mut project = trigger_view();
         let left = dualshock_trigger(0x0001_0033, 0.48);
         let right = dualshock_trigger(0x0001_0034, 0.52);
-        let smaller = project(left);
-        assert!(smaller < initial);
-        assert_eq!(project(left), smaller);
-        assert_eq!(project(0), smaller);
-        assert_eq!(project(right), initial);
         assert_eq!(dualshock_trigger(0x0009_0007, 1.), left);
         assert_eq!(dualshock_trigger(0x0009_0008, 1.), right);
         assert_eq!(dualshock_trigger(0x0001_0033, 0.05), 0);
         assert_eq!(dualshock_trigger(0x0001_0032, 1.), 0);
-        update(0, 0.02);
+        for (mask, expected) in [
+            (left, 99.),
+            (0, 98.),
+            (0, 97.),
+            (0, 96.),
+            (0, 96.),
+            (right, 97.),
+            (0, 98.),
+            (0, 99.),
+            (0, 100.),
+        ] {
+            assert!((project(mask, 0.02) - expected).abs() < 1e-5);
+        }
     }
 
     #[test]
-    fn held_triggers_repeat_by_elapsed_time_and_stop_on_release() {
-        for (trigger, step) in [(32, -1), (128, 1)] {
-            for fps in [30, 60, 120] {
-                let dt = 1.0 / fps as f32;
-                update(0, dt);
-                update(trigger, dt);
-                assert_eq!(zoom(), step);
-                let mut total = zoom();
-                for frame in 1..=fps {
-                    update(trigger, dt);
-                    if frame < fps / 5 {
-                        assert_eq!(zoom(), 0);
-                    }
-                    total += zoom();
-                }
-                assert!((11..=12).contains(&(total * step)));
-                update(160, dt);
-                assert_eq!(zoom(), 0);
-                update(trigger ^ 160, dt);
-                assert_eq!(zoom(), -step);
-                update(0, dt);
-                assert_eq!(zoom(), 0);
+    fn held_zoom_moves_every_frame_and_reverses_without_a_jump() {
+        for fps in [30, 60, 120] {
+            let mut project = trigger_view();
+            let dt = 1. / fps as f32;
+            let mut previous = project(0, dt);
+            for _ in 0..fps {
+                let scale = project(32, dt);
+                assert!((previous - scale - 50. / fps as f64).abs() < 1e-5);
+                previous = scale;
             }
+            assert!((previous - 50.).abs() < 1e-5);
+            assert_eq!(project(0, dt), previous);
+            let inward = project(128, dt);
+            assert!(inward > previous);
+            assert!((project(32, dt) - previous).abs() < 1e-5);
+            assert!((project(160, dt) - previous).abs() < 1e-5);
+            assert!((project(0, dt) - previous).abs() < 1e-5);
         }
     }
 }

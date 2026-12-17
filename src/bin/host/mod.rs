@@ -302,7 +302,7 @@ async fn start(
     let renderer = {
         let mut renderer = renderer;
         renderer.configure(settings.graphics(renderer.graphics()));
-        renderer.refit(simulation.world().map.region, 0.);
+        renderer.refit(simulation.world().map.region, renderer::zoom::ZoomDelta::Wheel(0.));
         sprite_frames.request_view(renderer.preferences);
         renderer
     };
