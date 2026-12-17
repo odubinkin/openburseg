@@ -1,10 +1,11 @@
 ---
 id: "202612171000-V1AFRV"
 title: "Refactoring 05.7 — Qualify and review Extended rendering and rollback"
-status: "DOING"
+result_summary: "Qualify Refactoring 05 desktop and browser rendering and rollback"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -50,11 +51,16 @@ quality_review:
     - "examples/render_audit/qualification.rs"
   findings:
     - "The fixes kept the held mode and fade paired, filtered placement in the world, made WebGL Nearest sample explicitly and repaired manual diagnostic closeout. The normal menu workflow visibly applies each Extended filter on play."
-commit: null
+commit:
+  hash: "468cc6c90f44e0456077387d5f06b3bcacff3bb5"
+  message: "✨ V1AFRV code: record desktop and Chromium qualification"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: final desktop and browser qualification, hardware wheel check, independent recovery gates and provenance passed after review fixes."
 events:
   -
     type: "status"
@@ -69,8 +75,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Graphical tests, desktop and WebGL rendering, physical and canvas wheel events, warmed profiles, data-free packaging and provenance passed. The audit records independent layer, transfer, recovery and rollback evidence."
+  -
+    type: "status"
+    at: "2026-12-17T11:15:09.075Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: final desktop and browser qualification, hardware wheel check, independent recovery gates and provenance passed after review fixes."
 doc_version: 3
-doc_updated_at: "2026-12-17T11:14:52.770Z"
+doc_updated_at: "2026-12-17T11:15:09.076Z"
 doc_updated_by: "CODER"
 description: "Exercise desktop and WASM checks, window and DPI matrix, wheel, replay, layer pixels, transfer limits, failure injection, backing and recovery. Review and correct meaningful gaps, document evidence and independent rollback boundaries."
 sections:
