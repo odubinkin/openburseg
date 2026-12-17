@@ -1,8 +1,13 @@
 //! Shared GPU path for authored, fixed-aspect compositions.
-use super::device::*;
+use super::{
+    device::*,
+    display::Display,
+    filter::{Chain, SETTINGS},
+};
 use macroquad::prelude::*;
 use openburseg::{
     battlefield::color_rgb,
+    pause::{PauseMenu, Screen},
     presentation::{
         live::scene::Tile,
         retained::{Picture, Stamp},
@@ -10,6 +15,61 @@ use openburseg::{
     },
 };
 use std::sync::Arc;
+
+/// Final sampling for fixed-aspect screens, with live Extended effects in Graphics.
+#[derive(Default)]
+pub struct ScreenOutput {
+    filter: Chain,
+}
+
+impl ScreenOutput {
+    pub fn previews(menu: &PauseMenu) -> bool {
+        menu.screen == Screen::Options
+            && !menu.startup
+            && menu.graphics_menu
+            && menu.graphics.native
+            && menu.graphics.extended
+    }
+
+    pub fn draw(
+        &mut self,
+        source: &Texture2D,
+        changed: bool,
+        fit: Rect,
+        window: Vec2,
+        dpi: f32,
+        preview: Option<&mut Display>,
+    ) {
+        let color = if preview.is_some() {
+            self.filter.apply_preview(source, changed)
+        } else {
+            self.filter.apply(source, changed)
+        };
+        let picture = || {
+            if fit.w > 0. && fit.h > 0. {
+                draw_texture_ex(
+                    &color,
+                    fit.x,
+                    fit.y,
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some(fit.size()),
+                        ..Default::default()
+                    },
+                );
+            }
+        };
+        if let Some(display) = preview {
+            display.configure(SETTINGS.get().display_effect);
+            display.prepare(window, dpi);
+            if display.draw(window, picture) {
+                return;
+            }
+        }
+        clear_background(BLACK);
+        picture();
+    }
+}
 
 /// Authored screen targets. Source lists are retained across quantized fades.
 pub struct Screens {

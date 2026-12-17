@@ -1,5 +1,13 @@
 //! Compare screen publications entirely in memory.
-use super::{compare, screen::Screens, Readback, Scenario, WIDTH};
+use super::{
+    battle::Battle,
+    compare,
+    device::Surface,
+    filter,
+    screen::{ScreenOutput, Screens},
+    Readback, Scenario, WIDTH,
+};
+use macroquad::prelude::{info, vec2, Rect};
 use openburseg::{
     assets::GameAssets,
     campaign::{
@@ -8,7 +16,7 @@ use openburseg::{
         BannerState, MissionReport, StatisticsScreen,
     },
     mission::House,
-    pause::{HouseChooser, PauseOpening},
+    pause::{HouseChooser, Outcome, PauseMenu, PauseOpening, DISPLAY_EFFECTS, PIXEL_FILTERS},
     presentation::{
         self as p,
         palette::{FadeDirection, RasterFade},
@@ -21,6 +29,7 @@ use openburseg::{
 ///
 /// - `a` Resources loaded by the selected scenario.
 pub(super) fn run(a: &GameAssets) {
+    graphics_preview(a);
     for fault in ["shader unavailable", "allocation failed"] {
         super::device::FAIL.set(Some(fault));
         assert!(matches!(Screens::new(),Err(reason) if reason==fault));
@@ -176,4 +185,110 @@ pub(super) fn run(a: &GameAssets) {
         }
     }
     macroquad::prelude::info!("audit screens={}", n);
+}
+
+/// Verify same-frame changes on one retained Graphics picture, independent of label updates.
+fn graphics_preview(assets: &GameAssets) {
+    let mut mission = openburseg::startup::new_session(assets, House::Atreides, 1).unwrap();
+    let mut opening = PauseOpening::new(assets, 0, false);
+    while !opening.observe(&mut mission) {}
+    let mut menu = opening.menu().clone();
+    let select = |menu: &mut PauseMenu, mission: &mut _, y| {
+        menu.step(assets, mission, 0).unwrap();
+        assert_eq!(
+            menu.step_with_pointer(assets, mission, 64, Some((48, y)))
+                .unwrap(),
+            Outcome::Active
+        );
+    };
+    select(&mut menu, &mut mission, 152);
+    retained::select(true);
+    let raster = p::pause::pause(assets, &menu, &mission).unwrap();
+    retained::select(false);
+    let mut screens = Screens::new().unwrap();
+    let source = screens.render(&raster).unwrap();
+    let window = vec2(980., 672.);
+    let destination = Surface::new((980, 672)).unwrap();
+    let fit = Rect::new(10., 0., 960., 672.);
+    let mut output = ScreenOutput::default();
+    let mut battle = Battle::new(assets).unwrap();
+    let mut changed = true;
+    let mut draw = |menu: &PauseMenu| {
+        filter::SETTINGS.set(filter::Settings::from(menu.graphics));
+        destination.pass(None, || {
+            output.draw(
+                &source,
+                std::mem::take(&mut changed),
+                fit,
+                window,
+                1.,
+                ScreenOutput::previews(menu).then(|| battle.display_mut()),
+            );
+        });
+        assert!(filter::SETTINGS.get().warning.is_none());
+        destination.target.texture.get_texture_data().bytes
+    };
+    let plain = draw(&menu);
+    for expected in PIXEL_FILTERS.into_iter().skip(1) {
+        select(&mut menu, &mut mission, 104);
+        assert!(
+            draw(&menu) != plain,
+            "Graphics Pixel Filter {expected} had no visible effect"
+        );
+    }
+    select(&mut menu, &mut mission, 104);
+    assert!(
+        draw(&menu) == plain,
+        "Pixel Filter Off did not restore the preview"
+    );
+    select(&mut menu, &mut mission, 104);
+    let filtered = draw(&menu);
+    let mut previous = filtered.clone();
+    for expected in DISPLAY_EFFECTS.into_iter().skip(1) {
+        select(&mut menu, &mut mission, 120);
+        let picture = draw(&menu);
+        assert!(
+            picture != previous,
+            "Graphics Display Effect {expected} had no visible effect"
+        );
+        previous = picture;
+    }
+    let combined = previous;
+    select(&mut menu, &mut mission, 120);
+    assert!(
+        draw(&menu) == filtered,
+        "Display Effect Off did not restore the filtered preview"
+    );
+    select(&mut menu, &mut mission, 120);
+    select(&mut menu, &mut mission, 120);
+    select(&mut menu, &mut mission, 56);
+    assert!(draw(&menu) == plain, "Extended effects leaked into Classic");
+    select(&mut menu, &mut mission, 104);
+    assert!(
+        draw(&menu) == filtered,
+        "Classic Effect did not apply in Classic Graphics"
+    );
+    select(&mut menu, &mut mission, 56);
+    assert!(
+        draw(&menu) == combined,
+        "switching back to Extended lost its effects"
+    );
+    select(&mut menu, &mut mission, 40);
+    assert!(!menu.graphics_menu);
+    assert!(
+        draw(&menu) == filtered,
+        "leaving Graphics did not restore Classic Effect"
+    );
+    select(&mut menu, &mut mission, 152);
+    assert!(draw(&menu) == combined, "reopening Graphics lost the preview");
+    for _ in 1..PIXEL_FILTERS.len() {
+        select(&mut menu, &mut mission, 104);
+    }
+    select(&mut menu, &mut mission, 120);
+    assert!(
+        draw(&menu) == plain,
+        "turning off both Extended effects picked up Classic Effect"
+    );
+    filter::SETTINGS.set(Default::default());
+    info!("audit live Graphics preview pixel_filters=4 display_effects=2");
 }

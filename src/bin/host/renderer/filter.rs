@@ -141,7 +141,12 @@ impl Chain {
     ///
     /// Returns the picture to draw at the final destination scale.
     pub fn apply(&mut self, source: &Texture2D, changed: bool) -> Texture2D {
-        self.apply_to(source, changed, Grid::Fixed)
+        self.apply_to(source, changed, SETTINGS.get().mode, Grid::Fixed)
+    }
+
+    /// Preview the Extended pixel filter on the authored picture's fixed grid.
+    pub fn apply_preview(&mut self, source: &Texture2D, changed: bool) -> Texture2D {
+        self.apply_to(source, changed, SETTINGS.get().pixel_filter, Grid::Fixed)
     }
 
     /// Process an Extended battlefield without reducing the source resolution.
@@ -151,7 +156,7 @@ impl Chain {
     ///
     /// Returns the processed texture for final sampling.
     pub fn apply_world(&mut self, source: &Texture2D, changed: bool) -> Texture2D {
-        self.apply_to(source, changed, Grid::Bounded)
+        self.apply_to(source, changed, SETTINGS.get().pixel_filter, Grid::Bounded)
     }
 
     /// Reconstruct ideal subpixels directly at aligned Nearest drawable centers.
@@ -165,7 +170,7 @@ impl Chain {
                 .filter(|size| self.drawable_failure != Some((mode, *size)))
             {
                 let grid = Grid::Drawable(out);
-                let image = self.apply_to(source, changed, grid);
+                let image = self.apply_to(source, changed, mode, grid);
                 if self.failure.is_none_or(|(key, _)| key.2 != grid) {
                     return image;
                 }
@@ -176,9 +181,8 @@ impl Chain {
     }
 
     /// Process and sample a retained picture, bypassing unsupported stages.
-    fn apply_to(&mut self, source: &Texture2D, changed: bool, grid: Grid) -> Texture2D {
+    fn apply_to(&mut self, source: &Texture2D, changed: bool, mode: usize, grid: Grid) -> Texture2D {
         let mut settings = SETTINGS.get();
-        let mode = if grid == Grid::Fixed { settings.mode } else { settings.pixel_filter };
         let key = ((source.width() as u32, source.height() as u32), mode, grid);
         let output = if mode == 0 {
             *self = Self::default();

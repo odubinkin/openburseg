@@ -89,8 +89,9 @@ steps. Extended **Pixel Filter** applies Scale2x, Scale3x, Sharpen or Smooth to
 the battlefield and HUD. **Display Effect** adds Scanlines or CRT at the
 drawable pixel grid and can be combined with any pixel filter. **Sampling**
 controls nearest or linear interpolation of the resulting colors.
-Switch to Classic to change the single **Effect** shared by Classic and
-fixed screens such as the pause menu. Extended remembers its own choices.
+Both Extended effects update the pause menu's Graphics page as you change
+them. Switch to Classic to change the single **Effect** shared by Classic
+and the other fixed screens. Extended remembers its own choices.
 Reset Defaults restores Extended when available, sets both scales to 100% and
 turns off the effects. See the [rendering audit](docs/render-audit.md).
 

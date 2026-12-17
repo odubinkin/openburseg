@@ -1,13 +1,19 @@
 //! Context-local fixed-aspect screen cache, including the startup route.
-use super::{draw_live, renderer::screen::Screens, Raster};
+use super::{
+    renderer::{
+        display::Display,
+        screen::{ScreenOutput, Screens},
+    },
+    Raster, HEIGHT, WIDTH,
+};
 use macroquad::prelude::*;
 use std::cell::RefCell;
 
 /// Own the current screen without allocating a startup framebuffer eagerly.
 #[derive(Default)]
 pub(crate) struct ScreenTexture {
-    /// Effect cached separately from the original screen.
-    filter: RefCell<super::renderer::filter::Chain>,
+    /// Output stages cached separately from the original screen.
+    output: RefCell<ScreenOutput>,
     /// Changed source since the last draw.
     changed: std::cell::Cell<bool>,
     /// Optional device composition targets.
@@ -78,12 +84,26 @@ impl ScreenTexture {
     /// - `top` Vertical offset.
     /// - `scale` Authored pixel scale.
     pub(super) fn draw(&self, left: f32, top: f32, scale: f32) {
+        self.draw_authored(left, top, scale, None);
+    }
+
+    /// Present the current screen, using the Extended effects on the Graphics page.
+    pub(super) fn draw_authored(
+        &self,
+        left: f32,
+        top: f32,
+        scale: f32,
+        preview: Option<&mut Display>,
+    ) {
         if let Some(texture) = self.current.borrow().as_ref() {
-            let output = self
-                .filter
-                .borrow_mut()
-                .apply(texture, self.changed.replace(false));
-            draw_live(&output, left, top, scale);
+            self.output.borrow_mut().draw(
+                texture,
+                self.changed.replace(false),
+                Rect::new(left, top, WIDTH as f32 * scale, HEIGHT as f32 * scale),
+                vec2(screen_width(), screen_height()),
+                screen_dpi_scale(),
+                preview.filter(|_| self.screens.borrow().is_some()),
+            );
         } else {
             clear_background(BLACK);
         }

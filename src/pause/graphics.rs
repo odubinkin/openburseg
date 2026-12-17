@@ -33,7 +33,7 @@ pub struct Graphics {
     pub ui: u8,
     /// Interpolate resolved colors.
     pub linear: bool,
-    /// Single effect used by Classic and authored screens.
+    /// Single effect used by Classic and other authored screens.
     pub effect: usize,
     /// Neighborhood filter shared by the Extended world and HUD.
     pub pixel_filter: usize,
@@ -155,13 +155,7 @@ impl Graphics {
 
 impl super::PauseMenu {
     pub(crate) fn graphics_hint(&self) -> Option<&'static str> {
-        if !self.graphics_menu {
-            return None;
-        }
-        self.graphics.warning.or_else(|| match self.items().nth(usize::from(self.option)) {
-            Some(Display(PixelFilter | DisplayEffect)) => Some("APPLIES AFTER RESUME"),
-            _ => None,
-        })
+        self.graphics_menu.then_some(self.graphics.warning).flatten()
     }
 
     /// Refresh session preferences and discard a focus invalidated by device loss.

@@ -4,7 +4,7 @@ mod battle;
 #[cfg(not(test))]
 mod device;
 #[cfg(not(test))]
-mod display;
+pub(super) mod display;
 #[cfg(not(test))]
 pub(super) mod filter;
 #[cfg(not(test))]
@@ -86,9 +86,20 @@ pub(super) struct Renderer {
     /// Current context resources, allocated only after an explicit selection.
     #[cfg(not(test))]
     gpu: Option<battle::Battle>,
+    /// Drawable mask available before the first battlefield allocation.
+    #[cfg(not(test))]
+    pending_display: display::Display,
 }
 
 impl Renderer {
+    /// Use one drawable mask across play and the paused Graphics page.
+    #[cfg(not(test))]
+    pub(super) fn pause_display(&mut self) -> &mut display::Display {
+        self.gpu
+            .as_mut()
+            .map_or(&mut self.pending_display, battle::Battle::display_mut)
+    }
+
     /// Returns a renderer with an explicit build override for qualification.
     pub(super) fn new() -> Self {
         let mut renderer = Self::default();
@@ -128,6 +139,7 @@ impl Renderer {
         #[cfg(not(test))]
         {
             self.gpu = None;
+            self.pending_display = Default::default();
             self.classic_fit = None;
             self.view = None;
             self.cursor = None;
@@ -212,7 +224,9 @@ impl Renderer {
         steps: u8,
     ) -> std::result::Result<macroquad::texture::Texture2D, &'static str> {
         if self.gpu.is_none() {
-            self.gpu = Some(battle::Battle::new(assets)?);
+            let mut gpu = battle::Battle::new(assets)?;
+            *gpu.display_mut() = std::mem::take(&mut self.pending_display);
+            self.gpu = Some(gpu);
         }
         let gpu = self.gpu.as_mut().unwrap();
         gpu.configure_display(view, filter::SETTINGS.get())?;

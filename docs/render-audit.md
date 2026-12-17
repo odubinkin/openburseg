@@ -158,8 +158,9 @@ status pieces consume hits before the world. Reset restores Extended with both s
 
 Fit scales the Classic picture to the limiting window axis, including
 fractional scaling. Sampling selects nearest (default) or linear. Classic
-and authored screens share a single Effect applied before fit. Extended
-has separate Pixel Filter and Display Effect controls. Desktop settings
+and the other authored screens share a single Effect applied before fit.
+The pause Graphics page in Extended previews Pixel Filter before fit and
+Display Effect on the drawable grid. Desktop settings
 seed both layouts from a legacy `graphics_effect` name. Valid explicit
 `graphics_pixel_filter` and `graphics_display_effect` names take precedence
 for Extended. The browser keeps these preferences in memory.
@@ -598,10 +599,10 @@ timed runs.
 
 The ordinary audit also follows the pause controller's Graphics menu to
 the battlefield. All four Pixel Filter choices change the generated
-battlefield at the desktop default window size. The pause menu now marks
-the Extended effects as applying after resume. Fixed screens keep the
-legacy Effect selection while the Extended pair survives mode switches
-and desktop preference reload. The final picture audit checked 282
+battlefield at the desktop default window size. The Graphics page audit
+now checks the same choices on a retained menu picture before resume.
+The Extended pair survives mode switches and desktop preference reload.
+The final picture audit checked 282
 compositions, including the placement footprint in the world pass and
 the free cursor after the display effect. Nearest presentation uses a
 high-precision shader that snaps to the selected texel center. This

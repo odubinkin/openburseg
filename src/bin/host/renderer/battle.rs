@@ -135,6 +135,11 @@ impl Battle {
         result
     }
 
+    /// Share the drawable mask and its backing with the pause Graphics page.
+    pub fn display_mut(&mut self) -> &mut Display {
+        &mut self.display
+    }
+
     /// Rebuild all indexed targets on the next draw for the audit's reference.
     #[cfg(feature = "test-support")]
     pub fn force_redraw(&mut self) {

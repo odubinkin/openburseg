@@ -1,4 +1,4 @@
-//! Display effects run at the drawable pixel grid after world and HUD composition.
+//! Apply display effects to a composed picture at the drawable pixel grid.
 use super::{
     device::{check, shader_with_uniforms, Surface},
     filter::SETTINGS,
@@ -12,7 +12,7 @@ const WARNING: &str = "Display effect bypassed";
 
 /// One bounded composite surface, allocated only while a display effect is active.
 #[derive(Default)]
-pub(super) struct Display {
+pub(crate) struct Display {
     effect: usize,
     surface: Option<((u32, u32), Surface)>,
     program: Option<Material>,
