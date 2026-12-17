@@ -1,6 +1,6 @@
 //! Compare the capped and ideal grids, plus a bounded output reuse experiment.
 use super::{
-    device::{shader_with_uniforms, DrawMetrics, Surface, METRICS},
+    device::{bind_world_color, shader_with_uniforms, world_color, DrawMetrics, Surface, METRICS},
     effects,
     filter::{self, Kernel, Settings, SETTINGS},
 };
@@ -40,6 +40,7 @@ fn indices(at: f64, len: usize) -> [usize; 2] {
 
 pub(super) fn compare_grids() {
     let mut total = 0;
+    let copy = world_color().unwrap();
     for region in [Region::Full, Region::Centered] {
         let prefs = ViewPreferences {
             window: (960., 672.),
@@ -63,6 +64,7 @@ pub(super) fn compare_grids() {
             let capped = bounded.apply_world(&src, true);
             let grid = (capped.width() as usize, capped.height() as usize);
             target.pass(None, || {
+                bind_world_color(&copy, &capped, false);
                 draw_texture_ex(
                     &capped,
                     0.,
@@ -102,26 +104,22 @@ pub(super) fn compare_grids() {
                             .any(|j| effects::reference(&data, w, h, i, j, mode) == pixel)
                     })
                 };
-                assert!(
-                    reference(u, v, direct),
-                    "direct kernel mode {mode}, region {region:?}, ({x}, {y})"
-                );
+                if !reference(u, v, direct) {
+                    error!("direct kernel mode {}, region {:?}, ({}, {})", mode, region, x, y);
+                    panic!("direct world kernel reference");
+                }
                 let (a, b) = (
                     phase(x, drawing.0 as usize, grid.0),
                     phase(y, drawing.1 as usize, grid.1),
                 );
-                assert!(
-                    indices(a, grid.0).into_iter().any(|i| {
-                        indices(b, grid.1).into_iter().any(|j| {
-                            reference(
-                                phase(i, grid.0, ideal.0),
-                                phase(j, grid.1, ideal.1),
-                                bounded,
-                            )
-                        })
-                    }),
-                    "capped kernel mode {mode}, region {region:?}, ({x}, {y})"
-                );
+                if !indices(a, grid.0).into_iter().any(|i| {
+                    indices(b, grid.1).into_iter().any(|j| {
+                        reference(phase(i, grid.0, ideal.0), phase(j, grid.1, ideal.1), bounded)
+                    })
+                }) {
+                    error!("capped kernel mode {}, region {:?}, ({}, {})", mode, region, x, y);
+                    panic!("capped world kernel reference");
+                }
                 different += usize::from(direct != bounded);
             }
             total += direct_pixels.len() / 4;

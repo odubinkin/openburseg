@@ -429,6 +429,9 @@ pub(super) fn overlay_finish(
         radar(&mut world.rgba, view, size, steps);
     }
     display(&mut world);
+    if scene.sprites().placement_mode {
+        return world.rgba;
+    }
     for (index, item) in scene.sprites().pieces().iter().enumerate().rev() {
         if item.id == DescriptorId::Ui(UiRole::Cursor) {
             let point = (

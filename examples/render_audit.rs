@@ -126,8 +126,15 @@ fn fault_location() {
 ///
 /// Returns a single-sample graphics configuration.
 fn config() -> Conf {
+    let title = "Synthetic render audit";
+    #[cfg(not(target_arch = "wasm32"))]
+    let title = if std::env::args().nth(1).as_deref() == Some("--wheel-device") {
+        "OpenBurseg wheel check"
+    } else {
+        title
+    };
     Conf {
-        window_title: "Synthetic render audit".into(),
+        window_title: title.into(),
         window_width: 960,
         window_height: 672,
         sample_count: 1,
@@ -138,6 +145,11 @@ fn config() -> Conf {
 /// Check the actual offscreen transfer before measuring presentation.
 #[macroquad::main(config)]
 async fn main() {
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::args().nth(1).as_deref() == Some("--wheel-device") {
+        zoom_audit::device_events(&openburseg::authored_host_assets(), false).await;
+        return;
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if std::env::args().nth(1).as_deref() == Some("--local-pack") {
         local_comparison().await;
@@ -161,6 +173,8 @@ async fn main() {
     kernels::compare_grids();
     let start = get_time();
     let assets = openburseg::authored_host_assets();
+    #[cfg(target_arch = "wasm32")]
+    assert!(zoom_audit::device_events(&assets, true).await, "browser wheel delivery or visible reversal");
     composition::run(&assets);
     let (w, h) = (WIDTH as f32, HEIGHT as f32);
     let texture = Texture2D::from_rgba8(WIDTH as u16, HEIGHT as u16, &vec![0; WIDTH * HEIGHT * 4]);
@@ -267,6 +281,7 @@ async fn main() {
     drop(camera);
     drop(target);
     zoom_audit::report(&assets);
+    qualification::recover_during_zoom(&assets);
     workloads::verify_rebuilds(&assets).await;
     for mode in ["software", "native", "extended"] {
         let mut candidate = if mode != "software" {
@@ -825,26 +840,48 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
     info!("audit bounded Extended Scale3x passed");
 }
 
-/// Check the rendered footprint in isolation from HUD glyphs and terrain.
+/// Check the authored footprint in the world pass at its published cell.
 fn placement_audit() {
-    let output = device::Surface::new((160, 160)).unwrap();
-    let mut last: Option<(bool, Vec<u8>)> = None;
+    use openburseg::presentation::live::projection::UiRole;
+    let mut last = None;
     let mut count = 0;
     let mut gpu = None;
     openburseg::presentation::live::placement_observations(|assets, frames, view, valid| {
         let device = gpu.get_or_insert_with(|| battle::Battle::new(assets).unwrap());
-        device.configure(Some(view)).unwrap();
-        device.render(assets, &frames.scene(0).unwrap()).unwrap();
-        output.pass(None, || device.overlay(Some(vec2(8., 8.))));
-        let image = output.target.texture.get_texture_data();
-        assert!(
-            image.bytes.chunks_exact(4).any(|p| p[3] != 0),
-            "missing preview {count}"
-        );
-        if let Some((previous, pixels)) = last.take() {
-            assert_eq!(previous == valid, image.bytes == pixels, "preview {count}");
+        let scene = frames.scene(0).unwrap();
+        let cell = scene.sprites().placement.unwrap();
+        let crop = view.capture();
+        device.configure_display(
+            Some(view),
+            filter::Settings { linear: true, ..Default::default() },
+        ).unwrap();
+        device.render(assets, &scene).unwrap();
+        let image = device.color.target.texture.get_texture_data();
+        let expected = scene.world_reference_crop(assets, crop).unwrap().raster;
+        let background = scene.audit_without_role(UiRole::Cursor)
+            .world_reference_crop(assets, crop).unwrap().raster;
+        assert_eq!((image.width, image.height), (expected.width, expected.height));
+
+        let width = usize::from(image.width);
+        let mut preview = Vec::new();
+        for (i, (actual, (expected, ground))) in image.bytes.chunks_exact(4).zip(
+            expected.rgba.chunks_exact(4).zip(background.rgba.chunks_exact(4)),
+        ).enumerate() {
+            let (x, y) = (i % width, i / width);
+            assert!(actual == expected, "placement observation {count}, coordinate ({x}, {y})");
+            if actual != ground {
+                preview.push((
+                    x as i32 + crop.start.0 - i32::from(cell.x) * 32,
+                    y as i32 + crop.start.1 - i32::from(cell.y) * 32,
+                    <[u8; 4]>::try_from(actual).unwrap(),
+                ));
+            }
         }
-        last = Some((valid, image.bytes));
+        assert!(!preview.is_empty(), "missing preview {count}");
+        if let Some((previous, pixels)) = last.take() {
+            assert_eq!(previous == valid, preview == pixels, "preview {count}");
+        }
+        last = Some((valid, preview));
         count += 1;
         if count % 4 == 0 {
             last = None;

@@ -88,4 +88,20 @@ fn pause_persists_preferences_across_loads_without_writing_for_actions() {
     );
     assert!(!host.simulation.world().radar_enabled);
     assert_eq!(fs::read_to_string(&path).unwrap(), marked);
+
+    host.pause_menu = PauseMenu::open(&host.assets, &mut host.simulation, 0);
+    let persisted = host.settings.graphics(Graphics::default());
+    host.pause_menu.as_mut().unwrap().graphics = persisted;
+    press(&mut host, 7, &[KeyCode::Enter]);
+    press(&mut host, 1, &[KeyCode::Enter]);
+    for (row, times) in [(4, 2), (5, 2)] {
+        for _ in 0..times {
+            press(&mut host, row, &[KeyCode::Right]);
+        }
+    }
+    let reloaded = settings::Settings::read(Some(path)).graphics(Graphics::default());
+    assert!(reloaded.extended);
+    assert_eq!((reloaded.pixel_filter, reloaded.display_effect, reloaded.effect), (2, 2, 1));
+    assert_eq!((reloaded.ui, reloaded.linear, reloaded.zoom), (105, true, 100));
+
 }

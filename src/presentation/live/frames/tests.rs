@@ -625,7 +625,6 @@ fn frigate_raster_uses_the_image_bank_saved_with_the_sprite_snapshot() {
         placement_mode: false,
         relative_cursor: None,
         capture: None,
-        coverage_view: None,
         tick: 12,
         camera,
         pieces: vec![FramePiece {

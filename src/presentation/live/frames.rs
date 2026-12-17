@@ -69,7 +69,7 @@ impl FramePiece {
 }
 
 /// The sprite frame snapshot used by the frames module.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpriteFrameSnapshot {
     /// The logical tick at which to perform the operation.
     pub tick: u32,
@@ -85,8 +85,6 @@ pub struct SpriteFrameSnapshot {
     pub relative_cursor: Option<Point>,
     /// World geometry retained for Extended, including Classic recovery.
     capture: Option<super::view::Capture>,
-    /// Window geometry and exact magnification supplied to preparation.
-    coverage_view: Option<super::view::ViewPreferences>,
     /// The pieces stored for this sprite frame snapshot.
     pieces: Vec<FramePiece>,
     /// The cursor banks associated with this sprite frame snapshot, when present.
@@ -96,6 +94,13 @@ pub struct SpriteFrameSnapshot {
     /// The shared sprite images stored for this sprite frame snapshot.
     shared_sprite_images: SharedSpriteImages,
 }
+/// Capture preferences travel with the prepared geometry until publication.
+#[derive(Debug, Clone, PartialEq)]
+struct PreparedFrame {
+    sprites: Arc<SpriteFrameSnapshot>,
+    coverage_view: Option<super::view::ViewPreferences>,
+}
+
 /// The published frame used by the frames module.
 #[derive(Debug, Clone, PartialEq)]
 struct PublishedFrame {
@@ -103,6 +108,7 @@ struct PublishedFrame {
     sprites: Arc<SpriteFrameSnapshot>,
     /// The terrain stored for this published frame.
     terrain: TerrainSnapshot,
+    coverage_view: Option<super::view::ViewPreferences>,
 }
 
 /// Tracks the host's most recently rasterized battlefield publication.
@@ -150,7 +156,7 @@ pub struct MissionFrames {
     /// The history stored for this mission frames.
     history: SpriteTimeline,
     /// The prepared associated with this mission frames, when present.
-    prepared: Option<Arc<SpriteFrameSnapshot>>,
+    prepared: Option<PreparedFrame>,
     /// The published associated with this mission frames, when present.
     published: Option<Arc<PublishedFrame>>,
     /// The cursor state stored for this mission frames.
@@ -382,7 +388,7 @@ impl MissionFrames {
     ///
     /// Returns the prepared if it is available.
     pub fn prepared(&self) -> Option<&SpriteFrameSnapshot> {
-        self.prepared.as_deref()
+        self.prepared.as_ref().map(|frame| frame.sprites.as_ref())
     }
 
     /// Obtain the published for the mission frames.
@@ -449,10 +455,10 @@ impl MissionFrames {
     /// - `credits` The current credit amount.
     /// - `observed` Whether observed applies to this operation.
     fn publish_snapshot(&mut self, assets: &GameAssets, world: &World, credits: u32, observed: bool) {
-        self.published = self.prepared.as_ref().map(|sprites| {
+        self.published = self.prepared.as_ref().map(|prepared| {
             #[cfg(feature = "test-support")]
-            let original = Arc::as_ptr(sprites);
-            let mut sprites = Arc::clone(sprites);
+            let original = Arc::as_ptr(&prepared.sprites);
+            let mut sprites = Arc::clone(&prepared.sprites);
             if sprites.cursor_banks.is_some() && sprites.cursor_banks != Some(self.cursor_state.banks()) {
                 Arc::make_mut(&mut sprites).cursor_banks = Some(self.cursor_state.banks());
             }
@@ -526,7 +532,7 @@ impl MissionFrames {
                     work.copied_bytes += sprites.pieces.len() * std::mem::size_of::<FramePiece>();
                 });
             }
-            Arc::new(PublishedFrame { terrain, sprites })
+            Arc::new(PublishedFrame { terrain, sprites, coverage_view: prepared.coverage_view })
         });
     }
 
@@ -765,14 +771,16 @@ impl MissionFrames {
         });
         let shared_sprite_images = world.map.shared_sprite_images();
         self.history.commit_order(tick, pass, order);
-        self.prepared = Some(Arc::new(SpriteFrameSnapshot {
-            tick, camera, region: world.map.region, placement, pieces, capture,
+        self.prepared = Some(PreparedFrame {
             coverage_view: self.view_request,
-            placement_mode: ceremony.is_none() && control.ready_placement(world).is_some(),
-            relative_cursor: relative.then_some((camera.x + cursor.0, camera.y + cursor.1)),
-            cursor_banks: self.cursor_request.map(|_| self.cursor_state.banks()),
-            frigate_variant, shared_sprite_images,
-        }));
+            sprites: Arc::new(SpriteFrameSnapshot {
+                tick, camera, region: world.map.region, placement, pieces, capture,
+                placement_mode: ceremony.is_none() && control.ready_placement(world).is_some(),
+                relative_cursor: relative.then_some((camera.x + cursor.0, camera.y + cursor.1)),
+                cursor_banks: self.cursor_request.map(|_| self.cursor_state.banks()),
+                frigate_variant, shared_sprite_images,
+            }),
+        });
     }
 
     /// Initial mission entry or return from a modal has no previous native
@@ -853,6 +861,7 @@ impl MissionFrames {
         let capture = self.capture(camera, world.map.region);
         self.published = Some(Arc::new(PublishedFrame {
             terrain: TerrainSnapshot::capture_view(assets, world, camera, capture),
+            coverage_view: self.view_request,
             sprites: Arc::new(SpriteFrameSnapshot {
                 tick,
                 camera,
@@ -861,7 +870,6 @@ impl MissionFrames {
                 placement_mode: false,
                 relative_cursor: None,
                 capture,
-                coverage_view: self.view_request,
                 pieces: Vec::new(),
                 cursor_banks: None,
                 frigate_variant: None,

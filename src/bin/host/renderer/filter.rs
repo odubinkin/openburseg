@@ -19,6 +19,18 @@ pub struct Settings {
     /// Last failure visible in the display menu.
     pub warning: Option<&'static str>,
 }
+impl From<openburseg::pause::Graphics> for Settings {
+    fn from(graphics: openburseg::pause::Graphics) -> Self {
+        Self {
+            linear: graphics.linear,
+            mode: graphics.effect,
+            pixel_filter: graphics.pixel_filter,
+            display_effect: graphics.display_effect,
+            warning: graphics.warning,
+        }
+    }
+}
+
 thread_local! {
     /// Sole host display on this thread, independent of all simulation state.
     pub static SETTINGS:Cell<Settings>=Cell::new(Settings::default());

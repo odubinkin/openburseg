@@ -34,6 +34,11 @@ impl WheelInput {
     }
 }
 
+fn same_window(view: View, window: (f64, f64), dpi: f64) -> bool {
+    let seen = view.hud().window;
+    view.dpi == dpi && (seen.0 - window.0).abs() <= 1e-7 && (seen.1 - window.1).abs() <= 1e-7
+}
+
 /// Choose a complete scene and projection without advancing the mission clock.
 pub fn complete_observation(
     scene: Scene,
@@ -55,19 +60,15 @@ pub fn complete_observation(
 
     // A resize may use an older complete pair until preparation catches up.
     // A different region or asset generation can never reuse that pair.
-    let previous = previous.filter(|(last, view)| {
-        last.generation == scene.generation
-            && view.is_some_and(|view| view.region == sprites.region)
+    let previous = previous.filter(|(last, _)| {
+        last.generation == scene.generation && last.sprites().region == sprites.region
     });
     let compatible = previous.filter(|(_, view)| {
-        let view = view.unwrap();
-        let window = view.hud().window;
-        view.dpi == requested.dpi
-            && (window.0 - requested.window.0).abs() <= 1e-7
-            && (window.1 - requested.window.1).abs() <= 1e-7
+        view.is_some_and(|view| same_window(view, requested.window, requested.dpi))
     });
-    if previous.is_some() && compatible.is_none() {
-        return previous.map(|(last, view)| (last.clone(), view));
+    let hold = || previous.map(|(last, view)| (last.clone(), view));
+    if previous.is_some_and(|(_, view)| view.is_some()) && compatible.is_none() {
+        return hold();
     }
 
     let target = requested.project(sprites.camera, sprites.region)?;
@@ -90,7 +91,7 @@ pub fn complete_observation(
         })
         .and_then(|cover| project(cover.mode));
     let Some((last, Some(previous_view))) = compatible else {
-        return covered.map(|view| (scene, Some(view)));
+        return covered.map(|view| (scene, Some(view))).or_else(hold);
     };
 
     // A newly prepared outward step can still be behind the newest wheel
@@ -114,6 +115,7 @@ pub fn projection(
     window: (f64, f64),
     dpi: f64,
     region: Region,
+    displayed: Option<View>,
 ) -> Option<ViewPreferences> {
     let classic = View::classic(window, dpi, false)?;
     let fit = View::map_fit(window, region).min(classic.scale);
@@ -133,6 +135,20 @@ pub fn projection(
     if !display.native || !display.extended {
         *input = WheelInput::default();
         return None;
+    }
+    // An inward reversal starts from the step the player actually saw.
+    // An unfinished outward publication must not move the picture afterward.
+    if delta.is_finite() && delta > 0. && input.direction < 0 {
+        if let Some(view) =
+            displayed.filter(|&view| view.region == region && same_window(view, window, dpi))
+        {
+            let visible = if (view.scale - fit).abs() <= 1e-7 {
+                display.minimum_zoom
+            } else {
+                (100. * view.scale / classic.scale).round() as u8
+            };
+            display.zoom = display.zoom.max(visible);
+        }
     }
     let steps = input.update(delta);
     display.zoom = display

@@ -27,14 +27,28 @@ const wasm = path.join(root, "target/cargo/wasm32-unknown-unknown/release/exampl
           return route.abort();
       }
     });
+    async function wheel() {
+      await page.mouse.move(483, 354);
+      const frames = (count) => page.evaluate(async count => {
+        for (let n = 0; n < count; n++) await new Promise(requestAnimationFrame);
+      }, count);
+      for (const delta of [120, -120]) {
+        for (let n = 0; n < 10; n++) {
+          await page.mouse.wheel(0, delta);
+          await frames(2);
+        }
+        await frames(5);
+      }
+    }
     const done = new Promise((resolve, reject) => {
       page.on("pageerror", reject);
       page.on("console", msg => {
         console.log(msg.text());
+        if (msg.text().includes("audit wheel device ready browser=true")) wheel().catch(reject);
         if (msg.text().includes("audit complete")) resolve();
         if (msg.type() === "error") reject(Error(msg.text()));
       });
-      setTimeout(() => reject(Error("No audit completion")), 240000).unref();
+      setTimeout(() => reject(Error("No audit completion")), 360000).unref();
     });
     await Promise.all([page.goto(origin), done]);
     console.log("WebGL", await page.evaluate(() => {

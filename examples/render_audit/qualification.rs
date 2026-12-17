@@ -3,12 +3,13 @@ use super::{
     battle::Battle,
     device::{self, Atlas, Surface},
     filter,
+    zoom_audit::Wheel,
 };
 use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
     battlefield::{color_rgb, TileRef},
-    mission::House,
+    mission::{House, Region},
     presentation::live::{
         navigation::Navigation,
         scene::Tile,
@@ -137,7 +138,7 @@ fn samples(
     (checked, ties)
 }
 
-/// Exercise the two zoom endpoints, an intermediate view and both HUD limits.
+/// Exercise both zoom endpoints and an intermediate view across UI scales.
 /// - `assets` Authored battle resources and requested playable region at stage one.
 pub(super) async fn windows(assets: &GameAssets) {
     let bits = subpixel_bits();
@@ -168,6 +169,8 @@ pub(super) async fn windows(assets: &GameAssets) {
     let mut gpu = Battle::new(assets).unwrap();
     let mut count = 0;
     let mut ties = 0;
+    let mut radar_left = 0;
+    let mut radar_right = 0;
     for (window, dpi) in WINDOWS {
         let classic = View::classic(window, dpi, false).unwrap();
         let half = (classic.scale + View::map_fit(window, region)) * 0.5 * dpi;
@@ -178,10 +181,10 @@ pub(super) async fn windows(assets: &GameAssets) {
             integer: false,
             ui: 0.5,
         };
-        for (zoom, ui) in [(0., 0.5), (half, 1.15), (100., 1.5)] {
+        for (zoom, ui) in [(0., 0.5), (half, 1.), (half, 1.15), (100., 1.5)] {
             let view = ViewPreferences {
                 mode: Mode::Extended(zoom),
-                ui,
+                ui: classic.scale * dpi * ui,
                 ..out
             }
             .project(camera, region)
@@ -194,7 +197,15 @@ pub(super) async fn windows(assets: &GameAssets) {
                 _ => (minimum + classic.scale) * 0.5,
             };
             assert!((view.scale - expected_scale).abs() < 1e-9);
-            assert_eq!(view.ui * dpi, ui);
+            assert!((view.ui - classic.scale * ui).abs() < 1e-9);
+            let radar = view.hud().place(openburseg::presentation::live::projection::UiRole::Radar, (240, 144));
+            if window.1 < 208. * view.ui {
+                assert!((radar.0 - 16. * view.ui).abs() < 1e-8);
+                radar_left += 1;
+            } else {
+                assert!((radar.0 - (window.0 - 80. * view.ui)).abs() < 1e-8);
+                radar_right += 1;
+            }
             assert!(view
                 .radar_outline(scene.sprites().radar_visible())
                 .is_some());
@@ -241,7 +252,73 @@ pub(super) async fn windows(assets: &GameAssets) {
         "retained recovery after releasing native targets"
     );
     assert!(scene.same(&frames.scene(1).unwrap()));
-    info!("audit windows region={region:?} configurations={} drawable_samples={count} boundary_samples={ties} subpixel_bits={bits} linear_grids={} retained_recovery=1", 3 * WINDOWS.len(), WINDOWS.len());
+    assert!(radar_left > 0 && radar_right > 0);
+    info!("audit windows region={region:?} configurations={} drawable_samples={count} boundary_samples={ties} subpixel_bits={bits} radar_left={radar_left} radar_right={radar_right} linear_grids={} retained_recovery=1", 4 * WINDOWS.len(), WINDOWS.len());
+}
+
+/// Exercise optional faults and recover a moving, partially faded publication.
+pub(super) fn recover_during_zoom(assets: &GameAssets) {
+    let original_budget = device::remaining_backing();
+    let mut checks = 0;
+    for region in [Region::Full, Region::Centered] {
+        let mut wheel = Wheel::new(assets, region, 100);
+        let (initial, first_view) = wheel.step(assets, 0., 1, 0);
+        let (scene, view) = wheel.step(assets, -1., 2, 40);
+        assert!(!scene.same(&initial) && view.scale < first_view.scale);
+        let fade = 3;
+        let plain = filter::Settings::default();
+        let sharp = filter::Settings { pixel_filter: 3, ..plain };
+        let display = filter::Settings { display_effect: 2, ..plain };
+        let mut native = Battle::new(assets).unwrap();
+        native.configure_display(Some(first_view), sharp).unwrap();
+        native.render_faded(assets, &initial, fade - 1).unwrap();
+
+        device::FAIL.set(Some("allocation failed"));
+        assert!(matches!(native.configure_display(Some(view), sharp), Err("allocation failed")));
+        native.configure_display(Some(view), sharp).unwrap();
+        native.render_faded(assets, &scene, fade).unwrap();
+        checks += 1;
+
+        let mut chain = filter::Chain::default();
+        filter::SETTINGS.set(sharp);
+        let world = &native.color.target.texture;
+        device::FAIL.set(Some("shader unavailable"));
+        assert_eq!(chain.apply_world_for(world, true, view), *world);
+        assert!(filter::SETTINGS.get().warning.is_some());
+        assert_eq!(chain.apply_world_for(world, true, view), *world, "failed filter retried without a change");
+        checks += 1;
+
+        let target = Surface::new(view.extent()).unwrap();
+        let window = vec2(view.hud().window.0 as f32, view.hud().window.1 as f32);
+        filter::SETTINGS.set(plain);
+        native.configure_display(Some(view), plain).unwrap();
+        native.render_faded(assets, &scene, fade).unwrap();
+        let world = native.color.target.texture.clone();
+        target.pass(None, || native.compose(&world, None, window, 1.));
+        let expected = target.target.texture.get_texture_data();
+        let previous_limit = device::audit_texture_limit(Some(512));
+        filter::SETTINGS.set(display);
+        native.configure_display(Some(view), display).unwrap();
+        target.pass(None, || native.compose(&world, None, window, 1.));
+        assert!(target.target.texture.get_texture_data().bytes == expected.bytes);
+        assert!(filter::SETTINGS.get().warning.is_some());
+        device::audit_texture_limit(previous_limit);
+        checks += 1;
+
+        filter::SETTINGS.set(plain);
+        native.configure(None).unwrap();
+        native.render_faded(assets, &scene, fade).unwrap();
+        let classic = native.color.target.texture.get_texture_data();
+        device::FAIL.set(Some("context lost"));
+        assert!(matches!(native.render_faded(assets, &scene, fade), Err("context lost")));
+        drop(native);
+        let recovered = BattlefieldPaint::default().paint_faded(assets, &scene, false, fade).unwrap().unwrap();
+        assert!(recovered.rgba == classic.bytes, "same scene and palette step after native recovery");
+        checks += 1;
+    }
+    filter::SETTINGS.set(Default::default());
+    assert_eq!(device::remaining_backing(), original_budget, "recovery released all temporary targets");
+    info!("audit zoom and fade recovery regions=2 checked_faults={}", checks);
 }
 
 /// Fill the fixed atlas past capacity while one live handle stays referenced.

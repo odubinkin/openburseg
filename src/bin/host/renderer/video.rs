@@ -34,12 +34,6 @@ impl Renderer {
         if !self.display.extended {
             self.preferences = None;
         }
-        SETTINGS.set(Settings {
-            linear: next.linear,
-            mode: next.effect,
-            pixel_filter: next.pixel_filter,
-            display_effect: next.display_effect,
-            warning: next.warning,
-        });
+        SETTINGS.set(Settings::from(next));
     }
 }

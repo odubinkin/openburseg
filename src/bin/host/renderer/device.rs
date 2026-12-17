@@ -94,6 +94,11 @@ thread_local! {
     static TEXTURE_LIMIT: Cell<Option<u32>> = const { Cell::new(None) };
 }
 
+#[cfg(feature = "test-support")]
+pub(super) fn audit_texture_limit(limit: Option<u32>) -> Option<u32> {
+    TEXTURE_LIMIT.replace(limit)
+}
+
 /// Returns the device side limit capped at the renderer's supported extent.
 pub(super) fn texture_limit() -> u32 {
     TEXTURE_LIMIT.with(|cached| {
@@ -219,6 +224,10 @@ impl Surface {
         surface.pass(None, || {});
         Ok(surface)
     }
+    pub fn size(&self) -> (u32, u32) {
+        (self.target.texture.width() as u32, self.target.texture.height() as u32)
+    }
+
     /// Apply the same projection to indexed world layers.
     ///
     /// - `center` Center relative to the logical camera.
@@ -324,6 +333,44 @@ void main(){
  if(ink<0.5) discard;
  gl_FragColor=vec4((flags.r*16.0+ink)/255.0,flags.g,1.,1.);
 }"#;
+
+/// Sample resolved color with enough coordinate precision for a 4096-pixel grid.
+pub(super) const COPY_COLOR: &str = r#"#version 100
+precision highp float;
+varying highp vec2 uv;
+uniform sampler2D Texture;
+void main(){gl_FragColor=texture2D(Texture,uv);}
+"#;
+
+/// Snap Nearest to the intended texel center before the device sampler.
+pub(super) fn world_color() -> Result<Material, &'static str> {
+    use macroquad::miniquad::{UniformDesc, UniformType};
+    shader_with_uniforms(WORLD_COLOR, &[], vec![
+        UniformDesc::new("SourceSize", UniformType::Float2),
+        UniformDesc::new("Nearest", UniformType::Float1),
+    ])
+}
+
+pub(super) fn bind_world_color(program: &Material, source: &Texture2D, linear: bool) {
+    program.set_uniform("SourceSize", vec2(source.width(), source.height()));
+    program.set_uniform("Nearest", if linear { 0_f32 } else { 1_f32 });
+    gl_use_material(program);
+}
+
+const WORLD_COLOR: &str = r#"#version 100
+precision highp float;
+varying highp vec2 uv;
+uniform sampler2D Texture;
+uniform vec2 SourceSize;
+uniform float Nearest;
+void main(){
+ vec2 point=uv;
+ if(Nearest>0.5) {
+   point=(clamp(floor(uv*SourceSize),vec2(0.),SourceSize-1.)+0.5)/SourceSize;
+ }
+ gl_FragColor=texture2D(Texture,point);
+}
+"#;
 
 /// Resolve first-opaque sprite priority before fetching the final palette color.
 pub const RESOLVE: &str = r#"#version 100

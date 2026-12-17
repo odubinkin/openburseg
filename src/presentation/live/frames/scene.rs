@@ -80,7 +80,7 @@ impl Scene {
 
     /// Returns the exact projection supplied to prepare this publication.
     pub fn coverage_view(&self) -> Option<super::super::view::ViewPreferences> {
-        self.sprites().coverage_view
+        self.frame.coverage_view
     }
 
     /// Force an omitted role on the device path to test the audit's detection.
@@ -108,6 +108,22 @@ impl Scene {
             position,
             graphic: Some(PieceGraphic::Private(Arc::new(chunk))),
         }));
+        Self { frame: Arc::new(frame), generation: self.generation }
+    }
+
+    /// Anchor the synthetic cursor shape as a published placement footprint.
+    #[cfg(feature = "test-support")]
+    pub fn audit_placement(&self, cell: Cell) -> Self {
+        let mut frame = (*self.frame).clone();
+        let sprites = Arc::make_mut(&mut frame.sprites);
+        sprites.placement_mode = true;
+        sprites.placement = Some(cell);
+        for item in sprites.pieces.iter_mut().filter(|item| item.id == DescriptorId::Ui(UiRole::Cursor)) {
+            item.position = (
+                i32::from(cell.x) * 32 - sprites.camera.x,
+                i32::from(cell.y) * 32 - sprites.camera.y,
+            );
+        }
         Self { frame: Arc::new(frame), generation: self.generation }
     }
 
@@ -193,7 +209,12 @@ impl Scene {
     ) -> Result<WorldReference> {
         let sprites = self.sprites();
         let pieces = sprites.pieces.iter().filter(|item| {
-            !matches!(item.id, DescriptorId::Ui(role) if role != UiRole::Selection)
+            match item.id {
+                DescriptorId::Ui(UiRole::Selection) => true,
+                DescriptorId::Ui(UiRole::Cursor) => sprites.world_placement_visible(),
+                DescriptorId::Ui(_) => false,
+                _ => true,
+            }
         });
         let mut painter = super::super::render::terrain_snapshot_crop(
             assets, self.terrain(), crop, Vec::new(),

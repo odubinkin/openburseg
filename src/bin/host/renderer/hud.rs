@@ -1,6 +1,6 @@
 //! Bounded transparent HUD surfaces in authored pixel coordinates.
 use super::{
-    device::{shader_with_pipeline, Atlas, Region, Surface},
+    device::{shader_with_pipeline, Atlas, Region, Surface, COPY_COLOR},
     filter::{extent, Kernel, Settings, SETTINGS},
 };
 use macroquad::{
@@ -287,7 +287,7 @@ impl Hud {
                 BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
             );
             self.over = Some(shader_with_pipeline(
-                PREMULTIPLIED,
+                COPY_COLOR,
                 &[],
                 Vec::new(),
                 PipelineParams {
@@ -361,10 +361,3 @@ impl Hud {
         !self.groups.is_empty()
     }
 }
-
-const PREMULTIPLIED: &str = r#"#version 100
-precision highp float;
-varying highp vec2 uv;
-uniform sampler2D Texture;
-void main(){gl_FragColor=texture2D(Texture,uv);}
-"#;

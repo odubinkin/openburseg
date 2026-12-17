@@ -62,6 +62,9 @@ pub(super) struct Renderer {
     pub(super) preferences: Option<openburseg::presentation::live::view::ViewPreferences>,
     /// The pinned publication seen by the user.
     pub(super) presented: Option<Scene>,
+    /// Last displayed palette step of that publication.
+    #[cfg(not(test))]
+    presented_steps: u8,
     /// Last Classic window fit, including the letterbox seen by the player.
     #[cfg(not(test))]
     pub(super) classic_fit: Option<super::FrameView>,
@@ -130,6 +133,7 @@ impl Renderer {
             self.cursor = None;
             self.preferences = None;
             self.wheel = WheelInput::default();
+            self.presented_steps = 0;
             self.filter = Default::default();
         }
     }
@@ -155,6 +159,7 @@ impl Renderer {
             (screen_width().into(), screen_height().into()),
             screen_dpi_scale().into(),
             region,
+            self.view,
         );
     }
 
@@ -173,7 +178,7 @@ impl Renderer {
         let zoom_out = is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract);
         let keyboard_step = i8::from(zoom_in) - i8::from(zoom_out);
         let delta = if keyboard_step != 0 {
-            self.wheel = WheelInput::default();
+            self.wheel.remainder = 0.;
             f32::from(keyboard_step)
         } else {
             mouse_wheel().1
@@ -276,16 +281,24 @@ impl super::Host {
             None => self.sprite_frames.scene(self.renderer.generation)?,
         };
         #[cfg(not(test))]
-        let scene = if self.renderer.backend == Backend::Macroquad {
+        let (scene, steps) = if self.renderer.backend == Backend::Macroquad {
             let previous = self.renderer.presented.as_ref().map(|last| (last, self.renderer.view));
-            let Some((scene, view)) = complete_observation(scene, self.renderer.preferences, previous, self.renderer.wheel.direction) else {
+            let latest = (source == BattlefieldSource::Published).then(|| scene.clone());
+            let Some((shown, view)) = complete_observation(scene, self.renderer.preferences, previous, self.renderer.wheel.direction) else {
                 macroquad::prelude::clear_background(macroquad::prelude::BLACK);
                 return Ok(false);
             };
+            let steps = if latest.is_some_and(|latest| !shown.same(&latest)) {
+                self.renderer.presented_steps
+            } else {
+                steps
+            };
+            let scene = shown;
             match self.renderer.native(&self.assets, &scene, view, steps) {
                 Ok(color) => {
                     self.renderer.view = view;
                     self.renderer.presented = Some(scene.clone());
+                    self.renderer.presented_steps = steps;
                     let sprites = scene.sprites();
                     let cursor_visible = if let Some(project) = view {
                         let cursor = if source == BattlefieldSource::Playing
@@ -312,11 +325,11 @@ impl super::Host {
                     eprintln!("OpenBurseg: switching to Software Classic ({reason})");
                     recover(reason);
                     self.renderer.synchronize();
-                    scene
+                    (scene, steps)
                 }
             }
         } else {
-            scene
+            (scene, steps)
         };
         let raster = self.renderer.software.paint_faded(&self.assets, &scene, texture_current, steps)?;
         if let Some(raster) = raster {
@@ -331,6 +344,7 @@ impl super::Host {
         {
             self.renderer.view = None;
             self.renderer.classic_fit = Some(frame);
+            self.renderer.presented_steps = steps;
         }
         self.last_palette = self.assets.battlefield.atlas.palette;
         if source == BattlefieldSource::Playing {
@@ -364,7 +378,7 @@ fn adaptive_world_and_hud_scales() {
         ] {
             let classic = View::classic(window, dpi, false).unwrap();
             let mut project = |d: &mut Graphics, delta| {
-                projection(d, &mut pending, delta, window, dpi, region).unwrap()
+                projection(d, &mut pending, delta, window, dpi, region, None).unwrap()
                     .project(camera, region).unwrap()
             };
             let initial = project(&mut display, 120.);
@@ -416,6 +430,11 @@ fn a_resize_holds_the_previous_complete_projection_until_publication() {
         window: (512., 352.), dpi: 1., mode: Mode::Extended(1.4), integer: false, ui: 1.,
     };
     let wide = ViewPreferences { window: (960., 672.), mode: Mode::Extended(1.), ..narrow };
+    let mut classic = MissionFrames::default();
+    classic.seed_battlefield(&assets, &world, camera, &control, &nav, 0, 0);
+    let classic = classic.scene(1).unwrap();
+    let shown = complete_observation(classic.clone(), Some(wide), Some((&classic, None)), 0).unwrap();
+    assert!(shown.0.same(&classic) && shown.1.is_none(), "hold Classic during unsupported mode switch");
     frames.request_view(Some(narrow));
     frames.seed_battlefield(&assets, &world, camera, &control, &nav, 0, 0);
     let first = frames.scene(1).unwrap();
@@ -436,6 +455,10 @@ fn a_resize_holds_the_previous_complete_projection_until_publication() {
     let next = shown.1.unwrap();
     assert_eq!(next, wide.project(moved, world.map.region).unwrap());
     assert!(shown.0.same(&second) && shown.0.supports(next));
+    let p = super::FrameView::from_window(960., 672., 256., 176.);
+    let sampled = p.extended_cell(held.1.unwrap());
+    assert_eq!(sampled, view.cell((256., 176.)));
+    assert!(sampled.is_some() && sampled != p.extended_cell(next));
     assert!(!second.supports(wide.project(moved, Region::Centered).unwrap()));
 
     let mut restored = frames.reload_mission();

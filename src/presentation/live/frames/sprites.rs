@@ -20,6 +20,11 @@ impl SpriteFrameSnapshot {
             .any(|p| p.id == DescriptorId::Ui(UiRole::Radar))
     }
 
+    /// Whether the placement footprint has a world anchor in this publication.
+    pub fn world_placement_visible(&self) -> bool {
+        self.placement_mode && (self.placement.is_some() || self.relative_cursor.is_some())
+    }
+
     /// The Classic outline on the logical HUD before window fit.
     ///
     /// Returns the procedural outline when the radar is visible.

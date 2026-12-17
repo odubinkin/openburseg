@@ -73,8 +73,7 @@ impl Host {
                     self.pending_radar = Some(target);
                     self.pending_mouse = None;
                 }
-                let cell = sample.window_mouse.filter(|_| sample.mouse_inside)
-                    .and_then(|p| self.renderer.view?.cell((p.x.into(), p.y.into())));
+                let cell = self.renderer.view.and_then(|displayed| sample.extended_cell(displayed));
                 self.sprite_frames.request_pointer(cell);
             }
             sample

@@ -80,7 +80,7 @@ impl Wheel {
             ..Default::default()
         };
         let mut input = WheelInput::default();
-        let prefs = projection(&mut graphics, &mut input, 0., WINDOW, DPI, region).unwrap();
+        let prefs = projection(&mut graphics, &mut input, 0., WINDOW, DPI, region, None).unwrap();
         let coverage = coverage(prefs, graphics, region, lookahead);
         let mut frames = MissionFrames::default();
         frames.request_view(Some(coverage));
@@ -137,6 +137,7 @@ impl Wheel {
             WINDOW,
             DPI,
             region,
+            Some(self.shown.1),
         );
         let expanded = coverage(request.unwrap(), self.graphics, region, self.lookahead);
         self.frames.request_view(Some(expanded));
@@ -232,6 +233,7 @@ fn coverage(
             WINDOW,
             DPI,
             region,
+            None,
         )
         .unwrap()
     } else {
@@ -431,16 +433,25 @@ fn zoom_reversal_coalesces_with_pending_coverage() {
         let reverse = wheel.sample(&assets, 1., 0, 60).0;
         assert_eq!(
             (reverse.target, reverse.displayed, reverse.choice),
-            (92, 92, Choice::Target)
+            (96, 96, Choice::Target)
         );
         let inward = wheel.sample(&assets, 1., 0, 61).0;
-        assert_eq!((inward.target, inward.displayed), (96, 96));
+        assert_eq!((inward.target, inward.displayed), (100, 100));
 
-        // A direction change clears the accumulated fractional input.
-        assert_eq!(wheel.sample(&assets, -0.75, 0, 62).0.remainder, -0.75);
-        let fractional = wheel.sample(&assets, 0.5, 0, 63).0;
-        assert_eq!((fractional.remainder, fractional.target), (0.5, 96));
-        assert_eq!(wheel.sample(&assets, 0.5, 0, 64).0.displayed, 100);
+        // A fractional reversal cancels the pending outward step even if
+        // that wider publication arrives on the reversal refresh.
+        let mut wheel = Wheel::new(&assets, region, 100);
+        assert_eq!(wheel.sample(&assets, -1., 1, 80).0.displayed, 100);
+        assert_eq!(wheel.sample(&assets, -0.75, 0, 81).0.remainder, -0.75);
+        let fractional = wheel.sample(&assets, 0.5, 1, 100).0;
+        assert_eq!(
+            (
+                fractional.remainder,
+                fractional.target,
+                fractional.displayed
+            ),
+            (0.5, 100, 100)
+        );
     }
 }
 
@@ -460,4 +471,112 @@ fn zoom_reprojects_a_moving_observation_with_its_camera() {
         let (scene, wider) = wheel.step(&assets, 0., 1, 60);
         assert!(wider.scale < next.scale && scene.supports(wider));
     }
+}
+
+/// Observe actual Macroquad wheel events while presenting the authored mission.
+/// Browser events arrive through the canvas listener. The native entry is an
+/// interactive hardware check using the same accumulated input.
+pub(super) async fn device_events(assets: &GameAssets, browser: bool) -> bool {
+    use macroquad::prelude::*;
+    let mut wheel = Wheel::new(assets, Region::Full, 100);
+    wheel.world.hide_shroud = true;
+    let mut battle = super::battle::Battle::new(assets).unwrap();
+    let mut frames = vec![wheel.sample(assets, 0., 0, 0).0];
+    let start = get_time();
+    let deadline = if browser { 20. } else { 60. };
+    let needed = if browser { 8 } else { 1 };
+    let mut time_tick = 0;
+    let mut counts = [0; 2];
+    let mut reversal = None;
+    let mut before_reversal = 100;
+    let mut outbound = false;
+    let mut inbound = false;
+    let mut latest_input = 0;
+    let mut complete = false;
+    if !browser {
+        prevent_quit();
+    }
+    info!("audit wheel device ready browser={}", browser);
+    while get_time() - start < deadline && !is_key_pressed(KeyCode::Escape) && !is_quit_requested()
+    {
+        let delta = mouse_wheel().1;
+        let ms = ((get_time() - start) * 1000.) as u32;
+        let ticks = ms / 20 - time_tick;
+        time_tick += ticks;
+        if delta < 0. {
+            counts[0] += 1;
+            latest_input = ms;
+        } else if delta > 0. {
+            if outbound && reversal.is_none() {
+                reversal = Some(frames.len());
+                before_reversal = frames.last().unwrap().displayed;
+            }
+            counts[1] += 1;
+            latest_input = ms;
+        }
+        let (sample, (scene, view)) = wheel.sample(assets, delta, ticks, ms);
+        if !outbound && sample.displayed < 100 {
+            outbound = true;
+            info!("audit wheel visible outward scale={}", sample.displayed);
+        }
+        if !inbound && reversal.is_some() && sample.displayed > before_reversal {
+            inbound = true;
+            info!("audit wheel visible inward scale={}", sample.displayed);
+        }
+        battle.configure(Some(view)).unwrap();
+        battle.render(assets, &scene).unwrap();
+        let color = battle.color.target.texture.clone();
+        battle.compose(
+            &color,
+            None,
+            vec2(screen_width(), screen_height()),
+            screen_dpi_scale(),
+        );
+        if !browser {
+            let instruction = if inbound {
+                "INWARD ZOOM REGISTERED"
+            } else if outbound {
+                "OUTWARD ZOOM REGISTERED. NOW SCROLL IN."
+            } else {
+                "SCROLL UNTIL THE DISPLAYED PERCENTAGE DECREASES"
+            };
+            draw_text(instruction, 12., 25., 22., WHITE);
+            draw_text(
+                &format!(
+                    "DISPLAYED {}%   REQUESTED {}%",
+                    sample.displayed, sample.target
+                ),
+                12.,
+                50.,
+                20.,
+                WHITE,
+            );
+        }
+        frames.push(sample);
+        if counts[0] >= needed
+            && counts[1] >= needed
+            && inbound
+            && sample.displayed == sample.target
+            && ms.saturating_sub(latest_input) >= 100
+        {
+            complete = true;
+            break;
+        }
+        next_frame().await;
+    }
+
+    // Submit the last composed draw before retiring its materials.
+    set_default_camera();
+    if let Some(reverse) = reversal.filter(|_| inbound) {
+        let first_negative = frames.iter().position(|f| f.input < 0.).unwrap();
+        let mut outward = frames[first_negative.saturating_sub(1)..reverse].to_vec();
+        outward[0].input = 0.;
+        summary("device-out", &outward);
+        summary("device-in", &frames[reverse.saturating_sub(1)..]);
+    }
+    info!(
+        "audit wheel device browser={} outward_samples={} inward_samples={} visible_outward={} visible_inward={} passed={}",
+        browser, counts[0], counts[1], outbound, inbound, complete,
+    );
+    complete
 }

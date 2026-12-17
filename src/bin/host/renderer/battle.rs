@@ -37,6 +37,8 @@ pub struct Battle {
     index: Material,
     /// Priority resolve program.
     resolve: Material,
+    world_copy: Material,
+    linear_world: bool,
     /// Pinned publication represented by the targets.
     pub last: Option<Scene>,
     /// Accepted world tiles in back-to-front order, retained for layer comparison.
@@ -74,6 +76,8 @@ impl Battle {
             hud_shader: shader(HUD, &["Palette"])?,
             index: shader(INDEX, &[])?,
             resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
+            world_copy: world_color()?,
+            linear_world: false,
             atlas: Atlas::new(assets.battlefield.atlas.palette)?,
             land: Land::new(size)?,
             sprites: Surface::new(size)?,
@@ -93,6 +97,7 @@ impl Battle {
     pub fn configure(&mut self, view: Option<View>) -> Result<(), &'static str> {
         self.hud_groups.configure(None);
         self.display.configure(0);
+        self.linear_world = false;
         self.configure_targets(
             view,
             view.map_or((WIDTH as u32, HEIGHT as u32), View::extent),
@@ -112,6 +117,7 @@ impl Battle {
     ) -> Result<(), &'static str> {
         self.hud_groups.configure(view.map(|_| settings));
         self.display.configure(view.map_or(0, |_| settings.display_effect));
+        self.linear_world = settings.linear;
         let size = view.map_or((WIDTH as u32, HEIGHT as u32), |v| {
             if settings.linear || settings.pixel_filter != 0 { super::filter::world_source(v) } else { v.extent() }
         });
@@ -153,10 +159,18 @@ impl Battle {
         }
         let same_size = self.size == size;
         footprint(size, 3, 4096)?;
-        if size != self.size {
-            self.land.resize(size)?;
-            self.sprites = Surface::new(size)?;
-            self.color = Surface::new(size)?;
+        if !same_size {
+            // After an optional resource is released, resume any partial
+            // resize with the remaining targets only.
+            if self.land.surface.size() != size {
+                self.land.resize(size)?;
+            }
+            if self.sprites.size() != size {
+                self.sprites = Surface::new(size)?;
+            }
+            if self.color.size() != size {
+                self.color = Surface::new(size)?;
+            }
             self.size = size;
         }
         if let (Some(mut previous), Some(next)) = (self.view, view) {
@@ -188,10 +202,14 @@ impl Battle {
         let sprites = scene.sprites();
         let outline = self.view.is_none().then(|| sprites.radar_outline()).flatten();
         let order = sprites.radar_order();
+        let placement = self.view.is_some() && sprites.placement_mode;
         self.radar = None;
         for (i, item) in sprites.pieces().iter().enumerate().rev() {
             if i + 1 == order {
                 self.radar = outline.map(|outline| (self.pending.len(), outline));
+            }
+            if placement && item.id == DescriptorId::Ui(UiRole::Cursor) && !sprites.world_placement_visible() {
+                continue;
             }
             let p = item.piece;
             let start = self.pending.len();
@@ -219,7 +237,9 @@ impl Battle {
                 );
                 let region = self.atlas.region(tile)?;
                 match (self.view, item.id) {
-                    (Some(_), DescriptorId::Ui(role)) if role != UiRole::Selection => {
+                    (Some(_), DescriptorId::Ui(role))
+                        if role != UiRole::Selection && !(placement && role == UiRole::Cursor) =>
+                    {
                         let xy = if role == UiRole::Cursor {
                             (
                                 at.0 - item.position.0 + p.x as i32,
@@ -245,6 +265,7 @@ impl Battle {
         let Some(view) = self.view else { return };
         self.display.prepare(window, dpi);
         let layers = || {
+            bind_world_color(&self.world_copy, color, self.linear_world);
             draw_texture_ex(
                 color, view.offset.0 as f32, view.offset.1 as f32, WHITE,
                 DrawTextureParams {
@@ -252,6 +273,7 @@ impl Battle {
                     ..Default::default()
                 },
             );
+            gl_use_default_material();
             self.draw_hud(view);
         };
         if !self.display.draw(window, layers) {

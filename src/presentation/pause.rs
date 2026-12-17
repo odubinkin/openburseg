@@ -548,9 +548,7 @@ pub fn pause(
                     0x4000,
                 )?;
             }
-            let hint=if menu.graphics_menu{
-                menu.graphics.warning.or((menu.graphics.native && !menu.startup).then_some("EXTENDED SHOWS MORE ARRIVALS"))
-            }else{None};
+            let hint = menu.graphics_hint();
             if let Some(message) = menu.message.or(hint) {
                 settings_text(
                     &mut image,

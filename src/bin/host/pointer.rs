@@ -115,6 +115,12 @@ impl FrameView {
         self
     }
 
+    /// Resolve the world cell on the displayed projection after HUD hit testing.
+    pub(super) fn extended_cell(self, displayed: View) -> Option<openburseg::mission::Cell> {
+        let p = self.window_mouse.filter(|_| self.mouse_inside)?;
+        displayed.cell((p.x.into(), p.y.into()))
+    }
+
     /// Pick the radar image in the fitted Classic picture.
     /// - `frame` Last displayed Classic battlefield observation.
     ///

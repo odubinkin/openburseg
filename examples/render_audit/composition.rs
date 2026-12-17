@@ -4,7 +4,7 @@ use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
     battlefield::{sprites::SpritePiece, TileChunk, TileRef},
-    mission::{House, Region},
+    mission::{Cell, House, Region},
     presentation::live::{
         navigation::Navigation,
         projection::UiRole,
@@ -519,8 +519,77 @@ fn cache_and_recovery(
     filter::SETTINGS.set(Default::default());
 }
 
+/// Follow the pause controller's normal pixel filter row into the device.
+fn menu_filters(assets: &GameAssets) {
+    use openburseg::pause::{Outcome, PauseOpening, PIXEL_FILTERS};
+    let mut mission = openburseg::startup::new_session(assets, House::Atreides, 1).unwrap();
+    let mut opening = PauseOpening::new(assets, 0, false);
+    while !opening.observe(&mut mission) {}
+    let mut menu = opening.menu().clone();
+    let select = |menu: &mut openburseg::pause::PauseMenu, mission: &mut _, y| {
+        menu.step(assets, mission, 0).unwrap();
+        assert_eq!(
+            menu.step_with_pointer(assets, mission, 64, Some((40, y)))
+                .unwrap(),
+            Outcome::Active
+        );
+    };
+    select(&mut menu, &mut mission, 152);
+    assert!(menu.graphics_menu && menu.graphics.extended);
+
+    let prefs = ViewPreferences {
+        window: (960., 672.),
+        dpi: 1.,
+        mode: Mode::Extended(3.),
+        integer: false,
+        ui: 3.,
+    };
+    let camera = Camera { x: 640, y: 640 };
+    let scene = shapes(&fixture(assets, Region::Full, camera, prefs), Fault::None);
+    let view = prefs.project(camera, Region::Full).unwrap();
+    let target = Surface::new((960, 672)).unwrap();
+    let mut battle = Battle::new(assets).unwrap();
+    let mut chain = filter::Chain::default();
+    let mut unfiltered = Vec::new();
+    for (mode, name) in PIXEL_FILTERS.into_iter().enumerate() {
+        if mode != 0 {
+            select(&mut menu, &mut mission, 104);
+        }
+        let settings = filter::Settings::from(menu.graphics);
+        assert_eq!(
+            (settings.pixel_filter, settings.mode),
+            (mode, 0),
+            "menu filter {name}"
+        );
+        filter::SETTINGS.set(settings);
+        battle.configure_display(Some(view), settings).unwrap();
+        let changed = battle.render(assets, &scene).unwrap() != 0;
+        let color = chain.apply_world_for(&battle.color.target.texture, changed, view);
+        target.pass(None, || battle.compose(&color, None, vec2(960., 672.), 1.));
+        let pixels = target.target.texture.get_texture_data().bytes;
+        if mode == 0 {
+            unfiltered = pixels;
+        } else {
+            assert!(
+                pixels != unfiltered,
+                "menu-selected filter {name} did not change the battlefield"
+            );
+            assert!(
+                filter::SETTINGS.get().warning.is_none(),
+                "menu-selected filter {name} was bypassed"
+            );
+        }
+    }
+    filter::SETTINGS.set(Default::default());
+    info!(
+        "audit menu pixel filters with visible results={}",
+        PIXEL_FILTERS.len() - 1
+    );
+}
+
 /// Exercise opaque and transparent positions after final GPU composition.
 pub(super) fn run(assets: &GameAssets) {
+    menu_filters(assets);
     let prefs = ViewPreferences {
         window: (WIDTH as f64, HEIGHT as f64),
         dpi: 1.,
@@ -654,6 +723,53 @@ pub(super) fn run(assets: &GameAssets) {
                 }
             }
         }
+        let placement = scene.audit_placement(Cell { x: 25, y: 24 });
+        let projected = expected(
+            assets,
+            &placement,
+            view,
+            3,
+            0,
+            (true, true),
+            (true, true),
+            false,
+            2,
+        );
+        let actual = draw(
+            assets,
+            &mut battle,
+            &mut chain,
+            &target,
+            &placement,
+            view,
+            filter::Settings {
+                pixel_filter: 3,
+                display_effect: 2,
+                ..Default::default()
+            },
+            0,
+        );
+        assert_eq!(
+            difference(&projected, &actual),
+            None,
+            "filtered world placement, region {region:?}"
+        );
+        let bare = expected(
+            assets,
+            &placement.audit_without_role(Cursor),
+            view,
+            3,
+            0,
+            (true, true),
+            (true, true),
+            false,
+            2,
+        );
+        assert!(
+            difference(&projected, &bare).is_some(),
+            "invisible placement footprint"
+        );
+        comparisons += 1;
         cache_and_recovery(assets, &base, &scene, &target, view);
         let reference = expected(
             assets,
