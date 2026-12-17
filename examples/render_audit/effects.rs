@@ -12,7 +12,7 @@ use openburseg::pause::EFFECTS as MODES;
 /// - `mode` Menu choice.
 ///
 /// Returns the expected opaque output.
-fn reference(data: &[[u8; 4]], w: usize, h: usize, x: usize, y: usize, mode: usize) -> [u8; 4] {
+pub(super) fn reference(data: &[[u8; 4]], w: usize, h: usize, x: usize, y: usize, mode: usize) -> [u8; 4] {
     let scale = match mode {
         1 => 2,
         2 => 3,

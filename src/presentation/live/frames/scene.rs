@@ -95,6 +95,22 @@ impl Scene {
         Self { frame: Arc::new(frame), generation: self.generation }
     }
 
+    /// Install authored diagnostic UI shapes while keeping the pinned world.
+    #[cfg(feature = "test-support")]
+    pub fn audit_ui(&self, pieces: impl IntoIterator<Item = (UiRole, SpritePiece, Point, TileChunk)>) -> Self {
+        let mut frame = (*self.frame).clone();
+        let sprites = Arc::make_mut(&mut frame.sprites);
+        sprites.pieces.retain(|p| !matches!(p.id, DescriptorId::Ui(_)));
+        sprites.cursor_banks = None;
+        sprites.pieces.splice(0..0, pieces.into_iter().map(|(role, piece, position, chunk)| FramePiece {
+            id: DescriptorId::Ui(role),
+            piece,
+            position,
+            graphic: Some(PieceGraphic::Private(Arc::new(chunk))),
+        }));
+        Self { frame: Arc::new(frame), generation: self.generation }
+    }
+
     /// Compare retained identities without comparing pixels or simulation ticks.
     ///
     /// - `other` Previously presented scene.

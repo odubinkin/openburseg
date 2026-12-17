@@ -198,6 +198,13 @@ impl Chain {
         let pass = self.pass.as_ref().unwrap();
         let result = &pass.output.target.texture;
         if changed || rebuild {
+            #[cfg(feature = "test-support")]
+            if world {
+                super::device::METRICS.with_borrow_mut(|stats| {
+                    stats.world_filter_draws += 1;
+                    stats.world_filter_pixels += result.width() as u64 * result.height() as u64;
+                });
+            }
             source.set_filter(FilterMode::Nearest);
             let (_, program) = self.program.as_ref().unwrap();
             program.set_uniform("SourceSize", vec2(w as f32, h as f32));

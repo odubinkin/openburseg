@@ -3,6 +3,8 @@
 mod allocations;
 #[path = "../src/bin/host/renderer/battle.rs"]
 mod battle;
+#[path = "render_audit/composition.rs"]
+mod composition;
 #[path = "render_audit/conformance.rs"]
 mod conformance;
 #[path = "../src/bin/host/renderer/device.rs"]
@@ -151,6 +153,7 @@ async fn main() {
     effects::run();
     let start = get_time();
     let assets = openburseg::authored_host_assets();
+    composition::run(&assets);
     let (w, h) = (WIDTH as f32, HEIGHT as f32);
     let texture = Texture2D::from_rgba8(WIDTH as u16, HEIGHT as u16, &vec![0; WIDTH * HEIGHT * 4]);
     texture.set_filter(FilterMode::Nearest);

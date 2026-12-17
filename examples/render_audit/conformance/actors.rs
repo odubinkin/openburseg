@@ -160,6 +160,7 @@ pub(crate) async fn run(mut assets: GameAssets) {
     let mut forms = BTreeSet::new();
     let mut harvest_cycle = Vec::new();
     let mut hud = BTreeSet::new();
+    let mut selection_hud = [0; 2];
     let mut ship_images = BTreeSet::new();
     let mut marker = [false; 64];
     let mut selection = [false; 64];
@@ -310,6 +311,11 @@ pub(crate) async fn run(mut assets: GameAssets) {
             &target,
             view,
         );
+        let has_role = |role| scene.sprites().pieces().iter().any(|item| item.id == DescriptorId::Ui(role));
+        if has_role(UiRole::Primary) && has_role(UiRole::PrimaryBar) {
+            selection_hud[0] += usize::from((4..14).contains(&n));
+            selection_hud[1] += usize::from((42..58).contains(&n));
+        }
         for (i, item) in scene.sprites().pieces().iter().enumerate() {
             match item.id {
                 DescriptorId::UnitBody(id) if id == tank => {
@@ -388,7 +394,7 @@ pub(crate) async fn run(mut assets: GameAssets) {
         notice[5..31].contains(&true) && !notice[63],
         "low credit pulse and expiry"
     );
-    assert!(hud.contains(&UiRole::Primary) && hud.contains(&UiRole::PrimaryBar));
+    assert!(selection_hud[0] > 0 && selection_hud[1] > 0, "missing selected unit or building HUD");
     let label = if region == Region::Full {
         "full"
     } else {

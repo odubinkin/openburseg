@@ -161,6 +161,10 @@ impl Battle {
     fn collect(&mut self, assets: &GameAssets, scene: &Scene) -> Result<(), &'static str> {
         self.pending.clear();
         self.hud.clear();
+        #[cfg(feature = "test-support")]
+        if self.view.is_some() {
+            METRICS.with_borrow_mut(|stats| stats.hud_collections += 1);
+        }
         let sprites = scene.sprites();
         let outline = self.view.is_none().then(|| sprites.radar_outline()).flatten();
         let order = sprites.radar_order();
@@ -214,6 +218,25 @@ impl Battle {
             self.radar = outline.map(|outline| (self.pending.len(), outline));
         }
         Ok(())
+    }
+
+    /// Draw the Extended picture in its current drawable coordinate system.
+    pub fn compose(&self, color: &Texture2D, cursor: Option<Vec2>) {
+        let Some(view) = self.view else { return };
+        clear_background(BLACK);
+        draw_texture_ex(
+            color,
+            view.offset.0 as f32,
+            view.offset.1 as f32,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
+                ..Default::default()
+            },
+        );
+        #[cfg(feature = "test-support")]
+        METRICS.with_borrow_mut(|stats| stats.compositions += 1);
+        self.overlay(cursor);
     }
 
     /// Composite the HUD using the exact layout used for input.

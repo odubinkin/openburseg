@@ -14,6 +14,12 @@ pub(super) struct DrawMetrics {
     pub ground_cells: usize,
     /// Requests made to the indexed atlas.
     pub lookups: usize,
+    pub atlas_hits: usize,
+    pub atlas_misses: usize,
+    pub compositions: usize,
+    pub hud_collections: usize,
+    pub world_filter_draws: usize,
+    pub world_filter_pixels: u64,
     /// Indexed terrain, sprite and palette-resolve submissions.
     pub indexed: [usize; 3],
     /// Extended HUD and pointer submissions.
@@ -442,11 +448,15 @@ impl Atlas {
         METRICS.with_borrow_mut(|stats| stats.lookups += 1);
         let attributes = tile.attributes;
         if let Some(slot) = self.slots.get(tile.pixels) {
+            #[cfg(feature = "test-support")]
+            METRICS.with_borrow_mut(|stats| stats.atlas_hits += 1);
             return Ok(Region {
                 slot: slot.clone(),
                 attributes,
             });
         }
+        #[cfg(feature = "test-support")]
+        METRICS.with_borrow_mut(|stats| stats.atlas_misses += 1);
         if self.free.is_empty() && self.slots.len() == PAGES * ROW * ROW {
             self.slots.retain(|_, slot| {
                 if Rc::strong_count(slot) > 1 {

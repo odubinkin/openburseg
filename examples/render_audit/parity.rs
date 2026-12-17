@@ -467,8 +467,7 @@ pub(super) fn hud_pixels(n: u64, a: &[u8], b: &[u8], width: usize) -> Result<(),
 /// Returns the in-memory image with HUD.
 pub(super) fn draw(battle: &Battle, target: &Surface, pointer: Vec2) -> Image {
     target.pass(None, || {
-        draw_texture(&battle.color.target.texture, 0., 0., WHITE);
-        battle.overlay(Some(pointer));
+        battle.compose(&battle.color.target.texture, Some(pointer));
     });
     target.target.texture.get_texture_data()
 }

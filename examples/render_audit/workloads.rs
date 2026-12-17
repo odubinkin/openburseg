@@ -271,18 +271,7 @@ pub(super) async fn run(assets: &GameAssets) {
                 let rendered = get_time();
                 let color = filter.apply_world(&battle.color.target.texture, changed);
                 let filtered = get_time();
-                clear_background(BLACK);
-                draw_texture_ex(
-                    &color,
-                    view.offset.0 as f32,
-                    view.offset.1 as f32,
-                    WHITE,
-                    DrawTextureParams {
-                        dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
-                        ..Default::default()
-                    },
-                );
-                battle.overlay(Some(vec2(80., 120.)));
+                battle.compose(&color, Some(vec2(80., 120.)));
                 set_default_camera();
                 prep += prepared - start;
                 configure += configured - prepared;
@@ -301,12 +290,13 @@ pub(super) async fn run(assets: &GameAssets) {
             intervals.sort_by(f64::total_cmp);
             let percentile = |percentage: usize| intervals[(FRAMES * percentage).div_ceil(100) - 1];
             METRICS.with_borrow(|stats| info!(
-                "audit profile {work:?} run={run} frames={FRAMES} hz={:.2} prep_ms={:.3} configure_ms={:.3} layers_ms={:.3} filtering_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} cells={} lookups={} terrain={} sprites={} resolve={} hud={} pointer={} targets={} shaders={} target_ms={:.3} compile_ms={:.3} peak_bytes={} uploads={} upload_bytes={} allocations={allocated} requested_bytes={requested} copied_bytes={} full_radar_rows={} radar_updates={}",
+                "audit profile {work:?} run={run} frames={FRAMES} hz={:.2} prep_ms={:.3} configure_ms={:.3} layers_ms={:.3} filtering_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} cells={} lookups={} atlas_hits={} atlas_misses={} terrain={} sprites={} resolve={} hud={} hud_collect={} pointer={} compositions={} world_filter_draws={} world_filter_pixels={} targets={} shaders={} target_ms={:.3} compile_ms={:.3} peak_bytes={} uploads={} upload_bytes={} allocations={allocated} requested_bytes={requested} copied_bytes={} full_radar_rows={} radar_updates={}",
                 FRAMES as f64 * 1000. / intervals.iter().sum::<f64>(), 1000. * prep / FRAMES as f64,
                 1000. * configure / FRAMES as f64, 1000. * layers / FRAMES as f64, 1000. * filtering / FRAMES as f64,
                 1000. * submit / FRAMES as f64,
-                percentile(50), percentile(95), percentile(99), stats.ground_cells, stats.lookups, stats.indexed[0], stats.indexed[1], stats.indexed[2],
-                stats.overlay[0], stats.overlay[1], stats.targets, stats.shaders,
+                percentile(50), percentile(95), percentile(99), stats.ground_cells, stats.lookups, stats.atlas_hits, stats.atlas_misses, stats.indexed[0], stats.indexed[1], stats.indexed[2],
+                stats.overlay[0], stats.hud_collections, stats.overlay[1], stats.compositions,
+                stats.world_filter_draws, stats.world_filter_pixels, stats.targets, stats.shaders,
                 stats.target_seconds * 1000. / FRAMES as f64, stats.shader_seconds * 1000. / FRAMES as f64, stats.peak,
                 battle.atlas.transfers.updates - before.updates, battle.atlas.transfers.bytes - before.bytes,
                 copies.copied_bytes, copies.full_radar_rows, copies.radar_updates,

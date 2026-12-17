@@ -229,22 +229,9 @@ impl Renderer {
         color: &macroquad::texture::Texture2D,
         cursor: Option<macroquad::prelude::Vec2>,
     ) {
-        use macroquad::prelude::*;
-        let view = self.view.expect("Extended projection");
-        clear_background(BLACK);
-        draw_texture_ex(
-            color,
-            view.offset.0 as f32,
-            view.offset.1 as f32,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
-                ..Default::default()
-            },
-        );
         self.cursor = cursor;
         if let Some(gpu) = &self.gpu {
-            gpu.overlay(cursor);
+            gpu.compose(color, cursor);
         }
     }
 
