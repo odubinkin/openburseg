@@ -1,10 +1,11 @@
 ---
 id: "202612171719-Y337C8"
 title: "Integrate gamepad into main and push OpenBurseg 0.3.2"
-status: "DOING"
+result_summary: "Integrated gamepad into main and verified OpenBurseg 0.3.2 for branch push."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -48,11 +49,16 @@ quality_review:
     - "target/v032-1.log"
   findings:
     - "Version parity, ancestry and coverage of eight tasks verified. Both platform builds passed."
-commit: null
+commit:
+  hash: "cac1c9055595544a7dfe3854ae144cbf45cbe879"
+  message: "📦 Y337C8 code: bump OpenBurseg to 0.3.2 after gamepad integration"
 comments:
   -
     author: "CODER"
     body: "Start: Integrate the approved gamepad commits and prepare the 0.3.2 Cargo update on main for push."
+  -
+    author: "CODER"
+    body: "Verified: OpenBurseg 0.3.2 includes the gamepad changes and passed native and web checks on main."
 events:
   -
     type: "status"
@@ -67,8 +73,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "All seven integration checks passed for OpenBurseg 0.3.2, including 784 Rust and 3 browser mapping tests."
+  -
+    type: "status"
+    at: "2026-12-17T17:21:24.112Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: OpenBurseg 0.3.2 includes the gamepad changes and passed native and web checks on main."
 doc_version: 3
-doc_updated_at: "2026-12-17T17:21:18.976Z"
+doc_updated_at: "2026-12-17T17:21:24.113Z"
 doc_updated_by: "CODER"
 description: "Fast-forward main to gamepad, bump Cargo package and lockfile to 0.3.2, verify native and web builds, and push only main to origin without a tag or GitHub release."
 sections:
