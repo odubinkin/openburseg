@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170718-2HJW4D",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T08:14:16.684Z",
+  "verdict": "pass",
+  "summary": "One battlefield presentation path supports retained transitions and same-observation fallback.",
+  "evaluated_sha": "9b24c3fa2db5addf1cea15b628d26404dc1c3fb1",
+  "blueprint_digest": "a651b1fa422765aee6e76fce2a51e3c0166c4ce005d4eec043c8e163c2176182",
+  "findings": [
+    "Reviewed host handoff, procedural ink at black, and published-world retention on device failure."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170718-2HJW4D/README.md",
+    "docs/render-audit.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
