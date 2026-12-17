@@ -65,16 +65,17 @@ pub(crate) enum Row {
 use Item::Display;
 use Row::*;
 /// Shared focus and display order.
-pub(super) const ITEMS: [Item; 6] = [
+pub(super) const ITEMS: [Item; 7] = [
     Item::Back,
     Display(View),
     Display(Interface),
     Display(Sampling),
     Display(Effect),
+    Item::Radar,
     Display(Reset),
 ];
 /// Available output controls when the world device has failed.
-pub(super) const RECOVERY: [Item; 3] = [Item::Back, Display(Sampling), Display(Reset)];
+pub(super) const RECOVERY: [Item; 4] = [Item::Back, Display(Sampling), Item::Radar, Display(Reset)];
 impl Graphics {
     /// Resolve the text for an option.
     ///

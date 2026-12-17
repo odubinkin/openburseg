@@ -795,8 +795,10 @@ impl PauseMenu {
             if outcome == Outcome::Resume && self.screen == Screen::Password {
                 let delay = self.fade_delay();
                 let saves = std::mem::take(&mut self.saves);
+                let graphics = self.graphics;
                 *self = Self::options(assets, self.controller, self.startup);
                 self.saves = saves;
+                self.graphics = graphics;
                 let gameplay_observations = if self.startup { 0 } else { delay };
                 // Startup has no battlefield image queue, so its equal-black
                 // and clear waits are part of the fixed hidden sequence.

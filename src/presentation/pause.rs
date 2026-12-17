@@ -410,6 +410,8 @@ pub fn pause(
     let colors = &menu.colors;
     let breadcrumb = if menu.screen == Screen::Password {
         Some((8, "OPTIONS > PASSWORD"))
+    } else if menu.graphics_menu {
+        Some((16, "OPTIONS > GRAPHICS"))
     } else if menu.sound_menu {
         Some((16, "OPTIONS > SOUND"))
     } else if menu.load_page.is_some() {
@@ -547,7 +549,7 @@ pub fn pause(
                 )?;
             }
             let hint=if menu.graphics_menu{
-                menu.graphics.warning.or(menu.graphics.native.then_some("EXTENDED SHOWS MORE ARRIVALS"))
+                menu.graphics.warning.or((menu.graphics.native && !menu.startup).then_some("EXTENDED SHOWS MORE ARRIVALS"))
             }else{None};
             if let Some(message) = menu.message.or(hint) {
                 settings_text(

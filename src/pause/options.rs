@@ -32,7 +32,9 @@ impl PauseMenu {
             };
             (&slots[..=count], controls)
         } else if self.graphics_menu {
-            if self.graphics.native {
+            if self.startup {
+                (&[Back, Radar], &[])
+            } else if self.graphics.native {
                 (&graphics::ITEMS, &[])
             } else {
                 (&graphics::RECOVERY, &[])
@@ -40,12 +42,10 @@ impl PauseMenu {
         } else if self.sound_menu {
             (&[Back, Music, Effects, MusicTest, EffectTest, Mix], &[])
         } else if self.startup {
-            (&[Back, Load, Sound, Radar, Password], &[])
+            (&[Back, Load, Password, Graphics, Sound], &[])
         } else {
             (
-                &[
-                    Back, Save, Load, Sound, Radar, Password, Restart, House, Graphics, Exit,
-                ],
+                &[Back, Save, Load, Password, Restart, House, Exit, Graphics, Sound],
                 &[],
             )
         };
@@ -187,7 +187,7 @@ impl PauseMenu {
                 Music if toggle => {
                     self.feedback(assets, simulation, 40);
                     preferences.music = !preferences.music;
-                    simulation.pause_preferences(preferences);
+                    simulation.set_sound_preferences(preferences);
                     if !preferences.music {
                         self.stop_preview(assets, simulation);
                     }
@@ -195,7 +195,7 @@ impl PauseMenu {
                 Effects if toggle => {
                     self.feedback(assets, simulation, 40);
                     preferences.effects = !preferences.effects;
-                    simulation.pause_preferences(preferences);
+                    simulation.set_sound_preferences(preferences);
                 }
                 Radar if toggle => {
                     simulation.toggle_pause_radar(assets);
@@ -240,7 +240,7 @@ impl PauseMenu {
                 Mix if toggle => {
                     // Keep comparisons free of confirmation sounds and channel stealing.
                     preferences.mode = preferences.mode.cycle(key == Key::Left);
-                    simulation.pause_preferences(preferences);
+                    simulation.set_sound_preferences(preferences);
                 }
                 Password if confirm => {
                     self.feedback(assets, simulation, 40);

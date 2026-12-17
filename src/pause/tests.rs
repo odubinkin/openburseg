@@ -80,13 +80,14 @@ fn settings_toggle_effects_and_radar_and_wrap_the_two_preview_lists_independentl
         }
         assert!(!menu.moving());
     };
-    for _ in 0..3 {
-        press(&mut menu, &mut sim, 2);
-    }
+    let rows = PauseMenu::option_rows(&assets);
+    menu.step_with_pointer(&assets, &mut sim, 64, Some((40, i32::from(rows[7]) + 4))).unwrap();
+    assert!(menu.graphics_menu);
+    menu.step_with_pointer(&assets, &mut sim, 0, Some((40, i32::from(rows[5]) + 4))).unwrap();
     press(&mut menu, &mut sim, 4);
     assert_eq!(sim.world().radar_enabled, !radar);
-    press(&mut menu, &mut sim, 1);
-    press(&mut menu, &mut sim, 64);
+    press(&mut menu, &mut sim, 128);
+    menu.step_with_pointer(&assets, &mut sim, 64, Some((40, i32::from(rows[8]) + 4))).unwrap();
     assert!(menu.sound_menu);
     assert_eq!(menu.items().next(), Some(Item::Back));
     assert_eq!(menu.option, 1);
@@ -171,13 +172,13 @@ fn confirmations_wait_to_open_release_and_restore_the_palette() {
         assert_eq!(menu.step(&assets, sim, held).unwrap(), Outcome::Active);
     };
     for _ in 0..4 {
-        step(&mut menu, &mut sim, 1);
+        step(&mut menu, &mut sim, 2);
         step(&mut menu, &mut sim, 0);
         while menu.moving() {
             step(&mut menu, &mut sim, 0);
         }
     }
-    assert_eq!((menu.option, menu.cursor_y), (7, 148));
+    assert_eq!((menu.option, menu.cursor_y), (5, 116));
     step(&mut menu, &mut sim, 64);
     assert_eq!(menu.screen, Screen::Options);
     step(&mut menu, &mut sim, 0);
@@ -205,8 +206,12 @@ fn confirmations_wait_to_open_release_and_restore_the_palette() {
     step(&mut menu, &mut sim, 0);
     assert_eq!(menu.screen, Screen::Options);
     assert_eq!(&menu.colors[24..32], &prompt_colors[24..32]);
+    let mut expected = settings_colors(&assets);
+    if menu.saved_phase & 8 != 0 {
+        expected[24..30].rotate_left(1);
+    }
     step(&mut menu, &mut sim, 0);
-    assert_eq!(&menu.colors[24..32], &settings_colors(&assets)[24..32]);
+    assert_eq!(&menu.colors[24..32], &expected[24..32]);
 
     step(&mut menu, &mut sim, 1);
     for _ in 0..32 {
@@ -215,7 +220,7 @@ fn confirmations_wait_to_open_release_and_restore_the_palette() {
         }
         step(&mut menu, &mut sim, 0);
     }
-    assert_eq!(menu.option, 6);
+    assert_eq!(menu.option, 4);
     step(&mut menu, &mut sim, 64);
     step(&mut menu, &mut sim, 0);
     assert_eq!(menu.screen, Screen::Confirmation(Confirmation::Restart));
@@ -285,7 +290,7 @@ fn pause_preserves_mission_and_reloads() {
         assert!((0..18).all(|_| menu.step(&assets, sim, 0).unwrap() == Outcome::Active));
     };
     for _ in 0..2 {
-        press(&mut menu, &mut simulation, 2);
+        press(&mut menu, &mut simulation, 1);
     }
     press(&mut menu, &mut simulation, 64);
     for _ in 0..2 {
@@ -300,7 +305,7 @@ fn pause_preserves_mission_and_reloads() {
     press(&mut menu, &mut simulation, 2);
     press(&mut menu, &mut simulation, 64);
     press(&mut menu, &mut simulation, 128);
-    for _ in 0..4 {
+    for _ in 0..2 {
         press(&mut menu, &mut simulation, 2);
     }
     press(&mut menu, &mut simulation, 64);
@@ -388,7 +393,7 @@ fn native_startup_settings_wrap_and_password_without_owner() {
     simulation.enable_sound(Preferences::default());
     let mut menu = PauseMenu::open_startup(&assets, &mut simulation, 0);
     assert_eq!(
-        menu.step_with_pointer(&assets, &mut simulation, 64, Some((40, 72))).unwrap(),
+        menu.step_with_pointer(&assets, &mut simulation, 64, Some((40, 104))).unwrap(),
         Outcome::Active
     );
     assert!(menu.sound_menu);
@@ -403,8 +408,7 @@ fn native_startup_settings_wrap_and_password_without_owner() {
     assert_eq!((menu.option, menu.cursor_y), (4, 100));
     menu.step(&assets, &mut simulation, 2).unwrap();
     assert_eq!((menu.option, menu.cursor_y), (0, 36));
-    menu.step(&assets, &mut simulation, 1).unwrap();
-    menu.step(&assets, &mut simulation, 64).unwrap();
+    menu.step_with_pointer(&assets, &mut simulation, 64, Some((40, 72))).unwrap();
     while menu.moving() {
         menu.step(&assets, &mut simulation, 0).unwrap();
     }
@@ -426,7 +430,7 @@ fn native_startup_settings_wrap_and_password_without_owner() {
     assert!(menu.startup);
     assert_eq!((menu.screen, menu.option), (Screen::Options, 1));
     menu.step(&assets, &mut simulation, 0).unwrap();
-    menu.step_with_pointer(&assets, &mut simulation, 64, Some((40, 104))).unwrap();
+    menu.step_with_pointer(&assets, &mut simulation, 64, Some((40, 72))).unwrap();
     while menu.moving() {
         menu.step(&assets, &mut simulation, 0).unwrap();
     }
@@ -538,6 +542,8 @@ fn saving_and_loading_are_the_first_available_actions() {
         let mut menu = PauseMenu::options(&assets, Controller::new(0), startup);
         let items: Vec<_> = menu.items().collect();
         assert_eq!(items.contains(&Item::Save), !startup);
+        assert!(!items.contains(&Item::Radar));
+        assert!(items.ends_with(&[Item::Graphics, Item::Sound]));
         if !startup {
             assert_eq!(&items[..3], &[Item::Back, Item::Save, Item::Load]);
             assert_eq!(menu.step(&assets, &mut sim, 64).unwrap(), Outcome::Save);
@@ -613,14 +619,14 @@ fn graphics_uses_the_options_cursor_and_returns_without_resuming() {
         let point = Some((42, i32::from(rows[index]) + 5));
         assert_eq!(menu.step_with_pointer(&assets, sim, 64, point).unwrap(), Outcome::Active);
     };
-    choose(&mut menu, &mut sim, 8);
+    choose(&mut menu, &mut sim, 7);
     assert!(menu.graphics_menu);
     assert_eq!((menu.cursor_y, menu.option), (rows[1], 1));
     menu.step(&assets, &mut sim, 64).unwrap();
     assert!(menu.graphics.native && menu.graphics.extended);
     choose(&mut menu, &mut sim, 1);
     assert!(!menu.graphics.extended);
-    assert_eq!(menu.items().count(), 6);
+    assert_eq!(menu.items().count(), 7);
     choose(&mut menu, &mut sim, 2);
     assert_eq!(menu.graphics.zoom, 100);
     assert_eq!(menu.graphics.label(graphics::Row::Interface).1, "105%");
@@ -632,16 +638,16 @@ fn graphics_uses_the_options_cursor_and_returns_without_resuming() {
     assert_eq!(menu.graphics.effect, 1);
     menu.step(&assets, &mut sim, 4).unwrap();
     assert_eq!(menu.graphics.effect, 0);
-    choose(&mut menu, &mut sim, 5);
+    choose(&mut menu, &mut sim, 6);
     assert_eq!(menu.graphics, Graphics::default());
     assert_eq!((menu.graphics.zoom, menu.graphics.ui), (100, 100));
     menu.sync_graphics(&assets, Graphics { native: false, ..Graphics::default() });
     assert_eq!((menu.option,menu.cursor_y), (1,rows[1]));
-    assert_eq!(menu.items().count(),3);
+    assert_eq!(menu.items().count(),4);
     choose(&mut menu,&mut sim,1);
     assert!(menu.graphics.linear && !menu.graphics.extended);
     assert_eq!(menu.step(&assets, &mut sim, 128).unwrap(), Outcome::Active);
     assert!(!menu.graphics_menu);
     assert_eq!(sim.sound_preferences(), preferences);
-    assert_eq!(menu.items().last(), Some(Item::Exit));
+    assert_eq!(menu.items().last(), Some(Item::Sound));
 }

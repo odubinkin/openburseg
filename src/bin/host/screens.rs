@@ -144,6 +144,7 @@ impl Host {
                     menu.sync_graphics(&self.assets, self.renderer.graphics());
                     let revealing = menu.revealing_mission();
                     let password_gameplay = menu.password_gameplay_wait();
+                    let before = settings::Preferences::capture(menu.graphics, &self.simulation);
                     let outcome = self.sprite_frames.step_pause_with_pointer(
                         &self.assets,
                         &mut self.simulation,
@@ -151,6 +152,7 @@ impl Host {
                         buttons,
                         pointer,
                     );
+                    self.settings.record(before, settings::Preferences::capture(menu.graphics, &self.simulation));
                     #[cfg(not(test))]
                     self.renderer.configure(menu.graphics);
                     if (revealing || password_gameplay) && outcome.is_ok() {

@@ -72,6 +72,7 @@ impl Host {
                 &mut self.simulation,
                 &mut self.audio,
                 &self.texture,
+                &mut self.settings,
             )
             .await
             {

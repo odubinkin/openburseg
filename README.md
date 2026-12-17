@@ -74,9 +74,11 @@ build the [local web bundle](#browser-build) from the complete pack.
 Use the arrow keys to scroll, WASD or the mouse to move the cursor, Enter
 or left click to confirm, and Backspace or right click to cancel.
 
-Press **P** during a mission and choose **Graphics** above **Exit Game**.
+Press **P** during a mission to open the pause menu. **Graphics** and
+**Sound** are the last two entries. Find the radar toggle under **Graphics**.
 Use the pause cursor or mouse to select a row, Left and Right to change it,
-and Back or Escape to return. Settings take effect during the session.
+and Back or Escape to return. On desktop, menu preferences take effect
+immediately and are saved to `settings.ini` alongside `assets/` and `saves/`.
 Macroquad starts in Extended at the Classic magnification. Use the wheel or
 **+** and **−** to zoom out until the playable map spans the longer window
 axis and back to the Classic fit. Extended can

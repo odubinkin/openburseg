@@ -15,8 +15,9 @@ fn the_startup_password_opens_a_briefing_for_the_requested_house_and_stage() {
         elapsed: 0.080,
         ..Default::default()
     };
+    let mut settings = Settings::default();
     let destination = {
-        let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture));
+        let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture, &mut settings));
         assert!((0..800).any(|_| {
             let (state, draw) = graphics::step(task.as_mut(), idle);
             assert!(state.is_pending());
@@ -37,7 +38,7 @@ fn the_startup_password_opens_a_briefing_for_the_requested_house_and_stage() {
         }
         observe(&[], 100);
         for _ in 0..2 {
-            observe(&[KeyCode::Up], 1);
+            observe(&[KeyCode::Down], 1);
             observe(&[], 10);
         }
         observe(&[KeyCode::Enter], 1);

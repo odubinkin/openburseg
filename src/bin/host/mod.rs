@@ -38,6 +38,7 @@ pub(super) use surface::ScreenTexture;
 #[cfg(test)]
 pub(super) type ScreenTexture=Texture2D;
 pub(super) mod saves;
+pub(super) mod settings;
 mod gameplay;
 use gameplay::GameplayTexture;
 #[cfg(all(target_os = "macos", not(test)))]
@@ -92,6 +93,8 @@ struct Host {
     settings_fade: Option<(RasterFade, u8, usize)>,
     /// Active settings or password menu.
     pause_menu: Option<PauseMenu>,
+    /// User preferences shared by the campaign and the title options.
+    settings: settings::Settings,
     /// Retained modal sprite projection for the current producer.
     modal_projection: Option<live::ModalProjection>,
     /// Most recent pointer position observed by the structure panel.
@@ -248,6 +251,13 @@ async fn start(
     mut audio: HostAudio,
     direct: bool,
 ) -> Option<Host> {
+    let mut settings = settings::Settings::load();
+    let old_mode = simulation.sound_preferences().mode;
+    settings.apply_mission(&mut simulation);
+    let mode = simulation.sound_preferences().mode;
+    if direct && mode != old_mode {
+        audio.accept(openburseg::audio::dispatch::Command::SetMode(mode));
+    }
     let control = Control::for_mission(simulation.world());
     let camera = Camera::new(simulation.world());
     let navigation = Navigation::new(camera.initial_cursor(simulation.world()));
@@ -284,6 +294,7 @@ async fn start(
     #[cfg(not(test))]
     let renderer = {
         let mut renderer = renderer;
+        renderer.configure(settings.graphics(renderer.graphics()));
         renderer.refit(camera, simulation.world().map.region, 0.);
         sprite_frames.request_view(renderer.view);
         renderer
@@ -319,7 +330,7 @@ async fn start(
     let fade_clock = FrameClock::default();
     let mut restore = None;
     if !direct {
-        match startup_host::run(&assets, &mut simulation, &mut audio, &texture).await {
+        match startup_host::run(&assets, &mut simulation, &mut audio, &texture, &mut settings).await {
             Ok(openburseg::startup::Destination::Exit) => {
                 exit_game();
                 return None;
@@ -373,6 +384,7 @@ async fn start(
         ordinary_mouse,
         modal_projection,
         pause_menu,
+        settings,
         settings_fade,
         settings_opening,
         house_chooser,

@@ -99,6 +99,7 @@ impl Host {
     /// Returns whether the mission resumed.
     pub(super) fn restore(&mut self, mut snapshot: Snapshot) -> bool {
         snapshot.simulation.take_sound_commands();
+        self.settings.apply_mission(&mut snapshot.simulation);
         let briefing = match snapshot.simulation.next_victory_stage() {
             Some(stage) => {
                 let house = snapshot.simulation.world().mission.house;

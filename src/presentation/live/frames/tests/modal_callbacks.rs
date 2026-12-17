@@ -17,6 +17,7 @@ fn returning_to_settings_drains_pending_images_before_clearing_the_screen() {
         MissionSimulation::new(world, GameRandom::new([72, 139, 213]), 12, u64::MAX);
     let mut frames = MissionFrames::default();
     let mut menu = PauseMenu::open(&assets, &mut simulation, 0).unwrap();
+    menu.graphics.ui = 115;
 
     let mut step_until = |menu: &mut PauseMenu,
                           simulation: &mut MissionSimulation,
@@ -37,7 +38,7 @@ fn returning_to_settings_drains_pending_images_before_clearing_the_screen() {
         }
         panic!("settings transition did not complete"); // coverage-exclude: This diagnostic runs only when the test fails.
     };
-    for option in 2..=5 {
+    for option in 2..=3 {
         step_until(&mut menu, &mut simulation, DOWN, |menu| !menu.moving());
         assert_eq!(menu.option, option);
         step_until(&mut menu, &mut simulation, 0, |menu| !menu.moving());
@@ -51,6 +52,7 @@ fn returning_to_settings_drains_pending_images_before_clearing_the_screen() {
         START,
         PauseMenu::settings_clear_pending,
     );
+    assert_eq!(menu.graphics.ui, 115);
 
     let mut images = ImagePublication::seed(&assets, simulation.world(), 27, None);
     let frigate = images.bank(ImageBank::Frigate).unwrap().clone();

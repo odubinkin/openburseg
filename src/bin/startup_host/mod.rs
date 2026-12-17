@@ -4,6 +4,7 @@ use super::{
     frame_clock::FrameClock,
     graphics::*,
     host::{ScreenTexture,saves, menu_buttons, password_text, FrameView, MenuPointer},
+    host::settings::{Preferences, Settings},
     HostAudio,
 };
 use openburseg::{
@@ -256,6 +257,7 @@ async fn tutorial(
 /// - `previous_buttons` The previous buttons for this update.
 /// - `outgoing` The outgoing used by this operation.
 /// - `palette` The color palette used for selection or rendering.
+/// - `settings` User preferences shared with the in-mission menu.
 ///
 /// Returns the resulting `OptionsResult`, or an error if the operation cannot complete.
 async fn options(
@@ -266,6 +268,7 @@ async fn options(
     previous_buttons: &mut u8,
     outgoing: Raster,
     palette: Palette,
+    settings: &mut Settings,
 ) -> Result<OptionsResult> {
     let mut clock = FrameClock::default();
     let mut edges = 0;
@@ -330,9 +333,11 @@ async fn options(
         }
         pointer.observe(view);
         while clock.take_tick() {
+            let before = Preferences::capture(menu.graphics, simulation);
             let outcome = menu.step_with_pointer(
                 assets, simulation, held | std::mem::take(&mut edges), pointer.take(),
             )?;
+            settings.record(before, Preferences::capture(menu.graphics, simulation));
             for sound in simulation.take_sound_commands() {
                 audio.accept(sound);
             }
@@ -369,6 +374,7 @@ async fn options(
 /// - `simulation` The simulation to update.
 /// - `audio` The audio to update.
 /// - `texture` The texture used by this operation.
+/// - `settings` User preferences shared with the in-mission menu.
 ///
 /// Returns the resulting `Destination`, or an error if the operation cannot complete.
 pub(super) async fn run(
@@ -376,6 +382,7 @@ pub(super) async fn run(
     simulation: &mut MissionSimulation,
     audio: &mut HostAudio,
     texture: &ScreenTexture,
+    settings: &mut Settings,
 ) -> Result<Destination> {
     let mut cold = true;
     let mut previous_buttons = 0;
@@ -396,7 +403,7 @@ pub(super) async fn run(
             Choice::Start => return Ok(Destination::ChooseHouse { outgoing, palette }),
             Choice::Options => {
                 opening = match options(
-                    assets, texture, audio, simulation, &mut previous_buttons, outgoing, palette,
+                    assets, texture, audio, simulation, &mut previous_buttons, outgoing, palette, settings,
                 ).await?
                 {
                     OptionsResult::ReturnToTitle(opening) => opening,
@@ -418,6 +425,7 @@ pub(super) async fn run(
                     // original cold reset path; an explicit tutorial or
                     // aborted demonstration returns to the warm title.
                     *simulation = startup::new_session(assets, House::Atreides, 1)?;
+                    settings.apply_mission(simulation);
                     // Reinitialization drops queued audio from the old
                     // session before the silent boot logo starts.
                     switch(assets, audio, Bank::Game, simulation.sound_preferences().mode).await?;
@@ -438,6 +446,7 @@ pub(super) async fn run(
 /// - `simulation` The simulation to update.
 /// - `audio` The audio to update.
 /// - `texture` The texture used by this operation.
+/// - `settings` User preferences shared with the in-mission menu.
 ///
 /// Returns the resulting `Destination`, or an error if the operation cannot complete.
 pub(super) async fn restart(
@@ -445,10 +454,12 @@ pub(super) async fn restart(
     simulation: &mut MissionSimulation,
     audio: &mut HostAudio,
     texture: &ScreenTexture,
+    settings: &mut Settings,
 ) -> Result<Destination> {
     *simulation = startup::new_session(assets, House::Atreides, 1)?;
+    settings.apply_mission(simulation);
     switch(assets, audio, Bank::Game, simulation.sound_preferences().mode).await?;
-    run(assets, simulation, audio, texture).await
+    run(assets, simulation, audio, texture, settings).await
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -492,15 +503,16 @@ mod tests {
             rgba: [0, 0, 0, 255].repeat(WIDTH * HEIGHT),
         };
         let mut held = 0;
+        let mut settings = Settings::default();
         {
             let mut task = pin!(options(
-                &assets, &texture, &mut audio, &mut simulation, &mut held, outgoing, [0; 64],
+                &assets, &texture, &mut audio, &mut simulation, &mut held, outgoing, [0; 64], &mut settings,
             ));
             let frame = graphics::Frame { elapsed: 0.080, window: (320.0, 224.0), ..Default::default() };
             for _ in 0..80 {
                 assert!(graphics::step(task.as_mut(), frame).0.is_pending());
             }
-            let sound = graphics::Frame { mouse: (85.0, 72.0), ..frame };
+            let sound = graphics::Frame { mouse: (85.0, 104.0), ..frame };
             assert!(graphics::step(task.as_mut(), sound).0.is_pending());
             assert!(graphics::step(task.as_mut(), graphics::Frame { keys: &[KeyCode::Enter], ..sound }).0.is_pending());
             let effects = graphics::Frame { mouse: (115.0, 72.0), ..frame };
@@ -535,6 +547,7 @@ mod tests {
             rgba: [0, 0, 0, 255].repeat(WIDTH * HEIGHT),
         };
         let mut held = 0;
+        let mut preferences = Settings::default();
         let result = {
             let mut task = pin!(options(
                 &assets,
@@ -544,6 +557,7 @@ mod tests {
                 &mut held,
                 outgoing,
                 [0; 64],
+                &mut preferences,
             ));
             let frame = graphics::Frame {
                 elapsed: 0.080,
@@ -552,10 +566,12 @@ mod tests {
             for _ in 0..80 {
                 assert!(graphics::step(task.as_mut(), frame).0.is_pending());
             }
-            let sound = graphics::Frame { keys: &[KeyCode::Down], ..frame };
-            assert!(graphics::step(task.as_mut(), sound).0.is_pending());
-            for _ in 0..4 {
-                assert!(graphics::step(task.as_mut(), frame).0.is_pending());
+            let up = graphics::Frame { keys: &[KeyCode::Up], ..frame };
+            for _ in 0..2 {
+                assert!(graphics::step(task.as_mut(), up).0.is_pending());
+                for _ in 0..4 {
+                    assert!(graphics::step(task.as_mut(), frame).0.is_pending());
+                }
             }
             let settings = graphics::Frame {
                 keys: &[KeyCode::Enter],
@@ -708,8 +724,9 @@ mod tests {
         let warm_menu = title_menu_pictures(&assets, &simulation, false);
         let idle = graphics::Frame::default();
         let fast = graphics::Frame { elapsed: 0.080, ..idle };
+        let mut settings = Settings::default();
         let destination = {
-            let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture));
+            let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture, &mut settings));
             assert!((0..800).any(|_| {
                 let (state, draw) = graphics::step(task.as_mut(), fast);
                 assert!(state.is_pending());
@@ -725,7 +742,7 @@ mod tests {
                 assert!(graphics::step(task.as_mut(), fast).0.is_pending());
             }
             for keys in [
-                &[KeyCode::Down][..], &[], &[KeyCode::Enter], &[], &[KeyCode::Enter],
+                &[KeyCode::Up][..], &[], &[KeyCode::Up], &[], &[KeyCode::Enter], &[], &[KeyCode::Enter],
                 &[], &[KeyCode::P], &[], &[KeyCode::P],
             ] {
                 let input = graphics::Frame { keys, ..fast };
