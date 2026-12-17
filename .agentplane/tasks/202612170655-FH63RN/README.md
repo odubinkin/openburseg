@@ -4,7 +4,7 @@ title: "Show the white pointer over the clickable radar"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 14
 origin:
   system: "manual"
 depends_on: []
@@ -21,11 +21,37 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-17T06:59:20.830Z"
+  updated_at: "2026-12-17T07:07:57.364Z"
   updated_by: "CODER"
   note: "verified-202612170655-FH63RN"
   attempts: 0
-commit: null
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-17T07:07:49.951Z"
+  updated_by: "EVALUATOR"
+  note: "The Extended radar pointer meets the approved behavior and the source, host, and whitespace checks pass."
+  evaluated_sha: "607b394bee06d8178ba665d906021034af2327da"
+  blueprint_digest: "5cd3a14bf7e05a7c74d8c67b3047da186b1af921b048be861f3ca994f6806fba"
+  evidence_refs:
+    - ".agentplane/tasks/202612170655-FH63RN/README.md"
+    - ".agentplane/tasks/202612170655-FH63RN/quality/20261217-070749951-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612170655-FH63RN/quality/20261217-070749951-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612170655-FH63RN/quality/20261217-070749951-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612170655-FH63RN/blueprint/resolved-snapshot.json"
+    - "5ddc7bee942a"
+    - "607b394bee06"
+    - "cargo test --offline --locked --features graphical --bin openburseg host::tests::pointer"
+    - "cargo check --offline --locked --features graphical --bin openburseg"
+    - "cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check"
+    - "git diff --check"
+    - "ap doctor"
+    - "node .agentplane/policy/check-routing.mjs"
+  findings:
+    - "Input and presentation share the radar hit test. The synthetic regression verifies the white arrow, its exact right boundary, and restoration when the radar is hidden."
+    - "Both radar helpers have the Rustdoc required by the source check."
+commit:
+  hash: "607b394bee06d8178ba665d906021034af2327da"
+  message: "🧩 FH63RN code: describe the radar pointer helpers"
 comments:
   -
     author: "CODER"
@@ -70,8 +96,20 @@ events:
     from: "BLOCKED"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "status"
+    at: "2026-12-17T07:07:41.258Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DOING"
+  -
+    type: "verify"
+    at: "2026-12-17T07:07:57.364Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612170655-FH63RN"
 doc_version: 3
-doc_updated_at: "2026-12-17T07:06:11.722Z"
+doc_updated_at: "2026-12-17T07:07:57.421Z"
 doc_updated_by: "CODER"
 description: "Use the existing radar hit test to show the white mouse arrow over the clickable Extended battlefield radar and restore the gameplay cursor outside it. Keep radar camera clicks and other pointer behavior intact."
 sections:
@@ -157,6 +195,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612170655-FH63RN --result verified-202612170655-FH63RN --commit 5ddc7bee942a744128fd0bdf04ccf7a4a00a4837
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-17T07:07:57.364Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612170655-FH63RN
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T07:07:41.258Z, excerpt_hash=sha256:1c1f38bd05837fe9068a178bd856c838e4df1a261c852e7fde9c2d1344ab2903
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170655-FH63RN/blueprint/resolved-snapshot.json
+    - old_digest: 5cd3a14bf7e05a7c74d8c67b3047da186b1af921b048be861f3ca994f6806fba
+    - current_digest: 5cd3a14bf7e05a7c74d8c67b3047da186b1af921b048be861f3ca994f6806fba
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612170655-FH63RN
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612170655-FH63RN --result verified-202612170655-FH63RN --commit 607b394bee06d8178ba665d906021034af2327da
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -263,6 +331,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612170655-FH63RN --result verified-202612170655-FH63RN --commit 5ddc7bee942a744128fd0bdf04ccf7a4a00a4837
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-17T07:07:57.364Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612170655-FH63RN
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T07:07:41.258Z, excerpt_hash=sha256:1c1f38bd05837fe9068a178bd856c838e4df1a261c852e7fde9c2d1344ab2903
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170655-FH63RN/blueprint/resolved-snapshot.json
+- old_digest: 5cd3a14bf7e05a7c74d8c67b3047da186b1af921b048be861f3ca994f6806fba
+- current_digest: 5cd3a14bf7e05a7c74d8c67b3047da186b1af921b048be861f3ca994f6806fba
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612170655-FH63RN
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612170655-FH63RN --result verified-202612170655-FH63RN --commit 607b394bee06d8178ba665d906021034af2327da
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
