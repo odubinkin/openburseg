@@ -34,8 +34,10 @@ impl PauseMenu {
         } else if self.graphics_menu {
             if self.startup {
                 (&[Back, Radar], &[])
+            } else if self.graphics.native && self.graphics.extended {
+                (&graphics::EXTENDED, &[])
             } else if self.graphics.native {
-                (&graphics::ITEMS, &[])
+                (&graphics::CLASSIC, &[])
             } else {
                 (&graphics::RECOVERY, &[])
             }
@@ -171,8 +173,16 @@ impl PauseMenu {
                     self.graphics_menu=true;
                 }
                 Display(row) if toggle => {
-                    self.graphics.adjust(row,key);
-                    self.feedback(assets,simulation,40);
+                    let was_extended = self.graphics.extended;
+                    self.graphics.adjust(row, key);
+                    if self.graphics.extended != was_extended {
+                        let selected = self.items().position(|candidate| candidate == item).unwrap();
+                        self.option = selected as u8;
+                        self.highlighted = self.option;
+                        self.cursor_y = Self::option_rows(assets)[selected];
+                        self.option_motion = 0;
+                    }
+                    self.feedback(assets, simulation, 40);
                 }
                 Sound if confirm => self.switch_page(assets, true, None),
                 Exit if confirm => return Outcome::Exit,

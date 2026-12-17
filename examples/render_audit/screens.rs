@@ -90,6 +90,15 @@ pub(super) fn run(a: &GameAssets) {
         .step_with_pointer(a, &mut sim, 64, Some((48, 152)))
         .unwrap();
     assert!(options.graphics_menu);
+    for (y, pixel, display) in [(104, 1, 0), (104, 2, 0), (120, 2, 1), (120, 2, 2)] {
+        options.step(a, &mut sim, 0).unwrap();
+        options.step_with_pointer(a, &mut sim, 64, Some((48, y))).unwrap();
+        assert_eq!((options.graphics.pixel_filter, options.graphics.display_effect), (pixel, display));
+        pair(&|| p::pause::pause(a, &options, &sim).unwrap());
+    }
+    options.step(a, &mut sim, 0).unwrap();
+    options.step_with_pointer(a, &mut sim, 64, Some((48, 56))).unwrap();
+    assert!(!options.graphics.extended);
     for expected in 1..=openburseg::pause::EFFECTS.len() {
         options.step(a, &mut sim, 0).unwrap();
         options
@@ -101,6 +110,11 @@ pub(super) fn run(a: &GameAssets) {
         );
         pair(&|| p::pause::pause(a, &options, &sim).unwrap());
     }
+    options.step(a, &mut sim, 0).unwrap();
+    options.step_with_pointer(a, &mut sim, 64, Some((48, 56))).unwrap();
+    assert!(options.graphics.extended);
+    assert_eq!((options.graphics.pixel_filter, options.graphics.display_effect), (2, 2));
+    pair(&|| p::pause::pause(a, &options, &sim).unwrap());
     pair(&|| p::pause::house_choice(a, &HouseChooser::new(0)).unwrap());
     let logo = BootLogo::new(&a.screens);
     pair(&|| p::startup::logo(&a.screens, &logo).unwrap());

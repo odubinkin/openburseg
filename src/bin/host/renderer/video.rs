@@ -12,6 +12,8 @@ impl Renderer {
             native: self.backend == Backend::Macroquad,
             linear: settings.linear,
             effect: settings.mode,
+            pixel_filter: settings.pixel_filter,
+            display_effect: settings.display_effect,
             warning: settings.warning,
             ..self.display
         }
@@ -23,7 +25,7 @@ impl Renderer {
         if next == self.graphics() {
             return;
         }
-        if next.effect != self.display.effect {
+        if (next.effect, next.pixel_filter) != (self.display.effect, self.display.pixel_filter) {
             self.filter = Default::default();
         }
         self.wheel = Default::default();
@@ -35,6 +37,8 @@ impl Renderer {
         SETTINGS.set(Settings {
             linear: next.linear,
             mode: next.effect,
+            pixel_filter: next.pixel_filter,
+            display_effect: next.display_effect,
             warning: next.warning,
         });
     }

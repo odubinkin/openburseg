@@ -1,5 +1,5 @@
 //! Ordered sprite occupancy and final indexed battlefield composition.
-use super::{device::*, hud::Hud, land::Land};
+use super::{device::*, display::Display, hud::Hud, land::Land};
 use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
@@ -22,6 +22,7 @@ pub struct Battle {
     /// Runtime glyph images in HUD order.
     hud: Vec<super::hud::Tile>,
     hud_groups: Hud,
+    display: Display,
     /// Transparent glyph palette lookup.
     hud_shader: Material,
     /// One generation of decoded graphics.
@@ -69,6 +70,7 @@ impl Battle {
             size,
             hud: Vec::new(),
             hud_groups: Hud::default(),
+            display: Display::default(),
             hud_shader: shader(HUD, &["Palette"])?,
             index: shader(INDEX, &[])?,
             resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
@@ -90,6 +92,7 @@ impl Battle {
     /// Returns a recovery reason if the requested surfaces exceed device limits.
     pub fn configure(&mut self, view: Option<View>) -> Result<(), &'static str> {
         self.hud_groups.configure(None);
+        self.display.configure(0);
         self.configure_targets(
             view,
             view.map_or((WIDTH as u32, HEIGHT as u32), View::extent),
@@ -108,13 +111,20 @@ impl Battle {
         settings: super::filter::Settings,
     ) -> Result<(), &'static str> {
         self.hud_groups.configure(view.map(|_| settings));
+        self.display.configure(view.map_or(0, |_| settings.display_effect));
         let size = view.map_or((WIDTH as u32, HEIGHT as u32), |v| {
-            if settings.linear || settings.mode != 0 { super::filter::world_source(v) } else { v.extent() }
+            if settings.linear || settings.pixel_filter != 0 { super::filter::world_source(v) } else { v.extent() }
         });
         let result = self.configure_targets(view, size);
-        if result == Err("live texture budget exceeded") && self.hud_groups.has_surfaces() {
-            self.hud_groups.bypass();
-            return self.configure_targets(view, size);
+        if result == Err("live texture budget exceeded") {
+            let mut released = self.display.release();
+            if self.hud_groups.has_surfaces() {
+                self.hud_groups.bypass();
+                released = true;
+            }
+            if released {
+                return self.configure_targets(view, size);
+            }
         }
         result
     }
@@ -230,32 +240,42 @@ impl Battle {
         Ok(())
     }
 
-    /// Draw the Extended picture in its current drawable coordinate system.
-    pub fn compose(&self, color: &Texture2D, cursor: Option<Vec2>) {
+    /// Draw the Extended picture in the host's current drawable coordinate system.
+    pub fn compose(&mut self, color: &Texture2D, cursor: Option<Vec2>, window: Vec2, dpi: f32) {
         let Some(view) = self.view else { return };
-        clear_background(BLACK);
-        draw_texture_ex(
-            color,
-            view.offset.0 as f32,
-            view.offset.1 as f32,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
-                ..Default::default()
-            },
-        );
+        self.display.prepare(window, dpi);
+        let layers = || {
+            draw_texture_ex(
+                color, view.offset.0 as f32, view.offset.1 as f32, WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
+                    ..Default::default()
+                },
+            );
+            self.draw_hud(view);
+        };
+        if !self.display.draw(window, layers) {
+            clear_background(BLACK);
+            layers();
+        }
+        self.draw_cursor(view, cursor);
         #[cfg(feature = "test-support")]
         METRICS.with_borrow_mut(|stats| stats.compositions += 1);
-        self.overlay(cursor);
     }
 
     /// Composite the HUD using the exact layout used for input.
     ///
     /// - `cursor` In-game pointer hotspot in window coordinates.
+    #[cfg(feature = "test-support")]
     pub fn overlay(&self, cursor: Option<Vec2>) {
         let Some(view) = self.view else {
             return;
         };
+        self.draw_hud(view);
+        self.draw_cursor(view, cursor);
+    }
+
+    fn draw_hud(&self, view: View) {
         self.atlas.bind_palette(&self.hud_shader);
         if !self.hud_groups.draw(view) {
             gl_use_material(&self.hud_shader);
@@ -272,7 +292,11 @@ impl Battle {
         if self.last.as_ref().is_some_and(|scene| scene.sprites().radar_visible()) {
             draw_radar_rect(view, self.fade);
         }
+    }
+
+    fn draw_cursor(&self, view: View, cursor: Option<Vec2>) {
         if let Some(cursor) = cursor {
+            self.atlas.bind_palette(&self.hud_shader);
             gl_use_material(&self.hud_shader);
             for (_, region, at) in self.hud.iter().filter(|(role, ..)| *role == UiRole::Cursor) {
                 #[cfg(feature = "test-support")]

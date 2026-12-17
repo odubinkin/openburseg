@@ -16,6 +16,8 @@ use openburseg::{
 };
 use UiRole::*;
 
+#[path = "composition/display.rs"]
+mod display;
 #[path = "composition/hud.rs"]
 mod hud;
 
@@ -142,7 +144,6 @@ enum Fault {
     BypassedBar,
     OpaqueHole,
     StalePortrait,
-    DisplacedStripe,
     DoubleFade,
 }
 
@@ -224,6 +225,7 @@ fn expected(
     phase: (bool, bool),
     hud_phase: (bool, bool),
     linear: bool,
+    display_effect: usize,
 ) -> Vec<u8> {
     let mut world = scene
         .world_reference_crop(assets, view.capture())
@@ -274,13 +276,16 @@ fn expected(
         }
     }
     let pointer = vec2(POINTER.0 as f32, POINTER.1 as f32);
+    let mask = |raster: &mut openburseg::presentation::Raster| {
+        display::mask(&mut raster.rgba, raster.width as usize, display_effect, 0);
+    };
     if mode == 0 && !linear {
-        parity::composed(assets, scene, view, pointer, world, fade)
+        parity::composed_with(assets, scene, view, pointer, world, fade, mask)
     } else {
         hud::over(
             &mut world, assets, scene, view, mode, linear, hud_phase, fade,
         );
-        parity::overlay_finish(assets, scene, view, pointer, world, fade)
+        parity::overlay_finish(assets, scene, view, pointer, world, fade, mask)
     }
 }
 
@@ -302,7 +307,12 @@ fn draw(
     let changed = battle.render_faded(assets, scene, fade).unwrap() != 0;
     let color = chain.apply_world(&battle.color.target.texture, changed);
     target.pass(None, || {
-        battle.compose(&color, Some(vec2(POINTER.0 as f32, POINTER.1 as f32)));
+        battle.compose(
+            &color,
+            Some(vec2(POINTER.0 as f32, POINTER.1 as f32)),
+            vec2(WIDTH as f32, HEIGHT as f32),
+            1.,
+        );
     });
     target.target.texture.get_texture_data().bytes
 }
@@ -341,7 +351,7 @@ fn cache_and_recovery(
     let mut battle = Battle::new(assets).unwrap();
     let mut chain = filter::Chain::default();
     let settings = filter::Settings {
-        mode: 3,
+        pixel_filter: 3,
         linear: true,
         ..Default::default()
     };
@@ -540,6 +550,7 @@ pub(super) fn run(assets: &GameAssets) {
             (true, true),
             (true, true),
             false,
+            0,
         );
         for role in ROLES {
             let omitted = expected(
@@ -551,58 +562,52 @@ pub(super) fn run(assets: &GameAssets) {
                 (true, true),
                 (true, true),
                 false,
+                0,
             );
             let at =
                 difference(&original, &omitted).unwrap_or_else(|| panic!("missing role {role:?}"));
             assert_eq!(role_at(at), Some(role), "role {role:?} at {at:?}");
         }
-        for linear in [false, true] {
-            for mode in 0..=4 {
-                let settings = filter::Settings {
-                    mode,
-                    linear,
-                    ..Default::default()
-                };
-                for fade in 0..=7 {
-                    let phases: &[(bool, bool)] = if mode == 1 && !linear {
-                        &[(false, false), (true, false), (false, true), (true, true)]
-                    } else {
-                        &[(true, true)]
+        for display_effect in 0..=2 {
+            let fades: &[u8] = if display_effect == 0 {
+                &[0, 1, 2, 3, 4, 5, 6, 7]
+            } else {
+                &[0, 3, 7]
+            };
+            for linear in [false, true] {
+                for mode in 0..=4 {
+                    let settings = filter::Settings {
+                        pixel_filter: mode,
+                        linear,
+                        display_effect,
+                        ..Default::default()
                     };
-                    let oracles: Vec<_> = phases
-                        .iter()
-                        .flat_map(|&phase| phases.iter().map(move |&hud_phase| (phase, hud_phase)))
-                        .map(|(phase, hud_phase)| {
-                            expected(assets, &scene, view, mode, fade, phase, hud_phase, linear)
-                        })
-                        .collect();
-                    let actual = draw(
-                        assets,
-                        &mut battle,
-                        &mut chain,
-                        &target,
-                        &scene,
-                        view,
-                        settings,
-                        fade,
-                    );
-                    let tolerance = u8::from(linear);
-                    if let Some(index) =
-                        actual.chunks_exact(4).enumerate().position(|(i, actual)| {
-                            oracles.iter().all(|image| {
-                                image[i * 4..i * 4 + 4]
-                                    .iter()
-                                    .zip(actual)
-                                    .any(|(a, b)| a.abs_diff(*b) > tolerance)
+                    for &fade in fades {
+                        let phases: &[(bool, bool)] = if mode == 1 && !linear {
+                            &[(false, false), (true, false), (false, true), (true, true)]
+                        } else {
+                            &[(true, true)]
+                        };
+                        let oracles: Vec<_> = phases
+                            .iter()
+                            .flat_map(|&phase| {
+                                phases.iter().map(move |&hud_phase| (phase, hud_phase))
                             })
-                        })
-                    {
-                        let at = ((index % WIDTH) as i32, (index / WIDTH) as i32);
-                        panic!("composition observation {comparisons}, region {region:?}, mode {mode}, linear {linear}, fade {fade}, role {:?}, coordinate {at:?}", role_at(at));
-                    }
-                    if linear && mode == 3 {
-                        battle.force_redraw();
-                        let rebuilt = draw(
+                            .map(|(phase, hud_phase)| {
+                                expected(
+                                    assets,
+                                    &scene,
+                                    view,
+                                    mode,
+                                    fade,
+                                    phase,
+                                    hud_phase,
+                                    linear,
+                                    display_effect,
+                                )
+                            })
+                            .collect();
+                        let actual = draw(
                             assets,
                             &mut battle,
                             &mut chain,
@@ -612,13 +617,40 @@ pub(super) fn run(assets: &GameAssets) {
                             settings,
                             fade,
                         );
-                        assert_eq!(
-                            difference(&actual, &rebuilt),
-                            None,
-                            "forced final picture at fade {fade}"
-                        );
+                        let tolerance = u8::from(linear);
+                        if let Some(index) =
+                            actual.chunks_exact(4).enumerate().position(|(i, actual)| {
+                                oracles.iter().all(|image| {
+                                    image[i * 4..i * 4 + 4]
+                                        .iter()
+                                        .zip(actual)
+                                        .any(|(a, b)| a.abs_diff(*b) > tolerance)
+                                })
+                            })
+                        {
+                            let at = ((index % WIDTH) as i32, (index / WIDTH) as i32);
+                            panic!("composition observation {comparisons}, region {region:?}, mode {mode}, display {display_effect}, linear {linear}, fade {fade}, role {:?}, coordinate {at:?}", role_at(at));
+                        }
+                        if display_effect == 0 && linear && mode == 3 {
+                            battle.force_redraw();
+                            let rebuilt = draw(
+                                assets,
+                                &mut battle,
+                                &mut chain,
+                                &target,
+                                &scene,
+                                view,
+                                settings,
+                                fade,
+                            );
+                            assert_eq!(
+                                difference(&actual, &rebuilt),
+                                None,
+                                "forced final picture at fade {fade}"
+                            );
+                        }
+                        comparisons += 1;
                     }
-                    comparisons += 1;
                 }
             }
         }
@@ -632,6 +664,7 @@ pub(super) fn run(assets: &GameAssets) {
             (true, true),
             (true, true),
             false,
+            0,
         );
         for (fault, role) in [
             (Fault::BypassedBar, Some(PrimaryBar)),
@@ -650,6 +683,7 @@ pub(super) fn run(assets: &GameAssets) {
                 (true, true),
                 (true, true),
                 false,
+                0,
             );
             let actual = draw(
                 assets,
@@ -683,7 +717,7 @@ pub(super) fn run(assets: &GameAssets) {
             &scene,
             view,
             filter::Settings {
-                mode: 3,
+                pixel_filter: 3,
                 ..Default::default()
             },
             0,
@@ -699,7 +733,7 @@ pub(super) fn run(assets: &GameAssets) {
             &credits,
             view,
             filter::Settings {
-                mode: 3,
+                pixel_filter: 3,
                 ..Default::default()
             },
             0,
@@ -714,20 +748,8 @@ pub(super) fn run(assets: &GameAssets) {
                 (before.0, before.1, before.2 + 1)
             );
         });
-
-        // The screen-space compositor will exercise this stripe on the GPU.
-        // Establish the diagnostic independently of its future draw order.
-        let mut shifted = reference.clone();
-        let coordinate = (0, 1);
-        shifted[4 * WIDTH] ^= 1;
-        assert_eq!(
-            difference(&reference, &shifted),
-            Some(coordinate),
-            "{:?}",
-            Fault::DisplacedStripe
-        );
-        failures += 1;
     }
+    failures += display::run(assets);
     filter::SETTINGS.set(Default::default());
     info!("audit composed pixels regions=2 comparisons={comparisons} checked_roles={} detected_faults={failures}", ROLES.len());
 }

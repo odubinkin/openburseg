@@ -83,7 +83,8 @@ fn settings_toggle_effects_and_radar_and_wrap_the_two_preview_lists_independentl
     let rows = PauseMenu::option_rows(&assets);
     menu.step_with_pointer(&assets, &mut sim, 64, Some((40, i32::from(rows[7]) + 4))).unwrap();
     assert!(menu.graphics_menu);
-    menu.step_with_pointer(&assets, &mut sim, 0, Some((40, i32::from(rows[5]) + 4))).unwrap();
+    let radar_row = menu.items().position(|item| item == Item::Radar).unwrap();
+    menu.step_with_pointer(&assets, &mut sim, 0, Some((40, i32::from(rows[radar_row]) + 4))).unwrap();
     press(&mut menu, &mut sim, 4);
     assert_eq!(sim.world().radar_enabled, !radar);
     press(&mut menu, &mut sim, 128);
@@ -624,6 +625,18 @@ fn graphics_uses_the_options_cursor_and_returns_without_resuming() {
     assert_eq!((menu.cursor_y, menu.option), (rows[1], 1));
     menu.step(&assets, &mut sim, 64).unwrap();
     assert!(menu.graphics.native && menu.graphics.extended);
+    assert_eq!(menu.items().count(), 8);
+    choose(&mut menu, &mut sim, 4);
+    choose(&mut menu, &mut sim, 4);
+    choose(&mut menu, &mut sim, 5);
+    choose(&mut menu, &mut sim, 5);
+    assert_eq!((menu.graphics.pixel_filter, menu.graphics.display_effect), (2, 2));
+    assert_eq!(menu.graphics.effect, 0);
+    choose(&mut menu, &mut sim, 1);
+    assert!(!menu.graphics.extended);
+    choose(&mut menu, &mut sim, 1);
+    assert!(menu.graphics.extended);
+    assert_eq!((menu.graphics.pixel_filter, menu.graphics.display_effect), (2, 2));
     choose(&mut menu, &mut sim, 1);
     assert!(!menu.graphics.extended);
     assert_eq!(menu.items().count(), 7);
@@ -640,6 +653,7 @@ fn graphics_uses_the_options_cursor_and_returns_without_resuming() {
     assert_eq!(menu.graphics.effect, 0);
     choose(&mut menu, &mut sim, 6);
     assert_eq!(menu.graphics, Graphics::default());
+    assert_eq!((menu.option, menu.cursor_y), (7, rows[7]));
     assert_eq!((menu.graphics.zoom, menu.graphics.ui), (100, 100));
     menu.sync_graphics(&assets, Graphics { native: false, ..Graphics::default() });
     assert_eq!((menu.option,menu.cursor_y), (1,rows[1]));

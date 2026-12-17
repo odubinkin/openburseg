@@ -243,7 +243,7 @@ pub(super) async fn run(assets: &GameAssets) {
             Work::Zoom { linear, mode, .. } => (linear, mode),
             _ => (false, 0),
         };
-        let settings = filter::Settings { linear, mode, ..Default::default() };
+        let settings = filter::Settings { linear, pixel_filter: mode, ..Default::default() };
         filter::SETTINGS.set(settings);
         for run in 0..=3 {
             let mut driver = Driver::new(assets, work);
@@ -271,7 +271,7 @@ pub(super) async fn run(assets: &GameAssets) {
                 let rendered = get_time();
                 let color = filter.apply_world(&battle.color.target.texture, changed);
                 let filtered = get_time();
-                battle.compose(&color, Some(vec2(80., 120.)));
+                battle.compose(&color, Some(vec2(80., 120.)), vec2(screen_width(), screen_height()), screen_dpi_scale());
                 set_default_camera();
                 prep += prepared - start;
                 configure += configured - prepared;
@@ -327,7 +327,7 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
         let mut forced = Battle::new(assets).unwrap();
         let mut driver = Driver::new(assets, work);
         let mode = if matches!(work, Work::Hud | Work::Radar | Work::Resize) { 3 } else { 0 };
-        let settings = filter::Settings { mode, ..Default::default() };
+        let settings = filter::Settings { pixel_filter: mode, ..Default::default() };
         let mut final_target = None;
         let mut first = None;
         for n in 0..OBSERVATIONS {
@@ -366,8 +366,8 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
             }
             if matches!(work, Work::Hud | Work::Radar) {
                 let destination = final_target.get_or_insert_with(|| super::device::Surface::new(view.extent()).unwrap());
-                let cached = super::parity::draw(&cached, destination, vec2(80., 120.));
-                let forced = super::parity::draw(&forced, destination, vec2(80., 120.));
+                let cached = super::parity::draw(&mut cached, destination, vec2(80., 120.));
+                let forced = super::parity::draw(&mut forced, destination, vec2(80., 120.));
                 super::parity::hud_pixels(n as u64, &cached.bytes, &forced.bytes, usize::from(cached.width))
                     .expect("first filtered HUD rebuild difference");
             }

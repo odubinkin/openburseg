@@ -11,6 +11,10 @@ pub struct Settings {
     pub linear: bool,
     /// Index into the supported menu.
     pub mode: usize,
+    /// Extended neighborhood filter index.
+    pub pixel_filter: usize,
+    /// Extended drawable mask index.
+    pub display_effect: usize,
     /// Last failure visible in the display menu.
     pub warning: Option<&'static str>,
 }
@@ -124,13 +128,9 @@ impl Chain {
     /// Returns the sampled result, or the original source on device failure.
     fn apply_to(&mut self, source: &Texture2D, changed: bool, world: bool) -> Texture2D {
         let mut settings = SETTINGS.get();
-        let key = (
-            source.width() as u32,
-            source.height() as u32,
-            settings.mode,
-            world,
-        );
-        let output = if settings.mode == 0 {
+        let mode = if world { settings.pixel_filter } else { settings.mode };
+        let key = (source.width() as u32, source.height() as u32, mode, world);
+        let output = if mode == 0 {
             *self = Self::default();
             source.clone()
         } else if self.failure.is_some_and(|(failed, _)| failed == key) {

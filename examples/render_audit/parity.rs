@@ -393,8 +393,14 @@ pub(super) fn composed(
     scene: &Scene,
     view: View,
     pointer: Vec2,
-    mut world: Raster,
+    world: Raster,
     steps: u8,
+) -> Vec<u8> {
+    composed_with(assets, scene, view, pointer, world, steps, |_| {})
+}
+
+pub(super) fn composed_with(
+    assets: &GameAssets, scene: &Scene, view: View, pointer: Vec2, mut world: Raster, steps: u8, display: impl FnOnce(&mut Raster),
 ) -> Vec<u8> {
     let size = (usize::from(world.width), usize::from(world.height));
     for (index, item) in scene.sprites().pieces().iter().enumerate().rev() {
@@ -411,17 +417,18 @@ pub(super) fn composed(
             );
         }
     }
-    overlay_finish(assets, scene, view, pointer, world, steps)
+    overlay_finish(assets, scene, view, pointer, world, steps, display)
 }
 
 /// Paint the outline and free pointer over an independently composed HUD.
 pub(super) fn overlay_finish(
-    assets: &GameAssets, scene: &Scene, view: View, pointer: Vec2, mut world: Raster, steps: u8,
+    assets: &GameAssets, scene: &Scene, view: View, pointer: Vec2, mut world: Raster, steps: u8, display: impl FnOnce(&mut Raster),
 ) -> Vec<u8> {
     let size = (usize::from(world.width), usize::from(world.height));
     if scene.sprites().radar_visible() {
         radar(&mut world.rgba, view, size, steps);
     }
+    display(&mut world);
     for (index, item) in scene.sprites().pieces().iter().enumerate().rev() {
         if item.id == DescriptorId::Ui(UiRole::Cursor) {
             let point = (
@@ -472,9 +479,11 @@ pub(super) fn hud_pixels(n: u64, a: &[u8], b: &[u8], width: usize) -> Result<(),
 /// - `pointer` Free pointer position.
 ///
 /// Returns the in-memory image with HUD.
-pub(super) fn draw(battle: &Battle, target: &Surface, pointer: Vec2) -> Image {
+pub(super) fn draw(battle: &mut Battle, target: &Surface, pointer: Vec2) -> Image {
     target.pass(None, || {
-        battle.compose(&battle.color.target.texture, Some(pointer));
+        let color = battle.color.target.texture.clone();
+        let window = vec2(target.target.texture.width(), target.target.texture.height());
+        battle.compose(&color, Some(pointer), window, 1.);
     });
     target.target.texture.get_texture_data()
 }
@@ -577,7 +586,7 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
             u64::from(color.width) * u64::from(color.height) - (WIDTH * HEIGHT) as u64;
         hud_publication(n, assets, &base, &large).expect("first HUD publication difference");
         let expected_pixels = composed(assets, &large, display, pointer, expected.raster.clone(), 0);
-        let output = draw(&wide, &target, pointer);
+        let output = draw(&mut wide, &target, pointer);
         hud_pixels(n, &expected_pixels, &output.bytes, color.width as usize)
             .expect("first final composition difference");
 
@@ -588,7 +597,7 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
                 hud_pixels(
                     n,
                     &expected_pixels,
-                    &draw(&wide, &target, pointer).bytes,
+                    &draw(&mut wide, &target, pointer).bytes,
                     color.width as usize
                 ),
                 Err(Mismatch {
@@ -683,7 +692,7 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
             hud_pixels(
                 n,
                 &expected_pixels,
-                &draw(&wide, &target, pointer).bytes,
+                &draw(&mut wide, &target, pointer).bytes,
                 color.width as usize,
             )
             .expect("first retained composition difference");

@@ -9,6 +9,8 @@ mod composition;
 mod conformance;
 #[path = "../src/bin/host/renderer/device.rs"]
 mod device;
+#[path = "../src/bin/host/renderer/display.rs"]
+mod display;
 #[path = "render_audit/effects.rs"]
 mod effects;
 #[path = "render_audit/ending.rs"]
@@ -740,10 +742,10 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
     assert!(image.bytes == gpu.color.target.texture.get_texture_data().bytes);
     info!("audit Extended overlap, HUD independence and resize passed");
     let mut effects = filter::Chain::default();
-    for mode in 0..openburseg::pause::EFFECTS.len() {
+    for pixel_filter in 0..openburseg::pause::PIXEL_FILTERS.len() {
         let settings = filter::Settings {
-            mode,
-            linear: mode == 0,
+            pixel_filter,
+            linear: pixel_filter == 0,
             ..Default::default()
         };
         filter::SETTINGS.set(settings);
@@ -768,7 +770,7 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
         let displayed = hud.target.texture.get_texture_data();
         assert!(
             displayed.bytes != image.bytes,
-            "Extended filter {mode} had no visible effect"
+            "Extended filter {pixel_filter} had no visible effect"
         );
     }
     filter::SETTINGS.set(Default::default());
@@ -800,11 +802,11 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
 
     // Scale3x must fit even when the original world-pixel grid is too large.
     let settings = filter::Settings {
-        mode: 2,
+        pixel_filter: 2,
         ..Default::default()
     };
     filter::SETTINGS.set(settings);
-    assert!(filter::extent((1984, 1389), settings.mode).is_err());
+    assert!(filter::extent((1984, 1389), settings.pixel_filter).is_err());
     gpu.configure_display(Some(whole), settings).unwrap();
     gpu.render(assets, &visible).unwrap();
     let source = &gpu.color.target.texture;

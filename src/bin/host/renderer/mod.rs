@@ -4,6 +4,8 @@ mod battle;
 #[cfg(not(test))]
 mod device;
 #[cfg(not(test))]
+mod display;
+#[cfg(not(test))]
 pub(super) mod filter;
 #[cfg(not(test))]
 mod hud;
@@ -33,10 +35,7 @@ use openburseg::{
 #[cfg(not(test))]
 pub(super) fn recover(reason: &'static str) {
     openburseg::presentation::retained::select(false);
-    filter::SETTINGS.set(filter::Settings {
-        warning: Some(reason),
-        ..Default::default()
-    });
+    filter::SETTINGS.set(filter::Settings { warning: Some(reason), ..filter::SETTINGS.get() });
 }
 
 /// Context renderer selection, independent of view geometry.
@@ -232,8 +231,9 @@ impl Renderer {
         cursor: Option<macroquad::prelude::Vec2>,
     ) {
         self.cursor = cursor;
-        if let Some(gpu) = &self.gpu {
-            gpu.compose(color, cursor);
+        if let Some(gpu) = &mut self.gpu {
+            use macroquad::prelude::{screen_dpi_scale, screen_height, screen_width, vec2};
+            gpu.compose(color, cursor, vec2(screen_width(), screen_height()), screen_dpi_scale());
         }
     }
 

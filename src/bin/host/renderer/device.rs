@@ -228,11 +228,12 @@ impl Surface {
         self.camera.zoom = vec2(2., 2.) / extent;
     }
 
-    /// Bind, clear, submit and restore window state.
+    /// Bind, clear, submit and restore the caller's camera.
     ///
     /// - `shader` Optional replacement shader with blending disabled.
     /// - `draw` Commands sampling other textures only.
     pub fn pass(&self, shader: Option<&Material>, draw: impl FnOnce()) {
+        push_camera_state();
         set_camera(&self.camera);
         clear_background(BLANK);
         if let Some(shader) = shader {
@@ -240,7 +241,7 @@ impl Surface {
         }
         draw();
         gl_use_default_material();
-        set_default_camera();
+        pop_camera_state();
     }
 }
 

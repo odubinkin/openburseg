@@ -212,8 +212,8 @@ pub(super) struct Hud {
 impl Hud {
     pub fn configure(&mut self, settings: Option<Settings>) {
         let style = settings.and_then(|settings| {
-            let mode = if (1..=4).contains(&settings.mode) {
-                settings.mode
+            let mode = if (1..=4).contains(&settings.pixel_filter) {
+                settings.pixel_filter
             } else {
                 0
             };

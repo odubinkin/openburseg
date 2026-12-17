@@ -4,7 +4,7 @@ mod password;
 mod pointer;
 mod options;
 mod graphics;
-pub use graphics::{Graphics,EFFECTS};
+pub use graphics::{Graphics, DISPLAY_EFFECTS, EFFECTS, PIXEL_FILTERS};
 pub use password::PasswordEditor;
 mod house;
 pub use house::HouseChooser;

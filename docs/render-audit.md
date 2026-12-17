@@ -141,9 +141,10 @@ use the view that was displayed.
 
 ## Display controls
 
-During a mission, open pause options and choose **Graphics** above
-Exit Game using the usual cursor or pointer. Use Up and Down to focus a row, Left and Right to adjust
-it, Enter to select, and Escape to return. Changes last for the session.
+During a mission, open pause options and choose **Graphics** using the cursor
+or pointer. Use Up and Down to focus a row, Left and Right to adjust it,
+Enter to select, and Escape to return. Desktop preferences persist in
+`settings.ini`. Browser preferences last for the current session.
 View switches between Classic and Extended. Both use Macroquad.
 World zoom and HUD size are independent in Extended. The HUD ranges from
 50% to 150% of Classic in five percentage point steps. The radar moves to
@@ -156,24 +157,39 @@ status pieces consume hits before the world. Reset restores Extended with both s
 ## Output sampling
 
 Fit scales the Classic picture to the limiting window axis, including
-fractional scaling. Sampling selects nearest (default) or linear on the
-final color image. Effects operate once before fit on Classic including HUD,
-or before the separate HUD pass in Extended. Without filters, Extended renders
-directly at drawable size. Linear sampling and effects use the visible world's
-pixel grid so the filter acts on the map detail before presentation. At wide
-coverage, Scale2x and Scale3x cap the effect output to fit the device budget.
-The source retains the visible world pixels and covers the same rectangle. No optional CPU library is used.
+fractional scaling. Sampling selects nearest (default) or linear. Classic
+and authored screens share a single Effect applied before fit. Extended
+has separate Pixel Filter and Display Effect controls. Desktop settings
+seed both layouts from a legacy `graphics_effect` name. Valid explicit
+`graphics_pixel_filter` and `graphics_display_effect` names take precedence
+for Extended. The browser keeps these preferences in memory.
 
-The optional pass uses clamped source neighbors, opaque 8-bit RGB and a single
-distinct output. Scale2x and Scale3x select neighbors by exact color equality.
-Sharpen uses five times the center minus its four axial neighbors, saturated
-to byte range. Smooth averages the same neighbors with center weight four,
-rounding half up. Scanlines darken odd source rows to three quarters. CRT
-then attenuates two channels by three quarters on each column, cycling the
-bright channel from red at the left edge. Each attenuation rounds down.
-These discrete kernels use no external tables. The audit requires zero error
-against synthetic byte results, including repeated colors and edges.
-Extents above 4096 per side or failed shaders bypass the effect for that target while keeping the selected effect and sampling. Select Off to avoid the additional target.
+Extended uses the visible world's pixel grid for Linear and pixel filtering.
+For Nearest with the pixel filter off, it renders the world at drawable
+size. The HUD resolves into compact transparent groups at the authored
+UI resolution and composites independently of world zoom. Credits, notices
+and radar have independent placement and storage. The procedural radar
+outline and cursor keep their geometric size and existing picking rules.
+
+Scale2x and Scale3x compare whole samples and copy the selected coverage.
+Smooth and Sharpen keep the center coverage and use the center where a
+neighbor is transparent. Transparent color starts at zero, and Linear
+interpolates premultiplied colors before source-over blending. The aligned
+audit compares exact bytes. An exact 2x texel boundary may select either
+adjacent sample on each axis, independently for world and HUD. The Linear
+comparison allows one byte for fixed-point interpolation and blending.
+
+Scanlines darken odd drawable rows to three quarters in Extended. CRT then
+attenuates two channels by three quarters per column, cycling the bright
+channel from red at the left edge. Each attenuation rounds down. The
+portable pass uses one bounded composite target for the world, HUD and
+radar outline. The cursor draws afterward. The audit compares this
+whole-picture mask across pan, zoom, UI scale changes and drawable DPI.
+The Apple M1 multiplicative blend trial differed in 204 of 512 pixels,
+including samples over a translucent edge. The composite shader matched the
+integer attenuation rule in all 18 drawable mask checks. The final-picture
+audit covered 280 combinations of region, sampling, filtering, masking and
+fade, including the unattenuated cursor.
 
 ## Refactoring 03 review
 

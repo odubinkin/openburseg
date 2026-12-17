@@ -1,7 +1,7 @@
 //! User preferences shared by the title and pause menus.
 use openburseg::{
     audio::dispatch::SoundMode,
-    pause::{Graphics, EFFECTS},
+    pause::{Graphics, DISPLAY_EFFECTS, EFFECTS, PIXEL_FILTERS},
     world::scheduler::MissionSimulation,
 };
 use std::{
@@ -22,8 +22,11 @@ pub(crate) struct Preferences {
     ui_scale: Option<u8>,
     /// Whether to interpolate resolved colors.
     linear: Option<bool>,
-    /// Index of the selected display effect.
+    /// Single effect for Classic and authored screens.
     effect: Option<usize>,
+    /// Explicit Extended graphics settings, when present.
+    pixel_filter: Option<usize>,
+    display_effect: Option<usize>,
     /// Whether to play music.
     music: Option<bool>,
     /// Whether to play sound effects.
@@ -45,6 +48,8 @@ impl Preferences {
             ui_scale: Some(graphics.ui),
             linear: Some(graphics.linear),
             effect: Some(graphics.effect),
+            pixel_filter: Some(graphics.pixel_filter),
+            display_effect: Some(graphics.display_effect),
             music: Some(sound.music),
             sound_effects: Some(sound.effects),
             sound_mix: Some(sound.mode),
@@ -65,10 +70,12 @@ impl Preferences {
                     settings.ui_scale = value.parse().ok().filter(|n| (50..=150).contains(n))
                 }
                 "linear" => settings.linear = value.parse().ok(),
-                "graphics_effect" => {
-                    settings.effect = EFFECTS
-                        .iter()
-                        .position(|name| name.eq_ignore_ascii_case(value));
+                "graphics_effect" => settings.effect = named(&EFFECTS, value).or(settings.effect),
+                "graphics_pixel_filter" => {
+                    settings.pixel_filter = named(&PIXEL_FILTERS, value).or(settings.pixel_filter);
+                }
+                "graphics_display_effect" => {
+                    settings.display_effect = named(&DISPLAY_EFFECTS, value).or(settings.display_effect);
                 }
                 "music" => settings.music = value.parse().ok(),
                 "sound_effects" => settings.sound_effects = value.parse().ok(),
@@ -103,6 +110,8 @@ impl Preferences {
                 "graphics_effect",
                 self.effect.map(|v| EFFECTS[v].to_ascii_lowercase()),
             ),
+            ("graphics_pixel_filter", self.pixel_filter.map(|v| PIXEL_FILTERS[v].to_ascii_lowercase())),
+            ("graphics_display_effect", self.display_effect.map(|v| DISPLAY_EFFECTS[v].to_ascii_lowercase())),
             ("music", self.music.map(|v| v.to_string())),
             ("sound_effects", self.sound_effects.map(|v| v.to_string())),
             ("sound_mix", mix.map(str::to_owned)),
@@ -121,7 +130,14 @@ impl Preferences {
         self.extended = changed(self.extended, before.extended, after.extended);
         self.ui_scale = changed(self.ui_scale, before.ui_scale, after.ui_scale);
         self.linear = changed(self.linear, before.linear, after.linear);
+        // A later Classic edit must not re-seed an already loaded Extended pair.
+        if before.effect != after.effect {
+            self.pixel_filter = self.pixel_filter.or(before.pixel_filter);
+            self.display_effect = self.display_effect.or(before.display_effect);
+        }
         self.effect = changed(self.effect, before.effect, after.effect);
+        self.pixel_filter = changed(self.pixel_filter, before.pixel_filter, after.pixel_filter);
+        self.display_effect = changed(self.display_effect, before.display_effect, after.display_effect);
         self.music = changed(self.music, before.music, after.music);
         self.sound_effects = changed(
             self.sound_effects,
@@ -130,6 +146,10 @@ impl Preferences {
         );
         self.sound_mix = changed(self.sound_mix, before.sound_mix, after.sound_mix);
     }
+}
+
+fn named(names: &[&str], value: &str) -> Option<usize> {
+    names.iter().position(|name| name.eq_ignore_ascii_case(value))
 }
 
 /// Keep the saved override unless the corresponding menu value changed.
@@ -204,11 +224,17 @@ impl Settings {
     /// Returns display preferences supported by the current renderer.
     pub(super) fn graphics(&self, current: Graphics) -> Graphics {
         let settings = self.preferences;
+        let seeded_pixel = settings.effect.map(|effect| if effect < PIXEL_FILTERS.len() { effect } else { 0 });
+        let seeded_display = settings.effect.map(|effect| {
+            if effect < PIXEL_FILTERS.len() { 0 } else { effect - PIXEL_FILTERS.len() + 1 }
+        });
         Graphics {
             extended: current.native && settings.extended.unwrap_or(current.extended),
             ui: settings.ui_scale.unwrap_or(current.ui),
             linear: settings.linear.unwrap_or(current.linear),
             effect: settings.effect.unwrap_or(current.effect),
+            pixel_filter: settings.pixel_filter.or(seeded_pixel).unwrap_or(current.pixel_filter),
+            display_effect: settings.display_effect.or(seeded_display).unwrap_or(current.display_effect),
             ..current
         }
     }
@@ -254,4 +280,55 @@ fn replace(path: &Path, contents: &str) -> io::Result<()> {
         let _ = fs::remove_file(temporary);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn loaded(text: &str) -> Settings {
+        Settings { path: None, preferences: Preferences::parse(text) }
+    }
+
+    #[test]
+    fn legacy_effects_seed_both_modes_and_valid_extended_keys_override() {
+        for (effect, name) in EFFECTS.into_iter().enumerate() {
+            let graphics = loaded(&format!("graphics_effect={name}")).graphics(Graphics::default());
+            let extended = match effect {
+                5 => (0, 1),
+                6 => (0, 2),
+                _ => (effect, 0),
+            };
+            assert_eq!(graphics.effect, effect);
+            assert_eq!((graphics.pixel_filter, graphics.display_effect), extended);
+        }
+        let defaults = Graphics::default();
+        assert_eq!(loaded("").graphics(defaults), defaults);
+        assert_eq!(loaded("graphics_effect=unknown\ngraphics_pixel_filter=none\ngraphics_display_effect=none").graphics(defaults), defaults);
+        let mixed = loaded("graphics_effect=crt\ngraphics_pixel_filter=Scale3x\ngraphics_display_effect=unknown\nui_scale=115");
+        let graphics = mixed.graphics(defaults);
+        assert_eq!((graphics.effect, graphics.pixel_filter, graphics.display_effect, graphics.ui), (6, 2, 2, 115));
+        let explicit = loaded("graphics_effect=sharpen\ngraphics_pixel_filter=off\ngraphics_display_effect=scanlines");
+        let graphics = explicit.graphics(defaults);
+        assert_eq!((graphics.effect, graphics.pixel_filter, graphics.display_effect), (3, 0, 1));
+    }
+
+    #[test]
+    fn changing_classic_freezes_an_implicit_extended_pair() {
+        let mut session = loaded("graphics_effect=crt\nui_scale=115\nmusic=false");
+        let before = Preferences { effect: Some(6), pixel_filter: Some(0), display_effect: Some(2), ..Default::default() };
+        let after = Preferences { effect: Some(1), ..before };
+        session.record(before, after);
+        let settings = &session.preferences.encode();
+        assert!(settings.contains("music=false"));
+        let restarted = loaded(settings);
+        let graphics = restarted.graphics(Graphics { zoom: 92, ..Default::default() });
+        assert_eq!((graphics.effect, graphics.pixel_filter, graphics.display_effect, graphics.ui, graphics.zoom), (1, 0, 2, 115, 92));
+
+        let reset = Preferences { effect: Some(0), pixel_filter: Some(0), display_effect: Some(0), ..after };
+        session.record(after, reset);
+        let graphics = session.graphics(Graphics::default());
+        assert_eq!((graphics.effect, graphics.pixel_filter, graphics.display_effect), (0, 0, 0));
+        assert!(session.path.is_none());
+    }
 }

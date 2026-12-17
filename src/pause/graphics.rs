@@ -12,6 +12,12 @@ pub const EFFECTS: [&str; 7] = [
     "CRT",
 ];
 
+/// Extended neighborhood filters, in GPU kernel order.
+pub const PIXEL_FILTERS: [&str; 5] = ["OFF", "SCALE2X", "SCALE3X", "SHARPEN", "SMOOTH"];
+
+/// Extended drawable masks, independently selectable from the pixel filters.
+pub const DISPLAY_EFFECTS: [&str; 3] = ["OFF", "SCANLINES", "CRT"];
+
 /// Session preferences, deliberately separate from saved mission state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Graphics {
@@ -27,8 +33,12 @@ pub struct Graphics {
     pub ui: u8,
     /// Interpolate resolved colors.
     pub linear: bool,
-    /// Active effect index.
+    /// Single effect used by Classic and authored screens.
     pub effect: usize,
+    /// Neighborhood filter shared by the Extended world and HUD.
+    pub pixel_filter: usize,
+    /// Display mask drawn over the composed Extended picture.
+    pub display_effect: usize,
     /// Device recovery detail.
     pub warning: Option<&'static str>,
 }
@@ -43,6 +53,8 @@ impl Default for Graphics {
             ui: 100,
             linear: false,
             effect: 0,
+            pixel_filter: 0,
+            display_effect: 0,
             warning: None,
         }
     }
@@ -57,15 +69,19 @@ pub(crate) enum Row {
     Interface,
     /// Texture sampling.
     Sampling,
-    /// Optional pass.
+    /// Single effect for Classic and fixed screens.
     Effect,
+    /// Extended world and HUD filter.
+    PixelFilter,
+    /// Extended screen-space attenuation.
+    DisplayEffect,
     /// Restore original fit.
     Reset,
 }
 use Item::Display;
 use Row::*;
 /// Shared focus and display order.
-pub(super) const ITEMS: [Item; 7] = [
+pub(super) const CLASSIC: [Item; 7] = [
     Item::Back,
     Display(View),
     Display(Interface),
@@ -73,6 +89,11 @@ pub(super) const ITEMS: [Item; 7] = [
     Display(Effect),
     Item::Radar,
     Display(Reset),
+];
+/// Extended graphics focus order.
+pub(super) const EXTENDED: [Item; 8] = [
+    Item::Back, Display(View), Display(Interface), Display(Sampling),
+    Display(PixelFilter), Display(DisplayEffect), Item::Radar, Display(Reset),
 ];
 /// Available output controls when the world device has failed.
 pub(super) const RECOVERY: [Item; 4] = [Item::Back, Display(Sampling), Item::Radar, Display(Reset)];
@@ -94,6 +115,8 @@ impl Graphics {
                 if self.linear { "LINEAR" } else { "NEAREST" }.into(),
             ),
             Effect => ("EFFECT", EFFECTS[self.effect].into()),
+            PixelFilter => ("PIXEL FILTER", PIXEL_FILTERS[self.pixel_filter].into()),
+            DisplayEffect => ("DISPLAY EFFECT", DISPLAY_EFFECTS[self.display_effect].into()),
             Reset => ("RESET DEFAULTS", String::new()),
         }
     }
@@ -108,9 +131,13 @@ impl Graphics {
             View => {}
             Interface => self.ui = self.ui.saturating_add_signed(step * 5).clamp(50, 150),
             Sampling => self.linear = !self.linear,
-            Effect => {
-                self.effect = (self.effect as isize + step as isize)
-                    .rem_euclid(EFFECTS.len() as isize) as usize;
+            Effect | PixelFilter | DisplayEffect => {
+                let (selection, count) = match row {
+                    PixelFilter => (&mut self.pixel_filter, PIXEL_FILTERS.len()),
+                    DisplayEffect => (&mut self.display_effect, DISPLAY_EFFECTS.len()),
+                    _ => (&mut self.effect, EFFECTS.len()),
+                };
+                *selection = (*selection as isize + step as isize).rem_euclid(count as isize) as usize;
                 self.warning = None;
             }
             Reset if key == Key::Accept => {
