@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171238-WWYQXJ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T12:48:00.448Z",
+  "verdict": "pass",
+  "summary": "Reviewed controls on the local branch against the requested menu and battlefield behavior. Offline checks pass.",
+  "evaluated_sha": "b456ee75a8e49bbecd62e7de6e240ddb4b23c18c",
+  "blueprint_digest": "886b1df60b0752658c0576dd71d18ce288b7f5c46fae500cdf55e70853438512",
+  "findings": [
+    "Synthetic tests cover reverse drags, selection replacement, retargeting, attacks, zoom and both mappings. Save schema unchanged. No ROM or asset changes."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171238-WWYQXJ/README.md",
+    "src/world/control/group.rs",
+    "src/bin/host/tests/pointer.rs",
+    "src/pause/tests.rs",
+    "src/bin/host/tests/settings_persistence.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No interactive playthrough with extracted assets."
+  ]
+}
