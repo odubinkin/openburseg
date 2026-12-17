@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171000-RYJBFE",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T10:24:44.874Z",
+  "verdict": "pass",
+  "summary": "The assembled HUD uses bounded GPU color targets with alpha-aware reconstruction and source-over composition. Reviewed the cached and forced pictures and direct recovery.",
+  "evaluated_sha": "0dac1ac76da549bde518693190daecd54cae6baa",
+  "blueprint_digest": "a02c284f08f630538f465ffcdf530408e3771c86f79ed4b3831ac21e39ca9727",
+  "findings": [
+    "An isolated credits change rebuilt one group with zero world rebuilds or filters. Idle and UI-only changes reused the groups. The release fixture verified independently sampled holes, seams and both sampling modes."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171000-RYJBFE/README.md",
+    "examples/render_audit/composition.rs",
+    "src/bin/host/renderer/hud.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
