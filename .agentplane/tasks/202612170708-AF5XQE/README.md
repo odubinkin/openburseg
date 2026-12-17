@@ -1,10 +1,11 @@
 ---
 id: "202612170708-AF5XQE"
 title: "Specify battlefield rendering parity and shared radar in Refactoring 04"
-status: "DOING"
+result_summary: "verified-202612170708-AF5XQE"
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -21,7 +22,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-17T07:13:27.791Z"
+  updated_at: "2026-12-17T07:13:35.541Z"
   updated_by: "CODER"
   note: "verified-202612170708-AF5XQE"
   attempts: 0
@@ -46,11 +47,16 @@ quality_review:
   findings:
     - "The three rendering paths share one viewport indicator and terrain policy. The migration preserves existing user packs, normal pointer behavior and animation timing. Acceptance checks distinguish backend, layout and simulation."
     - "The scoped commit contains only original English Markdown. All relative references resolve and the repository checks passed."
-commit: null
+commit:
+  hash: "e4a75bade8efabcbda36b432f1e8ac572a3480ed"
+  message: "🧩 AF5XQE docs: specify shared radar and battlefield rendering parity"
 comments:
   -
     author: "DOCS"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612170708-AF5XQE. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -77,9 +83,22 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612170708-AF5XQE"
+  -
+    type: "verify"
+    at: "2026-12-17T07:13:35.541Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612170708-AF5XQE"
+  -
+    type: "status"
+    at: "2026-12-17T07:13:35.630Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612170708-AF5XQE. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-17T07:13:27.841Z"
-doc_updated_by: "DOCS"
+doc_updated_at: "2026-12-17T07:13:35.630Z"
+doc_updated_by: "CODER"
 description: "Document a single procedural radar outline, consistent modern terrain and animation semantics across both Classic renderers and Extended, with measurable parity and optimization gates. Documentation only."
 sections:
   Summary: |-
@@ -182,6 +201,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612170708-AF5XQE --result verified-202612170708-AF5XQE --commit e4a75bade8efabcbda36b432f1e8ac572a3480ed
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-17T07:13:35.541Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612170708-AF5XQE
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T07:13:27.841Z, excerpt_hash=sha256:7eb32d87401ac7cf161909d83b35e7e95fc77d3e8f9f0eb151e2bda869392a70
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170708-AF5XQE/blueprint/resolved-snapshot.json
+    - old_digest: 9d1b2b266bce9ebac0018b06c4d176d8b2bf6fe27a6ae882af02ceb719aae5ae
+    - current_digest: 9d1b2b266bce9ebac0018b06c4d176d8b2bf6fe27a6ae882af02ceb719aae5ae
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612170708-AF5XQE
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612170708-AF5XQE --result verified-202612170708-AF5XQE --commit 7721c42c03976f7140ead1f228817b90ee55a1f5
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -311,6 +360,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612170708-AF5XQE --result verified-202612170708-AF5XQE --commit e4a75bade8efabcbda36b432f1e8ac572a3480ed
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-17T07:13:35.541Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612170708-AF5XQE
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T07:13:27.841Z, excerpt_hash=sha256:7eb32d87401ac7cf161909d83b35e7e95fc77d3e8f9f0eb151e2bda869392a70
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170708-AF5XQE/blueprint/resolved-snapshot.json
+- old_digest: 9d1b2b266bce9ebac0018b06c4d176d8b2bf6fe27a6ae882af02ceb719aae5ae
+- current_digest: 9d1b2b266bce9ebac0018b06c4d176d8b2bf6fe27a6ae882af02ceb719aae5ae
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612170708-AF5XQE
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612170708-AF5XQE --result verified-202612170708-AF5XQE --commit 7721c42c03976f7140ead1f228817b90ee55a1f5
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
