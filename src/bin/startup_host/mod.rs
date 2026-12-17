@@ -46,16 +46,16 @@ async fn display(texture: &ScreenTexture, raster: Raster) {
 /// - `clock` The clock to update.
 /// - `audio` The audio to update.
 /// - `edges` The edges to update.
-/// - `password` Whether the password editor owns keyboard input.
+/// - `screen` Active settings screen, if any.
 ///
 /// Returns the held controller buttons and the current view.
-fn frame(clock: &mut FrameClock, audio: &mut HostAudio, edges: &mut u8, password: bool) -> (u8, FrameView) {
+fn frame(clock: &mut FrameClock, audio: &mut HostAudio, edges: &mut u8, screen: Option<openburseg::pause::Screen>) -> (u8, FrameView) {
     let elapsed = get_frame_time().max(0.0);
     audio.advance(Duration::from_secs_f32(elapsed));
     clock.add_frame(elapsed);
     let view = FrameView::sample();
-    *edges |= menu_buttons(true, view.mouse_inside, password);
-    (menu_buttons(false, view.mouse_inside, password), view)
+    *edges |= menu_buttons(true, view.mouse_inside, screen);
+    (menu_buttons(false, view.mouse_inside, screen), view)
 }
 
 /// Switch the audio bank and reapply the output profile.
@@ -101,7 +101,7 @@ async fn boot(
     let mut clock = FrameClock::default();
     let mut edges = 0;
     loop {
-        frame(&mut clock, audio, &mut edges, false);
+        frame(&mut clock, audio, &mut edges, None);
         while clock.take_tick() {
             if logo.observe_before_title(&assets.screens, simulation) {
                 let outgoing = presentation::startup::logo(&assets.screens, &logo)?;
@@ -139,7 +139,7 @@ async fn title(
     let mut clock = FrameClock::default();
     let mut edges = 0;
     'opening: loop {
-        frame(&mut clock, audio, &mut edges, false);
+        frame(&mut clock, audio, &mut edges, None);
         while clock.take_tick() {
             if opening.observe(simulation) {
                 break 'opening;
@@ -160,7 +160,7 @@ async fn title(
     // coverage-exclude-end
     let mut pointer = MenuPointer::default();
     loop {
-        let (held, view) = frame(&mut clock, audio, &mut edges, false);
+        let (held, view) = frame(&mut clock, audio, &mut edges, None);
         pointer.observe(view);
         loop {
             let input = if title.waits_for_display() {
@@ -220,7 +220,7 @@ async fn tutorial(
     let mut clock = FrameClock::default();
     let mut edges = 0;
     loop {
-        let (held, _) = frame(&mut clock, audio, &mut edges, false);
+        let (held, _) = frame(&mut clock, audio, &mut edges, None);
         while clock.take_tick() {
             let previous_tick = player.ticks();
             let wait = player.step(Some(held | std::mem::take(&mut edges)))?;
@@ -275,7 +275,7 @@ async fn options(
     let mut fade = RasterFade::with_delay(outgoing, palette, FadeDirection::Black, 1);
     let mut assets_left = ModalWindow::Settings.loading_observations(assets);
     loop {
-        frame(&mut clock, audio, &mut edges, false);
+        frame(&mut clock, audio, &mut edges, None);
         let mut ready = false;
         while clock.take_tick() {
             if fade.observe_settings_entry(simulation, false) {
@@ -298,7 +298,7 @@ async fn options(
     edges = 0;
     let mut opening = PauseOpening::new(assets, 0, true);
     let mut menu = loop {
-        frame(&mut clock, audio, &mut edges, false);
+        frame(&mut clock, audio, &mut edges, None);
         let mut ready = false;
         while clock.take_tick() {
             if opening.observe(simulation) {
@@ -328,7 +328,7 @@ async fn options(
     let mut pointer = MenuPointer::default();
     loop {
         let password = menu.screen == openburseg::pause::Screen::Password;
-        let (held, view) = frame(&mut clock, audio, &mut edges, password);
+        let (held, view) = frame(&mut clock, audio, &mut edges, Some(menu.screen));
         if password {
             password_text(assets, simulation, &mut menu);
         }

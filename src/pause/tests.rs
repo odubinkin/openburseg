@@ -187,6 +187,14 @@ fn confirmations_wait_to_open_release_and_restore_the_palette() {
         menu.screen,
         Screen::Confirmation(Confirmation::AnotherHouse)
     );
+    // Back must decline even while the affirmative choice is selected.
+    step(&mut menu, &mut sim, 128);
+    step(&mut menu, &mut sim, 0);
+    assert_eq!(menu.screen, Screen::Options);
+    step(&mut menu, &mut sim, 0);
+    step(&mut menu, &mut sim, 64);
+    step(&mut menu, &mut sim, 0);
+    assert_eq!(menu.screen, Screen::Confirmation(Confirmation::AnotherHouse));
     let prompt_colors = menu.colors;
     step(&mut menu, &mut sim, 8);
     assert!(menu.moving());

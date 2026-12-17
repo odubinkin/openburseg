@@ -4,7 +4,7 @@ title: "Support modern gamepads in native and web hosts"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 6
 origin:
   system: "manual"
 depends_on: []
@@ -36,7 +36,7 @@ events:
     to: "DOING"
     note: "Start: Implement approved gamepad support on gamepad and verify native and web input."
 doc_version: 3
-doc_updated_at: "2026-12-17T15:37:48.558Z"
+doc_updated_at: "2026-12-17T15:41:12.915Z"
 doc_updated_by: "CODER"
 description: "Route stick and D-pad through keyboard cursor and menu navigation, A/B through confirm and cancel, and triggers through map zoom."
 sections:
@@ -51,7 +51,7 @@ sections:
     - git diff --check
   Verification: "Pending host and web checks."
   Rollback Plan: "Revert the gamepad implementation commit and restore the previous dependency lock."
-  Findings: "Hardware behavior requires a connected controller."
+  Findings: "Extra source-check found missing Rustdoc return descriptions in new helpers. Add the required descriptions and rerun before verification. Physical controller testing remains unverified."
 id_source: "generated"
 ---
 ## Summary
@@ -84,4 +84,4 @@ Revert the gamepad implementation commit and restore the previous dependency loc
 
 ## Findings
 
-Hardware behavior requires a connected controller.
+Extra source-check found missing Rustdoc return descriptions in new helpers. Add the required descriptions and rerun before verification. Physical controller testing remains unverified.

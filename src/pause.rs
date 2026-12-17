@@ -706,7 +706,10 @@ impl PauseMenu {
         key: Key,
         kind: Confirmation,
     ) {
-        if self.confirmation_motion == 0 {
+        if key == Key::Start {
+            self.confirmation_motion = 0;
+            self.confirmation_wait = Some(ConfirmationWait::Decline);
+        } else if self.confirmation_motion == 0 {
             match key {
                 Key::Left if self.confirmation_x > 112 => self.confirmation_motion = -68,
                 Key::Right if self.confirmation_x < 180 => self.confirmation_motion = 68,

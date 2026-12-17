@@ -35,7 +35,7 @@ impl Host {
                     &mut self.camera,
                     &mut self.navigation,
                     [
-                        gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D]),
+                        cursor_directions(),
                         gameplay_directions([
                             KeyCode::Up,
                             KeyCode::Down,
@@ -118,10 +118,14 @@ impl Host {
             self.clock.clear();
             self.pause_clock.add_frame(frame_time);
             self.menu_pointer.observe(view);
-            let password = self.pause_menu.as_ref()
-                .is_some_and(|menu| menu.screen == openburseg::pause::Screen::Password);
-            let held = if password { menu_buttons(false, view.mouse_inside, true) } else { held };
-            self.pause_edges |= menu_buttons(true, view.mouse_inside, password);
+            let screen = self.pause_menu.as_ref().map(|menu| menu.screen);
+            let password = screen == Some(openburseg::pause::Screen::Password);
+            let held = if screen.is_some() {
+                menu_buttons(false, view.mouse_inside, screen)
+            } else {
+                held
+            };
+            self.pause_edges |= menu_buttons(true, view.mouse_inside, screen);
             if let Some(menu) = self.pause_menu.as_mut().filter(|_| password) {
                 password_text(&self.assets, &mut self.simulation, menu);
             }
@@ -156,7 +160,7 @@ impl Host {
                     self.renderer.configure(menu.graphics);
                     if (revealing || password_gameplay) && outcome.is_ok() {
                         let directions = [
-                            gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D]),
+                            cursor_directions(),
                             gameplay_directions([
                                 KeyCode::Up,
                                 KeyCode::Down,
@@ -339,12 +343,7 @@ impl Host {
                             &mut self.camera,
                             &mut self.navigation,
                             [
-                                gameplay_directions([
-                                    KeyCode::W,
-                                    KeyCode::S,
-                                    KeyCode::A,
-                                    KeyCode::D,
-                                ]),
+                                cursor_directions(),
                                 gameplay_directions([
                                     KeyCode::Up,
                                     KeyCode::Down,

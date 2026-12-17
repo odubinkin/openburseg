@@ -18,8 +18,8 @@ jobs:
           node-version: "24"
       - name: Check source layout and Rustdoc
         run: cargo run --locked --target-dir target/source-check -p openburseg-source-check
-      - name: Install ALSA development headers
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+      - name: Install audio and gamepad development headers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev pkg-config
       - name: Prepare the data-free browser checks
         run: |
           cargo fetch --locked

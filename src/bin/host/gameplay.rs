@@ -264,7 +264,7 @@ impl Host {
                 self.ordinary_pointer = hit;
             }
             self.ordinary_mouse = mouse;
-            if right_click || is_key_pressed(KeyCode::Escape) {
+            if right_click || gamepad::buttons(true) & 16 != 0 || is_key_pressed(KeyCode::Escape) {
                 modal.request_exit();
             }
             let buttons = |pressed: bool| {
@@ -282,7 +282,8 @@ impl Host {
                 };
                 (modal_buttons(pressed, inside) & 0x8f)
                     | (u8::from(
-                        key(KeyCode::Enter) || key(KeyCode::Space) || (left && hit.is_some()),
+                        gamepad::buttons(pressed) & 64 != 0 || key(KeyCode::Enter)
+                            || key(KeyCode::Space) || (left && hit.is_some()),
                     ) << 6)
             };
             self.ordinary_edges |= buttons(true);
@@ -411,6 +412,7 @@ impl Host {
             let clicked_camera = self.camera;
             if self.modern_field() {
                 self.sample_mouse(selection_view, clicked_camera, left_click, right_click);
+                self.sample_gamepad_actions(clicked_camera);
             } else {
                 self.mouse = Default::default();
                 let action = if left_click {
@@ -442,7 +444,7 @@ impl Host {
             }
         }
         if !self.halted && self.control.panel.is_none() {
-            self.gameplay_edges |= gameplay_actions(true) | (modal_buttons(true, inside) & 128);
+            self.gameplay_edges |= self.field_actions(true) | (modal_buttons(true, inside) & 128);
             self.clock.add_frame(frame_time);
             // One observed tick at a time. Never manufacture an actor
             // return or skip a pending call to keep a picture moving.
@@ -488,11 +490,11 @@ impl Host {
         let relative = if self.pending_mouse.is_some() {
             0
         } else {
-            gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D])
+            cursor_directions()
         };
         let mouse_input = self.pending_mouse.take();
         let actions =
-            gameplay_actions(false) | (held & 128) | std::mem::take(&mut self.gameplay_edges);
+            self.field_actions(false) | (held & 128) | std::mem::take(&mut self.gameplay_edges);
         let pause_requested = self.navigation.settings_requested();
         let Some(observed_input) =
             self.simulation

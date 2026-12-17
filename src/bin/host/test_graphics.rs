@@ -15,6 +15,7 @@ pub(super) struct Frame {
     pub elapsed: f32,
     pub window: (f32, f32),
     pub mouse: (f32, f32),
+    pub gamepad: u8,
     pub keys: &'static [KeyCode],
     pub text: &'static str,
     pub buttons: &'static [MouseButton],
@@ -26,6 +27,7 @@ impl Default for Frame {
             elapsed: 0.020,
             window: (960.0, 672.0),
             mouse: (-1.0, -1.0),
+            gamepad: 0,
             keys: &[],
             text: "",
             buttons: &[],
@@ -181,6 +183,10 @@ pub(super) fn screen_height() -> f32 {
 
 pub(super) fn mouse_position() -> (f32, f32) {
     STATE.with_borrow(|state| state.frame.mouse)
+}
+
+pub(super) fn gamepad() -> u8 {
+    STATE.with_borrow(|state| state.frame.gamepad)
 }
 
 pub(super) fn is_key_down(key: KeyCode) -> bool {

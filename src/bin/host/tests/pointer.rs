@@ -601,3 +601,31 @@ fn the_radar_drags_its_viewport_and_keeps_click_navigation() {
     assert_eq!(host.camera, expected);
     assert!(host.mouse.group.members().is_empty());
 }
+
+#[test]
+fn gamepad_selects_and_cancels_then_moves_like_wasd() {
+    let mut host = authored_mission();
+    let unit = host.simulation.world().units().iter()
+        .find(|u| u.owner == House::Atreides && u.kind.id() != 6 && u.position().is_some())
+        .unwrap();
+    let id = unit.id;
+    let pos = unit.position().unwrap();
+    let (x, y) = host.camera.screen(pos);
+    host.camera.pan(host.simulation.world().map.region, x - 160, y - 112);
+    let (x, y) = host.camera.screen(pos);
+    let frame = graphics::Frame {
+        mouse: (x as f32, y as f32),
+        window: (320., 224.),
+        ..Default::default()
+    };
+    for _ in 0..5 { observe(&mut host, frame); }
+    observe(&mut host, graphics::Frame { gamepad: 64, ..frame });
+    assert_eq!(host.control.selection, Some(Selection::Unit(id)));
+    observe(&mut host, graphics::Frame { gamepad: 16, ..frame });
+    assert!(host.control.selection.is_none());
+    for _ in 0..8 {
+        observe(&mut host, graphics::Frame { gamepad: 8, ..frame });
+    }
+    assert!(host.navigation.relative());
+    assert!(host.navigation.point().0 > x);
+}

@@ -77,6 +77,12 @@ With Modern mouse controls, left click selects or gives orders to selected
 units. Drag with the left button to select a group. Right click cancels an
 action or clears the selection. The left-handed option swaps these buttons.
 
+On a standard gamepad, use the **left stick** or **D-pad** to move the cursor
+as with WASD and to navigate menus. **A** (bottom button) confirms or acts
+at the cursor. **B** (right button) cancels or goes back. In Extended view,
+press **RT** to zoom in or **LT** to zoom out one step. In a browser, press
+a gamepad button while the page is active so the browser can detect it.
+
 Press **P** during a mission to open the pause menu. **Graphics** and
 **Sound** are the last two entries. Find the radar toggle under **Graphics**.
 Use the pause cursor or mouse to select a row, Left and Right to change it,
@@ -193,6 +199,9 @@ To audit test classifications, run `python3 tools/test_coverage.py full --force`
 with the local game data unavailable. Cargo continues through the covered
 packages' test targets, so the output shows which ignored tests passed without
 game data. Failures still make the command exit nonzero.
+
+Linux graphical builds require pkg-config and the libudev development headers
+(`pkg-config` and `libudev-dev` on Debian or Ubuntu).
 
 Tests run on the host platform. CoreAudio runs on macOS, ALSA on Linux, and
 WinMM on Windows. A Linux container can run the native tests independently

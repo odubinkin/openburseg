@@ -197,7 +197,8 @@ impl Renderer {
         use macroquad::prelude::*;
         let zoom_in = is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd);
         let zoom_out = is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract);
-        let keyboard_step = i8::from(zoom_in) - i8::from(zoom_out);
+        let trigger = super::gamepad::zoom();
+        let keyboard_step = i8::from(zoom_in || trigger > 0) - i8::from(zoom_out || trigger < 0);
         let delta = if keyboard_step != 0 {
             self.wheel.remainder = 0.;
             f32::from(keyboard_step)
@@ -209,7 +210,7 @@ impl Renderer {
         self.refit(region, delta);
         let mut center = None;
         if let Some(view) = self.view {
-            if delta > 0. && self.display.zoom > zoom {
+            if trigger == 0 && delta > 0. && self.display.zoom > zoom {
                 center = self.preferences.zip(frame.window_mouse).and_then(|(requested, p)| {
                     inward_zoom_center(view, requested, camera, region, (p.x.into(), p.y.into()))
                 });

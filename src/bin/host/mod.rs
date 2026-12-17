@@ -40,6 +40,7 @@ pub(super) type ScreenTexture=Texture2D;
 pub(super) mod saves;
 pub(super) mod settings;
 mod gameplay;
+mod gamepad;
 mod mouse;
 use gameplay::GameplayTexture;
 #[cfg(all(target_os = "macos", not(test)))]
@@ -179,6 +180,7 @@ impl FrameView {
     /// Sample the game picture's projection and the current mouse position.
     /// Returns the view before restoring any retained mouse position.
     pub(super) fn sample() -> Self {
+        gamepad::poll();
         let width = screen_width();
         let height = screen_height();
         #[cfg(all(target_os = "macos", not(test)))]
@@ -648,15 +650,22 @@ fn finish_input_pass(
 ///
 /// Returns the packed controller bits.
 pub(super) fn modal_buttons(pressed: bool, mouse_inside: bool) -> u8 {
-    menu_buttons(pressed, mouse_inside, false)
+    menu_buttons(pressed, mouse_inside, None)
 }
 
 /// Sample menu buttons, giving the password editor exclusive use of P.
 /// - `pressed` Whether to sample edges instead of held buttons.
 /// - `mouse_inside` Whether the pointer is over the game picture.
-/// - `password` Whether the password editor is visible.
+/// - `screen` Active settings screen, if any.
 /// Returns the button mask for the menu controller.
-pub(super) fn menu_buttons(pressed: bool, mouse_inside: bool, password: bool) -> u8 {
+pub(super) fn menu_buttons(
+    pressed: bool, mouse_inside: bool, screen: Option<openburseg::pause::Screen>,
+) -> u8 {
+    let password = screen == Some(openburseg::pause::Screen::Password);
+    // The original menus accept all three face buttons. Only settings has
+    // a Back action (Start), so never let gamepad B confirm a choice.
+    let pad = gamepad::buttons(pressed);
+    let back = screen.is_some() && pad & 16 != 0;
     let key = |k| {
         if pressed {
             is_key_pressed(k)
@@ -671,14 +680,15 @@ pub(super) fn menu_buttons(pressed: bool, mouse_inside: bool, password: bool) ->
             is_mouse_button_down(b)
         }
     };
-    u8::from(key(KeyCode::Up))
+    (pad & !16)
+        | u8::from(key(KeyCode::Up))
         | u8::from(key(KeyCode::Down)) << 1
         | u8::from(key(KeyCode::Left)) << 2
         | u8::from(key(KeyCode::Right)) << 3
         | u8::from(mouse(MouseButton::Right)) << 4
         | if password && key(KeyCode::Enter) { openburseg::pause::PASSWORD_ENTER } else { 0 }
         | u8::from((!password && key(KeyCode::Enter)) || key(KeyCode::Space) || mouse(MouseButton::Left)) << 6
-        | u8::from(key(KeyCode::Escape) || (!password && key(KeyCode::P))) << 7
+        | u8::from(back || key(KeyCode::Escape) || (!password && key(KeyCode::P))) << 7
 }
 
 /// Route the current window's text events to the active password menu.
@@ -690,6 +700,12 @@ pub(super) fn password_text(assets: &GameAssets, simulation: &mut MissionSimulat
     menu.type_password(
         assets, simulation, std::iter::from_fn(get_char_pressed), is_key_pressed(KeyCode::Backspace),
     );
+}
+
+/// Returns relative cursor directions, leaving direct camera pan to the arrow keys.
+fn cursor_directions() -> u8 {
+    gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D])
+        | (gamepad::buttons(false) & 15)
 }
 
 /// Pack the four direction keys into the controller direction bits.
@@ -709,13 +725,13 @@ fn gameplay_directions(keys: [KeyCode; 4]) -> u8 {
 ///
 /// Returns the packed controller bits.
 fn gameplay_actions(pressed: bool) -> u8 {
-    let key = |k| {
-        if pressed {
-            is_key_pressed(k)
-        } else {
-            is_key_down(k)
-        }
-    };
+    (gamepad::buttons(pressed) & 0x50) | keyboard_actions(pressed)
+}
+
+/// Returns keyboard actions when Modern gestures handle the gamepad separately.
+/// - `pressed` Select new presses instead of held keys.
+fn keyboard_actions(pressed: bool) -> u8 {
+    let key = |k| if pressed { is_key_pressed(k) } else { is_key_down(k) };
     (u8::from(key(KeyCode::Enter) || key(KeyCode::Space)) << 6)
         | (u8::from(key(KeyCode::Backspace)) << 4)
 }

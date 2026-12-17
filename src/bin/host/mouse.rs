@@ -207,6 +207,36 @@ impl Host {
         self.mouse.sample(hit, primary, secondary, held);
     }
 
+    /// Returns controller actions without duplicating Modern gamepad gestures.
+    /// - `pressed` Select new presses instead of held buttons.
+    pub(super) fn field_actions(&self, pressed: bool) -> u8 {
+        if self.modern_field() { keyboard_actions(pressed) } else { gameplay_actions(pressed) }
+    }
+
+    /// Queue a contextual action at the displayed cursor, independent of the OS pointer.
+    /// - `camera` Camera used for the last displayed frame.
+    pub(super) fn sample_gamepad_actions(&mut self, camera: Camera) {
+        let buttons = gamepad::buttons(true);
+        if buttons & 16 != 0 {
+            self.mouse.cancel();
+            self.mouse.pending.push_back(Gesture::Cancel);
+        } else if buttons & 64 != 0 {
+            let target = if !self.navigation.relative() && self.renderer.view.is_some() {
+                self.sprite_frames.pointer_cell()
+            } else {
+                match self.navigation.command(
+                    Some(Button::A), camera, &self.assets, self.simulation.world(), &self.control,
+                ) {
+                    Some(Input::A(cell)) => Some(cell),
+                    _ => None,
+                }
+            };
+            if let Some(cell) = target {
+                self.mouse.pending.push_back(Gesture::Click(cell));
+            }
+        }
+    }
+
     /// Consume the next Modern gesture at a gameplay tick.
     ///
     /// Returns an input to forward for building interactions or special action cancellation.
