@@ -1,10 +1,11 @@
 ---
 id: "202612170624-BTHSWP"
 title: "Apply Extended display filters to the battlefield pixel grid"
-status: "DOING"
+result_summary: "Applied sampling and effects to the Extended battlefield and bounded only the effect output. Implementation 1305361, verification harness b754123."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -38,11 +39,16 @@ quality_review:
     - "examples/render_audit.rs"
   findings:
     - "Sampling and effects apply to the battlefield. Upscalers cap the output and retain native detail in the source. Source documentation failures belong to the separate radar task."
-commit: null
+commit:
+  hash: "b7541234126f02f73fd990fe6951e27af04d6c69"
+  message: "🧩 BTHSWP code: update rendering audits for the current pause rows"
 comments:
   -
     author: "CODER"
     body: "Start: correct Extended effect and sampling behavior in the approved display work."
+  -
+    author: "CODER"
+    body: "Verified: The user confirmed the final world-pixel source and desktop and WebGL audits passed on the combined checkout."
 events:
   -
     type: "status"
@@ -57,8 +63,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "User confirmed final behavior. Scope checks passed on desktop and WebGL. Repository source check exception is isolated to the separate radar task and recorded."
+  -
+    type: "status"
+    at: "2026-12-17T07:06:28.132Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: The user confirmed the final world-pixel source and desktop and WebGL audits passed on the combined checkout."
 doc_version: 3
-doc_updated_at: "2026-12-17T07:05:32.838Z"
+doc_updated_at: "2026-12-17T07:06:28.133Z"
 doc_updated_by: "CODER"
 description: "Make the selected sampling and effects visible in Extended gameplay by rendering a bounded filter source for the same world rectangle. Preserve direct rendering when filters are off."
 sections:
