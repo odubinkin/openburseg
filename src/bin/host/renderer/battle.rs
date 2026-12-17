@@ -6,7 +6,7 @@ use openburseg::{
     presentation::live::{
         projection::{DescriptorId, UiRole},
         scene::Scene,
-        view::{RadarOutline, View},
+        view::{Capture, RadarOutline, View},
         HEIGHT, WIDTH,
     },
 };
@@ -37,8 +37,10 @@ pub struct Battle {
     resolve: Material,
     /// Pinned publication represented by the targets.
     pub last: Option<Scene>,
-    /// Scratch list of accepted tiles in back-to-front order.
+    /// Accepted world tiles in back-to-front order, retained for layer comparison.
     pieces: Vec<(Region, (i32, i32))>,
+    /// Scratch space for the next accepted world tiles.
+    pending: Vec<(Region, (i32, i32))>,
     /// Position of the procedural outline in the back-to-front tile list.
     radar: Option<(usize, RadarOutline)>,
 }
@@ -68,12 +70,13 @@ impl Battle {
             hud_shader: shader(HUD, &["Palette"])?,
             index: shader(INDEX, &[])?,
             resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
-            atlas: Atlas::new(assets.battlefield.atlas.palette),
+            atlas: Atlas::new(assets.battlefield.atlas.palette)?,
             land: Land::new(size)?,
             sprites: Surface::new(size)?,
             color: Surface::new(size)?,
             last: None,
             pieces: Vec::new(),
+            pending: Vec::new(),
             radar: None,
         })
     }
@@ -107,6 +110,13 @@ impl Battle {
         self.configure(view)
     }
 
+    /// Rebuild all indexed targets on the next draw for the audit's reference.
+    #[cfg(feature = "test-support")]
+    pub fn force_redraw(&mut self) {
+        self.land.reset();
+        self.last = None;
+    }
+
     /// Allocate the surfaces for a projection and its sampling grid.
     ///
     /// - `view` World bounds and HUD layout.
@@ -124,7 +134,7 @@ impl Battle {
         let same_size = self.size == size;
         footprint(size, 3, 4096)?;
         if size != self.size {
-            self.land = Land::new(size)?;
+            self.land.resize(size)?;
             self.sprites = Surface::new(size)?;
             self.color = Surface::new(size)?;
             self.size = size;
@@ -149,7 +159,7 @@ impl Battle {
     ///
     /// Returns a capacity error if the published graphics cannot fit.
     fn collect(&mut self, assets: &GameAssets, scene: &Scene) -> Result<(), &'static str> {
-        self.pieces.clear();
+        self.pending.clear();
         self.hud.clear();
         let sprites = scene.sprites();
         let outline = self.view.is_none().then(|| sprites.radar_outline()).flatten();
@@ -157,14 +167,14 @@ impl Battle {
         self.radar = None;
         for (i, item) in sprites.pieces().iter().enumerate().rev() {
             if i + 1 == order {
-                self.radar = outline.map(|outline| (self.pieces.len(), outline));
+                self.radar = outline.map(|outline| (self.pending.len(), outline));
             }
             let p = item.piece;
-            let start = self.pieces.len();
+            let start = self.pending.len();
             let ui_start = self.hud.len();
             for offset in 0..p.rows() * p.columns() {
                 let Some(tile) = scene.sprite_tile(assets, i, offset) else {
-                    self.pieces.truncate(start);
+                    self.pending.truncate(start);
                     self.hud.truncate(ui_start);
                     break;
                 };
@@ -196,12 +206,12 @@ impl Battle {
                         };
                         self.hud.push((role, region, xy));
                     }
-                    _ => self.pieces.push((region, at)),
+                    _ => self.pending.push((region, at)),
                 }
             }
         }
         if order == 0 {
-            self.radar = outline.map(|outline| (self.pieces.len(), outline));
+            self.radar = outline.map(|outline| (self.pending.len(), outline));
         }
         Ok(())
     }
@@ -217,6 +227,8 @@ impl Battle {
         gl_use_material(&self.hud_shader);
         for (role, region, at) in &self.hud {
             if *role != UiRole::Cursor {
+                #[cfg(feature = "test-support")]
+                METRICS.with_borrow_mut(|stats| stats.overlay[0] += 1);
                 let p = view.hud().place(*role, *at);
                 self.atlas
                     .scaled(region, vec2(p.0 as f32, p.1 as f32), view.ui as f32, false);
@@ -229,6 +241,8 @@ impl Battle {
         if let Some(cursor) = cursor {
             gl_use_material(&self.hud_shader);
             for (_, region, at) in self.hud.iter().filter(|(role, ..)| *role == UiRole::Cursor) {
+                #[cfg(feature = "test-support")]
+                METRICS.with_borrow_mut(|stats| stats.overlay[1] += 1);
                 let point = cursor + vec2(at.0 as f32, at.1 as f32) * view.scale as f32;
                 self.atlas.scaled(region, point, view.scale as f32, false);
             }
@@ -271,11 +285,13 @@ impl Battle {
         } else {
             self.atlas.recolor(palette);
         }
+        let palette_changed = before != self.atlas.transfers;
         let same = self.last.as_ref().is_some_and(|last| last.same(scene));
-        if same && before == self.atlas.transfers {
+        if same && !palette_changed {
             return Ok(0);
         }
         let mut draws = 0;
+        let mut world_changed = false;
         if !same {
             let camera = scene.sprites().camera;
             let extent = self.view.map_or(vec2(WIDTH as f32, HEIGHT as f32), |v| {
@@ -290,31 +306,56 @@ impl Battle {
                 });
             self.land.surface.project(center, extent);
             self.sprites.project(center, extent);
-            self.collect(assets, scene)?;
-            draws += self
-                .land
-                .render(&mut self.atlas, &self.index, assets, scene.terrain())?;
-            self.sprites.pass(Some(&self.index), || {
-                let mut radar = self.radar;
-                for (i, (region, at)) in self.pieces.iter().enumerate() {
-                    if radar.is_some_and(|(at, _)| at == i) {
-                        indexed_outline(radar.take().unwrap().1);
-                    }
-                    self.atlas.draw(region, *at, false);
-                }
-                if let Some((_, outline)) = radar {
-                    indexed_outline(outline);
-                }
+            let projection_changed = self.last.as_ref().is_none_or(|last| {
+                last.generation != scene.generation || last.sprites().camera != camera
             });
-            draws += self.pieces.len() + self.radar.map_or(0, |(_, outline)| outline.spans().count());
+            if projection_changed {
+                self.land.invalidate();
+                self.pieces.clear();
+            }
+            let previous_outline = self.radar;
+            self.collect(assets, scene)?;
+            let bounds = self.view.map_or_else(|| Capture::logical(camera), View::capture);
+            let clip = (scene.capture() != bounds).then_some(Capture {
+                start: (bounds.start.0 - camera.x, bounds.start.1 - camera.y),
+                end: (bounds.end.0 - camera.x, bounds.end.1 - camera.y),
+            });
+            if let Some(terrain) = self.land.render(&mut self.atlas, &self.index, assets, scene.terrain(), clip)? {
+                world_changed = true;
+                draws += terrain;
+            }
+            if projection_changed || previous_outline != self.radar || self.pieces != self.pending {
+                world_changed = true;
+                std::mem::swap(&mut self.pieces, &mut self.pending);
+                self.sprites.pass(Some(&self.index), || {
+                    let mut radar = self.radar;
+                    for (i, (region, at)) in self.pieces.iter().enumerate() {
+                        if radar.is_some_and(|(at, _)| at == i) {
+                            indexed_outline(radar.take().unwrap().1);
+                        }
+                        self.atlas.draw(region, *at, false);
+                    }
+                    if let Some((_, outline)) = radar {
+                        indexed_outline(outline);
+                    }
+                });
+                let sprites = self.pieces.len() + self.radar.map_or(0, |(_, outline)| outline.spans().count());
+                #[cfg(feature = "test-support")]
+                METRICS.with_borrow_mut(|stats| stats.indexed[1] += sprites);
+                draws += sprites;
+            }
+            self.pending.clear();
         }
+        self.last = Some(scene.clone());
+        if !world_changed && !palette_changed { return Ok(0); }
         self.atlas.resolve(
             &self.resolve,
             &self.land.surface,
             &self.sprites,
             &self.color,
         );
-        self.last = Some(scene.clone());
+        #[cfg(feature = "test-support")]
+        METRICS.with_borrow_mut(|stats| stats.indexed[2] += 1);
         Ok(draws + 1)
     }
 }
@@ -325,6 +366,8 @@ impl Battle {
 /// - `steps` Published blackening passes.
 pub fn draw_radar_rect(view: View, steps: u8) {
     if let Some(outline) = view.radar_outline(true) {
+        #[cfg(feature = "test-support")]
+        METRICS.with_borrow_mut(|stats| stats.overlay[0] += outline.spans().count());
         let intensity = RadarOutline::intensity(steps);
         draw_outline(outline, view.dpi.recip() as f32, Color::from_rgba(intensity, intensity, intensity, 255));
     }

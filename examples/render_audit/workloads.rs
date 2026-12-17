@@ -1,0 +1,369 @@
+//! Warmed Extended measurements without readback or captured output.
+use super::{
+    allocations,
+    battle::Battle,
+    device::{DrawMetrics, METRICS},
+    filter,
+};
+use macroquad::prelude::*;
+use openburseg::{
+    assets::GameAssets,
+    mission::{Cell, House},
+    presentation::live::{
+        audit,
+        navigation::Navigation,
+        scene::Scene,
+        view::{Mode, View, ViewPreferences},
+        Camera, MissionFrames,
+    },
+    world::{control::Control, geometry::Position, scripts::GameRandom, World},
+};
+
+/// Refreshes per warmed run, keeping the workloads short enough for software WebGL.
+const FRAMES: usize = 36;
+
+/// Independent costs that would be obscured by a blended replay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Work {
+    /// Reuse one observation and submit only the final composition.
+    Idle,
+    /// Scroll a complete world projection over uneven terrain.
+    Scroll,
+    /// Overlap many complete one-shot animations.
+    Combat,
+    /// Publish new credits at the same clocked world position.
+    Hud,
+    /// Accept radar image writes and incremental rows with a stationary view.
+    Radar,
+    /// Change only the palette at each observation.
+    Fade,
+    /// Retain a projection showing the full width of the map.
+    Fit,
+    /// Rebuild the sampling grid across distinct sizes with an effect active.
+    Resize,
+}
+
+/// Logical workload and its current displayed state.
+struct Driver {
+    /// Deterministic synthetic mission.
+    world: World,
+    /// Published scene camera.
+    camera: Camera,
+    /// Retained publications for that camera.
+    frames: MissionFrames,
+    /// RNG for the authored combat input.
+    random: GameRandom,
+    /// Unchanged pointer navigation.
+    nav: Navigation,
+    /// Capture independent of the output extent.
+    capture: ViewPreferences,
+}
+
+impl Driver {
+    /// Seed the exact same starting state before each run.
+    /// - `assets` Authored mission resources.
+    /// - `work` Workload that owns the capture.
+    /// Returns a fresh driver with a complete scene.
+    fn new(assets: &GameAssets, work: Work) -> Self {
+        let mut world = World::from_assets(assets, House::Atreides, 5).unwrap();
+        if work == Work::Radar {
+            let house = &mut world.houses[House::Atreides.id()];
+            house.technology |= 1 << 18;
+            house.power_used = 0;
+            world.update_radar();
+        }
+        let camera = Camera {
+            x: 20 * 32,
+            y: 20 * 32,
+        };
+        let capture = if work == Work::Resize {
+            // Capture the full map using a square geometry before changing window aspect.
+            ViewPreferences {
+                window: (512., 512.),
+                ..options(Work::Fit, 0)
+            }
+        } else {
+            options(work, 0)
+        };
+        let nav = Navigation::new((40, 90));
+        let mut frames = MissionFrames::default();
+        frames.request_view(Some(capture));
+        frames.seed_battlefield(
+            assets,
+            &world,
+            camera,
+            &Control::default(),
+            &nav,
+            111_000,
+            0,
+        );
+        Self {
+            world,
+            camera,
+            frames,
+            random: GameRandom::new([29, 139, 197]),
+            nav,
+            capture,
+        }
+    }
+
+    /// Apply the next authored input, independently of view or refresh work.
+    /// - `assets` Original synthetic pack.
+    /// - `work` Workload governing logical changes.
+    /// - `frame` Refresh within the measured sequence.
+    /// Returns the immutable scene, complete projection and palette step.
+    fn observe(&mut self, assets: &GameAssets, work: Work, frame: usize) -> (Scene, View, u8) {
+        if matches!(work, Work::Scroll | Work::Combat | Work::Hud | Work::Radar) {
+            if work == Work::Scroll {
+                self.camera.pan(
+                    self.world.map.region,
+                    if frame < FRAMES / 2 { 5 } else { -5 },
+                    2,
+                );
+            }
+            if work == Work::Combat {
+                if frame % 4 == 0 {
+                    for i in 0..18 {
+                        let site = Cell {
+                            x: 21 + i % 6,
+                            y: 21 + i / 6,
+                        };
+                        self.world
+                            .impact(
+                                assets,
+                                u16::from(1 + i % 4),
+                                Position::center(site),
+                                0,
+                                None,
+                                &mut self.random,
+                            )
+                            .unwrap();
+                    }
+                }
+                self.world.advance_visual_animations(assets, 1);
+            }
+            if work == Work::Radar && self.world.advance_radar(&assets.radar, 1) {
+                self.world.update_radar();
+            }
+            let credits = if work == Work::Hud {
+                111_000 + 10_000 * (frame % 9) as u32
+            } else {
+                111_000
+            };
+            let control = Control::default();
+            self.frames.prepare_observed_battlefield(
+                assets,
+                &mut self.world,
+                self.camera,
+                &control,
+                &self.nav,
+                credits,
+                frame as u32 + 1,
+            );
+            self.frames
+                .observe_battlefield(assets, &mut self.world, credits);
+        }
+        let scene = self.frames.scene(1).unwrap();
+        let sprites = scene.sprites();
+        let view = if work == Work::Resize {
+            options(work, frame)
+        } else {
+            self.capture
+        }
+        .project(sprites.camera, sprites.region)
+        .unwrap();
+        assert!(scene.supports(view));
+        let step = if work == Work::Fade {
+            (frame % 8) as u8
+        } else {
+            0
+        };
+        (scene, view, step)
+    }
+}
+
+/// Return the same projection preferences for each measured refresh.
+/// - `work` Workload controlling view coverage.
+/// - `frame` Index used to cycle the resize configurations.
+/// Returns the requested projection preferences.
+fn options(work: Work, frame: usize) -> ViewPreferences {
+    let window = if work == Work::Resize {
+        [(320., 224.), (640., 360.), (360., 540.), (960., 360.)][frame % 4]
+    } else {
+        (960., 672.)
+    };
+    let zoom = if work == Work::Fit { 0. } else { 2. };
+    ViewPreferences {
+        window,
+        dpi: 1.,
+        mode: Mode::Extended(zoom),
+        integer: false,
+        ui: 1.,
+    }
+}
+
+/// Execute one warm-up followed by three measured runs for each workload.
+/// - `assets` Synthetic resources shared by all measurements.
+pub(super) async fn run(assets: &GameAssets) {
+    for work in [
+        Work::Idle,
+        Work::Scroll,
+        Work::Combat,
+        Work::Hud,
+        Work::Radar,
+        Work::Fade,
+        Work::Fit,
+        Work::Resize,
+    ] {
+        let mut battle = Battle::new(assets).unwrap();
+        let mut filter = filter::Chain::default();
+        let settings = filter::Settings {
+            mode: usize::from(work == Work::Resize) * 3,
+            ..Default::default()
+        };
+        filter::SETTINGS.set(settings);
+        for run in 0..=3 {
+            let mut driver = Driver::new(assets, work);
+            let before = battle.atlas.transfers;
+            let mut intervals = [0.; FRAMES];
+            let (mut prep, mut submit) = (0., 0.);
+            let allocated = allocations::count();
+            let requested = allocations::bytes();
+            audit::take();
+            METRICS.with_borrow_mut(|stats| {
+                let bytes = stats.bytes;
+                *stats = DrawMetrics {
+                    bytes,
+                    peak: bytes,
+                    ..Default::default()
+                };
+            });
+            for (n, interval) in intervals.iter_mut().enumerate() {
+                let start = get_time();
+                let (scene, view, steps) = driver.observe(assets, work, n);
+                let prepared = get_time();
+                battle.configure_display(Some(view), settings).unwrap();
+                let changed = battle.render_faded(assets, &scene, steps).unwrap() != 0;
+                let color = filter.apply_world(&battle.color.target.texture, changed);
+                clear_background(BLACK);
+                draw_texture_ex(
+                    &color,
+                    view.offset.0 as f32,
+                    view.offset.1 as f32,
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
+                        ..Default::default()
+                    },
+                );
+                battle.overlay(Some(vec2(80., 120.)));
+                set_default_camera();
+                prep += prepared - start;
+                submit += get_time() - prepared;
+                next_frame().await;
+                *interval = (get_time() - start) * 1000.;
+            }
+            if run == 0 {
+                continue;
+            }
+            let allocated = allocations::count() - allocated;
+            let requested = allocations::bytes() - requested;
+            let copies = audit::take();
+            intervals.sort_by(f64::total_cmp);
+            let percentile = |percentage: usize| intervals[(FRAMES * percentage).div_ceil(100) - 1];
+            METRICS.with_borrow(|stats| info!(
+                "audit profile {work:?} run={run} frames={FRAMES} hz={:.2} prep_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} cells={} lookups={} terrain={} sprites={} resolve={} hud={} pointer={} targets={} shaders={} peak_bytes={} uploads={} upload_bytes={} allocations={allocated} requested_bytes={requested} copied_bytes={} full_radar_rows={} radar_updates={}",
+                FRAMES as f64 * 1000. / intervals.iter().sum::<f64>(), 1000. * prep / FRAMES as f64, 1000. * submit / FRAMES as f64,
+                percentile(50), percentile(95), percentile(99), stats.ground_cells, stats.lookups, stats.indexed[0], stats.indexed[1], stats.indexed[2],
+                stats.overlay[0], stats.overlay[1], stats.targets, stats.shaders, stats.peak,
+                battle.atlas.transfers.updates - before.updates, battle.atlas.transfers.bytes - before.bytes,
+                copies.copied_bytes, copies.full_radar_rows, copies.radar_updates,
+            ));
+        }
+    }
+    filter::SETTINGS.set(Default::default());
+}
+
+/// Verify index layers, resolved color and retained old publications with forced rebuilds.
+/// - `assets` Authored mission resources.
+pub(super) async fn verify_rebuilds(assets: &GameAssets) {
+    /// Number of full comparisons for each active workload.
+    const OBSERVATIONS: usize = 18;
+    let mut comparisons = 0;
+    for work in [
+        Work::Scroll,
+        Work::Combat,
+        Work::Hud,
+        Work::Radar,
+        Work::Fade,
+        Work::Fit,
+        Work::Resize,
+    ] {
+        let mut cached = Battle::new(assets).unwrap();
+        let mut forced = Battle::new(assets).unwrap();
+        let mut driver = Driver::new(assets, work);
+        let mut first = None;
+        for n in 0..OBSERVATIONS {
+            let (scene, view, step) = driver.observe(assets, work, n);
+            let settings = filter::Settings {
+                mode: usize::from(work == Work::Resize) * 3,
+                ..Default::default()
+            };
+            cached.configure_display(Some(view), settings).unwrap();
+            forced.configure_display(Some(view), settings).unwrap();
+            let cached_work = cached.render_faded(assets, &scene, step).unwrap();
+            if work == Work::Hud && n > 0 {
+                assert_eq!(cached_work, 0, "HUD publication changed the indexed world");
+            }
+            forced.force_redraw();
+            forced.render_faded(assets, &scene, step).unwrap();
+            let (cached_land, cached_sprites) = cached.audit_layers();
+            let (forced_land, forced_sprites) = forced.audit_layers();
+            for (layer, a, b) in [
+                ("terrain", cached_land, forced_land),
+                ("sprites", cached_sprites, forced_sprites),
+                (
+                    "resolve",
+                    &cached.color.target.texture,
+                    &forced.color.target.texture,
+                ),
+            ] {
+                let a = a.get_texture_data();
+                let b = b.get_texture_data();
+                let first_difference = a
+                    .bytes
+                    .chunks_exact(4)
+                    .zip(b.bytes.chunks_exact(4))
+                    .position(|(a, b)| a != b)
+                    .map(|at| (at % usize::from(a.width), at / usize::from(a.width)));
+                assert_eq!(
+                    first_difference, None,
+                    "{work:?} rebuild observation {n}, {layer}"
+                );
+            }
+            if n == 0 {
+                first = Some((scene, view, cached.color.target.texture.get_texture_data()));
+            }
+            comparisons += 1;
+            if n % 6 == 0 {
+                next_frame().await;
+            }
+        }
+        let (pinned, view, pixels) = first.unwrap();
+        cached
+            .configure_display(
+                Some(view),
+                filter::Settings {
+                    mode: usize::from(work == Work::Resize) * 3,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        cached.render(assets, &pinned).unwrap();
+        assert!(
+            cached.color.target.texture.get_texture_data().bytes == pixels.bytes,
+            "{work:?} older publication changed while pinned"
+        );
+    }
+    info!("audit forced index and color rebuilds={} older_publications=7", comparisons);
+}

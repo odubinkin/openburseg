@@ -6,10 +6,17 @@ use std::{
 
 /// Total successful allocation requests from the process.
 static COUNT: AtomicUsize = AtomicUsize::new(0);
+/// Sum of allocation and reallocation requests in bytes.
+static BYTES: AtomicUsize = AtomicUsize::new(0);
 
 /// Returns the monotonically increasing request count.
 pub fn count() -> usize {
     COUNT.load(Relaxed)
+}
+
+/// Returns the cumulative byte size of successful allocation requests.
+pub fn bytes() -> usize {
+    BYTES.load(Relaxed)
 }
 
 /// Transparent delegate to the platform allocator.
@@ -30,6 +37,7 @@ unsafe impl GlobalAlloc for Meter {
         let p = unsafe { System.alloc(layout) };
         if !p.is_null() {
             COUNT.fetch_add(1, Relaxed);
+            BYTES.fetch_add(layout.size(), Relaxed);
         }
         p
     }
@@ -53,6 +61,7 @@ unsafe impl GlobalAlloc for Meter {
         let p = unsafe { System.realloc(ptr, layout, new_size) };
         if !p.is_null() {
             COUNT.fetch_add(1, Relaxed);
+            BYTES.fetch_add(new_size, Relaxed);
         }
         p
     }

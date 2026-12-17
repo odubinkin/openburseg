@@ -4,12 +4,46 @@ use openburseg::{
     battlefield::{color_rgb, TileRef},
     presentation::live::scene::Tile,
 };
-use std::{collections::HashMap, rc::Rc};
+use std::{cell::Cell, collections::HashMap, rc::Rc};
+
+/// Counts native work in the standalone graphics audit.
+#[cfg(feature = "test-support")]
+#[derive(Default)]
+pub(super) struct DrawMetrics {
+    /// Ground tiles visited by terrain preparation.
+    pub ground_cells: usize,
+    /// Requests made to the indexed atlas.
+    pub lookups: usize,
+    /// Indexed terrain, sprite and palette-resolve submissions.
+    pub indexed: [usize; 3],
+    /// Extended HUD and pointer submissions.
+    pub overlay: [usize; 2],
+    /// Number of target allocations.
+    pub targets: usize,
+    /// Shader compile attempts that reached the graphics API.
+    pub shaders: usize,
+    /// Owned target, page and palette bytes.
+    pub bytes: usize,
+    /// Peak owned bytes including overlap during reconfiguration.
+    pub peak: usize,
+}
 
 #[cfg(feature = "test-support")]
 thread_local! {
     /// Fail one named device operation before calling the graphics API.
     pub static FAIL:std::cell::Cell<Option<&'static str>>=const{std::cell::Cell::new(None)};
+    /// Current counters on the graphics thread.
+    pub(super) static METRICS: std::cell::RefCell<DrawMetrics> = Default::default();
+}
+
+/// Apply a change to the currently measured backing memory.
+/// - `delta` Bytes added or released by one resource owner.
+#[cfg(feature = "test-support")]
+fn track_bytes(delta: isize) {
+    METRICS.with_borrow_mut(|stats| {
+        stats.bytes = stats.bytes.checked_add_signed(delta).expect("balanced backing memory");
+        stats.peak = stats.peak.max(stats.bytes);
+    });
 }
 
 /// Check for a requested one-shot device fault in diagnostic builds.
@@ -35,9 +69,82 @@ const SIDE: usize = 512;
 const ROW: usize = SIDE / PITCH;
 /// Maximum resident tile pages per pack.
 const PAGES: usize = 8;
-/// Upper bound for simultaneously live color surfaces.
-/// Maximum memory for one set of live render targets.
+/// Maximum owned RGBA8 texture storage, including replacement overlap.
 pub(super) const BUDGET: u64 = 128 * 1024 * 1024;
+
+thread_local! {
+    /// Reserved texture bytes in the current renderer thread.
+    static RESERVED: Cell<u64> = const { Cell::new(0) };
+    /// Maximum drawable texture side reported by the active graphics API.
+    static TEXTURE_LIMIT: Cell<Option<u32>> = const { Cell::new(None) };
+}
+
+/// Returns the device side limit capped at the renderer's supported extent.
+pub(super) fn texture_limit() -> u32 {
+    TEXTURE_LIMIT.with(|cached| {
+        if let Some(limit) = cached.get() {
+            return limit;
+        }
+        use macroquad::miniquad::{gl, Backend};
+        let mut maximum = 4096;
+        // The renderer calls this on the draw thread after Macroquad opens the context.
+        // The GL query writes a single integer and leaves draw state unchanged.
+        unsafe {
+            if get_internal_gl().quad_context.info().backend == Backend::OpenGl {
+                gl::glGetIntegerv(gl::GL_MAX_TEXTURE_SIZE, &mut maximum);
+            }
+        }
+        let limit = maximum.clamp(0, 4096) as u32;
+        cached.set(Some(limit));
+        limit
+    })
+}
+
+/// Returns bytes that can still be reserved by native textures on this thread.
+pub(super) fn remaining_backing() -> u64 {
+    BUDGET - RESERVED.get()
+}
+
+/// Budget reservation tied to the lifetime of a native texture owner.
+struct Backing(u64);
+
+impl Backing {
+    /// Reserve texture bytes before allocating or changing a device object.
+    /// - `size` Width and height of an RGBA8 texture.
+    /// Returns a budget reservation or the reason allocation must be bypassed.
+    fn reserve(size: (u32, u32)) -> Result<Self, &'static str> {
+        let bytes = footprint(size, 1, texture_limit())?;
+        if bytes > remaining_backing() {
+            return Err("live texture budget exceeded");
+        }
+        RESERVED.set(RESERVED.get() + bytes);
+        #[cfg(feature = "test-support")]
+        track_bytes(bytes as isize);
+        Ok(Self(bytes))
+    }
+}
+
+impl Drop for Backing {
+    /// Return the texture owner's reservation to the current renderer budget.
+    fn drop(&mut self) {
+        RESERVED.set(RESERVED.get() - self.0);
+        #[cfg(feature = "test-support")]
+        track_bytes(-(self.0 as isize));
+    }
+}
+
+#[test]
+fn texture_budget_counts_replacement_overlap_and_releases_capacity() {
+    TEXTURE_LIMIT.set(Some(4096));
+    let old = Backing::reserve((4096, 4096)).unwrap();
+    let replacement = Backing::reserve((4096, 4096)).unwrap();
+    assert_eq!(Backing::reserve((1, 1)).err(), Some("live texture budget exceeded"));
+    drop(old);
+    let extra = Backing::reserve((4096, 4096)).unwrap();
+    drop((replacement, extra));
+    assert_eq!(remaining_backing(), BUDGET);
+    TEXTURE_LIMIT.set(None);
+}
 
 /// Validate dimensions before making any graphics calls.
 ///
@@ -64,6 +171,8 @@ pub struct Surface {
     pub target: RenderTarget,
     /// Projection with top row stored at texture coordinate zero.
     camera: Camera2D,
+    /// Backing bytes reserved while this target is owned.
+    _backing: Backing,
 }
 
 impl Surface {
@@ -73,10 +182,12 @@ impl Surface {
     ///
     /// Returns an initialized destination or the reason it cannot be created.
     pub fn new(size: (u32, u32)) -> Result<Self, &'static str> {
-        footprint(size, 1, 4096)?;
+        let backing = Backing::reserve(size)?;
         let (w, h) = size;
         check("allocation failed")?;
         let target = render_target(w, h);
+        #[cfg(feature = "test-support")]
+        METRICS.with_borrow_mut(|stats| stats.targets += 1);
         target.texture.set_filter(FilterMode::Nearest);
         let camera = Camera2D {
             target: vec2(w as f32, h as f32) * 0.5,
@@ -84,7 +195,7 @@ impl Surface {
             render_target: Some(target.clone()),
             ..Default::default()
         };
-        let surface = Self { target, camera };
+        let surface = Self { target, camera, _backing: backing };
         surface.pass(None, || {});
         Ok(surface)
     }
@@ -135,7 +246,18 @@ void main() {
 ///
 /// Returns a material or an initialization failure.
 pub fn shader(fragment: &str, textures: &[&str]) -> Result<Material, &'static str> {
+    shader_with_uniforms(fragment, textures, Vec::new())
+}
+
+/// Compile a portable replacement pipeline with explicit dimension uniforms.
+/// - `fragment` GLSL source for the pass.
+/// - `textures` Additional sampler names.
+/// - `uniforms` Per-draw values supplied by the effect.
+/// Returns a material or an initialization failure.
+pub(super) fn shader_with_uniforms(fragment: &str, textures: &[&str], uniforms: Vec<macroquad::miniquad::UniformDesc>) -> Result<Material, &'static str> {
     check("shader unavailable")?;
+    #[cfg(feature = "test-support")]
+    METRICS.with_borrow_mut(|stats| stats.shaders += 1);
     load_material(
         ShaderSource::Glsl {
             vertex: VERTEX,
@@ -143,6 +265,7 @@ pub fn shader(fragment: &str, textures: &[&str]) -> Result<Material, &'static st
         },
         MaterialParams {
             textures: textures.iter().map(|s| s.to_string()).collect(),
+            uniforms,
             ..Default::default()
         },
     )
@@ -216,13 +339,15 @@ pub struct Transfers {
 /// No slot is overwritten while a retained draw can reference it.
 pub struct Atlas {
     /// Resident nearest-sampled pages.
-    pages: Vec<Texture2D>,
+    pages: Vec<(Texture2D, Backing)>,
     /// Runtime-only deduplication of packed source tiles.
     slots: HashMap<[u8; 32], Rc<usize>>,
     /// Slots released by the last retained draw under cache pressure.
     free: Vec<usize>,
     /// Palette lookup texture.
     palette: Texture2D,
+    /// Backing bytes reserved by the lookup texture.
+    _palette_backing: Backing,
     /// Last observed palette.
     colors: [u16; 64],
     /// Dedicated procedural ink, independent of the four source banks.
@@ -252,22 +377,24 @@ impl Atlas {
     ///
     /// - `colors` Initial palette.
     ///
-    /// Returns a context-local resource owner.
-    pub fn new(colors: [u16; 64]) -> Self {
+    /// Returns a context-local resource owner or an allocation limit.
+    pub fn new(colors: [u16; 64]) -> Result<Self, &'static str> {
+        let backing = Backing::reserve((65, 1))?;
         let palette = Texture2D::from_rgba8(65, 1, &palette_bytes(&colors, 255));
         palette.set_filter(FilterMode::Nearest);
-        Self {
+        Ok(Self {
             pages: Vec::new(),
             slots: HashMap::new(),
             free: Vec::new(),
             palette,
+            _palette_backing: backing,
             colors,
             outline: 255,
             transfers: Transfers {
                 updates: 1,
                 bytes: 260,
             },
-        }
+        })
     }
     /// Upload only a changed color row.
     ///
@@ -296,6 +423,8 @@ impl Atlas {
     ///
     /// Returns a stable tile handle or a capacity error.
     pub fn region(&mut self, tile: Tile<'_>) -> Result<Region, &'static str> {
+        #[cfg(feature = "test-support")]
+        METRICS.with_borrow_mut(|stats| stats.lookups += 1);
         let attributes = tile.attributes;
         if let Some(slot) = self.slots.get(tile.pixels) {
             return Ok(Region {
@@ -318,10 +447,11 @@ impl Atlas {
             return Err("atlas budget exceeded");
         }
         if page == self.pages.len() {
+            let backing = Backing::reserve((SIDE as u32, SIDE as u32))?;
             let bytes = SIDE * SIDE * 4;
             let texture = Texture2D::from_rgba8(SIDE as u16, SIDE as u16, &vec![0; bytes]);
             texture.set_filter(FilterMode::Nearest);
-            self.pages.push(texture);
+            self.pages.push((texture, backing));
             self.transfers.bytes += bytes;
             self.transfers.updates += 1;
         }
@@ -339,7 +469,7 @@ impl Atlas {
             let byte = tile.pixels[y * 4 + x / 2];
             pixel[0] = if x % 2 == 0 { byte >> 4 } else { byte & 15 };
         }
-        self.pages[page].update_part(
+        self.pages[page].0.update_part(
             &image,
             rect.x as i32 - 1,
             rect.y as i32 - 1,
@@ -377,7 +507,7 @@ impl Atlas {
         let reflection = u8::from(tile.flip_x()) + 2 * u8::from(tile.flip_y());
         let flags = Color::from_rgba(tile.palette(), tile.priority() as u8, backdrop as u8, reflection);
         draw_texture_ex(
-            &self.pages[*region.slot / (ROW * ROW)],
+            &self.pages[*region.slot / (ROW * ROW)].0,
             at.x,
             at.y,
             flags,
@@ -411,6 +541,7 @@ impl Atlas {
         });
     }
 }
+
 
 /// Resolve individual HUD glyphs after the world has been presented.
 pub const HUD: &str = r#"#version 100

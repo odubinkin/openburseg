@@ -1,5 +1,6 @@
 //! One optional pass over resolved opaque colors. Never sample indices here.
-use super::device::{footprint, shader, Surface, BUDGET};
+use super::device::{footprint, remaining_backing, shader_with_uniforms, texture_limit, Surface, BUDGET};
+use macroquad::miniquad::{UniformDesc, UniformType};
 use macroquad::prelude::*;
 use std::cell::Cell;
 
@@ -24,8 +25,6 @@ type EffectKey = (u32, u32, usize, bool);
 struct Pass {
     /// Source width and height and selected algorithm.
     key: EffectKey,
-    /// Program specialized to avoid dynamic indexing in WebGL 1.
-    material: Material,
     /// Destination distinct from the unfiltered picture.
     output: Surface,
 }
@@ -35,6 +34,8 @@ struct Pass {
 pub struct Chain {
     /// Effect resources for the most recent supported source.
     pass: Option<Pass>,
+    /// Current effect program, independent of the source and target dimensions.
+    program: Option<(usize, Material)>,
     /// Last unsupported extent and effect, with the reason shown in Graphics.
     failure: Option<(EffectKey, &'static str)>,
 }
@@ -81,8 +82,9 @@ fn world_effect_extent(size: (u32, u32), mode: usize) -> Result<(u32, u32), &'st
     let source_bytes = footprint(size, 3, 4096)?;
     let factor: f64 = if mode == 1 { 2. } else { 3. };
     let (width, height) = (f64::from(size.0), f64::from(size.1));
-    let max_scale = (4096. / width.max(height))
-        .min(((BUDGET - source_bytes) as f64 / (4. * width * height)).sqrt())
+    let bytes = remaining_backing().min(BUDGET - source_bytes);
+    let max_scale = (f64::from(texture_limit()) / width.max(height))
+        .min((bytes as f64 / (4. * width * height)).sqrt())
         .min(factor);
     let output = (
         (width * max_scale).floor() as u32,
@@ -183,12 +185,13 @@ impl Chain {
             } else {
                 extent((w, h), mode)?
             };
-            let code = PROGRAM
-                .replace("SOURCE_SIZE", &format!("vec2({w}.0,{h}.0)"))
-                .replace("EFFECT", &format!("{mode}"));
+            if self.program.as_ref().is_none_or(|(compiled, _)| *compiled != mode) {
+                let code = PROGRAM.replace("EFFECT", &mode.to_string());
+                let program = shader_with_uniforms(&code, &[], vec![UniformDesc::new("SourceSize", UniformType::Float2)])?;
+                self.program = Some((mode, program));
+            }
             self.pass = Some(Pass {
                 key,
-                material: shader(&code, &[])?,
                 output: Surface::new(out)?,
             });
         }
@@ -196,7 +199,9 @@ impl Chain {
         let result = &pass.output.target.texture;
         if changed || rebuild {
             source.set_filter(FilterMode::Nearest);
-            pass.output.pass(Some(&pass.material), || {
+            let (_, program) = self.program.as_ref().unwrap();
+            program.set_uniform("SourceSize", vec2(w as f32, h as f32));
+            pass.output.pass(Some(program), || {
                 draw_texture_ex(
                     source,
                     0.,
@@ -218,20 +223,20 @@ const PROGRAM: &str = r#"#version 100
 precision highp float;
 varying highp vec2 uv;
 uniform sampler2D Texture;
-const vec2 size=SOURCE_SIZE;
+uniform vec2 SourceSize;
 vec3 sampleAt(vec2 p) {
- vec2 q=clamp(p,vec2(0.),size-1.);
- return floor(texture2D(Texture,(q+0.5)/size).rgb*255.+0.5);
+ vec2 q=clamp(p,vec2(0.),SourceSize-1.);
+ return floor(texture2D(Texture,(q+0.5)/SourceSize).rgb*255.+0.5);
 }
 void main(){
- vec2 p=floor(uv*size);
+ vec2 p=floor(uv*SourceSize);
  vec3 e=sampleAt(p);
  vec3 b=sampleAt(p-vec2(0.,1.)),h=sampleAt(p+vec2(0.,1.));
  vec3 d=sampleAt(p-vec2(1.,0.)),f=sampleAt(p+vec2(1.,0.));
  vec3 v=e;
  if(EFFECT==1 || EFFECT==2){
    float scale=EFFECT==1?2.:3.;
-   vec2 q=sign(floor(fract(uv*size)*scale)-(scale-1.)*0.5);
+   vec2 q=sign(floor(fract(uv*SourceSize)*scale)-(scale-1.)*0.5);
    if(b!=h && d!=f){
      vec3 x=q.x<0.?d:f, y=q.y<0.?b:h;
      if(q.x!=0. && q.y!=0. && x==y) v=x;

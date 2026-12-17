@@ -38,7 +38,7 @@ impl Screens {
         Ok(Self {
             index: shader(INDEX, &[])?,
             resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
-            atlas: Atlas::new([0; 64]),
+            atlas: Atlas::new([0; 64])?,
             planes: Surface::new(size)?,
             sprites: Surface::new(size)?,
             color: Surface::new(size)?,

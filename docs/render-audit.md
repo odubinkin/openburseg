@@ -186,6 +186,66 @@ Extents above 4096 per side or failed shaders bypass the effect for that target 
 | 09 | The previous harness applied fades to four screen families. All sampled screens now compare every fade step in both directions, including recovery from retained data. These samples do not traverse every gameplay branch. |
 | 10–11 | Synthetic kernels, unsupported effects, device fault injection, explicit software comparison, native default and the two release targets are covered below. Physical device limitations remain. |
 
+## Refactoring 04 performance
+
+```sh
+cargo run --locked --release --features graphical,test-support --example render_audit -- --profile-workloads
+```
+
+The profile measures 36 refreshes per run, once to warm the renderer and
+three times to report metrics. Each run uses the same authored mission,
+camera, input, projection sizes and requested vsync. World submissions,
+HUD and pointer quads are recorded separately. The measured loop performs
+no readback. The mixed 120-refresh run still measures all three paths.
+
+The corrected comparison starts at `9f5d80442466` with the same counters
+and release flags. The following desktop medians are milliseconds over
+three runs. Prep includes the authored actor and publication work. Submit
+includes target configuration, device passes and the final composition.
+
+| Workload | Prep before → after | Submit before → after | p50 after | p95 after | p99 after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Idle | 0.002 → 0.001 | 0.428 → 0.275 | 16.657 | 21.522 | 25.224 |
+| Scroll | 0.087 → 0.067 | 2.731 → 3.024 | 16.670 | 17.703 | 19.164 |
+| Dense combat | 0.367 → 0.319 | 2.107 → 1.677 | 16.667 | 17.675 | 19.113 |
+| Credits only | 0.151 → 0.092 | 1.743 → 0.470 | 16.630 | 20.327 | 21.596 |
+| Radar | 0.137 → 0.102 | 1.958 → 0.508 | 16.664 | 17.641 | 18.329 |
+| Fade | 0.003 → 0.003 | 1.174 → 1.305 | 16.654 | 17.565 | 17.707 |
+| Map fit | 0.003 → 0.004 | 0.546 → 0.649 | 16.670 | 17.617 | 17.697 |
+| Resize with Sharpen | 0.001 → 0.002 | 22.055 → 3.555 | 16.664 | 17.700 | 18.319 |
+
+- Reprojecting covered terrain retains its world batch and clips submissions
+  to the smaller displayed rectangle. The resize workload drops from
+  2,214,144 terrain tile visits and 4,430,808 atlas lookups to zero terrain
+  tile visits and 2,520 lookups. Terrain submissions drop from 4,428,288
+  to 126,864. Scrolling requests a new capture and keeps the full terrain
+  preparation path. Its submit variation across runs is visible at the
+  application boundary while the interval remains near the vsync limit.
+- Accepted world tiles are compared in draw order. Credits and radar leave
+  both indexed targets and their color resolve untouched. Combat sprite
+  submissions fall from 1,188 to 834. Fades retain the index layers and
+  still resolve the changed palette. The 36 palette updates transfer
+  9,360 bytes. Each workload submits 2,484 HUD quads and 36 pointer quads.
+- The accepted radar image is shared with prepared geometry. Measured
+  complete radar renders on the changing workloads drop from 2,368 rows
+  to 128, the rows used to seed the image. The radar callback still emits
+  100 rows, including animated quadrants. Credits-only preparation copies
+  29,696 bytes of retained list and private image data, down from 101,376.
+  Allocation requests fall from 1,922 to 1,673. Additional list storage
+  reuse would change how old publications are pinned and was left out.
+- The resize run reallocates 144 surfaces with either build. Reusing the
+  effect program with a source-size uniform eliminates 36 repeated shader
+  compilations. The peak tracked storage, including the resize overlap, is
+  4,042,244 bytes. The other workloads peak at 8,790,276 bytes. Surface,
+  atlas-page and palette backing share a budget checked before allocation.
+  The profile counts renderer-owned RGBA8 backing, with driver overhead,
+  framebuffer storage and GPU timestamps unavailable.
+- The audit compares both index layers and resolved color against 126 full
+  rebuilds with terrain culling disabled. Seven pinned scenes are drawn
+  again after later writes. The native measured loops report zero complete
+  CPU frame uploads. Atlas uploads for new images and palette changes
+  remain independent of full-frame presentation.
+
 ## Historical qualification run
 
 The tested revision is identified by Git trees `src` at `d756465e8d3a`

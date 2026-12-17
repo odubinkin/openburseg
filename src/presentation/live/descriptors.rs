@@ -528,6 +528,7 @@ impl CeremonySprites<'_> {
 /// - `ceremony` The ceremony, if supplied.
 /// - `relative_grid` The relative grid, if supplied.
 /// - `pixels` Whether pixels applies to this operation.
+/// - `radar_pixels` Whether a standalone radar image is needed.
 /// - `history` The history, if supplied.
 ///
 /// Returns the collection of mission descriptors.
@@ -541,11 +542,12 @@ pub(super) fn mission_descriptors<'a>(
     ceremony: Option<CeremonySprites<'_>>,
     relative_grid: Option<Cell>,
     pixels: bool,
+    radar_pixels: bool,
     history: Option<HudBarHistory>,
 ) -> Vec<WorldDescriptor<'a>> {
     let mut out = Vec::new();
     hud_descriptors(assets, world, control, credits, pixels, history, &mut out);
-    radar_descriptors(assets, world, pixels, &mut out);
+    radar_descriptors(assets, world, radar_pixels, &mut out);
     cursor_descriptors(
         assets,
         world,

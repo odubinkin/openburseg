@@ -42,7 +42,7 @@ fn projection_omits_body_cursor_and_effect_frames_missing_from_the_current_bank(
     let id = DescriptorId::Effect(effect.id, effect.frame_index);
     let contains_effect = |assets: &GameAssets| {
         mission_descriptors(
-            assets, &world, camera, &control, pointer, 0, None, None, false, None,
+            assets, &world, camera, &control, pointer, 0, None, None, false, false, None,
         )
         .iter()
         .any(|descriptor| descriptor.id == id)
@@ -249,7 +249,7 @@ fn crowded_projection_preserves_ui_priority_and_geometry_only_publication() {
     let mut traces = Vec::new();
     for pixels in [false, true] {
         let mut descriptors = mission_descriptors(
-            &assets, &world, camera, &control, cursor, 1000, None, None, pixels, None,
+            &assets, &world, camera, &control, cursor, 1000, None, None, pixels, pixels, None,
         );
         assert_eq!(
             descriptors

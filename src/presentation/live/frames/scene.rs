@@ -69,10 +69,13 @@ impl Scene {
     ///
     /// Returns whether the view can be drawn without exposing uncaptured data.
     pub fn supports(&self, view: super::super::view::View) -> bool {
+        self.sprites().region == view.region && self.capture().contains(view.capture())
+    }
+
+    /// Returns the captured bounds shared by world terrain and sprites.
+    pub fn capture(&self) -> super::super::view::Capture {
         let sprites = self.sprites();
-        sprites.region == view.region
-            && sprites.capture.unwrap_or_else(|| super::super::view::Capture::logical(sprites.camera))
-                .contains(view.capture())
+        sprites.capture.unwrap_or_else(|| super::super::view::Capture::logical(sprites.camera))
     }
 
     /// Force an omitted role on the device path to test the audit's detection.

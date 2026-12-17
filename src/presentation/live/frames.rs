@@ -448,6 +448,8 @@ impl MissionFrames {
     /// - `observed` Whether observed applies to this operation.
     fn publish_snapshot(&mut self, assets: &GameAssets, world: &World, credits: u32, observed: bool) {
         self.published = self.prepared.as_ref().map(|sprites| {
+            #[cfg(feature = "test-support")]
+            let original = Arc::as_ptr(sprites);
             let mut sprites = Arc::clone(sprites);
             if sprites.cursor_banks.is_some() && sprites.cursor_banks != Some(self.cursor_state.banks()) {
                 Arc::make_mut(&mut sprites).cursor_banks = Some(self.cursor_state.banks());
@@ -515,6 +517,12 @@ impl MissionFrames {
                 if let Some(radar) = images.bank(ImageBank::Hud(UiRole::Radar)) {
                     terrain.set_marker_radar(radar);
                 }
+            }
+            #[cfg(feature = "test-support")]
+            if Arc::as_ptr(&sprites) != original {
+                super::audit::WORK.with_borrow_mut(|work| {
+                    work.copied_bytes += sprites.pieces.len() * std::mem::size_of::<FramePiece>();
+                });
             }
             Arc::new(PublishedFrame { terrain, sprites })
         });
@@ -705,9 +713,11 @@ impl MissionFrames {
             (i32::from(c.x) * 32 - camera.x, i32::from(c.y) * 32 - camera.y)
         });
         let relative_grid = relative_grid.or(placement);
+        let radar = self.images.as_ref()
+            .and_then(|images| images.bank(ImageBank::Hud(UiRole::Radar))).cloned();
         let mut descriptors = mission_descriptors(
             assets, world, camera, control, cursor, credits, ceremony, relative_grid, true,
-            self.history.hud_history(),
+            radar.is_none(), self.history.hud_history(),
         );
         if let Some(request) = self.cursor_request {
             descriptors.retain(|d| !matches!(d.id, DescriptorId::Ui(UiRole::Cursor | UiRole::Selection)));
@@ -733,9 +743,16 @@ impl MissionFrames {
                 {
                     Some(PieceGraphic::FrigateBank)
                 }
+                (None, DescriptorId::Ui(UiRole::Radar)) if radar.is_some() => {
+                    radar.clone().map(PieceGraphic::Private)
+                }
                 _ => d.graphic.as_ref().map(|g| {
                     PieceGraphic::Private(Arc::clone(
-                        graphics.entry(d.id).or_insert_with(|| Arc::new(g.as_ref().clone())),
+                        graphics.entry(d.id).or_insert_with(|| {
+                            #[cfg(feature = "test-support")]
+                            super::audit::WORK.with_borrow_mut(|work| work.copied_bytes += g.bytes.len());
+                            Arc::new(g.as_ref().clone())
+                        }),
                     ))
                 }),
             };

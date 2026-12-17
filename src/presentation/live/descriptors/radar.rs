@@ -42,6 +42,8 @@ pub(in crate::presentation::live) fn radar_graphic(
     assets: &GameAssets,
     world: &World,
 ) -> TileChunk {
+    #[cfg(feature = "test-support")]
+    super::super::audit::WORK.with_borrow_mut(|work| work.full_radar_rows += 64);
     // The normal descriptor enumerates all four stored quadrants. Animated
     // geometry references and mirrors only the first, without replacing
     // the remaining three graphic banks.

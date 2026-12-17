@@ -19,6 +19,8 @@ mod filter;
 mod screen;
 #[path = "render_audit/screens.rs"]
 mod screens;
+#[path = "render_audit/workloads.rs"]
+mod workloads;
 use macroquad::prelude::*;
 use openburseg::{
     presentation::live::{BattlefieldPaint, HEIGHT, WIDTH},
@@ -127,6 +129,12 @@ async fn main() {
         local_comparison().await;
         return;
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::args().nth(1).as_deref() == Some("--profile-workloads") {
+        workloads::run(&openburseg::authored_host_assets()).await;
+        info!("audit complete");
+        return;
+    }
     sampling();
     placement_audit();
     effects::run();
@@ -233,6 +241,7 @@ async fn main() {
     drop(native);
     drop(camera);
     drop(target);
+    workloads::verify_rebuilds(&assets).await;
     for mode in ["software", "native", "extended"] {
         let mut candidate = if mode != "software" {
             Some(battle::Battle::new(&assets).unwrap())
@@ -359,8 +368,8 @@ fn sampling() {
             (c % 8) << 1 | (c / 8 % 8) << 5 | (c * 3 % 8) << 9
         })
     };
-    let mut atlas = Atlas::new(palette(0));
-    let mut replacement = Atlas::new(palette(1));
+    let mut atlas = Atlas::new(palette(0)).unwrap();
+    let mut replacement = Atlas::new(palette(1)).unwrap();
     // Place the tested region at the start of page two. Distinct coordinates
     // in the first two bytes make every filler tile unique.
     for n in 0..51u16 * 51 {
@@ -510,7 +519,7 @@ fn terrain_audit(assets: &openburseg::assets::GameAssets) {
     let origin = Camera::new(&world);
     let size = (WIDTH as u32, HEIGHT as u32);
     let mut land = land::Land::new(size).unwrap();
-    let mut atlas = Atlas::new(assets.battlefield.atlas.palette);
+    let mut atlas = Atlas::new(assets.battlefield.atlas.palette).unwrap();
     let empty = Surface::new(size).unwrap();
     let output = Surface::new(size).unwrap();
     let index = shader(INDEX, &[]).unwrap();
@@ -540,11 +549,11 @@ fn terrain_audit(assets: &openburseg::assets::GameAssets) {
             snapshot.audit_partial_cell();
         }
         let (reference, mask) = snapshot.reference(assets).unwrap();
-        land.render(&mut atlas, &index, assets, &snapshot).unwrap();
+        land.render(&mut atlas, &index, assets, &snapshot, None).unwrap();
         let transfers = atlas.transfers;
         assert_eq!(
-            land.render(&mut atlas, &index, assets, &snapshot).unwrap(),
-            0
+            land.render(&mut atlas, &index, assets, &snapshot, None).unwrap(),
+            None
         );
         assert_eq!(atlas.transfers, transfers);
         atlas.resolve(&resolve, &land.surface, &empty, &output);

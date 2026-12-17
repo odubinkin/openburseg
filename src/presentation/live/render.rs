@@ -300,7 +300,7 @@ pub(super) fn observe_descriptors(
 ) {
     if timeline.has_observed(tick) { return; }
     timeline.refresh_hud(assets, world, control);
-    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, false, timeline.hud_history());
+    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, false, false, timeline.hud_history());
     let mut order = timeline.retained_order();
     prepare_mission_order(&descriptors, &mut order);
     let mut pass = timeline.begin(tick);
@@ -339,7 +339,7 @@ pub(crate) fn render_battlefield(
         }
         timeline.hud_history()
     });
-    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, true, history);
+    let descriptors = mission_descriptors(assets, world, camera, control, cursor, credits, ceremony.map(|c| CeremonySprites::Published(c.flag.as_ref())), relative_grid, true, true, history);
     let (mut order, mut pass) = observation.as_ref().map_or_else(
         || (DescriptorOrder::default(), SpritePass::default()),
         |(timeline, tick)| (timeline.retained_order(), timeline.begin(*tick)),
