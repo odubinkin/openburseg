@@ -326,6 +326,12 @@ pub struct TerrainSnapshot {
 }
 
 impl TerrainSnapshot {
+    /// Bytes reserved by the retained terrain cell vector for the audit.
+    #[cfg(feature = "test-support")]
+    pub fn audit_cell_bytes(&self) -> usize {
+        self.cells.capacity() * std::mem::size_of::<TerrainPattern>()
+    }
+
     /// Leave alternating tiles in one interior cell unpainted for GPU tests.
     #[cfg(feature = "test-support")]
     pub fn audit_partial_cell(&mut self) {

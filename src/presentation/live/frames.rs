@@ -69,7 +69,7 @@ impl FramePiece {
 }
 
 /// The sprite frame snapshot used by the frames module.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SpriteFrameSnapshot {
     /// The logical tick at which to perform the operation.
     pub tick: u32,
@@ -85,6 +85,8 @@ pub struct SpriteFrameSnapshot {
     pub relative_cursor: Option<Point>,
     /// World geometry retained for Extended, including Classic recovery.
     capture: Option<super::view::Capture>,
+    /// Window geometry and exact magnification supplied to preparation.
+    coverage_view: Option<super::view::ViewPreferences>,
     /// The pieces stored for this sprite frame snapshot.
     pieces: Vec<FramePiece>,
     /// The cursor banks associated with this sprite frame snapshot, when present.
@@ -95,7 +97,7 @@ pub struct SpriteFrameSnapshot {
     shared_sprite_images: SharedSpriteImages,
 }
 /// The published frame used by the frames module.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 struct PublishedFrame {
     /// The sprites stored for this published frame.
     sprites: Arc<SpriteFrameSnapshot>,
@@ -765,6 +767,7 @@ impl MissionFrames {
         self.history.commit_order(tick, pass, order);
         self.prepared = Some(Arc::new(SpriteFrameSnapshot {
             tick, camera, region: world.map.region, placement, pieces, capture,
+            coverage_view: self.view_request,
             placement_mode: ceremony.is_none() && control.ready_placement(world).is_some(),
             relative_cursor: relative.then_some((camera.x + cursor.0, camera.y + cursor.1)),
             cursor_banks: self.cursor_request.map(|_| self.cursor_state.banks()),
@@ -858,6 +861,7 @@ impl MissionFrames {
                 placement_mode: false,
                 relative_cursor: None,
                 capture,
+                coverage_view: self.view_request,
                 pieces: Vec::new(),
                 cursor_banks: None,
                 frigate_variant: None,

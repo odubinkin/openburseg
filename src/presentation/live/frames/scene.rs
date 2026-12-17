@@ -78,6 +78,11 @@ impl Scene {
         sprites.capture.unwrap_or_else(|| super::super::view::Capture::logical(sprites.camera))
     }
 
+    /// Returns the exact projection supplied to prepare this publication.
+    pub fn coverage_view(&self) -> Option<super::super::view::ViewPreferences> {
+        self.sprites().coverage_view
+    }
+
     /// Force an omitted role on the device path to test the audit's detection.
     ///
     /// - `role` HUD role to omit.

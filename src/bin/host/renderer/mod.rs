@@ -13,7 +13,7 @@ pub(super) mod screen;
 mod video;
 mod zoom;
 
-use zoom::{complete_observation, projection};
+use zoom::{complete_observation, projection, WheelInput};
 
 #[cfg(not(test))]
 use openburseg::assets::GameAssets;
@@ -69,7 +69,7 @@ pub(super) struct Renderer {
     cursor: Option<macroquad::prelude::Vec2>,
     /// Fractional wheel motion accumulated before the next zoom step.
     #[cfg(not(test))]
-    wheel: f32,
+    wheel: WheelInput,
     /// Postprocess the resolved world before presentation.
     #[cfg(not(test))]
     filter: filter::Chain,
@@ -127,6 +127,8 @@ impl Renderer {
             self.classic_fit = None;
             self.view = None;
             self.cursor = None;
+            self.preferences = None;
+            self.wheel = WheelInput::default();
             self.filter = Default::default();
         }
     }
@@ -170,7 +172,7 @@ impl Renderer {
         let zoom_out = is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract);
         let keyboard_step = i8::from(zoom_in) - i8::from(zoom_out);
         let delta = if keyboard_step != 0 {
-            self.wheel = 0.;
+            self.wheel = WheelInput::default();
             f32::from(keyboard_step)
         } else {
             mouse_wheel().1
@@ -287,7 +289,7 @@ impl super::Host {
         #[cfg(not(test))]
         let scene = if self.renderer.backend == Backend::Macroquad {
             let previous = self.renderer.presented.as_ref().map(|last| (last, self.renderer.view));
-            let Some((scene, view)) = complete_observation(scene, self.renderer.preferences, previous) else {
+            let Some((scene, view)) = complete_observation(scene, self.renderer.preferences, previous, self.renderer.wheel.direction) else {
                 macroquad::prelude::clear_background(macroquad::prelude::BLACK);
                 return Ok(false);
             };
@@ -363,7 +365,7 @@ fn adaptive_world_and_hud_scales() {
     let camera = Camera { x: 720, y: 832 };
     for (region, side) in [(Region::Full, 1984.), (Region::Centered, 1024.)] {
         let mut display = Graphics::default();
-        let mut pending = 0.;
+        let mut pending = WheelInput::default();
         for (window, dpi) in [
             ((960., 672.), 1.),
             ((1440., 900.), 2.),
@@ -430,7 +432,7 @@ fn a_resize_holds_the_previous_complete_projection_until_publication() {
     let first = frames.scene(1).unwrap();
     let view = narrow.project(camera, world.map.region).unwrap();
     assert!(first.supports(view));
-    let held = complete_observation(first.clone(), Some(wide), Some((&first, Some(view)))).unwrap();
+    let held = complete_observation(first.clone(), Some(wide), Some((&first, Some(view))), 0).unwrap();
     assert!(held.0.same(&first));
     assert_eq!(held.1, Some(view));
 
@@ -441,7 +443,7 @@ fn a_resize_holds_the_previous_complete_projection_until_publication() {
     assert!(frames.scene(1).unwrap().same(&first));
     frames.observe_battlefield(&assets, &mut world, 0);
     let second = frames.scene(1).unwrap();
-    let shown = complete_observation(second.clone(), Some(wide), Some((&first, Some(view)))).unwrap();
+    let shown = complete_observation(second.clone(), Some(wide), Some((&first, Some(view))), 0).unwrap();
     let next = shown.1.unwrap();
     assert_eq!(next, wide.project(moved, world.map.region).unwrap());
     assert!(shown.0.same(&second) && shown.0.supports(next));

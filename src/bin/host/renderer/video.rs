@@ -26,7 +26,7 @@ impl Renderer {
         if next.effect != self.display.effect {
             self.filter = Default::default();
         }
-        self.wheel = 0.;
+        self.wheel = Default::default();
         self.display = next;
         self.display.extended &= self.backend == Backend::Macroquad;
         if !self.display.extended {

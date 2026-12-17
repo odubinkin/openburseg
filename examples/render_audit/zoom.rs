@@ -1,5 +1,5 @@
 //! Drive the host's wheel and presentation decisions with authored observations.
-use super::zoom::{complete_observation, projection};
+use super::zoom::{complete_observation, projection, WheelInput};
 use openburseg::{
     assets::GameAssets,
     mission::{House, Region},
@@ -39,22 +39,32 @@ struct Refresh {
     choice: Choice,
 }
 
-/// Exact requested capture, using the actual publication clock order.
+/// Author the next input and drive the actual publication clock order.
 pub(super) struct Wheel {
     frames: MissionFrames,
     world: World,
     camera: Camera,
     navigation: Navigation,
     graphics: Graphics,
-    remainder: f32,
+    input: WheelInput,
     prepared: ViewPreferences,
     published: ViewPreferences,
     shown: (Scene, View),
     tick: u32,
+    lookahead: bool,
 }
 
 impl Wheel {
     pub(super) fn new(assets: &GameAssets, region: Region, starting_zoom: u8) -> Self {
+        Self::with_lookahead(assets, region, starting_zoom, false)
+    }
+
+    fn with_lookahead(
+        assets: &GameAssets,
+        region: Region,
+        starting_zoom: u8,
+        lookahead: bool,
+    ) -> Self {
         let mut world = World::from_assets(assets, House::Atreides, 5).unwrap();
         world.map.region = region;
         let center = i32::from(region.margin()) * 32 + region.side() as i32 * 16;
@@ -69,10 +79,11 @@ impl Wheel {
             zoom: starting_zoom,
             ..Default::default()
         };
-        let mut remainder = 0.;
-        let prefs = projection(&mut graphics, &mut remainder, 0., WINDOW, DPI, region).unwrap();
+        let mut input = WheelInput::default();
+        let prefs = projection(&mut graphics, &mut input, 0., WINDOW, DPI, region).unwrap();
+        let coverage = coverage(prefs, graphics, region, lookahead);
         let mut frames = MissionFrames::default();
-        frames.request_view(Some(prefs));
+        frames.request_view(Some(coverage));
         frames.seed_battlefield(
             assets,
             &world,
@@ -92,11 +103,12 @@ impl Wheel {
             camera,
             navigation,
             graphics,
-            remainder,
-            prepared: prefs,
-            published: prefs,
+            input,
+            prepared: coverage,
+            published: coverage,
             shown,
             tick: 0,
+            lookahead,
         }
     }
 
@@ -120,13 +132,14 @@ impl Wheel {
         let region = self.world.map.region;
         let request = projection(
             &mut self.graphics,
-            &mut self.remainder,
+            &mut self.input,
             input,
             WINDOW,
             DPI,
             region,
         );
-        self.frames.request_view(request);
+        let expanded = coverage(request.unwrap(), self.graphics, region, self.lookahead);
+        self.frames.request_view(Some(expanded));
         for _ in 0..ticks {
             self.frames.observe_battlefield(assets, &mut self.world, 0);
             self.published = self.prepared;
@@ -140,7 +153,7 @@ impl Wheel {
                 0,
                 self.tick,
             );
-            self.prepared = request.unwrap();
+            self.prepared = expanded;
         }
 
         let latest = self.frames.scene(1).unwrap();
@@ -153,12 +166,14 @@ impl Wheel {
             (target.scale < old && (target.scale..old).contains(&scale))
                 || (target.scale > old && scale > old && scale <= target.scale)
         };
-        let useful = latest.supports(candidate) && toward(candidate.scale);
+        let useful =
+            self.input.direction <= 0 && latest.supports(candidate) && toward(candidate.scale);
 
         let (scene, view) = complete_observation(
             latest.clone(),
             request,
             Some((&self.shown.0, Some(self.shown.1))),
+            self.input.direction,
         )
         .unwrap();
         let view = view.unwrap();
@@ -187,7 +202,7 @@ impl Wheel {
         let refresh = Refresh {
             ms,
             input,
-            remainder: self.remainder,
+            remainder: self.input.remainder,
             target: self.graphics.zoom,
             prepared,
             published: latest.capture(),
@@ -199,6 +214,65 @@ impl Wheel {
         };
         self.shown = (scene.clone(), view);
         (refresh, (scene, view))
+    }
+}
+
+/// Measure one additional accepted wheel step without changing the request.
+fn coverage(
+    prefs: ViewPreferences,
+    mut graphics: Graphics,
+    region: Region,
+    lookahead: bool,
+) -> ViewPreferences {
+    if lookahead {
+        projection(
+            &mut graphics,
+            &mut WheelInput::default(),
+            -1.,
+            WINDOW,
+            DPI,
+            region,
+        )
+        .unwrap()
+    } else {
+        prefs
+    }
+}
+
+fn lookahead_trial(assets: &GameAssets) {
+    fn area(rect: Capture) -> i32 {
+        (rect.end.0 - rect.start.0) * (rect.end.1 - rect.start.1)
+    }
+    for (region, starting) in [(Region::Full, 40), (Region::Centered, 56)] {
+        for lookahead in [false, true] {
+            for run in 0..=3 {
+                let mut wheel = Wheel::with_lookahead(assets, region, starting, lookahead);
+                let mut peak_area = 0;
+                let mut total_area = 0;
+                let mut peak_cells = 0;
+                let mut latency = None;
+                let allocated = super::allocations::bytes();
+                let start = macroquad::prelude::get_time();
+                for i in 0..12 {
+                    let (sample, (scene, _)) =
+                        wheel.sample(assets, if i < 7 { -1. } else { 0. }, 1, i * 20);
+                    peak_cells = peak_cells.max(scene.terrain().audit_cell_bytes());
+                    let prepared = area(sample.prepared);
+                    total_area += prepared;
+                    peak_area = peak_area.max(prepared);
+                    if sample.displayed != starting {
+                        latency.get_or_insert(sample.ms);
+                    }
+                }
+                if run != 0 {
+                    macroquad::prelude::info!(
+                        "audit lookahead region={region:?} one_step={lookahead} run={run} prep_ms={:.3} total_capture_pixels={total_area} peak_capture_pixels={peak_area} peak_terrain_cell_bytes={peak_cells} requested_bytes={} first_motion_ms={latency:?}",
+                        (macroquad::prelude::get_time() - start) * 1000. / 12.,
+                        super::allocations::bytes() - allocated,
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -301,21 +375,22 @@ pub(super) fn report(assets: &GameAssets) {
         summary(&format!("{hz}Hz-out"), &scheduled(assets, hz, false));
         summary(&format!("{hz}Hz-in"), &scheduled(assets, hz, true));
     }
+    lookahead_trial(assets);
 }
 
 #[test]
-fn zoom_baseline_skips_complete_intermediate_publications() {
+fn zoom_out_presents_complete_intermediate_publications() {
     let assets = openburseg::authored_host_assets();
     let shown = |frames: Vec<Refresh>| frames.iter().map(|f| f.displayed).collect::<Vec<_>>();
     let delayed = exact(&assets, 1, false);
-    assert_eq!(shown(delayed.clone()), [100, 100, 100, 100, 88]);
+    assert_eq!(shown(delayed.clone()), [100, 100, 96, 92, 88]);
     assert_eq!(
         delayed.iter().map(|f| f.choice).collect::<Vec<_>>(),
         [
             Choice::Target,
             Choice::UngainedCoverage,
-            Choice::SkippedUsable,
-            Choice::SkippedUsable,
+            Choice::Intermediate,
+            Choice::Intermediate,
             Choice::Target,
         ]
     );
@@ -327,12 +402,62 @@ fn zoom_baseline_skips_complete_intermediate_publications() {
     for hz in [60, 120] {
         let out = scheduled(&assets, hz, false);
         assert!(
-            out.iter().any(|f| f.choice == Choice::SkippedUsable),
+            out.iter().all(|f| f.choice != Choice::SkippedUsable),
             "{hz} Hz"
         );
         assert_eq!(out.last().unwrap().displayed, 52);
+        assert!(out.windows(2).all(|p| p[1].displayed <= p[0].displayed));
+        assert!(out
+            .iter()
+            .skip(12)
+            .filter(|f| f.choice == Choice::Target)
+            .all(|f| f.displayed == 52));
         assert!(scheduled(&assets, hz, true)
             .iter()
             .all(|f| f.choice == Choice::Target));
+    }
+}
+
+#[test]
+fn zoom_reversal_coalesces_with_pending_coverage() {
+    let assets = openburseg::authored_host_assets();
+    for region in [Region::Full, Region::Centered] {
+        let mut wheel = Wheel::new(&assets, region, 100);
+        // No publication during the first coarse gesture. Preparations then
+        // trail the request while the next refresh samples the opposite way.
+        assert_eq!(wheel.sample(&assets, -43., 0, 0).0.displayed, 100);
+        assert_eq!(wheel.sample(&assets, -1., 1, 20).0.displayed, 100);
+        assert_eq!(wheel.sample(&assets, -1., 1, 40).0.displayed, 92);
+        let reverse = wheel.sample(&assets, 1., 0, 60).0;
+        assert_eq!(
+            (reverse.target, reverse.displayed, reverse.choice),
+            (92, 92, Choice::Target)
+        );
+        let inward = wheel.sample(&assets, 1., 0, 61).0;
+        assert_eq!((inward.target, inward.displayed), (96, 96));
+
+        // A direction change clears the accumulated fractional input.
+        assert_eq!(wheel.sample(&assets, -0.75, 0, 62).0.remainder, -0.75);
+        let fractional = wheel.sample(&assets, 0.5, 0, 63).0;
+        assert_eq!((fractional.remainder, fractional.target), (0.5, 96));
+        assert_eq!(wheel.sample(&assets, 0.5, 0, 64).0.displayed, 100);
+    }
+}
+
+#[test]
+fn zoom_reprojects_a_moving_observation_with_its_camera() {
+    let assets = openburseg::authored_host_assets();
+    for region in [Region::Full, Region::Centered] {
+        let mut wheel = Wheel::new(&assets, region, 100);
+        let old = wheel.shown.1;
+        wheel.camera.pan(region, 19, -16);
+        wheel.step(&assets, 0., 1, 20);
+        let (scene, next) = wheel.step(&assets, -1., 1, 40);
+        assert_eq!(next.scale, old.scale);
+        assert_ne!(next.origin, old.origin);
+        assert_eq!(scene.sprites().camera, wheel.camera);
+        assert_eq!(next, wheel.published.project(wheel.camera, region).unwrap());
+        let (scene, wider) = wheel.step(&assets, 0., 1, 60);
+        assert!(wider.scale < next.scale && scene.supports(wider));
     }
 }

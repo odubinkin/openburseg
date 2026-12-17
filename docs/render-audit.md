@@ -467,3 +467,32 @@ unavailable.
 The outward hold occurs with Nearest and effects off despite faster
 rendering and zero target allocations. Optional filtering amplifies the
 allocation and submission costs once wider coverage becomes drawable.
+
+### Complete publication selection
+
+The exact 50 Hz release fixture displays 96% and 92% during the gesture and
+88% on the first refresh covering it. It skips zero usable publications and
+waits 20 ms for the first wider observation. The steady stream has no
+wrong-way steps and its largest visible step is four percentage points.
+
+| Refresh schedule | First outward motion | Last outward request to settle | Longest stationary interval during outward input | Largest outward step | Coalesced steps |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One tick per refresh | 1 refresh / 20 ms | 1 / 20 ms | 20 ms | 4 points | 0 |
+| 60 Hz with 50 Hz observations | 2 / 34 ms | 2 / 33 ms | 33 ms | 8 points | 2 |
+| 120 Hz with 50 Hz observations | 4 / 33 ms | 3 / 25 ms | 33 ms | 12 points | 7 |
+
+All three outward schedules present the latest target on the first refresh
+with coverage and skip zero usable publications. Each inward sample is
+covered immediately and keeps its four-point step. The synthetic audit
+also checks reverse input, fractional accumulation, camera motion while
+awaiting coverage and a resize that keeps the previous complete pair.
+
+One additional outward step of test capture made the first covered motion
+immediate in the 50 Hz fixture near map fit on both regions. Across three
+warmed twelve-refresh runs it increased requested CPU allocation bytes
+from 307,464 to 321,088 on Full and from 214,520 to 218,768 on Centered.
+Peak retained terrain cell storage was 16,368 and 4,608 bytes respectively
+in both variants. Mean preparation was 0.010 versus 0.011 ms on Full and
+0.007 ms in both Centered variants. The shipping path captures the requested
+view. It keeps the smaller capture during ordinary play and displays each
+usable publication as it arrives.
