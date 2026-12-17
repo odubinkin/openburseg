@@ -4,7 +4,7 @@ title: "Use Fit and retain sampling and effects across pause"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -17,11 +17,28 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-17T06:21:31.635Z"
+  updated_by: "CODER"
+  note: "Verified Fit, revised Graphics rows, retention and recovery of display choices on desktop and WebGL."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-17T06:21:32.156Z"
+  updated_by: "EVALUATOR"
+  note: "Fit and effect preference retention passed desktop and WebGL checks."
+  evaluated_sha: "554da6e882e75f5060d70257df07326bf9194e6e"
+  blueprint_digest: "dea6fd530325e51d1672441dd596ae764a1881c834cd3ecfd7b9591f10d9aa9f"
+  evidence_refs:
+    - ".agentplane/tasks/202612170617-0TKMS7/README.md"
+    - ".agentplane/tasks/202612170617-0TKMS7/quality/20261217-062132156-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612170617-0TKMS7/quality/20261217-062132156-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612170617-0TKMS7/quality/20261217-062132156-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612170617-0TKMS7/blueprint/resolved-snapshot.json"
+    - "examples/render_audit/effects.rs"
+    - "tools/smoke_web.cjs"
+  findings:
+    - "Menu rows were verified by host logic and the browser. An oversized effect leaves both preferences intact and resumes on a supported target."
 commit: null
 comments:
   -
@@ -55,8 +72,14 @@ events:
     from: "BLOCKED"
     to: "DOING"
     note: "Start: update the synthetic device fit check and repeat the approved verification."
+  -
+    type: "verify"
+    at: "2026-12-17T06:21:31.635Z"
+    author: "CODER"
+    state: "ok"
+    note: "Verified Fit, revised Graphics rows, retention and recovery of display choices on desktop and WebGL."
 doc_version: 3
-doc_updated_at: "2026-12-17T06:19:32.602Z"
+doc_updated_at: "2026-12-17T06:21:31.695Z"
 doc_updated_by: "CODER"
 description: "Remove the redundant alignment setting. Retain selected sampling and effect when a frame exceeds the effect budget, with automatic recovery at supported sizes."
 sections:
@@ -71,11 +94,65 @@ sections:
   Verify Steps: "Run source checks, library and graphical host tests. Run desktop and WebGL render audits for effect fallback and recovery. Run browser smoke for updated Graphics rows and check staged provenance."
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-17T06:21:31.635Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Verified Fit, revised Graphics rows, retention and recovery of display choices on desktop and WebGL.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T06:21:31.341Z, excerpt_hash=sha256:a1844e87fd525cc29daf7525c1012f132801eecc9156d1f4dc1da6ea128183ef
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170617-0TKMS7/blueprint/resolved-snapshot.json
+    - old_digest: dea6fd530325e51d1672441dd596ae764a1881c834cd3ecfd7b9591f10d9aa9f
+    - current_digest: dea6fd530325e51d1672441dd596ae764a1881c834cd3ecfd7b9591f10d9aa9f
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612170617-0TKMS7
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612170617-0TKMS7
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: "The first release audit build found an obsolete integer preference in the synthetic fit check. Updated it to assert the Fixed Fit projection and reran the audit."
+  Findings: |-
+    Command: cargo check --locked --features graphical --bin openburseg && cargo run --locked -p openburseg-source-check && cargo test --locked -p openburseg --lib && cargo test --locked --features graphical --bin openburseg
+    Result: pass
+    Evidence: Source checks, 711 library tests and 35 graphical host tests passed.
+    Scope: Fit geometry and Graphics rows.
+
+    Command: cargo build --locked --release --features graphical,test-support --example render_audit
+    Result: fail on first attempt
+    Evidence: The audit still referenced the deleted Integer preference. Updated the fixture to check fractional Fit and reran the build.
+    Scope: Device audit compilation.
+
+    Command: cargo build --locked --release --features graphical,test-support --example render_audit && target/cargo/release/examples/render_audit && cargo build --locked --release --features graphical,test-support --example render_audit --target wasm32-unknown-unknown && node tools/render_audit.cjs target/linux-coverage/vendor/miniquad-0.4.11/js/gl.js && target/cargo/release/examples/render_audit --local-pack
+    Result: pass
+    Evidence: Desktop and WebGL retained Linear and Scale3x after an oversized frame and applied Scale3x again at a supported size. Both runs matched 492 screen states and 120 Classic frames. The local loader comparison also passed.
+    Scope: Oversized effect fallback, sampling and automatic effect recovery. First-run target failure is cached per source size and effect.
+
+    Command: python3 -B -c 'from tools.test_coverage import run_browser; run_browser("full")'
+    Result: pass
+    Evidence: The default browser build passed Graphics navigation and effect cycling, pause and audio through the existing loader.
+    Scope: Web host.
+
+    Command: git diff --cached --check && python3 -B tools/provenance.py public
+    Result: pass
+    Evidence: Reviewed all 12 staged text paths. Checked 378 source paths without game data.
+    Scope: Commit 554da6e.
 id_source: "generated"
 ---
 ## Summary
@@ -100,6 +177,36 @@ Run source checks, library and graphical host tests. Run desktop and WebGL rende
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-17T06:21:31.635Z — VERIFY — ok
+
+By: CODER
+
+Note: Verified Fit, revised Graphics rows, retention and recovery of display choices on desktop and WebGL.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T06:21:31.341Z, excerpt_hash=sha256:a1844e87fd525cc29daf7525c1012f132801eecc9156d1f4dc1da6ea128183ef
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170617-0TKMS7/blueprint/resolved-snapshot.json
+- old_digest: dea6fd530325e51d1672441dd596ae764a1881c834cd3ecfd7b9591f10d9aa9f
+- current_digest: dea6fd530325e51d1672441dd596ae764a1881c834cd3ecfd7b9591f10d9aa9f
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612170617-0TKMS7
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612170617-0TKMS7
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -109,4 +216,27 @@ Run source checks, library and graphical host tests. Run desktop and WebGL rende
 
 ## Findings
 
-The first release audit build found an obsolete integer preference in the synthetic fit check. Updated it to assert the Fixed Fit projection and reran the audit.
+Command: cargo check --locked --features graphical --bin openburseg && cargo run --locked -p openburseg-source-check && cargo test --locked -p openburseg --lib && cargo test --locked --features graphical --bin openburseg
+Result: pass
+Evidence: Source checks, 711 library tests and 35 graphical host tests passed.
+Scope: Fit geometry and Graphics rows.
+
+Command: cargo build --locked --release --features graphical,test-support --example render_audit
+Result: fail on first attempt
+Evidence: The audit still referenced the deleted Integer preference. Updated the fixture to check fractional Fit and reran the build.
+Scope: Device audit compilation.
+
+Command: cargo build --locked --release --features graphical,test-support --example render_audit && target/cargo/release/examples/render_audit && cargo build --locked --release --features graphical,test-support --example render_audit --target wasm32-unknown-unknown && node tools/render_audit.cjs target/linux-coverage/vendor/miniquad-0.4.11/js/gl.js && target/cargo/release/examples/render_audit --local-pack
+Result: pass
+Evidence: Desktop and WebGL retained Linear and Scale3x after an oversized frame and applied Scale3x again at a supported size. Both runs matched 492 screen states and 120 Classic frames. The local loader comparison also passed.
+Scope: Oversized effect fallback, sampling and automatic effect recovery. First-run target failure is cached per source size and effect.
+
+Command: python3 -B -c 'from tools.test_coverage import run_browser; run_browser("full")'
+Result: pass
+Evidence: The default browser build passed Graphics navigation and effect cycling, pause and audio through the existing loader.
+Scope: Web host.
+
+Command: git diff --cached --check && python3 -B tools/provenance.py public
+Result: pass
+Evidence: Reviewed all 12 staged text paths. Checked 378 source paths without game data.
+Scope: Commit 554da6e.

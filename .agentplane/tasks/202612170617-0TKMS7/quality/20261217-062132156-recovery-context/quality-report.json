@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170617-0TKMS7",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T06:21:32.156Z",
+  "verdict": "pass",
+  "summary": "Fit and effect preference retention passed desktop and WebGL checks.",
+  "evaluated_sha": "554da6e882e75f5060d70257df07326bf9194e6e",
+  "blueprint_digest": "dea6fd530325e51d1672441dd596ae764a1881c834cd3ecfd7b9591f10d9aa9f",
+  "findings": [
+    "Menu rows were verified by host logic and the browser. An oversized effect leaves both preferences intact and resumes on a supported target."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170617-0TKMS7/README.md",
+    "examples/render_audit/effects.rs",
+    "tools/smoke_web.cjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
