@@ -203,11 +203,13 @@ impl Scenario {
                 }),
             "display observation stopped before tick {tick}"
         );
+        let margin = self.simulation.world.map.region.margin();
+        let action = |x| Input::A(Cell { x: x + margin, y: 26 + margin });
         let command = match tick {
-            2 => Some(Input::A(Cell { x: 23, y: 26 })),
-            3 => Some(Input::A(Cell { x: 25, y: 26 })),
-            82 if self.direct_entry => Some(Input::A(Cell { x: 23, y: 26 })),
-            83 if self.direct_entry => Some(Input::A(Cell { x: 25, y: 26 })),
+            2 => Some(action(23)),
+            3 => Some(action(25)),
+            82 if self.direct_entry => Some(action(23)),
+            83 if self.direct_entry => Some(action(25)),
             _ => None,
         };
         let input = command.filter(|_| !omit_input).map(|input| {

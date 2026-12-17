@@ -7,7 +7,7 @@ use super::{
     *,
 };
 use crate::{
-    mission::{BuildingKind, House, MissionDefinition, Setup, StructureMode, StructureSpawn},
+    mission::{BuildingKind, House, MissionDefinition, Region, Setup, StructureMode, StructureSpawn},
     world::{construction::Product, control::Selection, scripts::GameRandom},
 };
 
@@ -23,6 +23,18 @@ fn native_gameplay_chain_placement_cursor_pixels() {
 /// - `visit` Inspect each publication twice per site, with different logical pointer positions.
 pub fn placement_observations(
     mut visit: impl FnMut(&GameAssets, &MissionFrames, view::View, bool),
+) {
+    for region in [Region::Full, Region::Centered] {
+        placement_region(region, &mut visit);
+    }
+}
+
+/// Exercise the same authored footprint and return sequence in one map region.
+/// - `region` Playable bounds for the fixture.
+/// - `visit` Comparer for the pending placement cursor.
+fn placement_region(
+    region: Region,
+    visit: &mut impl FnMut(&GameAssets, &MissionFrames, view::View, bool),
 ) {
     let mut assets = crate::test_fixtures::assets();
     let outline = |tile| {
@@ -43,6 +55,15 @@ pub fn placement_observations(
     assets.battlefield.classes[usize::from(concrete)] = 10;
     let h = House::Atreides;
     let mut mission = MissionDefinition::from_assets(&assets, h, 1).unwrap();
+    if region == Region::Centered {
+        let side = region.side();
+        let margin = usize::from(region.margin());
+        let cells = assets.battlefield.maps[0].cells.chunks_exact(64).skip(margin).take(side)
+            .flat_map(|row| row[margin..margin + side].iter().copied()).collect();
+        assets.battlefield.maps.push(crate::battlefield::MapTemplate { side, cells });
+        mission.region = region;
+        mission.map_id = 2;
+    }
     for x in 19..=26 {
         for y in 19..=23 {
             mission.setup.push(Setup::Structure(StructureSpawn {

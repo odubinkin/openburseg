@@ -24,7 +24,7 @@ const OBSERVATIONS: u64 = 120;
 
 /// First differing sample or observation field.
 #[derive(Debug, PartialEq, Eq)]
-struct Mismatch {
+pub(super) struct Mismatch {
     /// Scheduler observation containing the failure.
     observation: u64,
     /// First differing layer or field.
@@ -164,7 +164,7 @@ fn overlap(
 /// - `sprites` Indexed sprite readback.
 ///
 /// Returns the first differing layer and world coordinate.
-fn world(
+pub(super) fn world(
     n: u64,
     expected: &WorldReference,
     crop: Capture,
@@ -444,7 +444,7 @@ pub(super) fn composed(
 /// - `width` Drawable row width.
 ///
 /// Returns the first differing drawable pixel, if any.
-fn hud_pixels(n: u64, a: &[u8], b: &[u8], width: usize) -> Result<(), Mismatch> {
+pub(super) fn hud_pixels(n: u64, a: &[u8], b: &[u8], width: usize) -> Result<(), Mismatch> {
     assert_eq!(a.len(), b.len());
     a.chunks_exact(4)
         .zip(b.chunks_exact(4))
@@ -502,9 +502,12 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
     let mut native = Battle::new(assets).unwrap();
     let mut wide = Battle::new(assets).unwrap();
     let target = Surface::new((WINDOW.0 as u32, WINDOW.1 as u32)).unwrap();
-    let mut camera = classic.retained().published().unwrap().camera;
+    let start = classic.retained().published().unwrap();
+    let mut camera = start.camera;
+    let start_region = start.region;
     let mut counts = Coverage::default();
     let mut prior_large = None;
+    let mut last_region = start_region;
     let pointer = vec2(413., 298.);
     for n in 1..=OBSERVATIONS {
         let a = classic.audit_observe(assets, n);
@@ -519,6 +522,7 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
         counts.scroll += usize::from(displayed != camera && (12..26).contains(&n));
         camera = displayed;
         let region = a.region;
+        last_region = region;
         counts.reload += usize::from(n == 81 && a.stage == 6);
 
         native.render(assets, &base).unwrap();
@@ -688,6 +692,6 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
         "missing scrolling, panel, pause/restore or reload observation"
     );
     assert_eq!(counts.faults, if synthetic { 5 } else { 0 });
-    info!("audit three-path observations={OBSERVATIONS} shared_samples={} extra_samples={} scroll={} panel={} restore={} reload={} detected_faults={}",
+    info!("audit three-path regions={start_region:?}->{last_region:?} observations={OBSERVATIONS} shared_samples={} extra_samples={} scroll={} panel={} restore={} reload={} detected_faults={}",
         counts.samples.0, counts.samples.1, counts.scroll, counts.panel, counts.restore, counts.reload, counts.faults);
 }

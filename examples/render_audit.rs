@@ -3,6 +3,8 @@
 mod allocations;
 #[path = "../src/bin/host/renderer/battle.rs"]
 mod battle;
+#[path = "render_audit/conformance.rs"]
+mod conformance;
 #[path = "../src/bin/host/renderer/device.rs"]
 mod device;
 #[path = "render_audit/effects.rs"]
@@ -140,9 +142,17 @@ async fn main() {
     };
     info!("audit cold_ms={:.3}", 1000. * (get_time() - start));
     terrain_audit(&assets);
-    parity::run(&assets, true).await;
+    let small = conformance::centered(openburseg::authored_host_assets(), &[1, 5]);
+    let small_reload = conformance::centered(openburseg::authored_host_assets(), &[6]);
+    parity::run(&small_reload, true).await;
+    parity::run(&small, false).await;
+    conformance::run(openburseg::authored_host_assets()).await;
+    conformance::run(conformance::centered(openburseg::authored_host_assets(), &[5])).await;
+    conformance::actors::run(openburseg::authored_host_assets()).await;
+    conformance::actors::run(conformance::centered(openburseg::authored_host_assets(), &[5])).await;
     extended_audit(&assets);
     ending::run(&assets).await;
+    ending::run(&small).await;
     screens::run(&assets);
     let mut scenario = Scenario::new(&assets, true);
     let mut paint = BattlefieldPaint::default();
@@ -802,6 +812,6 @@ fn placement_audit() {
             last = None;
         }
     });
-    assert_eq!(count, 16);
+    assert_eq!(count, 32);
     info!("audit placement comparisons={}", count);
 }

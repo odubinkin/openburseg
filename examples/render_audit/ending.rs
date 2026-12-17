@@ -196,6 +196,7 @@ pub async fn run(assets: &GameAssets) {
                 "victory ceremony must publish flag motion"
             );
         }
-        info!("audit result victory={victory} battlefield={battlefield} flag_positions={} fade_observations={}", flag_positions.len(), fade_steps.iter().sum::<u32>());
+        let region = simulation.world().map.region;
+        info!("audit result region={region:?} victory={victory} battlefield={battlefield} flag_positions={} fade_observations={}", flag_positions.len(), fade_steps.iter().sum::<u32>());
     }
 }

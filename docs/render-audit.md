@@ -70,6 +70,31 @@ active building's owner and the accepted image banks. The authored replay
 matches its existing expectations. Separate boundary fixtures exercise the
 terrain changes.
 
+### State and animation matrix
+
+The paired histories each cover 120 observations. Together they reload
+from full to centered and from centered to full. Both capture the panel,
+save and pause boundaries while the displayed camera and replay stay aligned.
+Each region runs a separate 96-observation terrain and radar workload and
+a 64-observation actor and HUD workload. Their counters require visible
+events and accepted images before the audit credits a case.
+
+| Family | Observed evidence on each map |
+| --- | --- |
+| Moving units | Two tank facings, fourteen aircraft positions, five rough-motion offsets, all three harvester secondary frames and their first wrap, four frigate images, a lethal hit and release. |
+| Combat and terrain | A projectile, six two-frame effect lifetimes, simultaneous effects, all four extra margins, a missing tile followed by a drawable replacement, and a periodic dust cycle from absent through wrap. The live presentation tests check restored ground and the shroud and ownership boundaries. |
+| Buildings | Construction preview and confirmed placement, a production order, repair marker blink, a damaging hit and demolition. Terrain tests also change and restore owner markers. |
+| Selection and placement | Friendly and hostile selection and clearing. Each map has sixteen device comparisons of valid and invalid previews at two pointer positions. The placement tests also confirm and leave relative navigation. |
+| HUD | Credit glyph revisions, warning visibility and expiry, portraits, bar and production roles. Separate HUD sampling covers the 50% and 150% endpoints and intermediate fractional scales. |
+| Radar | Disabled, animated activation and power loss, reactivation, four quadrant reflections, row updates and sixty-four image revisions. There are separate checks for map fit, panning, hovering and recovery. |
+| Scene changes | Both outcomes hold the same world extent during 204 battlefield observations, including all fade steps. The audited transition then enters the authored banner. |
+
+The fractional HUD comparison detects source texel ties at 150%.
+The HUD shader selects the next texel in drawable order at an exact
+boundary, including reflected glyphs. The world shader and final sampling
+settings keep their own sampling rules. Two idle draws compare the
+complete published composition during the changing sequences.
+
 ## Native Classic
 
 The example also draws terrain, ordered sprites and palette resolve directly

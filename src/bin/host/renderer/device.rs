@@ -374,7 +374,8 @@ impl Atlas {
     /// - `backdrop` Whether this is the opaque ground backdrop.
     pub fn scaled(&self, region: &Region, at: Vec2, scale: f32, backdrop: bool) {
         let tile = region.attributes;
-        let flags = Color::from_rgba(tile.palette(), tile.priority() as u8, backdrop as u8, 255);
+        let reflection = u8::from(tile.flip_x()) + 2 * u8::from(tile.flip_y());
+        let flags = Color::from_rgba(tile.palette(), tile.priority() as u8, backdrop as u8, reflection);
         draw_texture_ex(
             &self.pages[*region.slot / (ROW * ROW)],
             at.x,
@@ -419,7 +420,11 @@ varying mediump vec4 flags;
 uniform sampler2D Texture;
 uniform sampler2D Palette;
 void main(){
- float ink=floor(texture2D(Texture,uv).r*255.0+0.5);
+ float reflection=floor(flags.a+0.5);
+ vec2 direction=vec2(1.0-2.0*mod(reflection,2.0),1.0-2.0*floor(reflection/2.0));
+ // At a texel boundary choose the next source sample in drawable order.
+ // The offset is one source texel divided by 16384 on a 512-pixel page.
+ float ink=floor(texture2D(Texture,uv+direction/8388608.0).r*255.0+0.5);
  if(ink<0.5) discard;
  gl_FragColor=texture2D(Palette,vec2((flags.r*16.0+ink+0.5)/65.0,0.5));
 }"#;
