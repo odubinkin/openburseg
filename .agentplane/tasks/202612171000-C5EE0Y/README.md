@@ -1,10 +1,11 @@
 ---
 id: "202612171000-C5EE0Y"
 title: "Refactoring 05.6 — Measure world filtering and backing reuse"
-status: "DOING"
+result_summary: "Reuse smaller ideal output and retain the bounded Linear path"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on:
@@ -44,11 +45,16 @@ quality_review:
     - "docs/render-audit.md"
   findings:
     - "Both grids match their independent expected pixels. Direct saves work and backing, including idle retained output. The separate bounded Linear reuse trial remains diagnostic."
-commit: null
+commit:
+  hash: "448673321e36ff6b0e33e1cd754bf04755a0a758"
+  message: "✨ C5EE0Y code: reuse ideal world filter output at drawable size"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: aligned Nearest reconstruction reduced filtered pixels and peak backing without an unexplained pixel mismatch."
 events:
   -
     type: "status"
@@ -63,8 +69,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Audit unit tests, the release audit and the warmed workload profile completed on Apple M1. Both grids matched independent samples. Direct Nearest reduced filtered pixels, allocations and backing, and the active rectangle trial verified edges after shrinking and growing."
+  -
+    type: "status"
+    at: "2026-12-17T10:45:21.816Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: aligned Nearest reconstruction reduced filtered pixels and peak backing without an unexplained pixel mismatch."
 doc_version: 3
-doc_updated_at: "2026-12-17T10:45:17.652Z"
+doc_updated_at: "2026-12-17T10:45:21.817Z"
 doc_updated_by: "CODER"
 description: "Compare direct centered Scale2x/3x Nearest with the capped reference and independent ideal pixels. Measure both sweep directions and cached idle. Test reuse if allocations justify it and retain only qualified paths."
 sections:
