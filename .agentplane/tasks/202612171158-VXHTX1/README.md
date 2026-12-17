@@ -1,10 +1,11 @@
 ---
 id: "202612171158-VXHTX1"
 title: "Apply Extended effects across game menus"
-status: "DOING"
+result_summary: "Apply the active Extended effects throughout menus, production panels, dialogues, and cutscenes."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -41,11 +42,16 @@ quality_review:
     - "Completed macOS and Chromium screen and world audits, 794 tests, and public provenance"
   findings:
     - "Verified startup, pause, production, dialogue, cutscene, retained and fade publications against synthetic references. The ordinary build is warning-free."
-commit: null
+commit:
+  hash: "d6e4a1b93b04cc756d0092479b6c8a805250ae9a"
+  message: "✨ VXHTX1 code: apply Extended effects to every game screen"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: All authored screens use the current display effects. Synthetic macOS and Chromium audits, graphical tests, and warning-free offline builds passed."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Mac and Chromium audits, graphical tests, all three production builds, and source provenance passed."
+  -
+    type: "status"
+    at: "2026-12-17T12:06:46.342Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: All authored screens use the current display effects. Synthetic macOS and Chromium audits, graphical tests, and warning-free offline builds passed."
 doc_version: 3
-doc_updated_at: "2026-12-17T12:06:36.693Z"
+doc_updated_at: "2026-12-17T12:06:46.343Z"
 doc_updated_by: "CODER"
 description: "Apply the configured Extended Pixel Filter and Display Effect across fixed-aspect interactive menus, including pause, startup menus and production panels, while preserving Classic output and ROM-free verification."
 sections:
