@@ -664,6 +664,26 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
             );
         }
     }
+    // The first outgoing frame must be the exact last world picture.
+    // Palette steps change color only, including after idle redraws.
+    for steps in [0, 1, 3, 6, 7, 0] {
+        gpu.render_faded(assets, &scene, steps).unwrap();
+        assert_eq!(gpu.render_faded(assets, &scene, steps).unwrap(), 0);
+        let faded = gpu.color.target.texture.get_texture_data();
+        assert_eq!((faded.width, faded.height), (image.width, image.height));
+        for (before, after) in image.bytes.chunks_exact(4).zip(faded.bytes.chunks_exact(4)) {
+            for channel in 0..3 {
+                let level = (u16::from(before[channel]) * 7 + 127) / 255;
+                let expected = level.saturating_sub(u16::from(steps)) * 255 / 7;
+                assert_eq!(
+                    u16::from(after[channel]),
+                    expected,
+                    "Extended fade step {steps}"
+                );
+            }
+        }
+    }
+    info!("audit Extended panel fades passed");
     for resized in [
         projection((1600., 540.), 2.),
         projection((540., 960.), 1.5),
@@ -677,7 +697,7 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
     // Exact integral edges give two independently predictable outlines.
     for zoom in [2., 4.] {
         let radar = projection((1920., 1024.), zoom);
-        hud.pass(None, || battle::draw_radar_rect(radar));
+        hud.pass(None, || battle::draw_radar_rect(radar, 0));
         let rgba = hud.target.texture.get_texture_data();
         let width = (120. / zoom) as usize;
         let height = (64. / zoom) as usize;

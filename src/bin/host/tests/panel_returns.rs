@@ -360,3 +360,52 @@ fn yard_reveal_releases_the_restriction_when_committing_a_concrete_order() {
     assert!(!host.panel_was_open);
     assert_eq!(host.simulation.tick(), resumed);
 }
+
+#[test]
+#[ignore = "requires local market graphics and native audio"]
+fn escape_closes_starport_without_a_purchase() {
+    check_market_return(true);
+}
+
+pub(super) fn escape_market(host: &mut Host, frozen: u64, before: i32) {
+    observe(host, graphics::Frame { keys: &[KeyCode::Escape], ..Default::default() });
+    assert!(host.control.panel.is_none());
+    assert_eq!(host.simulation.tick(), frozen);
+    assert_eq!(host.simulation.world().houses[House::Atreides.id()].credits, before);
+    assert_prompt_visible_return(host, frozen);
+}
+
+#[test]
+fn escape_during_building_opening_reaches_the_exit_card() {
+    let mut host = authored_mission();
+    let yard = host.simulation.world().buildings().iter()
+        .find(|b| b.owner == House::Atreides && b.kind.id() == 8).unwrap();
+    let (id, origin) = (yard.id, yard.origin);
+    let frozen = begin_panel_opening(&mut host, id, origin);
+    assert!(host.panel_fade.is_some());
+    observe(&mut host, graphics::Frame { keys: &[KeyCode::Escape], ..Default::default() });
+    for _ in 0..140 {
+        if host.simulation.tick() > frozen { break; }
+        observe(&mut host, graphics::Frame::default());
+    }
+    assert!(host.control.panel.is_none());
+    assert!(host.shown_panel.is_none());
+    assert!(host.simulation.tick() > frozen);
+    assert!(host.pause_menu.is_none());
+}
+
+#[test]
+fn escape_waits_for_building_cursor_motion_and_does_not_confirm_the_hovered_card() {
+    let mut host = authored_mission();
+    let (_, frozen) = open_yard(&mut host);
+    observe(&mut host, graphics::Frame { keys: &[KeyCode::Right], ..Default::default() });
+    assert!(host.ordinary_panel.as_ref().unwrap().moving());
+    observe(&mut host, graphics::Frame { keys: &[KeyCode::Escape], ..Default::default() });
+    for _ in 0..40 {
+        if host.control.panel.is_none() { break; }
+        observe(&mut host, graphics::Frame::default());
+    }
+    assert!(host.control.panel.is_none());
+    assert_eq!(host.selection, 0);
+    assert_eq!(host.simulation.tick(), frozen);
+}

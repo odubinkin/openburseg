@@ -51,9 +51,15 @@ pub(super) struct Renderer {
     /// Projection shared by picking and the next device presentation.
     #[cfg(not(test))]
     pub(super) view: Option<openburseg::presentation::live::view::View>,
+    /// Last visible hotspot while panel input is suspended.
+    #[cfg(not(test))]
+    cursor: Option<macroquad::prelude::Vec2>,
     /// Preferred HUD pixel scale.
     #[cfg(not(test))]
     ui_scale: f64,
+    /// Fractional wheel motion accumulated before the next zoom step.
+    #[cfg(not(test))]
+    wheel: f32,
     /// Last selected zoom.
     #[cfg(not(test))]
     world_scale: f64,
@@ -113,6 +119,7 @@ impl Renderer {
         #[cfg(not(test))]
         {
             self.gpu = None;
+            self.cursor = None;
             self.filter = Default::default();
         }
     }
@@ -134,10 +141,7 @@ impl Renderer {
         let Some(zoom) = self.zoom.as_mut() else {
             return;
         };
-        let wheel = mouse_wheel().1;
-        if wheel != 0. {
-            *zoom = (*zoom + f64::from(wheel.signum()) * 0.25).clamp(1., 8.);
-        }
+        *zoom = wheel_zoom(*zoom, &mut self.wheel, mouse_wheel().1);
         self.world_scale = *zoom;
         self.view = View::new(
             (screen_width().into(), screen_height().into()),
@@ -163,28 +167,41 @@ impl Renderer {
     /// Draw only the current publication and recover once at this same boundary.
     ///
     /// - `assets` Original generation.
-    /// - `frames` Current publication history.
+    /// - `frames` Current history, or reuse the visible picture on the first fade frame.
+    /// - `steps` Published palette blackening passes.
     ///
-    /// Returns a borrowed unfiltered device texture when native rendering succeeds.
+    /// Returns the processed device texture when native rendering succeeds.
     #[cfg(not(test))]
     pub(super) fn native(
         &mut self,
         assets: &GameAssets,
-        frames: &MissionFrames,
+        frames: Option<&MissionFrames>,
+        steps: u8,
     ) -> Option<macroquad::texture::Texture2D> {
         if self.backend != Backend::Macroquad {
             return None;
         }
         let result = (|| {
-            let scene = frames
-                .scene(self.generation)
-                .map_err(|_| "no complete publication")?;
+            let scene = match frames {
+                Some(current) => current
+                    .scene(self.generation)
+                    .map_err(|_| "no complete publication")?,
+                None => self
+                    .gpu
+                    .as_ref()
+                    .and_then(|gpu| gpu.last.clone())
+                    .ok_or("no outgoing scene")?,
+            };
             if self.gpu.is_none() {
                 self.gpu = Some(battle::Battle::new(assets)?);
             }
             let gpu = self.gpu.as_mut().unwrap();
             gpu.configure(self.view)?;
-            gpu.render(assets, &scene)
+            if steps == 0 {
+                gpu.render(assets, &scene)
+            } else {
+                gpu.render_faded(assets, &scene, steps)
+            }
         })();
         if let Err(reason) = result {
             eprintln!("OpenBurseg: switching to Software Classic ({reason})");
@@ -198,14 +215,59 @@ impl Renderer {
         )
     }
 
-    /// Present the retained UI after the resolved world.
+    /// Present the world and HUD with one projection during play and fades.
     ///
-    /// - `cursor` Screen hotspot for the current controller or pointer.
+    /// - `color` Resolved world after optional filtering.
+    /// - `cursor` Hotspot in window points.
     #[cfg(not(test))]
-    pub(super) fn overlay(&self, cursor: Option<macroquad::prelude::Vec2>) {
+    pub(super) fn present_extended(
+        &mut self,
+        color: &macroquad::texture::Texture2D,
+        cursor: Option<macroquad::prelude::Vec2>,
+    ) {
+        use macroquad::prelude::*;
+        let view = self.view.expect("Extended projection");
+        clear_background(BLACK);
+        draw_texture_ex(
+            color,
+            view.offset.0 as f32,
+            view.offset.1 as f32,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
+                ..Default::default()
+            },
+        );
+        self.cursor = cursor;
         if let Some(gpu) = &self.gpu {
             gpu.overlay(cursor);
         }
+    }
+
+    /// Keep the battlefield at its current scale until the actual menu replaces it.
+    ///
+    /// - `assets` Active generation.
+    /// - `frames` Newly observed scene, absent while holding the last picture.
+    /// - `steps` Number of published palette passes.
+    ///
+    /// Returns true if the Extended picture was presented.
+    #[cfg(not(test))]
+    pub(super) fn transition(
+        &mut self,
+        assets: &GameAssets,
+        frames: Option<&MissionFrames>,
+        steps: u8,
+    ) -> bool {
+        if self.view.is_none()
+            || (frames.is_none() && self.gpu.as_ref().and_then(|g| g.last.as_ref()).is_none())
+        {
+            return false;
+        }
+        let Some(color) = self.native(assets, frames, steps) else {
+            return false;
+        };
+        self.present_extended(&color, self.cursor);
+        true
     }
 
     /// Pin the outgoing tile list for the panel transition.
@@ -237,4 +299,37 @@ impl Renderer {
         let scene = frames.scene(self.generation)?;
         self.software.paint(assets, &scene, current)
     }
+}
+
+/// Limit coarse wheels to one eighth per sample and accumulate trackpad fractions.
+///
+/// - `zoom` Current drawable pixels per world pixel.
+/// - `pending` Unconsumed motion from the current scroll direction.
+/// - `delta` Vertical wheel motion for this frame.
+///
+/// Returns the bounded world scale.
+fn wheel_zoom(zoom: f64, pending: &mut f32, delta: f32) -> f64 {
+    if !delta.is_finite() || delta == 0. {
+        return zoom;
+    }
+    if delta.signum() != pending.signum() {
+        *pending = 0.;
+    }
+    *pending += delta.clamp(-1., 1.);
+    let steps = pending.trunc();
+    *pending -= steps;
+    (zoom + f64::from(steps) / 8.).clamp(1., 8.)
+}
+
+/// Verify small scrolls, reversal, discrete wheel units and both bounds.
+#[test]
+fn wheel_zoom_accumulates_fractional_motion() {
+    let mut pending = 0.;
+    assert_eq!(wheel_zoom(3., &mut pending, 120.), 3.125);
+    assert_eq!(wheel_zoom(3., &mut pending, 0.75), 3.);
+    assert_eq!(wheel_zoom(3., &mut pending, 0.), 3.);
+    assert_eq!(wheel_zoom(3., &mut pending, -0.5), 3.);
+    assert_eq!(wheel_zoom(3., &mut pending, -0.5), 2.875);
+    assert_eq!(wheel_zoom(1., &mut pending, -1.), 1.);
+    assert_eq!(wheel_zoom(8., &mut pending, 1.), 8.);
 }

@@ -11,7 +11,7 @@ impl Renderer {
         Graphics {
             native: self.backend == Backend::Macroquad,
             extended: self.zoom.is_some(),
-            zoom: (self.world_scale * 4.) as u8,
+            zoom: (self.world_scale * 8.) as u8,
             ui: (self.ui_scale * 4.) as u8,
             integer: settings.integer,
             linear: settings.linear,
@@ -26,7 +26,8 @@ impl Renderer {
         if next == self.graphics() {
             return;
         }
-        self.world_scale = f64::from(next.zoom) / 4.;
+        self.wheel = 0.;
+        self.world_scale = f64::from(next.zoom) / 8.;
         self.ui_scale = f64::from(next.ui) / 4.;
         self.zoom =
             (next.extended && self.backend == Backend::Macroquad).then_some(self.world_scale);

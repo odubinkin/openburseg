@@ -19,7 +19,7 @@ pub struct Graphics {
     pub native: bool,
     /// Increase visible world coverage.
     pub extended: bool,
-    /// World scale in quarter pixels.
+    /// World scale in eighths of a drawable pixel.
     pub zoom: u8,
     /// Interface scale in quarter pixels.
     pub ui: u8,
@@ -38,7 +38,7 @@ impl Default for Graphics {
         Self {
             native: true,
             extended: false,
-            zoom: 12,
+            zoom: 24,
             ui: 8,
             integer: false,
             linear: false,
@@ -99,7 +99,14 @@ impl Graphics {
                 "VIEW",
                 if self.extended { "EXTENDED" } else { "CLASSIC" }.into(),
             ),
-            Zoom => ("WORLD ZOOM", scale(self.zoom)),
+            Zoom => {
+                let value = if self.zoom % 2 == 0 {
+                    scale(self.zoom / 2)
+                } else {
+                    format!("{}.{:03}X", self.zoom / 8, u16::from(self.zoom % 8) * 125)
+                };
+                ("WORLD ZOOM", value)
+            }
             Interface => ("UI SCALE", scale(self.ui)),
             Alignment => (
                 "PIXEL ALIGNMENT",
@@ -122,7 +129,7 @@ impl Graphics {
         match row {
             View if self.native => self.extended = !self.extended,
             View => {}
-            Zoom => self.zoom = self.zoom.saturating_add_signed(step).clamp(4, 32),
+            Zoom => self.zoom = self.zoom.saturating_add_signed(step * 2).clamp(8, 64),
             Interface => self.ui = self.ui.saturating_add_signed(step).clamp(4, 32),
             Alignment => self.integer = !self.integer,
             Sampling => self.linear = !self.linear,

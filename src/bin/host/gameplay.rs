@@ -96,6 +96,11 @@ impl Host {
         };
         let mut texture = std::mem::take(&mut self.gameplay_texture);
         let display_tick = self.simulation.display_tick();
+        if self.control.panel.is_some() && is_key_pressed(KeyCode::Escape) {
+            if let Some(modal) = &mut self.ordinary_panel {
+                modal.request_exit();
+            }
+        }
         let transition = match self.step_panel_transition(frame_time, view).await {
             Ok(transition) => transition,
             Err(flow) => return flow,
@@ -245,127 +250,114 @@ impl Host {
                 self.ordinary_pointer = hit;
             }
             self.ordinary_mouse = mouse;
-            if (!self.panel_palette_pending || self.halted)
-                && !modal.moving()
-                && (is_key_pressed(KeyCode::Escape) || right_click)
-            {
-                // Desktop exit shortcut; source controllers confirm
-                // the exit card instead.
-                if let Err(e) = self.simulation.apply_input(
-                    &self.assets,
-                    &mut self.control,
-                    Input::B,
-                    self.camera.viewport(),
-                ) {
-                    eprintln!("OpenBurseg input: {e}"); // coverage-exclude: A suspended panel rejects direct input, and B closes either reconciled panel without a fallible action.
-                }
-            } else {
-                let buttons = |pressed: bool| {
-                    let key = |k| {
-                        if pressed {
-                            is_key_pressed(k)
-                        } else {
-                            is_key_down(k)
-                        }
-                    };
-                    let left = if pressed {
-                        left_click
+            if right_click || is_key_pressed(KeyCode::Escape) {
+                modal.request_exit();
+            }
+            let buttons = |pressed: bool| {
+                let key = |k| {
+                    if pressed {
+                        is_key_pressed(k)
                     } else {
-                        inside && is_mouse_button_down(MouseButton::Left)
-                    };
-                    (modal_buttons(pressed, inside) & 0x8f)
-                        | (u8::from(
-                            key(KeyCode::Enter) || key(KeyCode::Space) || (left && hit.is_some()),
-                        ) << 6)
+                        is_key_down(k)
+                    }
                 };
-                self.ordinary_edges |= buttons(true);
-                self.panel_clock.add_frame(frame_time);
-                while !self.halted && self.control.panel.is_some() && self.panel_clock.take_tick() {
-                    let held = buttons(false) | std::mem::take(&mut self.ordinary_edges);
-                    let pointer = self.ordinary_pointer.take();
-                    let result = if starport {
-                        self.simulation.advance_starport_panel(
-                            &self.assets,
-                            &mut self.control,
-                            modal,
-                            held,
-                            pointer,
-                            self.camera.viewport(),
-                        )
-                    } else {
-                        self.simulation.advance_product_panel(
-                            &self.assets,
-                            &mut self.control,
-                            modal,
-                            held,
-                            pointer,
-                            self.camera.viewport(),
-                        )
-                    };
-                    match result {
-                        Ok(InputResult::Unavailable) => {
-                            self.halted = true;
-                            break;
-                        }
-                        Ok(_) => {
-                            published_panel_entry = self.panel_palette_pending;
-                            self.panel_palette_pending = false;
-                            self.sprite_frames
-                                .observe_credit_glyphs(self.simulation.credit().glyphs());
-                            self.selection = modal.selection;
-                            if self.control.panel == Some(id) {
-                                if let Some(state) = &mut self.modal_projection {
-                                    if let Err(e) = state.observe(
-                                        &self.assets,
-                                        self.simulation.world(),
-                                        self.selection,
-                                        self.simulation.credit().glyphs(),
-                                        modal,
-                                        self.simulation.display_tick(),
-                                    ) {
-                                        eprintln!("OpenBurseg modal projection: {e}");
-                                        self.halted = true;
-                                        break;
-                                    }
-                                    // coverage-exclude-start: The panel loop starts only after projection initialization succeeds, and the loop never removes that projection.
-                                }
-                                // coverage-exclude-end
-                            } else {
-                                // The final menu wait publishes the
-                                // credit glyphs and, after a market
-                                // purchase, the updated stock label.
-                                match live::production_panel_frame_observed(
+                let left = if pressed {
+                    left_click
+                } else {
+                    inside && is_mouse_button_down(MouseButton::Left)
+                };
+                (modal_buttons(pressed, inside) & 0x8f)
+                    | (u8::from(
+                        key(KeyCode::Enter) || key(KeyCode::Space) || (left && hit.is_some()),
+                    ) << 6)
+            };
+            self.ordinary_edges |= buttons(true);
+            self.panel_clock.add_frame(frame_time);
+            while !self.halted && self.control.panel.is_some() && self.panel_clock.take_tick() {
+                let held = buttons(false) | std::mem::take(&mut self.ordinary_edges);
+                let pointer = self.ordinary_pointer.take();
+                let result = if starport {
+                    self.simulation.advance_starport_panel(
+                        &self.assets,
+                        &mut self.control,
+                        modal,
+                        held,
+                        pointer,
+                        self.camera.viewport(),
+                    )
+                } else {
+                    self.simulation.advance_product_panel(
+                        &self.assets,
+                        &mut self.control,
+                        modal,
+                        held,
+                        pointer,
+                        self.camera.viewport(),
+                    )
+                };
+                match result {
+                    Ok(InputResult::Unavailable) => {
+                        self.halted = true;
+                        break;
+                    }
+                    Ok(_) => {
+                        published_panel_entry = self.panel_palette_pending;
+                        self.panel_palette_pending = false;
+                        self.sprite_frames
+                            .observe_credit_glyphs(self.simulation.credit().glyphs());
+                        self.selection = modal.selection;
+                        if self.control.panel == Some(id) {
+                            if let Some(state) = &mut self.modal_projection {
+                                if let Err(e) = state.observe(
                                     &self.assets,
                                     self.simulation.world(),
-                                    id,
                                     self.selection,
                                     self.simulation.credit().glyphs(),
-                                    None,
-                                    Some(modal),
-                                    self.modal_projection
-                                        .as_mut()
-                                        .map(|state| (state, self.simulation.display_tick())),
+                                    modal,
+                                    self.simulation.display_tick(),
                                 ) {
-                                    Ok((raster, palette)) => {
-                                        *texture = GameplayTexture::Unavailable;
-                                        self.last_live = raster;
-                                        self.last_palette = palette;
-                                    }
-                                    Err(e) => {
-                                        eprintln!("OpenBurseg market return projection: {e}");
-                                        self.halted = true;
-                                    }
+                                    eprintln!("OpenBurseg modal projection: {e}");
+                                    self.halted = true;
+                                    break;
+                                }
+                                // coverage-exclude-start: The panel loop starts only after projection initialization succeeds, and the loop never removes that projection.
+                            }
+                            // coverage-exclude-end
+                        } else {
+                            // The final menu wait publishes the
+                            // credit glyphs and, after a market
+                            // purchase, the updated stock label.
+                            match live::production_panel_frame_observed(
+                                &self.assets,
+                                self.simulation.world(),
+                                id,
+                                self.selection,
+                                self.simulation.credit().glyphs(),
+                                None,
+                                Some(modal),
+                                self.modal_projection
+                                    .as_mut()
+                                    .map(|state| (state, self.simulation.display_tick())),
+                            ) {
+                                Ok((raster, palette)) => {
+                                    *texture = GameplayTexture::Unavailable;
+                                    self.last_live = raster;
+                                    self.last_palette = palette;
+                                }
+                                Err(e) => {
+                                    eprintln!("OpenBurseg market return projection: {e}");
+                                    self.halted = true;
                                 }
                             }
-                            if published_panel_entry {
-                                break;
-                            }
                         }
-                        Err(e) => {
-                            eprintln!("OpenBurseg product panel: {e}");
-                            self.halted = true;
+                        if published_panel_entry {
                             break;
                         }
+                    }
+                    Err(e) => {
+                        eprintln!("OpenBurseg product panel: {e}");
+                        self.halted = true;
+                        break;
                     }
                 }
             }
@@ -764,7 +756,7 @@ impl Host {
                     FadeDirection::Black,
                 )
             };
-            present_live(&self.texture, &fade.raster(), left, top, scale);
+            self.present_panel_transition(view, &fade.raster(), self.shown_panel.is_none(), false);
             self.panel_fade = Some(PanelFade { phase, fade });
             self.fade_clock.clear();
             self.clock.clear();
@@ -863,20 +855,12 @@ impl Host {
             #[cfg(not(test))]
             if !switch_ready {
                 let projection = self.renderer.view;
-                if let Some(color) = self.renderer.native(&self.assets, &self.sprite_frames) {
+                if let Some(color) =
+                    self.renderer
+                        .native(&self.assets, Some(&self.sprite_frames), 0)
+                {
                     let mut pointer_drawn = true;
                     if let Some(project) = projection {
-                        clear_background(BLACK);
-                        draw_texture_ex(
-                            &color,
-                            project.offset.0 as f32,
-                            project.offset.1 as f32,
-                            WHITE,
-                            DrawTextureParams {
-                                dest_size: Some(vec2(project.size.0 as f32, project.size.1 as f32)),
-                                ..Default::default()
-                            },
-                        );
                         let cursor = if self.navigation.relative() {
                             let (x, y) = self.navigation.point();
                             let (x, y) = project
@@ -900,7 +884,7 @@ impl Host {
                             view.window_mouse
                         };
                         pointer_drawn = cursor.is_some();
-                        self.renderer.overlay(cursor);
+                        self.renderer.present_extended(&color, cursor);
                     } else {
                         draw_live(&color, left, top, scale);
                     }
@@ -948,7 +932,7 @@ impl Host {
                 FadeDirection::Reveal,
                 1,
             );
-            present_live(&self.texture, &fade.raster(), left, top, scale);
+            self.present_panel_transition(view, &fade.raster(), true, true);
             self.panel_fade = Some(PanelFade {
                 phase: PanelFadePhase::Revealing,
                 fade,

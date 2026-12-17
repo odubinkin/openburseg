@@ -52,6 +52,8 @@ pub struct ProductModal {
     pub damage_visible: bool,
     /// Whether market purchase returned applies to this product modal.
     pub(crate) market_purchase_returned: bool,
+    /// A desktop dismissal waits for the next input-enabled observation.
+    exit_requested: bool,
     /// The motion associated with this product modal, when present.
     motion: Option<(Direction, (i32, i32))>,
     /// The controller stored for this product modal.
@@ -77,10 +79,16 @@ impl ProductModal {
             power: None,
             damage_visible: false,
             market_purchase_returned: false,
+            exit_requested: false,
             motion: None,
             controller: Controller::new(held),
         }
     }
+    /// Queue the exit card even during loading or cursor motion.
+    pub fn request_exit(&mut self) {
+        self.exit_requested = true;
+    }
+
     /// Check the moving condition for the product modal.
     ///
     /// Returns whether the moving test or action succeeded.
@@ -254,7 +262,13 @@ impl ProductModal {
         let mut navigated = self.motion.is_some();
         let mut moved = false;
         if self.motion.is_none() {
-            let edge = self.controller.sample_buttons(held, 0xf0);
+            let mut edge = self.controller.sample_buttons(held, 0xf0);
+            if std::mem::take(&mut self.exit_requested) {
+                // Both grids start with Exit. Use the normal confirmation path
+                // so the suspended gameplay call resumes after the reveal.
+                self.pointer_select(0, positions, grid);
+                edge = 0x40;
+            }
             // Source priority: Start precedes A, B and C. B/C do not
             // dismiss the panel; the signed exit card is the source exit.
             if edge & 0x80 == 0 && edge & 0x40 != 0 {

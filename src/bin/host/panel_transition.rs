@@ -136,6 +136,34 @@ impl Host {
         ) {}
     }
 
+    /// Preserve the world projection on both sides of the fixed-size panel.
+    ///
+    /// - `view` Window fit used by the panel and Classic fallback.
+    /// - `raster` Retained fallback picture with the published palette step.
+    /// - `battlefield` Whether this observation still shows the world.
+    /// - `updated` Whether a display interrupt has replaced the visible scene.
+    pub(super) fn present_panel_transition(
+        &mut self,
+        view: FrameView,
+        raster: &Raster,
+        battlefield: bool,
+        updated: bool,
+    ) {
+        #[cfg(not(test))]
+        if battlefield
+            && self.renderer.transition(
+                &self.assets,
+                updated.then_some(&self.sprite_frames),
+                raster.fade,
+            )
+        {
+            return;
+        }
+        #[cfg(test)]
+        let _ = (battlefield, updated);
+        present_live(&self.texture, raster, view.left, view.top, view.scale);
+    }
+
     /// Advance panel fades and battlefield loading before gameplay input.
     ///
     /// - `frame_time` Wall-clock seconds reported by the graphical host.
@@ -148,9 +176,6 @@ impl Host {
         frame_time: f32,
         view: FrameView,
     ) -> Result<PanelFrameState, FrameFlow> {
-        let FrameView {
-            left, top, scale, ..
-        } = view;
         // Source modal transitions suspend all normal input, simulation,
         // credit and idle RNG work while still observing display interrupts.
         let mut switch_ready = false;
@@ -235,9 +260,14 @@ impl Host {
                     fade.raster()
                 };
                 let battlefield = revealing || (entering && !fade.finished());
-                present_live(&self.texture, &raster, left, top, scale);
-                let game_cursor = battlefield
-                    && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
+                self.present_panel_transition(
+                    view,
+                    &raster,
+                    battlefield,
+                    revealing || outgoing_updated,
+                );
+                let game_cursor =
+                    battlefield && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
                 view.finish_frame(game_cursor).await;
                 return Err(FrameFlow::Next);
             }

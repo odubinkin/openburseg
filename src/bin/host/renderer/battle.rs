@@ -15,6 +15,8 @@ use openburseg::{
 pub struct Battle {
     /// Shared projection for the two indexed layers.
     view: Option<View>,
+    /// Published palette steps, also applied to the procedural radar outline.
+    fade: u8,
     /// Current target dimensions.
     size: (u32, u32),
     /// Runtime glyph images in HUD order.
@@ -50,6 +52,7 @@ impl Battle {
         footprint(size, 3, 4096)?;
         Ok(Self {
             view: None,
+            fade: 0,
             size,
             hud: Vec::new(),
             hud_shader: shader(HUD, &["Palette"])?,
@@ -171,7 +174,7 @@ impl Battle {
         }
         gl_use_default_material();
         if radar {
-            draw_radar_rect(view);
+            draw_radar_rect(view, self.fade);
         }
         if let Some(cursor) = cursor {
             gl_use_material(&self.hud_shader);
@@ -190,9 +193,30 @@ impl Battle {
     ///
     /// Returns the number of submitted quads or a failure before presentation.
     pub fn render(&mut self, assets: &GameAssets, scene: &Scene) -> Result<usize, &'static str> {
+        self.render_faded(assets, scene, 0)
+    }
+
+    /// Resolve a live battlefield through the published transition palette.
+    ///
+    /// - `assets` Current game resources.
+    /// - `scene` Pinned world publication.
+    /// - `steps` Published blackening passes, excluding pending writes.
+    ///
+    /// Returns submitted quads or the device recovery reason.
+    pub fn render_faded(
+        &mut self,
+        assets: &GameAssets,
+        scene: &Scene,
+        steps: u8,
+    ) -> Result<usize, &'static str> {
         check("context lost")?;
+        self.fade = steps;
         let before = self.atlas.transfers;
-        self.atlas.recolor(assets.battlefield.atlas.palette);
+        let mut palette = assets.battlefield.atlas.palette;
+        for _ in 0..steps {
+            palette = palette.map(|word| openburseg::presentation::palette::color_step(word, 0));
+        }
+        self.atlas.recolor(palette);
         let same = self.last.as_ref().is_some_and(|last| last.same(scene));
         if same && before == self.atlas.transfers {
             return Ok(0);
@@ -237,14 +261,17 @@ impl Battle {
 /// Outline the displayed world after drawing the radar and before the pointer.
 ///
 /// - `view` Displayed projection and independent HUD scale.
-pub fn draw_radar_rect(view: View) {
+/// - `steps` Published blackening passes.
+pub fn draw_radar_rect(view: View, steps: u8) {
+    let intensity = 7u8.saturating_sub(steps) as f32 / 7.;
+    let color = Color::new(intensity, intensity, intensity, 1.);
     let ((x, y), (w, h)) = view.radar_rect();
     let (x, y, w, h) = (x as f32, y as f32, w as f32, h as f32);
     let line = (view.ui.max(1. / view.dpi) as f32)
         .min(w * 0.5)
         .min(h * 0.5);
-    draw_rectangle(x, y, w, line, WHITE);
-    draw_rectangle(x, y + h - line, w, line, WHITE);
-    draw_rectangle(x, y, line, h, WHITE);
-    draw_rectangle(x + w - line, y, line, h, WHITE);
+    draw_rectangle(x, y, w, line, color);
+    draw_rectangle(x, y + h - line, w, line, color);
+    draw_rectangle(x, y, line, h, color);
+    draw_rectangle(x + w - line, y, line, h, color);
 }

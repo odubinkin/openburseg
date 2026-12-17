@@ -205,6 +205,10 @@ fn open_panel(host: &mut Host, id: BuildingId, origin: openburseg::mission::Cell
 #[test]
 #[ignore = "requires locally extracted market and battlefield graphics and a native audio device"]
 fn mouse_market_purchase_closes_starport_and_keeps_the_debit_after_the_reveal() {
+    check_market_return(false);
+}
+
+fn check_market_return(escape: bool) {
     use openburseg::{
         mission::{
             BuildingKind, Cell, FieldKind, HealthRatio, MissionDefinition, Setup, StructureMode,
@@ -257,6 +261,10 @@ fn mouse_market_purchase_closes_starport_and_keeps_the_debit_after_the_reveal() 
     let mut host = enter_directly(assets, simulation, audio);
     let frozen = open_panel(&mut host, id, origin);
     let before = host.simulation.world().houses[house.id()].credits;
+    if escape {
+        panel_returns::escape_market(&mut host, frozen, before);
+        return;
+    }
     let price = i32::from(host.simulation.world().starport.row(9).unwrap().price);
     let grid = host.simulation.world().starport_grid(&host.assets, id);
     let slot = grid.iter().position(|&product| product == 9).unwrap();
@@ -629,7 +637,7 @@ fn battlefield_shake_consumes_observations_and_restores_the_camera() {
 
 #[test]
 #[ignore = "requires locally extracted mission and production graphics and a native audio device"]
-fn escape_leaves_a_suspended_product_panel_open_and_stops_halted_gameplay() {
+fn escape_closes_a_suspended_product_panel_and_stops_halted_gameplay() {
     let mut host = direct_mission();
     let yard = host
         .simulation
@@ -646,14 +654,6 @@ fn escape_leaves_a_suspended_product_panel_open_and_stops_halted_gameplay() {
     };
     assert!(!host.ordinary_panel.as_ref().unwrap().moving());
     observe(&mut host, escape);
-    assert_eq!(host.control.panel, Some(id));
-    observe(
-        &mut host,
-        graphics::Frame {
-            keys: &[KeyCode::Enter],
-            ..Default::default()
-        },
-    );
     assert!(host.control.panel.is_none());
     assert_eq!(host.simulation.tick(), frozen);
     for _ in 0..100 {
