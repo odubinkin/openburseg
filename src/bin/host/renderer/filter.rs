@@ -8,6 +8,8 @@ use std::cell::Cell;
 /// Presentation preferences for the active display thread.
 #[derive(Default, Copy, Clone)]
 pub struct Settings {
+    /// Use Extended effects for the session's fixed-aspect pictures.
+    pub extended: bool,
     /// Filter only the final presentation texture.
     pub linear: bool,
     /// Index into the supported menu.
@@ -22,6 +24,7 @@ pub struct Settings {
 impl From<openburseg::pause::Graphics> for Settings {
     fn from(graphics: openburseg::pause::Graphics) -> Self {
         Self {
+            extended: graphics.native && graphics.extended,
             linear: graphics.linear,
             mode: graphics.effect,
             pixel_filter: graphics.pixel_filter,
@@ -144,8 +147,8 @@ impl Chain {
         self.apply_to(source, changed, SETTINGS.get().mode, Grid::Fixed)
     }
 
-    /// Preview the Extended pixel filter on the authored picture's fixed grid.
-    pub fn apply_preview(&mut self, source: &Texture2D, changed: bool) -> Texture2D {
+    /// Apply the Extended pixel filter on the authored picture's fixed grid.
+    pub fn apply_extended_screen(&mut self, source: &Texture2D, changed: bool) -> Texture2D {
         self.apply_to(source, changed, SETTINGS.get().pixel_filter, Grid::Fixed)
     }
 

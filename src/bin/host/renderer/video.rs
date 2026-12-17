@@ -34,6 +34,6 @@ impl Renderer {
         if !self.display.extended {
             self.preferences = None;
         }
-        SETTINGS.set(Settings::from(next));
+        SETTINGS.set(Settings::from(self.display));
     }
 }

@@ -9,7 +9,7 @@ use macroquad::{
     prelude::*,
 };
 
-pub(super) fn mask(bytes: &mut [u8], width: usize, mode: usize, phase: usize) {
+pub(crate) fn mask(bytes: &mut [u8], width: usize, mode: usize, phase: usize) {
     if mode == 0 {
         return;
     }

@@ -33,7 +33,7 @@ pub struct Graphics {
     pub ui: u8,
     /// Interpolate resolved colors.
     pub linear: bool,
-    /// Single effect used by Classic and other authored screens.
+    /// Single effect for all Classic output.
     pub effect: usize,
     /// Neighborhood filter shared by the Extended world and HUD.
     pub pixel_filter: usize,
@@ -69,7 +69,7 @@ pub(crate) enum Row {
     Interface,
     /// Texture sampling.
     Sampling,
-    /// Single effect for Classic and fixed screens.
+    /// Single effect for Classic output.
     Effect,
     /// Extended world and HUD filter.
     PixelFilter,

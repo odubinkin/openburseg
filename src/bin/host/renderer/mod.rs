@@ -35,7 +35,11 @@ use openburseg::{
 #[cfg(not(test))]
 pub(super) fn recover(reason: &'static str) {
     openburseg::presentation::retained::select(false);
-    filter::SETTINGS.set(filter::Settings { warning: Some(reason), ..filter::SETTINGS.get() });
+    filter::SETTINGS.set(filter::Settings {
+        extended: false,
+        warning: Some(reason),
+        ..filter::SETTINGS.get()
+    });
 }
 
 /// Context renderer selection, independent of view geometry.
@@ -86,27 +90,21 @@ pub(super) struct Renderer {
     /// Current context resources, allocated only after an explicit selection.
     #[cfg(not(test))]
     gpu: Option<battle::Battle>,
-    /// Drawable mask available before the first battlefield allocation.
+    /// Drawable mask shared by gameplay and every fixed-aspect picture.
     #[cfg(not(test))]
-    pending_display: display::Display,
+    drawable: display::SharedDisplay,
 }
 
 impl Renderer {
-    /// Use one drawable mask across play and the paused Graphics page.
+    /// Create the fixed-aspect screen cache with the session's drawable mask.
     #[cfg(not(test))]
-    pub(super) fn pause_display(&mut self) -> &mut display::Display {
-        self.gpu
-            .as_mut()
-            .map_or(&mut self.pending_display, battle::Battle::display_mut)
+    pub(super) fn screen_texture(&self) -> super::ScreenTexture {
+        super::ScreenTexture::with_display(self.drawable.clone())
     }
 
     /// Returns a renderer with an explicit build override for qualification.
     pub(super) fn new() -> Self {
         let mut renderer = Self::default();
-        #[cfg(not(test))]
-        {
-            filter::SETTINGS.set(Default::default());
-        }
         if cfg!(test) || option_env!("OPENBURSEG_RENDERER") == Some("software") {
             renderer.backend = Backend::Software;
         }
@@ -114,6 +112,7 @@ impl Renderer {
         {
             renderer.display.extended = renderer.backend == Backend::Macroquad
                 && option_env!("OPENBURSEG_VIEW") != Some("classic");
+            filter::SETTINGS.set(filter::Settings::from(renderer.display));
         }
         openburseg::presentation::retained::select(renderer.backend == Backend::Macroquad);
         renderer
@@ -139,7 +138,7 @@ impl Renderer {
         #[cfg(not(test))]
         {
             self.gpu = None;
-            self.pending_display = Default::default();
+            self.drawable.replace(Default::default());
             self.classic_fit = None;
             self.view = None;
             self.cursor = None;
@@ -224,9 +223,7 @@ impl Renderer {
         steps: u8,
     ) -> std::result::Result<macroquad::texture::Texture2D, &'static str> {
         if self.gpu.is_none() {
-            let mut gpu = battle::Battle::new(assets)?;
-            *gpu.display_mut() = std::mem::take(&mut self.pending_display);
-            self.gpu = Some(gpu);
+            self.gpu = Some(battle::Battle::with_display(assets, self.drawable.clone())?);
         }
         let gpu = self.gpu.as_mut().unwrap();
         gpu.configure_display(view, filter::SETTINGS.get())?;

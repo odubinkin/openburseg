@@ -1,7 +1,7 @@
 //! Context-local fixed-aspect screen cache, including the startup route.
 use super::{
     renderer::{
-        display::Display,
+        display::SharedDisplay,
         screen::{ScreenOutput, Screens},
     },
     Raster, HEIGHT, WIDTH,
@@ -12,6 +12,8 @@ use std::cell::RefCell;
 /// Own the current screen without allocating a startup framebuffer eagerly.
 #[derive(Default)]
 pub(crate) struct ScreenTexture {
+    /// Shared drawable mask used after composition.
+    display: SharedDisplay,
     /// Output stages cached separately from the original screen.
     output: RefCell<ScreenOutput>,
     /// Changed source since the last draw.
@@ -25,6 +27,13 @@ pub(crate) struct ScreenTexture {
 }
 
 impl ScreenTexture {
+    pub(super) fn with_display(display: SharedDisplay) -> Self {
+        Self {
+            display,
+            ..Self::default()
+        }
+    }
+
     /// Replace the displayed revision, preserving the previous one on failure.
     ///
     /// - `frame` Authored screen description or software image.
@@ -84,17 +93,6 @@ impl ScreenTexture {
     /// - `top` Vertical offset.
     /// - `scale` Authored pixel scale.
     pub(super) fn draw(&self, left: f32, top: f32, scale: f32) {
-        self.draw_authored(left, top, scale, None);
-    }
-
-    /// Present the current screen, using the Extended effects on the Graphics page.
-    pub(super) fn draw_authored(
-        &self,
-        left: f32,
-        top: f32,
-        scale: f32,
-        preview: Option<&mut Display>,
-    ) {
         if let Some(texture) = self.current.borrow().as_ref() {
             self.output.borrow_mut().draw(
                 texture,
@@ -102,7 +100,7 @@ impl ScreenTexture {
                 Rect::new(left, top, WIDTH as f32 * scale, HEIGHT as f32 * scale),
                 vec2(screen_width(), screen_height()),
                 screen_dpi_scale(),
-                preview.filter(|_| self.screens.borrow().is_some()),
+                &mut self.display.borrow_mut(),
             );
         } else {
             clear_background(BLACK);

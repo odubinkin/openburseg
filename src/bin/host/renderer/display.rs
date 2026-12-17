@@ -7,6 +7,10 @@ use macroquad::{
     miniquad::{UniformDesc, UniformType},
     prelude::*,
 };
+use std::{cell::RefCell, rc::Rc};
+
+/// One drawable mask for the whole graphics session.
+pub(crate) type SharedDisplay = Rc<RefCell<Display>>;
 
 const WARNING: &str = "Display effect bypassed";
 

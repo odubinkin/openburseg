@@ -7,7 +7,6 @@ use super::{
 use macroquad::prelude::*;
 use openburseg::{
     battlefield::color_rgb,
-    pause::{PauseMenu, Screen},
     presentation::{
         live::scene::Tile,
         retained::{Picture, Stamp},
@@ -16,21 +15,13 @@ use openburseg::{
 };
 use std::sync::Arc;
 
-/// Final sampling for fixed-aspect screens, with live Extended effects in Graphics.
+/// Final sampling and effects for every fixed-aspect picture.
 #[derive(Default)]
 pub struct ScreenOutput {
     filter: Chain,
 }
 
 impl ScreenOutput {
-    pub fn previews(menu: &PauseMenu) -> bool {
-        menu.screen == Screen::Options
-            && !menu.startup
-            && menu.graphics_menu
-            && menu.graphics.native
-            && menu.graphics.extended
-    }
-
     pub fn draw(
         &mut self,
         source: &Texture2D,
@@ -38,10 +29,11 @@ impl ScreenOutput {
         fit: Rect,
         window: Vec2,
         dpi: f32,
-        preview: Option<&mut Display>,
+        display: &mut Display,
     ) {
-        let color = if preview.is_some() {
-            self.filter.apply_preview(source, changed)
+        let settings = SETTINGS.get();
+        let color = if settings.extended {
+            self.filter.apply_extended_screen(source, changed)
         } else {
             self.filter.apply(source, changed)
         };
@@ -59,15 +51,16 @@ impl ScreenOutput {
                 );
             }
         };
-        if let Some(display) = preview {
-            display.configure(SETTINGS.get().display_effect);
-            display.prepare(window, dpi);
-            if display.draw(window, picture) {
-                return;
-            }
+        display.configure(if settings.extended {
+            settings.display_effect
+        } else {
+            0
+        });
+        display.prepare(window, dpi);
+        if !display.draw(window, picture) {
+            clear_background(BLACK);
+            picture();
         }
-        clear_background(BLACK);
-        picture();
     }
 }
 

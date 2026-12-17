@@ -1,11 +1,12 @@
 //! Compare screen publications entirely in memory.
 use super::{
-    battle::Battle,
     compare,
+    composition::mask_pixels,
     device::Surface,
-    filter,
+    display::Display,
+    effects, filter,
     screen::{ScreenOutput, Screens},
-    Readback, Scenario, WIDTH,
+    Readback, Scenario, HEIGHT, WIDTH,
 };
 use macroquad::prelude::{info, vec2, Rect};
 use openburseg::{
@@ -16,7 +17,10 @@ use openburseg::{
         BannerState, MissionReport, StatisticsScreen,
     },
     mission::House,
-    pause::{HouseChooser, Outcome, PauseMenu, PauseOpening, DISPLAY_EFFECTS, PIXEL_FILTERS},
+    pause::{
+        Confirmation, HouseChooser, Outcome, PauseMenu, PauseOpening, Screen, DISPLAY_EFFECTS,
+        PIXEL_FILTERS,
+    },
     presentation::{
         self as p,
         palette::{FadeDirection, RasterFade},
@@ -36,8 +40,14 @@ pub(super) fn run(a: &GameAssets) {
     }
     assert!(super::device::Surface::new((0, 224)).is_err());
     let mut gpu = Screens::new().unwrap();
+    let destination = Surface::new((WIDTH as u32, HEIGHT as u32)).unwrap();
+    let window = vec2(WIDTH as f32, HEIGHT as f32);
+    let fit = Rect::new(0., 0., window.x, window.y);
+    let mut output = ScreenOutput::default();
+    let mut display = Display::default();
     let mut n = 0;
-    let mut check = |cpu: Raster, native: Raster| {
+    let mut effected = 0;
+    let mut check = |cpu: Raster, native: Raster, check_effects: bool| {
         n += 1;
         assert!(native.rgba.is_empty());
         assert!(
@@ -49,7 +59,8 @@ pub(super) fn run(a: &GameAssets) {
             assert!(matches!(gpu.render(&native), Err("context lost")));
             drop(std::mem::replace(&mut gpu, Screens::new().unwrap()));
         }
-        let image = gpu.render(&native).unwrap().get_texture_data();
+        let source = gpu.render(&native).unwrap();
+        let image = source.get_texture_data();
         compare(
             n,
             &cpu.rgba,
@@ -61,6 +72,38 @@ pub(super) fn run(a: &GameAssets) {
             },
         )
         .expect("screen publication, x, y");
+        if check_effects {
+            filter::SETTINGS.set(filter::Settings {
+                extended: true,
+                pixel_filter: 4,
+                display_effect: 2,
+                ..Default::default()
+            });
+            let colors = cpu.rgba.as_chunks::<4>().0;
+            let mut expected: Vec<u8> = (0..WIDTH * HEIGHT)
+                .flat_map(|i| effects::reference(colors, WIDTH, HEIGHT, i % WIDTH, i / WIDTH, 4))
+                .collect();
+            mask_pixels(&mut expected, WIDTH, 2, 0);
+            for changed in [true, false] {
+                destination.pass(None, || {
+                    output.draw(&source, changed, fit, window, 1., &mut display);
+                });
+                let shown = destination.target.texture.get_texture_data();
+                compare(
+                    n,
+                    &expected,
+                    Readback {
+                        bytes: &shown.bytes,
+                        stride: WIDTH * 4,
+                        bottom_up: false,
+                        bgra: false,
+                    },
+                )
+                .expect("screen with Smooth and CRT, publication, x, y");
+                assert!(filter::SETTINGS.get().warning.is_none());
+                effected += 1;
+            }
+        }
     };
     let mut pair = |paint: &dyn Fn() -> Raster| {
         retained::select(false);
@@ -68,7 +111,7 @@ pub(super) fn run(a: &GameAssets) {
         retained::select(true);
         let native = paint();
         retained::select(false);
-        check(cpu.clone(), native.clone());
+        check(cpu.clone(), native.clone(), true);
         {
             for direction in [FadeDirection::Black, FadeDirection::Reveal] {
                 let wrap = |image| {
@@ -76,7 +119,9 @@ pub(super) fn run(a: &GameAssets) {
                 };
                 let (mut x, mut y) = (wrap(cpu.clone()), wrap(native.clone()));
                 loop {
-                    check(x.raster().unwrap(), y.raster().unwrap());
+                    let native_fade = y.raster().unwrap();
+                    let check_effects = direction == FadeDirection::Black && native_fade.fade == 1;
+                    check(x.raster().unwrap(), native_fade, check_effects);
                     if x.finished() {
                         break;
                     }
@@ -94,6 +139,17 @@ pub(super) fn run(a: &GameAssets) {
     let mut menu = PauseOpening::new(a, 0, false);
     while !menu.observe(&mut sim) {}
     pair(&|| p::pause::pause(a, menu.menu(), &sim).unwrap());
+    let mut sound = menu.menu().clone();
+    sound.step_with_pointer(a, &mut sim, 64, Some((48, 168))).unwrap();
+    assert!(sound.sound_menu);
+    pair(&|| p::pause::pause(a, &sound, &sim).unwrap());
+    let mut dialog = menu.menu().clone();
+    dialog.screen = Screen::Confirmation(Confirmation::Restart);
+    pair(&|| p::pause::pause(a, &dialog, &sim).unwrap());
+    dialog.screen = Screen::Password;
+    pair(&|| p::pause::pause(a, &dialog, &sim).unwrap());
+    let startup = PauseOpening::new(a, 0, true);
+    pair(&|| p::pause::pause(a, startup.menu(), &sim).unwrap());
     let mut options = menu.menu().clone();
     options
         .step_with_pointer(a, &mut sim, 64, Some((48, 152)))
@@ -184,7 +240,8 @@ pub(super) fn run(a: &GameAssets) {
             pair(&|| p::campaign::finale(a, &finale).unwrap());
         }
     }
-    macroquad::prelude::info!("audit screens={}", n);
+    filter::SETTINGS.set(Default::default());
+    info!("audit screens={} screen_effect_comparisons={}", n, effected);
 }
 
 /// Verify same-frame changes on one retained Graphics picture, independent of label updates.
@@ -211,7 +268,7 @@ fn graphics_preview(assets: &GameAssets) {
     let destination = Surface::new((980, 672)).unwrap();
     let fit = Rect::new(10., 0., 960., 672.);
     let mut output = ScreenOutput::default();
-    let mut battle = Battle::new(assets).unwrap();
+    let mut display = Display::default();
     let mut changed = true;
     let mut draw = |menu: &PauseMenu| {
         filter::SETTINGS.set(filter::Settings::from(menu.graphics));
@@ -222,7 +279,7 @@ fn graphics_preview(assets: &GameAssets) {
                 fit,
                 window,
                 1.,
-                ScreenOutput::previews(menu).then(|| battle.display_mut()),
+                &mut display,
             );
         });
         assert!(filter::SETTINGS.get().warning.is_none());
@@ -276,8 +333,8 @@ fn graphics_preview(assets: &GameAssets) {
     select(&mut menu, &mut mission, 40);
     assert!(!menu.graphics_menu);
     assert!(
-        draw(&menu) == filtered,
-        "leaving Graphics did not restore Classic Effect"
+        draw(&menu) == combined,
+        "leaving Graphics changed the Extended effects"
     );
     select(&mut menu, &mut mission, 152);
     assert!(draw(&menu) == combined, "reopening Graphics lost the preview");

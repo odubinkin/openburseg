@@ -318,7 +318,7 @@ async fn start(
         }
     };
     #[cfg(not(test))]
-    let texture=ScreenTexture::default();
+    let texture = renderer.screen_texture();
     #[cfg(test)]
     let texture=Texture2D::from_rgba8(initial.width,initial.height,&initial.rgba);
     #[cfg(test)]

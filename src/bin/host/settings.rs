@@ -22,7 +22,7 @@ pub(crate) struct Preferences {
     ui_scale: Option<u8>,
     /// Whether to interpolate resolved colors.
     linear: Option<bool>,
-    /// Single effect for Classic and authored screens.
+    /// Single effect for Classic output.
     effect: Option<usize>,
     /// Explicit Extended graphics settings, when present.
     pixel_filter: Option<usize>,

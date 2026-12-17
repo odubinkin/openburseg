@@ -438,13 +438,11 @@ impl Host {
                 );
                 resumed = true;
             }
-            let paused = self
+            let screen = if let Some(menu) = self
                 .pause_menu
                 .as_ref()
-                .filter(|menu| !menu.revealing_mission());
-            #[cfg(not(test))]
-            let preview = paused.is_some_and(renderer::screen::ScreenOutput::previews);
-            let screen = if let Some(menu) = paused {
+                .filter(|menu| !menu.revealing_mission())
+            {
                 openburseg::presentation::pause::pause(&self.assets, menu, &self.simulation).map(Some)
             } else if let Some(chooser) = &self.house_chooser {
                 openburseg::presentation::pause::house_choice(&self.assets, chooser).map(Some)
@@ -485,16 +483,7 @@ impl Host {
                 return FrameFlow::Next;
             }
             let game_cursor = if let Some(raster) = screen {
-                update_screen(&self.texture, &raster);
-                #[cfg(not(test))]
-                self.texture.draw_authored(
-                    left,
-                    top,
-                    scale,
-                    preview.then(|| self.renderer.pause_display()),
-                );
-                #[cfg(test)]
-                draw_screen(&self.texture, left, top, scale);
+                view.present(&self.texture, &raster);
                 false
             } else {
                 self.shown_panel = None;

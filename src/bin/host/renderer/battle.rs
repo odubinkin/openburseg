@@ -1,5 +1,5 @@
 //! Ordered sprite occupancy and final indexed battlefield composition.
-use super::{device::*, display::Display, hud::Hud, land::Land};
+use super::{device::*, display::SharedDisplay, hud::Hud, land::Land};
 use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
@@ -22,7 +22,7 @@ pub struct Battle {
     /// Runtime glyph images in HUD order.
     hud: Vec<super::hud::Tile>,
     hud_groups: Hud,
-    display: Display,
+    display: SharedDisplay,
     /// Transparent glyph palette lookup.
     hud_shader: Material,
     /// One generation of decoded graphics.
@@ -63,7 +63,15 @@ impl Battle {
     /// - `assets` Current resource pack.
     ///
     /// Returns a complete renderer or the reason to recover in software.
+    #[cfg(feature = "test-support")]
     pub fn new(assets: &GameAssets) -> Result<Self, &'static str> {
+        Self::with_display(assets, SharedDisplay::default())
+    }
+
+    pub(super) fn with_display(
+        assets: &GameAssets,
+        display: SharedDisplay,
+    ) -> Result<Self, &'static str> {
         let size = (WIDTH as u32, HEIGHT as u32);
         footprint(size, 3, 4096)?;
         Ok(Self {
@@ -72,7 +80,7 @@ impl Battle {
             size,
             hud: Vec::new(),
             hud_groups: Hud::default(),
-            display: Display::default(),
+            display,
             hud_shader: shader(HUD, &["Palette"])?,
             index: shader(INDEX, &[])?,
             resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
@@ -94,9 +102,10 @@ impl Battle {
     /// - `view` Extended projection or the original logical target.
     ///
     /// Returns a recovery reason if the requested surfaces exceed device limits.
+    #[cfg(feature = "test-support")]
     pub fn configure(&mut self, view: Option<View>) -> Result<(), &'static str> {
         self.hud_groups.configure(None);
-        self.display.configure(0);
+        self.display.borrow_mut().configure(0);
         self.linear_world = false;
         self.configure_targets(
             view,
@@ -116,14 +125,16 @@ impl Battle {
         settings: super::filter::Settings,
     ) -> Result<(), &'static str> {
         self.hud_groups.configure(view.map(|_| settings));
-        self.display.configure(view.map_or(0, |_| settings.display_effect));
+        self.display
+            .borrow_mut()
+            .configure(view.map_or(0, |_| settings.display_effect));
         self.linear_world = settings.linear;
         let size = view.map_or((WIDTH as u32, HEIGHT as u32), |v| {
             if settings.linear || settings.pixel_filter != 0 { super::filter::world_source(v) } else { v.extent() }
         });
         let result = self.configure_targets(view, size);
         if result == Err("live texture budget exceeded") {
-            let mut released = self.display.release();
+            let mut released = self.display.borrow_mut().release();
             if self.hud_groups.has_surfaces() {
                 self.hud_groups.bypass();
                 released = true;
@@ -133,11 +144,6 @@ impl Battle {
             }
         }
         result
-    }
-
-    /// Share the drawable mask and its backing with the pause Graphics page.
-    pub fn display_mut(&mut self) -> &mut Display {
-        &mut self.display
     }
 
     /// Rebuild all indexed targets on the next draw for the audit's reference.
@@ -268,7 +274,8 @@ impl Battle {
     /// Draw the Extended picture in the host's current drawable coordinate system.
     pub fn compose(&mut self, color: &Texture2D, cursor: Option<Vec2>, window: Vec2, dpi: f32) {
         let Some(view) = self.view else { return };
-        self.display.prepare(window, dpi);
+        let mut display = self.display.borrow_mut();
+        display.prepare(window, dpi);
         let layers = || {
             bind_world_color(&self.world_copy, color, self.linear_world);
             draw_texture_ex(
@@ -281,7 +288,7 @@ impl Battle {
             gl_use_default_material();
             self.draw_hud(view);
         };
-        if !self.display.draw(window, layers) {
+        if !display.draw(window, layers) {
             clear_background(BLACK);
             layers();
         }

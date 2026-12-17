@@ -18,6 +18,7 @@ use UiRole::*;
 
 #[path = "composition/display.rs"]
 mod display;
+pub(super) use display::mask as mask_pixels;
 #[path = "composition/hud.rs"]
 mod hud;
 
