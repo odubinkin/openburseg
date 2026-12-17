@@ -213,8 +213,8 @@ impl Renderer {
         gpu.configure_display(view, filter::SETTINGS.get())?;
         let changed = if steps == 0 { gpu.render(assets, scene)? } else { gpu.render_faded(assets, scene, steps)? } != 0;
         let source = &gpu.color.target.texture;
-        Ok(if view.is_some() {
-            self.filter.apply_world(source, changed)
+        Ok(if let Some(view) = view {
+            self.filter.apply_world_for(source, changed, view)
         } else {
             self.filter.apply(source, changed)
         })

@@ -512,3 +512,49 @@ in both variants. Mean preparation was 0.010 versus 0.011 ms on Full and
 0.007 ms in both Centered variants. The shipping path captures the requested
 view. It keeps the smaller capture during ordinary play and displays each
 usable publication as it arrives.
+
+### World filtering cost
+
+For aligned Nearest output, Scale2x and Scale3x can evaluate the ideal
+integer enlargement at drawable pixel centers and store only the samples
+used by the presentation. The destination remains reusable when the
+source grows or shrinks. Linear keeps the bounded intermediate and
+interpolates its resolved colors. The larger grid also serves views that
+do not meet the direct pass's alignment or size conditions.
+
+At 960 × 672 the audit checked 2,580,480 samples across the two kernels and
+regions against independent expectations for both grids. Full-map Scale3x
+used a 1984 × 1389 source and a 4096 × 2867 capped intermediate. It differed
+from direct ideal sampling at 33,358 positions. Centered Scale3x differed
+at 3,126 positions where final Nearest samples tied at texel boundaries.
+Scale2x showed zero differences on these two device cases. Both grids
+matched their expected samples, including clamped borders.
+
+These are medians of three warmed 36-refresh Apple M1 runs at 960 × 672,
+with matching refresh input and projected positions for each pair. CPU
+filter time includes the filter draw and its target handling. Frame
+intervals include vsync. GPU execution timestamps are unavailable.
+
+| Workload | Filtered megapixels, capped → direct | Targets, capped → direct | Filter ms, capped → direct | Peak MiB, capped → direct | p50 / p95 / p99, capped → direct |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Out · Scale2x | 36.59 → 10.07 | 72 → 62 | 0.410 → 0.186 | 74.9 → 41.9 | 16.67 / 19.35 / 24.03 → 16.66 / 18.68 / 20.17 |
+| Out · Scale3x | 64.88 → 11.61 | 72 → 56 | 0.593 → 0.151 | 84.3 → 42.0 | 16.67 / 23.81 / 27.70 → 16.67 / 18.65 / 27.10 |
+| In · Scale2x | 43.97 → 12.51 | 88 → 76 | 0.437 → 0.178 | 81.5 → 41.9 | 16.67 / 24.93 / 36.52 → 16.66 / 18.58 / 31.64 |
+| In · Scale3x | 81.50 → 14.84 | 88 → 68 | 0.660 → 0.147 | 84.3 → 42.0 | 16.68 / 25.10 / 39.18 → 16.67 / 18.55 / 32.10 |
+| Fit idle · Scale2x | 0 → 0 | 0 → 0 | 0.010 → 0.011 | 74.7 → 35.1 | 16.68 / 18.61 / 18.65 → 16.64 / 18.63 / 18.71 |
+| Fit idle · Scale3x | 0 → 0 | 0 → 0 | 0.010 → 0.012 | 77.5 → 35.2 | 16.70 / 18.55 / 18.64 → 16.65 / 18.66 / 18.84 |
+
+The sweeps compiled zero shaders after warm-up. Some direct runs spent
+more time in world layers or final submission despite lower filter work.
+Idle retained output reuses both grids without filtering. Its CPU timings
+are comparable within the measured run variation.
+
+A separate active-rectangle trial alternated four shapes drawn from the
+same generated source and checked the clamped Linear edges after shrinking
+and growing. Keeping a 1920 × 1344 backing removed 24 replacements per run
+and reduced median CPU submission from 1.957 to 1.009 ms per frame. The
+trial holds that full backing even for a 640 × 448 active rectangle.
+Shipping uses the exact drawable-sized cache for Nearest, where the output
+grid stays fixed across ordinary zoom. The larger reuse experiment remains
+in the audit pending comparable gains on a production workload that needs
+changing Linear output extents.

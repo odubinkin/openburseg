@@ -43,7 +43,9 @@ enum Work {
     /// Rebuild the sampling grid across distinct sizes with an effect active.
     Resize,
     /// Change the requested coverage while the previous preparation publishes.
-    Zoom { starting: u8, linear: bool, mode: usize },
+    Zoom { starting: u8, linear: bool, mode: usize, direct: bool },
+    /// Isolate retained output at the map-fit endpoint.
+    FitKernel { mode: usize, direct: bool },
 }
 
 /// Logical workload and its current displayed state.
@@ -209,7 +211,7 @@ fn options(work: Work, frame: usize) -> ViewPreferences {
     } else {
         (960., 672.)
     };
-    let zoom = if work == Work::Fit { 0. } else { 2. };
+    let zoom = if matches!(work, Work::Fit | Work::FitKernel { .. }) { 0. } else { 2. };
     ViewPreferences {
         window,
         dpi: 1.,
@@ -232,16 +234,17 @@ pub(super) async fn run(assets: &GameAssets) {
         Work::Fit,
         Work::Resize,
     ].into_iter().chain([100, 12].into_iter().flat_map(|starting| {
-        [(false, 0), (true, 0), (false, 3), (false, 2)].map(|(linear, mode)| Work::Zoom {
-            starting, linear, mode,
-        })
-    })) {
+        [(false, 0, false), (true, 0, false), (false, 3, false),
+         (false, 1, false), (false, 1, true), (false, 2, false), (false, 2, true)]
+            .map(|(linear, mode, direct)| Work::Zoom { starting, linear, mode, direct })
+    })).chain([1, 2].into_iter().flat_map(|mode| [false, true].map(|direct| Work::FitKernel { mode, direct }))) {
         let mut battle = Battle::new(assets).unwrap();
         let mut filter = filter::Chain::default();
-        let (linear, mode) = match work {
-            Work::Resize => (false, 3),
-            Work::Zoom { linear, mode, .. } => (linear, mode),
-            _ => (false, 0),
+        let (linear, mode, direct) = match work {
+            Work::Resize => (false, 3, false),
+            Work::Zoom { linear, mode, direct, .. } => (linear, mode, direct),
+            Work::FitKernel { mode, direct } => (false, mode, direct),
+            _ => (false, 0, false),
         };
         let settings = filter::Settings { linear, pixel_filter: mode, ..Default::default() };
         filter::SETTINGS.set(settings);
@@ -269,7 +272,12 @@ pub(super) async fn run(assets: &GameAssets) {
                 let configured = get_time();
                 let changed = battle.render_faded(assets, &scene, steps).unwrap() != 0;
                 let rendered = get_time();
-                let color = filter.apply_world(&battle.color.target.texture, changed);
+                let source = &battle.color.target.texture;
+                let color = if direct {
+                    filter.apply_world_for(source, changed, view)
+                } else {
+                    filter.apply_world(source, changed)
+                };
                 let filtered = get_time();
                 battle.compose(&color, Some(vec2(80., 120.)), vec2(screen_width(), screen_height()), screen_dpi_scale());
                 set_default_camera();

@@ -1,7 +1,8 @@
-//! One optional pass over resolved opaque colors. Never sample indices here.
+//! Optional neighborhood passes over resolved colors. Atlas indices stay at Nearest.
 use super::device::{footprint, remaining_backing, shader_with_uniforms, texture_limit, Surface, BUDGET};
 use macroquad::miniquad::{UniformDesc, UniformType};
 use macroquad::prelude::*;
+use openburseg::presentation::live::view::View;
 use std::cell::Cell;
 
 /// Presentation preferences for the active display thread.
@@ -22,8 +23,15 @@ thread_local! {
     /// Sole host display on this thread, independent of all simulation state.
     pub static SETTINGS:Cell<Settings>=Cell::new(Settings::default());
 }
-/// Source width, height, effect and whether to cap its output.
-type EffectKey = (u32, u32, usize, bool);
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Grid {
+    Fixed,
+    Bounded,
+    Drawable((u32, u32)),
+}
+
+/// Source dimensions, selected filter and consumed output grid.
+type EffectKey = ((u32, u32), usize, Grid);
 
 /// One live pass with its resolved source dimensions.
 struct Pass {
@@ -42,6 +50,8 @@ pub struct Chain {
     program: Option<Kernel>,
     /// Last unsupported extent and effect, with the reason shown in Graphics.
     failure: Option<(EffectKey, &'static str)>,
+    /// If this drawable grid fails, keep the existing bounded pass for it.
+    drawable_failure: Option<(usize, (u32, u32))>,
 }
 
 /// Determine the output extent before allocating.
@@ -98,6 +108,19 @@ fn world_effect_extent(size: (u32, u32), mode: usize) -> Result<(u32, u32), &'st
     Ok(output)
 }
 
+fn direct_extent(source: (u32, u32), view: View, mode: usize) -> Option<(u32, u32)> {
+    let factor = match mode { 1 => 2, 2 => 3, _ => return None };
+    let target = view.extent();
+    let aligned = |p: f64| {
+        let p = p * view.dpi;
+        (p - p.round()).abs() < 1e-6
+    };
+    let fits = target.0 <= source.0 * factor && target.1 <= source.1 * factor;
+    let smaller = target != (source.0 * factor, source.1 * factor);
+    (fits && smaller && aligned(view.offset.0) && aligned(view.offset.1)
+        && aligned(view.size.0) && aligned(view.size.1)).then_some(target)
+}
+
 impl Chain {
     /// Present a fresh or retained source without feeding back previous output.
     ///
@@ -106,7 +129,7 @@ impl Chain {
     ///
     /// Returns the picture to draw at the final destination scale.
     pub fn apply(&mut self, source: &Texture2D, changed: bool) -> Texture2D {
-        self.apply_to(source, changed, false)
+        self.apply_to(source, changed, Grid::Fixed)
     }
 
     /// Process an Extended battlefield without reducing the source resolution.
@@ -116,20 +139,35 @@ impl Chain {
     ///
     /// Returns the processed texture for final sampling.
     pub fn apply_world(&mut self, source: &Texture2D, changed: bool) -> Texture2D {
-        self.apply_to(source, changed, true)
+        self.apply_to(source, changed, Grid::Bounded)
     }
 
-    /// Process and sample a retained picture using the appropriate target budget.
-    ///
-    /// - `source` Unfiltered color texture.
-    /// - `changed` Whether the producer published new pixels.
-    /// - `world` Whether the output can use a capped reconstruction grid.
-    ///
-    /// Returns the sampled result, or the original source on device failure.
-    fn apply_to(&mut self, source: &Texture2D, changed: bool, world: bool) -> Texture2D {
+    /// Reconstruct ideal subpixels directly at aligned Nearest drawable centers.
+    /// The small result is retained, so a HUD-only change submits no world filter.
+    pub fn apply_world_for(&mut self, source: &Texture2D, changed: bool, view: View) -> Texture2D {
+        let settings = SETTINGS.get();
+        let mode = settings.pixel_filter;
+        let source_size = (source.width() as u32, source.height() as u32);
+        if !settings.linear {
+            if let Some(out) = direct_extent(source_size, view, mode)
+                .filter(|size| self.drawable_failure != Some((mode, *size)))
+            {
+                let grid = Grid::Drawable(out);
+                let image = self.apply_to(source, changed, grid);
+                if self.failure.is_none_or(|(key, _)| key.2 != grid) {
+                    return image;
+                }
+                self.drawable_failure = Some((mode, out));
+            }
+        }
+        self.apply_world(source, changed)
+    }
+
+    /// Process and sample a retained picture, bypassing unsupported stages.
+    fn apply_to(&mut self, source: &Texture2D, changed: bool, grid: Grid) -> Texture2D {
         let mut settings = SETTINGS.get();
-        let mode = if world { settings.pixel_filter } else { settings.mode };
-        let key = (source.width() as u32, source.height() as u32, mode, world);
+        let mode = if grid == Grid::Fixed { settings.mode } else { settings.pixel_filter };
+        let key = ((source.width() as u32, source.height() as u32), mode, grid);
         let output = if mode == 0 {
             *self = Self::default();
             source.clone()
@@ -176,28 +214,31 @@ impl Chain {
         changed: bool,
         key: EffectKey,
     ) -> Result<Texture2D, &'static str> {
-        let (w, h, mode, world) = key;
+        let (source_size, mode, grid) = key;
         let rebuild = self.pass.as_ref().is_none_or(|p| p.key != key);
         if rebuild {
-            self.pass = None;
-            let out = if world {
-                world_effect_extent((w, h), mode)?
-            } else {
-                extent((w, h), mode)?
-            };
             if self.program.as_ref().is_none_or(|program| program.mode != mode) {
                 self.program = Some(Kernel::new(mode)?);
             }
-            self.pass = Some(Pass {
-                key,
-                output: Surface::new(out)?,
-            });
+            if let Some(pass) = self.pass.as_mut().filter(|pass| {
+                matches!(grid, Grid::Drawable(_)) && pass.key.2 == grid
+            }) {
+                pass.key = key;
+            } else {
+                self.pass = None;
+                let out = match grid {
+                    Grid::Fixed => extent(source_size, mode)?,
+                    Grid::Bounded => world_effect_extent(source_size, mode)?,
+                    Grid::Drawable(size) => size,
+                };
+                self.pass = Some(Pass { key, output: Surface::new(out)? });
+            }
         }
         let pass = self.pass.as_ref().unwrap();
         let result = &pass.output.target.texture;
         if changed || rebuild {
             #[cfg(feature = "test-support")]
-            if world {
+            if grid != Grid::Fixed {
                 super::device::METRICS.with_borrow_mut(|stats| {
                     stats.world_filter_draws += 1;
                     stats.world_filter_pixels += result.width() as u64 * result.height() as u64;
@@ -223,12 +264,16 @@ impl Kernel {
     }
 
     pub fn render(&self, source: &Texture2D, output: &Surface) {
+        let texture = &output.target.texture;
+        self.render_region(source, output, vec2(texture.width(), texture.height()));
+    }
+
+    pub(super) fn render_region(&self, source: &Texture2D, output: &Surface, active: Vec2) {
         source.set_filter(FilterMode::Nearest);
         self.material.set_uniform("SourceSize", vec2(source.width(), source.height()));
-        let texture = &output.target.texture;
         output.pass(Some(&self.material), || {
             draw_texture_ex(source, 0., 0., WHITE, DrawTextureParams {
-                dest_size: Some(vec2(texture.width(), texture.height())),
+                dest_size: Some(active),
                 ..Default::default()
             });
         });

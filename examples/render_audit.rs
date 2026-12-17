@@ -15,6 +15,8 @@ mod display;
 mod effects;
 #[path = "render_audit/ending.rs"]
 mod ending;
+#[path = "render_audit/kernels.rs"]
+mod kernels;
 #[path = "render_audit/parity.rs"]
 mod parity;
 #[path = "render_audit/qualification.rs"]
@@ -147,6 +149,7 @@ async fn main() {
         qualification::describe_device();
         zoom_audit::report(&assets);
         workloads::run(&assets).await;
+        kernels::profile_reuse().await;
         info!("audit complete");
         return;
     }
@@ -155,6 +158,7 @@ async fn main() {
     sampling();
     placement_audit();
     effects::run();
+    kernels::compare_grids();
     let start = get_time();
     let assets = openburseg::authored_host_assets();
     composition::run(&assets);
@@ -365,6 +369,7 @@ async fn main() {
     }
     #[cfg(target_arch = "wasm32")]
     workloads::run(&assets).await;
+    kernels::profile_reuse().await;
     info!("audit complete");
 }
 

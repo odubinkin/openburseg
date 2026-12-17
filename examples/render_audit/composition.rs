@@ -305,7 +305,7 @@ fn draw(
     });
     battle.configure_display(Some(view), settings).unwrap();
     let changed = battle.render_faded(assets, scene, fade).unwrap() != 0;
-    let color = chain.apply_world(&battle.color.target.texture, changed);
+    let color = chain.apply_world_for(&battle.color.target.texture, changed, view);
     target.pass(None, || {
         battle.compose(
             &color,
