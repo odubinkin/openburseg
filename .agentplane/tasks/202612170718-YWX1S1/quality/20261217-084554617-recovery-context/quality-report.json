@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170718-YWX1S1",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T08:45:54.617Z",
+  "verdict": "pass",
+  "summary": "Repeated measurements support retained world layers, retained tile handles, accepted radar sharing and shader reuse.",
+  "evaluated_sha": "717d4eed8295ee61f318f1e53dcb81e11bac6b43",
+  "blueprint_digest": "d5064810f45d63bacd6a3905583ea4815fee836ce22bb623e00f86fd107c53d7",
+  "findings": [
+    "Reviewed cached and forced output, live allocation reservations, counted budgets and the recorded timing limits."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170718-YWX1S1/README.md",
+    "docs/render-audit.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
