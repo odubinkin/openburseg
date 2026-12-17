@@ -1,10 +1,11 @@
 ---
 id: "202612171647-CWWSZ0"
 title: "Protect gamepad orders from residual stick movement"
-status: "DOING"
+result_summary: "Protected gamepad and mouse orders from accidental reselection."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "src/bin/host/mouse.rs"
   findings:
     - "Preview and release use shared gesture thresholds. Tests cover target changes, continued movement and cancellation."
-commit: null
+commit:
+  hash: "68011c3531da5d9c109ec8bab7f45252475e8dda"
+  message: "🎮 CWWSZ0 code: preserve squad orders during stick and mouse drift"
 comments:
   -
     author: "CODER"
     body: "Start: Distinguish residual stick motion from intentional gamepad selection and verify orders."
+  -
+    author: "CODER"
+    body: "Verified: Selected units keep orders during incidental mouse and stick movement and deliberate drag selection remains available."
 events:
   -
     type: "status"
@@ -58,8 +64,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "60 host tests passed including mouse and gamepad order drift, deliberate selection and cancellation. Both platform checks and source checks passed."
+  -
+    type: "status"
+    at: "2026-12-17T16:51:09.849Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Selected units keep orders during incidental mouse and stick movement and deliberate drag selection remains available."
 doc_version: 3
-doc_updated_at: "2026-12-17T16:51:04.993Z"
+doc_updated_at: "2026-12-17T16:51:09.850Z"
 doc_updated_by: "CODER"
 description: "Preserve the A press target for selected units during the first 150 ms of stick motion. Require continued movement for a selection box and preserve cancellation."
 sections:
