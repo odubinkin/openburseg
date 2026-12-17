@@ -20,8 +20,12 @@ pub(super) struct DrawMetrics {
     pub overlay: [usize; 2],
     /// Number of target allocations.
     pub targets: usize,
+    /// CPU time in render target allocation calls.
+    pub target_seconds: f64,
     /// Shader compile attempts that reached the graphics API.
     pub shaders: usize,
+    /// CPU time in shader compilation calls.
+    pub shader_seconds: f64,
     /// Owned target, page and palette bytes.
     pub bytes: usize,
     /// Peak owned bytes including overlap during reconfiguration.
@@ -185,9 +189,14 @@ impl Surface {
         let backing = Backing::reserve(size)?;
         let (w, h) = size;
         check("allocation failed")?;
+        #[cfg(feature = "test-support")]
+        let start = get_time();
         let target = render_target(w, h);
         #[cfg(feature = "test-support")]
-        METRICS.with_borrow_mut(|stats| stats.targets += 1);
+        METRICS.with_borrow_mut(|stats| {
+            stats.targets += 1;
+            stats.target_seconds += get_time() - start;
+        });
         target.texture.set_filter(FilterMode::Nearest);
         let camera = Camera2D {
             target: vec2(w as f32, h as f32) * 0.5,
@@ -257,8 +266,8 @@ pub fn shader(fragment: &str, textures: &[&str]) -> Result<Material, &'static st
 pub(super) fn shader_with_uniforms(fragment: &str, textures: &[&str], uniforms: Vec<macroquad::miniquad::UniformDesc>) -> Result<Material, &'static str> {
     check("shader unavailable")?;
     #[cfg(feature = "test-support")]
-    METRICS.with_borrow_mut(|stats| stats.shaders += 1);
-    load_material(
+    let start = get_time();
+    let result = load_material(
         ShaderSource::Glsl {
             vertex: VERTEX,
             fragment,
@@ -269,7 +278,13 @@ pub(super) fn shader_with_uniforms(fragment: &str, textures: &[&str], uniforms: 
             ..Default::default()
         },
     )
-    .map_err(|_| "render shader unavailable")
+    .map_err(|_| "render shader unavailable");
+    #[cfg(feature = "test-support")]
+    METRICS.with_borrow_mut(|stats| {
+        stats.shaders += 1;
+        stats.shader_seconds += get_time() - start;
+    });
+    result
 }
 
 /// Store index, priority and occupancy separately. Mode one paints the opaque

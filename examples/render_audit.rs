@@ -23,6 +23,10 @@ mod screen;
 mod screens;
 #[path = "render_audit/workloads.rs"]
 mod workloads;
+#[path = "../src/bin/host/renderer/zoom.rs"]
+mod zoom;
+#[path = "render_audit/zoom.rs"]
+mod zoom_audit;
 use macroquad::prelude::*;
 use openburseg::{
     presentation::live::{BattlefieldPaint, HEIGHT, WIDTH},
@@ -133,7 +137,10 @@ async fn main() {
     }
     #[cfg(not(target_arch = "wasm32"))]
     if std::env::args().nth(1).as_deref() == Some("--profile-workloads") {
-        workloads::run(&openburseg::authored_host_assets()).await;
+        let assets = openburseg::authored_host_assets();
+        qualification::describe_device();
+        zoom_audit::report(&assets);
+        workloads::run(&assets).await;
         info!("audit complete");
         return;
     }
@@ -248,6 +255,7 @@ async fn main() {
     drop(native);
     drop(camera);
     drop(target);
+    zoom_audit::report(&assets);
     workloads::verify_rebuilds(&assets).await;
     for mode in ["software", "native", "extended"] {
         let mut candidate = if mode != "software" {

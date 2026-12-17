@@ -4,11 +4,12 @@ use super::{
     battle::Battle,
     device::{DrawMetrics, METRICS},
     filter,
+    zoom_audit::Wheel,
 };
 use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
-    mission::{Cell, House},
+    mission::{Cell, House, Region},
     presentation::live::{
         audit,
         navigation::Navigation,
@@ -41,6 +42,8 @@ enum Work {
     Fit,
     /// Rebuild the sampling grid across distinct sizes with an effect active.
     Resize,
+    /// Change the requested coverage while the previous preparation publishes.
+    Zoom { starting: u8, linear: bool, mode: usize },
 }
 
 /// Logical workload and its current displayed state.
@@ -57,6 +60,7 @@ struct Driver {
     nav: Navigation,
     /// Capture independent of the output extent.
     capture: ViewPreferences,
+    wheel: Option<Wheel>,
 }
 
 impl Driver {
@@ -104,6 +108,11 @@ impl Driver {
             random: GameRandom::new([29, 139, 197]),
             nav,
             capture,
+            wheel: if let Work::Zoom { starting, .. } = work {
+                Some(Wheel::new(assets, Region::Full, starting))
+            } else {
+                None
+            },
         }
     }
 
@@ -113,6 +122,14 @@ impl Driver {
     /// - `frame` Refresh within the measured sequence.
     /// Returns the immutable scene, complete projection and palette step.
     fn observe(&mut self, assets: &GameAssets, work: Work, frame: usize) -> (Scene, View, u8) {
+        if let Some(wheel) = &mut self.wheel {
+            let Work::Zoom { starting, .. } = work else { unreachable!() };
+            let direction = if starting == 100 { -1. } else { 1. };
+            let delta = if (1..=22).contains(&frame) { direction } else { 0. };
+            let ticks = (frame * 50 / 60).saturating_sub(frame.saturating_sub(1) * 50 / 60);
+            let (scene, view) = wheel.step(assets, delta, ticks as u32, (frame * 1000 / 60) as u32);
+            return (scene, view, 0);
+        }
         if matches!(work, Work::Scroll | Work::Combat | Work::Hud | Work::Radar) {
             if work == Work::Scroll {
                 self.camera.pan(
@@ -214,19 +231,25 @@ pub(super) async fn run(assets: &GameAssets) {
         Work::Fade,
         Work::Fit,
         Work::Resize,
-    ] {
+    ].into_iter().chain([100, 12].into_iter().flat_map(|starting| {
+        [(false, 0), (true, 0), (false, 3), (false, 2)].map(|(linear, mode)| Work::Zoom {
+            starting, linear, mode,
+        })
+    })) {
         let mut battle = Battle::new(assets).unwrap();
         let mut filter = filter::Chain::default();
-        let settings = filter::Settings {
-            mode: usize::from(work == Work::Resize) * 3,
-            ..Default::default()
+        let (linear, mode) = match work {
+            Work::Resize => (false, 3),
+            Work::Zoom { linear, mode, .. } => (linear, mode),
+            _ => (false, 0),
         };
+        let settings = filter::Settings { linear, mode, ..Default::default() };
         filter::SETTINGS.set(settings);
         for run in 0..=3 {
             let mut driver = Driver::new(assets, work);
             let before = battle.atlas.transfers;
             let mut intervals = [0.; FRAMES];
-            let (mut prep, mut submit) = (0., 0.);
+            let (mut prep, mut configure, mut layers, mut filtering, mut submit) = (0., 0., 0., 0., 0.);
             let allocated = allocations::count();
             let requested = allocations::bytes();
             audit::take();
@@ -243,8 +266,11 @@ pub(super) async fn run(assets: &GameAssets) {
                 let (scene, view, steps) = driver.observe(assets, work, n);
                 let prepared = get_time();
                 battle.configure_display(Some(view), settings).unwrap();
+                let configured = get_time();
                 let changed = battle.render_faded(assets, &scene, steps).unwrap() != 0;
+                let rendered = get_time();
                 let color = filter.apply_world(&battle.color.target.texture, changed);
+                let filtered = get_time();
                 clear_background(BLACK);
                 draw_texture_ex(
                     &color,
@@ -259,7 +285,10 @@ pub(super) async fn run(assets: &GameAssets) {
                 battle.overlay(Some(vec2(80., 120.)));
                 set_default_camera();
                 prep += prepared - start;
-                submit += get_time() - prepared;
+                configure += configured - prepared;
+                layers += rendered - configured;
+                filtering += filtered - rendered;
+                submit += get_time() - filtered;
                 next_frame().await;
                 *interval = (get_time() - start) * 1000.;
             }
@@ -272,10 +301,13 @@ pub(super) async fn run(assets: &GameAssets) {
             intervals.sort_by(f64::total_cmp);
             let percentile = |percentage: usize| intervals[(FRAMES * percentage).div_ceil(100) - 1];
             METRICS.with_borrow(|stats| info!(
-                "audit profile {work:?} run={run} frames={FRAMES} hz={:.2} prep_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} cells={} lookups={} terrain={} sprites={} resolve={} hud={} pointer={} targets={} shaders={} peak_bytes={} uploads={} upload_bytes={} allocations={allocated} requested_bytes={requested} copied_bytes={} full_radar_rows={} radar_updates={}",
-                FRAMES as f64 * 1000. / intervals.iter().sum::<f64>(), 1000. * prep / FRAMES as f64, 1000. * submit / FRAMES as f64,
+                "audit profile {work:?} run={run} frames={FRAMES} hz={:.2} prep_ms={:.3} configure_ms={:.3} layers_ms={:.3} filtering_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} cells={} lookups={} terrain={} sprites={} resolve={} hud={} pointer={} targets={} shaders={} target_ms={:.3} compile_ms={:.3} peak_bytes={} uploads={} upload_bytes={} allocations={allocated} requested_bytes={requested} copied_bytes={} full_radar_rows={} radar_updates={}",
+                FRAMES as f64 * 1000. / intervals.iter().sum::<f64>(), 1000. * prep / FRAMES as f64,
+                1000. * configure / FRAMES as f64, 1000. * layers / FRAMES as f64, 1000. * filtering / FRAMES as f64,
+                1000. * submit / FRAMES as f64,
                 percentile(50), percentile(95), percentile(99), stats.ground_cells, stats.lookups, stats.indexed[0], stats.indexed[1], stats.indexed[2],
-                stats.overlay[0], stats.overlay[1], stats.targets, stats.shaders, stats.peak,
+                stats.overlay[0], stats.overlay[1], stats.targets, stats.shaders,
+                stats.target_seconds * 1000. / FRAMES as f64, stats.shader_seconds * 1000. / FRAMES as f64, stats.peak,
                 battle.atlas.transfers.updates - before.updates, battle.atlas.transfers.bytes - before.bytes,
                 copies.copied_bytes, copies.full_radar_rows, copies.radar_updates,
             ));

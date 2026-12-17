@@ -421,3 +421,49 @@ Actual driver loss that also destroys Macroquad's window context and
 unreported driver exhaustion are outside this injection test. Physical
 controller input and a full visual traversal of every campaign branch on
 both devices remain unverified. These are promotion limits.
+
+## Refactoring 05 wheel baseline
+
+The shared host decision reproduced the outward hold on the 269c3dd render
+path. The stationary full-map fixture uses the production accumulator and
+publishes the earlier preparation before preparing the current request.
+There is no lookahead. The exact 50 Hz fixture skipped two usable
+publications and first moved after three refreshes (60 ms), in a 12-point
+jump. It settled one refresh after the final outward event. The mirrored
+inward fixture moved on the input refresh with four-point steps. With no
+tick the outward fixture had no new coverage. Three ticks per refresh
+covered each request immediately.
+
+| Refresh schedule | First outward motion | Last outward request to settle | Longest stationary interval during outward input | Largest outward step | Distinct usable publications skipped |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One tick per refresh | 3 refreshes / 60 ms | 1 / 20 ms | 60 ms | 12 points | 2 |
+| 60 Hz with 50 Hz observations | 13 / 217 ms | 2 / 33 ms | 200 ms | 48 points | 9 |
+| 120 Hz with 50 Hz observations | 14 / 117 ms | 3 / 25 ms | 100 ms | 48 points | 4 |
+
+All three inward streams first moved and settled on the corresponding input
+refresh. The synthetic schedules had no direction reversals. The two
+fixed-rate schedules model event delivery at the specified refresh rates.
+
+The warmed growing-capture workload uses 36 vsynced frames at 960 × 672.
+These medians of three runs were measured on Apple M1 (OpenGL 4.1 Metal
+91.7), native aarch64 release with `graphical,test-support`. The time
+columns show mean CPU milliseconds per frame for each phase. Filtering
+includes effect surface allocation and its own draw submission. Target
+time covers only the allocations in the graphics API. No measured run
+compiled a shader. Frame intervals include vsync. GPU execution time is
+unavailable.
+
+| Direction and filter | Prepare | Configure | World layers | Filter | Present | Target time | p50 / p95 / p99 | Resolves / targets | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| Out · Nearest Off | 0.103 | 0.001 | 0.729 | 0.010 | 0.516 | 0.000 | 16.66 / 17.70 / 28.57 | 2 / 0 | 8.4 |
+| Out · Linear Off | 0.084 | 0.027 | 0.735 | 0.008 | 0.439 | 0.003 | 16.68 / 18.46 / 29.67 | 2 / 6 | 32.8 |
+| Out · Nearest Sharpen | 0.089 | 0.032 | 0.699 | 0.045 | 0.439 | 0.005 | 16.66 / 17.75 / 31.67 | 2 / 8 | 43.3 |
+| Out · Nearest Scale3x | 0.082 | 0.023 | 0.631 | 0.102 | 0.432 | 0.004 | 16.66 / 17.78 / 32.66 | 2 / 8 | 77.6 |
+| In · Nearest Off | 0.066 | 0.002 | 2.506 | 0.007 | 0.562 | 0.000 | 16.66 / 17.74 / 25.28 | 23 / 0 | 8.4 |
+| In · Linear Off | 0.064 | 0.176 | 2.471 | 0.007 | 0.441 | 0.025 | 16.66 / 17.68 / 31.66 | 23 / 66 | 39.4 |
+| In · Nearest Sharpen | 0.064 | 0.152 | 2.366 | 0.231 | 0.377 | 0.026 | 16.67 / 17.71 / 31.93 | 23 / 88 | 49.9 |
+| In · Nearest Scale3x | 0.053 | 0.153 | 2.461 | 0.636 | 0.333 | 0.027 | 16.67 / 17.66 / 36.29 | 23 / 88 | 84.2 |
+
+The outward hold occurs with Nearest and effects off despite faster
+rendering and zero target allocations. Optional filtering amplifies the
+allocation and submission costs once wider coverage becomes drawable.
