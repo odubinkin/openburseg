@@ -1,10 +1,11 @@
 ---
 id: "202612171218-V3HMCG"
 title: "Merge graphics refactoring and set OpenBurseg 0.2.9"
-status: "DOING"
+result_summary: "Merge graphics refactoring into main with OpenBurseg 0.2.9"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -41,11 +42,16 @@ quality_review:
     - "794 tests, matching Cargo metadata, macOS and WASM release binaries, and ROM-free source provenance"
   findings:
     - "Only the version files and merge-task records differ from the feature parent. Tests, offline release builds and source provenance passed."
-commit: null
+commit:
+  hash: "db4973c2c75d5c2046206ae6f59ca9dd91e72773"
+  message: "✨ V3HMCG code: merge graphics refactoring for OpenBurseg 0.2.9"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Merged graphics-refactoring into local main and set OpenBurseg to 0.2.9. Ancestry, Cargo metadata, graphical tests, offline release builds, and provenance passed."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified merge ancestry, both version declarations, 794 tests, macOS and WASM release binaries, and source provenance."
+  -
+    type: "status"
+    at: "2026-12-17T12:22:07.452Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Merged graphics-refactoring into local main and set OpenBurseg to 0.2.9. Ancestry, Cargo metadata, graphical tests, offline release builds, and provenance passed."
 doc_version: 3
-doc_updated_at: "2026-12-17T12:21:56.000Z"
+doc_updated_at: "2026-12-17T12:22:07.453Z"
 doc_updated_by: "CODER"
 description: "Integrate graphics-refactoring into the local main branch, set the OpenBurseg application version to 0.2.9 in the manifest and lockfile, and verify the merged result offline."
 sections:
