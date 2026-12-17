@@ -70,6 +70,9 @@ pub(super) fn battlefield_cursor_visible(assets: &GameAssets, frames: &MissionFr
 
 impl Host {
     /// Resolve the gameplay cursor hotspot in the Extended view.
+    /// - `view` The sampled window pointer and picture bounds.
+    /// - `project` The projection used to draw the current battlefield.
+    ///
     /// Returns `None` when the HUD should leave room for the window pointer.
     pub(super) fn extended_cursor(&self, view: FrameView, project: View) -> Option<Vec2> {
         let frame = self.sprite_frames.published();
@@ -96,7 +99,11 @@ impl Host {
 }
 
 impl FrameView {
-    /// Map the mouse to a world target when it is inside the published radar.
+    /// Resolve a pointer hit on the published radar.
+    /// - `project` The layout used to place the radar in the window.
+    /// - `frame` The battlefield snapshot that determines radar visibility.
+    ///
+    /// Returns the world pixel represented by the radar hit, if any.
     pub(super) fn radar_target(
         self,
         project: View,
