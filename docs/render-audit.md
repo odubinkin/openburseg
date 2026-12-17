@@ -558,3 +558,89 @@ Shipping uses the exact drawable-sized cache for Nearest, where the output
 grid stays fixed across ordinary zoom. The larger reuse experiment remains
 in the audit pending comparable gains on a production workload that needs
 changing Linear output extents.
+
+
+### Refactoring 05 qualification and rollback
+
+The qualification uses implementation revision `63a632c7fbc8` and the locked
+dependencies. The audit binaries are release builds with
+`graphical,test-support`. The desktop build is aarch64 on Apple M1 with
+OpenGL 4.1 Metal 91.7. The WASM build targets `wasm32-unknown-unknown`;
+Chromium 160.0.8195.19 runs it headlessly through ANGLE Vulkan SwiftShader.
+Chromium reports an 8192-pixel device texture limit. The renderer caps
+owned texture dimensions at 4096 pixels and backing at 128 MiB. Browser
+frame intervals measure emulated graphics and browser frame scheduling.
+GPU timestamps, physical browser GPUs and other browser engines are
+outside this run.
+
+The desktop hardware check is available from the repository root.
+
+```sh
+cargo run --locked --release --features graphical,test-support --example render_audit -- --wheel-device
+```
+
+The physical wheel on the Apple M1 desktop registered both directions in
+the authored mission. The completed run sampled 57 outward and 52 inward
+events. Outward motion first appeared one refresh after input (17 ms).
+Inward motion first appeared on the input refresh. It skipped zero usable
+publications in either direction. The largest observed steps were eight
+points outward and four inward. Intervals between physical inputs and time
+at a zoom endpoint vary with the gesture.
+
+The headless Chromium audit dispatches wheel events on the canvas and
+checks the same accumulator and publication selection. Deterministic
+60 Hz and 120 Hz schedules with 50 Hz observations remain part of the
+ordinary audit. The window matrix exercises both regions across seven
+point sizes and both drawable densities, including fractional zoom,
+50%, 100%, 115% and 150% UI scales, and both radar corners. The matrix
+checked 25,617 unambiguous samples and 5,239 boundary samples outside
+timed runs.
+
+The ordinary audit also follows the pause controller's Graphics menu to
+the battlefield. All four Pixel Filter choices change the generated
+battlefield at the desktop default window size. The pause menu now marks
+the Extended effects as applying after resume. Fixed screens keep the
+legacy Effect selection while the Extended pair survives mode switches
+and desktop preference reload. The final picture audit checked 282
+compositions, including the placement footprint in the world pass and
+the free cursor after the display effect. Nearest presentation uses a
+high-precision shader that snaps to the selected texel center. This
+keeps the browser fallback aligned with the independent filter grid.
+
+Recovery tests exercise shader, allocation, texture-limit and context
+failures while the scene is zooming and partially faded. A failed optional
+HUD or display stage retains its preference and uses a warning reachable
+in Graphics. The recovery audit compares Software Classic with the same
+pinned publication and palette step after releasing the native targets.
+The workload audit measures GPU submissions and transfers with readback
+outside the timed runs. Provenance checks use the repository's public
+source policy. These runs use generated fixtures and no local packs.
+
+The final qualification repeated the Scale3x comparisons with the same
+36-refresh input at 960 × 672. The table uses the medians of three warmed
+runs. Each cell shows capped output followed by the drawable cache.
+
+| Device and workload | CPU prep / layers / filter / submit ms | Frame p50 / p95 / p99 ms | Target allocations | Peak MiB |
+| --- | --- | --- | ---: | ---: |
+| Apple M1 · Outward | 0.055 / 2.388 / 0.618 / 0.287 → 0.052 / 2.148 / 0.136 / 0.307 | 16.67 / 18.87 / 28.97 → 16.66 / 17.68 / 21.43 | 72 → 56 | 84.3 → 42.0 |
+| Apple M1 · Inward | 0.051 / 2.422 / 0.633 / 0.374 → 0.056 / 2.531 / 0.138 / 0.359 | 16.66 / 17.76 / 38.10 → 16.66 / 17.70 / 29.98 | 88 → 68 | 84.3 → 42.0 |
+| Apple M1 · Fit idle | 0.002 / 0.003 / 0.009 / 0.481 → 0.003 / 0.003 / 0.010 / 0.478 | 16.65 / 17.69 / 17.80 → 16.66 / 17.68 / 17.79 | 0 → 0 | 77.5 → 35.2 |
+| Chromium SwiftShader · Outward | 0.083 / 2.722 / 0.000 / 0.056 → 0.083 / 2.444 / 0.000 / 0.056 | 23.00 / 275.00 / 307.00 → 21.00 / 95.00 / 125.00 | 72 → 56 | 84.3 → 42.0 |
+| Chromium SwiftShader · Inward | 0.056 / 3.361 / 0.000 / 0.056 → 0.028 / 2.833 / 0.000 / 0.056 | 35.00 / 344.00 / 365.00 → 38.00 / 88.00 / 125.00 | 88 → 68 | 84.3 → 42.0 |
+| Chromium SwiftShader · Fit idle | 0.000 / 0.000 / 0.028 / 0.083 → 0.000 / 0.000 / 0.000 / 0.083 | 19.00 / 21.00 / 23.00 → 17.00 / 21.00 / 21.00 | 0 → 0 | 77.5 → 35.2 |
+
+The Scale3x profiles compiled zero shaders and uploaded zero textures in
+all measured runs. The outward sweeps submitted 18 world color resolves,
+288,320 terrain quads, 33 sprite quads and 72 HUD group draws per run.
+The drawable cache reduced filtered pixels from 64.88 million to 11.61
+million on that sweep. At fit, both cached paths needed zero new world
+filter passes after warm-up. Chromium measures elapsed time at millisecond
+resolution, which can round an individual CPU phase to zero.
+
+The wheel decision is independent of the filters and is isolated in the
+implementation commit `b8c35b0`. The fixture in
+`examples/render_audit/zoom.rs` can exercise either decision. The bounded
+world pass is retained through `Chain::apply_world`, and failure of the
+drawable optimization falls back to it. The HUD allocation test exercises
+the direct indexed overlays through the optional group bypass. The two
+graphics preferences remain independent of those choices.
