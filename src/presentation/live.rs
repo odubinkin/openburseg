@@ -304,8 +304,10 @@ pub fn production_panel_frame_observed(
 #[cfg(test)]
 mod product_palette_tests;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 mod placement_tests;
+#[cfg(feature = "test-support")]
+pub use placement_tests::placement_observations;
 
 #[cfg(test)]
 mod economy_animation_tests;

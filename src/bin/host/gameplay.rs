@@ -56,7 +56,7 @@ impl Host {
                         .iter()
                         .any(|item| item.id == DescriptorId::Ui(UiRole::Radar));
                     let point = (p.x.into(), p.y.into());
-                    let radar = v.hud().radar(point, visible);
+                    let radar = v.radar_world(point, visible);
                     let hit = frame.pieces().iter().any(|item| {
                         let DescriptorId::Ui(role) = item.id else {
                             return false;
@@ -82,17 +82,15 @@ impl Host {
                         radar.filter(|_| is_mouse_button_pressed(MouseButton::Left))
                     {
                         let region = self.simulation.world().map.region;
-                        let (min, step) = match region {
-                            openburseg::mission::Region::Full => (32, 32),
-                            openburseg::mission::Region::Centered => (512, 16),
-                        };
-                        self.camera.pan(
-                            region,
-                            min + x * step - self.camera.x - 160,
-                            min + y * step - self.camera.y - 112,
-                        );
+                        self.camera
+                            .pan(region, x - self.camera.x - 160, y - self.camera.y - 112);
                     }
                 }
+                let cell = sample
+                    .window_mouse
+                    .filter(|_| sample.mouse_inside)
+                    .and_then(|p| self.renderer.view?.cell((p.x.into(), p.y.into())));
+                self.sprite_frames.request_pointer(cell);
             }
             sample
         };
@@ -413,11 +411,10 @@ impl Host {
                 &self.control,
             );
             #[cfg(not(test))]
-            let input = match (self.renderer.view, view.window_mouse) {
-                (Some(projection), Some(point)) if left_click => projection
-                    .cell((point.x.into(), point.y.into()))
-                    .map(Input::A),
-                _ => input,
+            let input = if self.renderer.view.is_some() && left_click {
+                self.sprite_frames.pointer_cell().map(Input::A)
+            } else {
+                input
             };
             // Keep the sampled cell stable until a logical
             // observation can consume the edge. No actor or HUD
@@ -521,8 +518,23 @@ impl Host {
                             pan,
                             actions & 0xf0,
                         );
+                        let action = observation.action;
+                        // Absolute confirmation must latch the same target as a click.
+                        #[cfg(not(test))]
+                        let (action, mouse_input) = if action == Some(Button::A)
+                            && self.renderer.view.is_some()
+                            && !self.navigation.relative()
+                        {
+                            (
+                                None,
+                                mouse_input
+                                    .or_else(|| self.sprite_frames.pointer_cell().map(Input::A)),
+                            )
+                        } else {
+                            (action, mouse_input)
+                        };
                         self.navigation.observe_gameplay_input(
-                            observation.action,
+                            action,
                             mouse_input,
                             self.camera,
                             &self.assets,
@@ -852,6 +864,7 @@ impl Host {
             if !switch_ready {
                 let projection = self.renderer.view;
                 if let Some(color) = self.renderer.native(&self.assets, &self.sprite_frames) {
+                    let mut pointer_drawn = true;
                     if let Some(project) = projection {
                         clear_background(BLACK);
                         draw_texture_ex(
@@ -874,8 +887,10 @@ impl Host {
                             .ready_placement(self.simulation.world())
                             .is_some()
                         {
-                            view.window_mouse
-                                .and_then(|p| project.cell((p.x.into(), p.y.into())))
+                            self.sprite_frames
+                                .published()
+                                .and_then(|frame| frame.placement)
+                                .filter(|_| view.mouse_inside)
                                 .map(|cell| {
                                     let (x, y) =
                                         project.project((cell.x as f64 * 32., cell.y as f64 * 32.));
@@ -884,6 +899,7 @@ impl Host {
                         } else {
                             view.window_mouse
                         };
+                        pointer_drawn = cursor.is_some();
                         self.renderer.overlay(cursor);
                     } else {
                         draw_live(&color, left, top, scale);
@@ -892,7 +908,8 @@ impl Host {
                     self.last_palette = self.assets.battlefield.atlas.palette;
                     self.panel_palette_pending = false;
                     self.gameplay_texture = GameplayTexture::Battlefield;
-                    let game_cursor = battlefield_cursor_visible(&self.assets, &self.sprite_frames);
+                    let game_cursor = pointer_drawn
+                        && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
                     view.finish_frame(game_cursor).await;
                     return FrameFlow::Next;
                 }

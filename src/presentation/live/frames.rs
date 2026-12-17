@@ -76,6 +76,8 @@ pub struct SpriteFrameSnapshot {
     pub tick: u32,
     /// The battlefield camera used for coordinate projection.
     pub camera: Camera,
+    /// Absolute pointer cell that supplied the placement score, when extended.
+    pub placement: Option<Cell>,
     /// The pieces stored for this sprite frame snapshot.
     pieces: Vec<FramePiece>,
     /// The cursor banks associated with this sprite frame snapshot, when present.
@@ -218,6 +220,10 @@ impl BattlefieldPaint {
 pub struct MissionFrames {
     /// Optional extra capture, never used for logical camera decisions.
     expanded:Option<super::view::Capture>,
+    /// Mouse hit after filtering the HUD, independent of logical navigation.
+    pointer_cell: Option<Cell>,
+    /// World anchor sampled together with the last placement request.
+    placement: Option<Cell>,
     /// The history stored for this mission frames.
     history: SpriteTimeline,
     /// The prepared associated with this mission frames, when present.
@@ -249,6 +255,20 @@ impl MissionFrames {
     /// - `view` Optional extended projection.
     pub fn request_view(&mut self,view:Option<super::view::View>){
         self.expanded=view.map(|v|v.capture());
+        self.pointer_cell = None;
+        if view.is_none() { self.placement = None; }
+    }
+
+    /// Sample the same world cell used by pointer commands.
+    ///
+    /// - `cell` Absolute Extended hit, absent for HUD and margin positions.
+    pub fn request_pointer(&mut self, cell: Option<Cell>) {
+        self.pointer_cell = cell.filter(|_| self.expanded.is_some());
+    }
+
+    /// Returns the Extended target for both pointer clicks and absolute confirmation.
+    pub fn pointer_cell(&self) -> Option<Cell> {
+        self.pointer_cell
     }
 
     /// Obtain the history for the mission frames.
@@ -318,8 +338,10 @@ impl MissionFrames {
         if self.placement_return {
             return;
         }
+        let pointer = self.pointer_cell.filter(|_| !navigation.relative());
         let request = CursorRequest::for_world(assets, world, control, camera,
-            navigation.point(), navigation.relative_grid());
+            navigation.point(), navigation.relative_grid().or(pointer));
+        self.placement = pointer.filter(|_| request.grid_limit.is_some());
         // The only stock nonzero offset is consumed synchronously by
         // finish_placement before this neutral/selected hover.
         debug_assert_eq!(self.cursor_state.pending_offset(), (0, 0));
@@ -393,6 +415,7 @@ impl MissionFrames {
             .expect("ordinary cursor consumes queued offset");
         navigation.finish_placement_with_offset(offset);
         self.cursor_request = Some(request);
+        self.placement = None;
         self.placement_return = true;
     }
 
@@ -788,6 +811,11 @@ impl MissionFrames {
         let radar_anchor = if ceremony.is_some() { None } else {
             self.radar_anchor.unwrap_or(next_radar)
         };
+        let placement = self.placement.filter(|_| relative_grid.is_none() && ceremony.is_none());
+        let cursor = placement.map_or(cursor, |c| {
+            (i32::from(c.x) * 32 - camera.x, i32::from(c.y) * 32 - camera.y)
+        });
+        let relative_grid = relative_grid.or(placement);
         let mut descriptors = mission_descriptors(
             assets, world, camera, control, cursor, credits, ceremony, relative_grid, true,
             self.history.hud_history(), Some(radar_anchor),
@@ -827,7 +855,7 @@ impl MissionFrames {
         let shared_sprite_images = world.map.shared_sprite_images();
         self.history.commit_order(tick, pass, order);
         self.prepared = Some(Arc::new(SpriteFrameSnapshot {
-            tick, camera, pieces, cursor_banks: self.cursor_request.map(|_| self.cursor_state.banks()),
+            tick, camera, placement, pieces, cursor_banks: self.cursor_request.map(|_| self.cursor_state.banks()),
             frigate_variant, shared_sprite_images,
         }));
         // 5518 runs after the ordinary/grid projection. Its result is
@@ -926,6 +954,7 @@ impl MissionFrames {
             sprites: Arc::new(SpriteFrameSnapshot {
                 tick,
                 camera,
+                placement: None,
                 pieces: Vec::new(),
                 cursor_banks: None,
                 frigate_variant: None,

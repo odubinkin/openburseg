@@ -122,6 +122,7 @@ async fn main() {
         return;
     }
     sampling();
+    placement_audit();
     effects::run();
     let start = get_time();
     let assets = openburseg::authored_host_assets();
@@ -446,6 +447,39 @@ fn sampling() {
             "occlusion column {x}"
         );
     }
+    // Odd extents put samples directly on shared edges at fractional zoom.
+    // A transparent gutter would expose the lower layer on those samples.
+    let mut masked = Surface::new((97, 81)).unwrap();
+    let cover: Vec<_> = (0..4)
+        .map(|flip| {
+            atlas
+                .region(Tile {
+                    attributes: TileRef(high | (flip << 11)),
+                    pixels: &solid(5),
+                })
+                .unwrap()
+        })
+        .collect();
+    for zoom in [1.25, 1.5, 1.75, 2.25, 2.5, 3.25, 3.75] {
+        masked.project(Vec2::ZERO, vec2(97., 81.) / zoom);
+        masked.pass(Some(&index), || {
+            for y in -6..6 {
+                for x in -6..6 {
+                    let at = (x * 8, y * 8);
+                    atlas.draw(&ground, at, true);
+                    atlas.draw(&cover[((x & 1) + 2 * (y & 1)) as usize], at, false);
+                }
+            }
+        });
+        let image = masked.target.texture.get_texture_data();
+        let leaks = image
+            .bytes
+            .chunks_exact(4)
+            .filter(|p| *p != [5, 255, 255, 255])
+            .count();
+        assert_eq!(leaks, 0, "shroud seam at zoom {zoom}");
+    }
+    info!("audit fractional shroud passed");
     info!("audit indexed sampling passed");
 }
 
@@ -640,6 +674,20 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
         assert_eq!(gpu.render(assets, &scene).unwrap(), 0);
     }
     let hud = device::Surface::new(view.extent()).unwrap();
+    // Exact integral edges give two independently predictable outlines.
+    for zoom in [2., 4.] {
+        let radar = projection((1920., 1024.), zoom);
+        hud.pass(None, || battle::draw_radar_rect(radar));
+        let rgba = hud.target.texture.get_texture_data();
+        let width = (120. / zoom) as usize;
+        let height = (64. / zoom) as usize;
+        let white = rgba
+            .bytes
+            .chunks_exact(4)
+            .filter(|p| *p == [255; 4])
+            .count();
+        assert_eq!(white, width * height - (width - 4) * (height - 4));
+    }
     hud.pass(None, || gpu.overlay(Some(vec2(500., 400.))));
     let first = hud.target.texture.get_texture_data();
     assert!(
@@ -654,4 +702,33 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
     assert!(first.bytes != hud.target.texture.get_texture_data().bytes);
     assert!(image.bytes == gpu.color.target.texture.get_texture_data().bytes);
     info!("audit Extended overlap, HUD independence and resize passed");
+}
+
+/// Check the rendered footprint in isolation from HUD glyphs and terrain.
+fn placement_audit() {
+    let output = device::Surface::new((160, 160)).unwrap();
+    let mut last: Option<(bool, Vec<u8>)> = None;
+    let mut count = 0;
+    let mut gpu = None;
+    openburseg::presentation::live::placement_observations(|assets, frames, view, valid| {
+        let device = gpu.get_or_insert_with(|| battle::Battle::new(assets).unwrap());
+        device.configure(Some(view)).unwrap();
+        device.render(assets, &frames.scene(0).unwrap()).unwrap();
+        output.pass(None, || device.overlay(Some(vec2(8., 8.))));
+        let image = output.target.texture.get_texture_data();
+        assert!(
+            image.bytes.chunks_exact(4).any(|p| p[3] != 0),
+            "missing preview {count}"
+        );
+        if let Some((previous, pixels)) = last.take() {
+            assert_eq!(previous == valid, image.bytes == pixels, "preview {count}");
+        }
+        last = Some((valid, image.bytes));
+        count += 1;
+        if count % 4 == 0 {
+            last = None;
+        }
+    });
+    assert_eq!(count, 16);
+    info!("audit placement comparisons={}", count);
 }

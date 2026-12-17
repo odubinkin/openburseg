@@ -81,6 +81,13 @@ impl Battle {
             self.color = Surface::new(size)?;
             self.size = size;
         }
+        if let (Some(mut previous), Some(next)) = (self.view, view) {
+            previous.ui = next.ui;
+            if previous == next {
+                self.view = view;
+                return Ok(());
+            }
+        }
         self.land.invalidate();
         self.last = None;
         self.view = view;
@@ -97,6 +104,9 @@ impl Battle {
         self.pieces.clear();
         self.hud.clear();
         for (i, item) in scene.sprites().pieces().iter().enumerate().rev() {
+            if self.view.is_some() && item.id == DescriptorId::Ui(UiRole::RadarCursor) {
+                continue;
+            }
             let p = item.piece;
             let start = self.pieces.len();
             let ui_start = self.hud.len();
@@ -150,22 +160,27 @@ impl Battle {
         };
         self.atlas.bind_palette(&self.hud_shader);
         gl_use_material(&self.hud_shader);
+        let mut radar = false;
         for (role, region, at) in &self.hud {
-            let (point, scale) = if *role == UiRole::Cursor {
-                let Some(point) = cursor else {
-                    continue;
-                };
-                (
-                    point + vec2(at.0 as f32, at.1 as f32) * view.scale as f32,
-                    view.scale,
-                )
-            } else {
+            if *role != UiRole::Cursor {
+                radar |= *role == UiRole::Radar;
                 let p = view.hud().place(*role, *at);
-                (vec2(p.0 as f32, p.1 as f32), view.ui)
-            };
-            self.atlas.scaled(region, point, scale as f32, false);
+                self.atlas
+                    .scaled(region, vec2(p.0 as f32, p.1 as f32), view.ui as f32, false);
+            }
         }
         gl_use_default_material();
+        if radar {
+            draw_radar_rect(view);
+        }
+        if let Some(cursor) = cursor {
+            gl_use_material(&self.hud_shader);
+            for (_, region, at) in self.hud.iter().filter(|(role, ..)| *role == UiRole::Cursor) {
+                let point = cursor + vec2(at.0 as f32, at.1 as f32) * view.scale as f32;
+                self.atlas.scaled(region, point, view.scale as f32, false);
+            }
+            gl_use_default_material();
+        }
     }
 
     /// Composite the highest-ranked opaque sprite before terrain occlusion.
@@ -217,4 +232,19 @@ impl Battle {
         self.last = Some(scene.clone());
         Ok(draws + 1)
     }
+}
+
+/// Outline the displayed world after drawing the radar and before the pointer.
+///
+/// - `view` Displayed projection and independent HUD scale.
+pub fn draw_radar_rect(view: View) {
+    let ((x, y), (w, h)) = view.radar_rect();
+    let (x, y, w, h) = (x as f32, y as f32, w as f32, h as f32);
+    let line = (view.ui.max(1. / view.dpi) as f32)
+        .min(w * 0.5)
+        .min(h * 0.5);
+    draw_rectangle(x, y, w, line, WHITE);
+    draw_rectangle(x, y + h - line, w, line, WHITE);
+    draw_rectangle(x, y, line, h, WHITE);
+    draw_rectangle(x + w - line, y, line, h, WHITE);
 }

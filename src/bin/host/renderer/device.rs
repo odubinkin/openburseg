@@ -313,12 +313,22 @@ impl Atlas {
             attributes,
         };
         let rect = region.rect();
-        let mut image = Image::gen_image_color(8, 8, BLACK);
-        for (pixel, byte) in image.bytes.chunks_exact_mut(8).zip(tile.pixels) {
-            pixel[0] = byte >> 4;
-            pixel[4] = byte & 15;
+        // At fractional scales a raster sample can land exactly on a tile
+        // boundary. Extend the nearest ink through the gutter on all sides.
+        let mut image = Image::gen_image_color(PITCH as u16, PITCH as u16, BLACK);
+        for (i, pixel) in image.bytes.chunks_exact_mut(4).enumerate() {
+            let x = (i % PITCH).clamp(1, 8) - 1;
+            let y = (i / PITCH).clamp(1, 8) - 1;
+            let byte = tile.pixels[y * 4 + x / 2];
+            pixel[0] = if x % 2 == 0 { byte >> 4 } else { byte & 15 };
         }
-        self.pages[page].update_part(&image, rect.x as i32, rect.y as i32, 8, 8);
+        self.pages[page].update_part(
+            &image,
+            rect.x as i32 - 1,
+            rect.y as i32 - 1,
+            PITCH as i32,
+            PITCH as i32,
+        );
         self.transfers.bytes += image.bytes.len();
         self.transfers.updates += 1;
         self.slots.insert(*tile.pixels, region.slot.clone());

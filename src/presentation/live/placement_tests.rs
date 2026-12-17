@@ -1,3 +1,4 @@
+//! Authored construction previews shared by headless tests and the device audit.
 use super::{
     camera::{screen_cursor, Camera, ScrollPolicy},
     descriptors::cursor_descriptors,
@@ -14,6 +15,15 @@ use crate::{
 /// changes cannot hide a missing or transparent footprint.
 #[test]
 fn native_gameplay_chain_placement_cursor_pixels() {
+    placement_observations(|_, _, _, _| {});
+}
+
+/// Publish authored valid and invalid construction previews for both device audits.
+///
+/// - `visit` Inspect each publication twice per site, with different logical pointer positions.
+pub fn placement_observations(
+    mut visit: impl FnMut(&GameAssets, &MissionFrames, view::View, bool),
+) {
     let mut assets = crate::test_fixtures::assets();
     let outline = |tile| {
         let mut frame = crate::test_fixtures::sprite_frame(tile);
@@ -110,6 +120,35 @@ fn native_gameplay_chain_placement_cursor_pixels() {
                 .flat_map(|y| (17..43).map(move |x| Cell { x, y }))
                 .find(|&c| w.placement(&assets, h, kind, c).valid == valid)
                 .unwrap();
+            // Keep the hit outside the Classic camera. Moving inside this cell
+            // must not sample another footprint via the logical cursor.
+            let origin = Camera {
+                x: i32::from(site.x) * 32 + 64,
+                y: i32::from(site.y) * 32 + 64,
+            };
+            let view = view::View::new(
+                (1920., 1080.), 1., origin, w.map.region, view::Mode::Extended(2.), false, 2.,
+            ).unwrap();
+            for (delta, point) in [(0.5, (37, 37)), (31.5, (69, 53))] {
+                let mut navigation = navigation::Navigation::new(point);
+                navigation.mouse(Some(point), false);
+                let hit = view.cell(view.project((
+                    f64::from(site.x) * 32. + delta,
+                    f64::from(site.y) * 32. + delta,
+                )));
+                assert_eq!(hit, Some(site));
+                let mut frames = frames::MissionFrames::default();
+                frames.request_view(Some(view));
+                frames.request_pointer(hit);
+                assert_eq!(frames.pointer_cell(), Some(site));
+                frames.seed_battlefield(&assets, &w, origin, &control, &navigation, 0, 1);
+                let expected = cursor::CursorRequest::for_world(
+                    &assets, &w, &control, origin, point, Some(site),
+                );
+                assert_eq!(frames.cursor_state().geometry()[0], expected.primary);
+                assert_eq!(frames.published().unwrap().placement, Some(site));
+                visit(&assets, &frames, view, valid);
+            }
             let camera = Camera {
                 x: i32::from(site.x) * 32 - 25,
                 y: i32::from(site.y) * 32 - 25,

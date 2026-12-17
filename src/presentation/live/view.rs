@@ -47,6 +47,8 @@ impl View {
 /// One immutable projection shared by drawing, pointer inversion and clipping.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
+    /// Map represented by the 64 by 64 radar image.
+    pub region: Region,
     /// Top-left content edge in window points.
     pub offset: Pair,
     /// Projected map area in window points, excluding margins.
@@ -84,6 +86,7 @@ impl View {
         } / dpi;
         let size = (WIDTH as f64 * scale, HEIGHT as f64 * scale);
         Some(Self {
+            region: Region::Full,
             offset: ((window.0 - size.0) * 0.5, (window.1 - size.1) * 0.5),
             size,
             origin: (0., 0.),
@@ -114,6 +117,7 @@ impl View {
         ui: f64,
     ) -> Option<Self> {
         let mut classic = Self::classic(window, dpi, integer)?;
+        classic.region = region;
         classic.origin = (camera.x as f64, camera.y as f64);
         let Mode::Extended(zoom) = mode else {
             return Some(classic);
@@ -131,7 +135,7 @@ impl View {
             let size = points.min((end - start) * scale);
             let edge = (center - size / scale * 0.5).clamp(start, (end - size / scale).max(start));
             let origin = if integer {
-                (edge * zoom).round() / zoom
+                ((edge * zoom).round() / zoom).clamp(start, (end - size / scale).max(start))
             } else {
                 edge
             };
@@ -140,6 +144,7 @@ impl View {
         let x = axis(window.0, classic.origin.0 + WIDTH as f64 / 2.);
         let y = axis(window.1, classic.origin.1 + HEIGHT as f64 / 2.);
         Some(Self {
+            region,
             offset: (x.0, y.0),
             size: (x.1, y.1),
             origin: (x.2, y.2),
@@ -149,6 +154,38 @@ impl View {
                 .min(window.0 / WIDTH as f64)
                 .min(window.1 / HEIGHT as f64),
         })
+    }
+
+    /// Returns the visible world rectangle on the radar in window points.
+    /// The same margin and stride are used by the radar row generator.
+    pub fn radar_rect(self) -> (Pair, Pair) {
+        let hud = self.hud();
+        let start = hud.place(super::projection::UiRole::Radar, (240, 144));
+        let origin = f64::from(self.region.margin()) * 32.;
+        let ratio = 64. * self.ui / (self.region.side() as f64 * 32.);
+        (
+            (
+                start.0 + (self.origin.0 - origin) * ratio,
+                start.1 + (self.origin.1 - origin) * ratio,
+            ),
+            (
+                self.size.0 / self.scale * ratio,
+                self.size.1 / self.scale * ratio,
+            ),
+        )
+    }
+
+    /// Convert a radar hit to the center of the represented world area.
+    ///
+    /// - `point` Window location before world picking.
+    /// - `visible` Whether the current publication contains the radar.
+    ///
+    /// Returns absolute world pixels, excluding hits outside the radar.
+    pub fn radar_world(self, point: Pair, visible: bool) -> Option<(i32, i32)> {
+        let (x, y) = self.hud().radar(point, visible)?;
+        let start = i32::from(self.region.margin()) * 32;
+        let step = self.region.side() as i32 * 32 / 64;
+        Some((start + x * step + step / 2, start + y * step + step / 2))
     }
 
     /// Project a world anchor into window points.
@@ -361,5 +398,54 @@ fn radar_corners_and_ui_independence() {
         }
         assert_eq!(hud.radar((start.0 + 64. * scale, start.1), true), None);
         assert_eq!(make(3., scale).capture(), make(3., 1.).capture());
+    }
+}
+
+/// The radar covers the entire map texture, including unplayable border cells.
+#[test]
+fn radar_tracks_visible_world_and_inverts_dots() {
+    for region in [Region::Full, Region::Centered] {
+        let start = i32::from(region.margin()) * 32;
+        let step = region.side() as i32 / 2;
+        for zoom in [1., 1.75, 3., 6.] {
+            for x in [32, 864, 1696] {
+                let view = View::new(
+                    (1280., 720.),
+                    1.5,
+                    Camera { x, y: x },
+                    region,
+                    Mode::Extended(zoom),
+                    true,
+                    3.,
+                )
+                .unwrap();
+                let base = view
+                    .hud()
+                    .place(super::projection::UiRole::Radar, (240, 144));
+                let ((left, top), (width, height)) = view.radar_rect();
+                let span = if region == Region::Full { 1984. } else { 1024. };
+                let ratio = 2. / f64::from(step);
+                assert!((width - (1920. / zoom).min(span) * ratio).abs() < 1e-8);
+                assert!((height - (1080. / zoom).min(span) * ratio).abs() < 1e-8);
+                assert!(left >= base.0 && left + width <= base.0 + 128. + 1e-8);
+                assert!(top >= base.1 && top + height <= base.1 + 128. + 1e-8);
+                assert_eq!(view.radar_world(base, false), None);
+                assert_eq!(
+                    view.radar_world(base, true),
+                    Some((start + step / 2, start + step / 2))
+                );
+                let center = (left + width / 2., top + height / 2.);
+                let (cx, cy) = view.radar_world(center, true).unwrap();
+                for (actual, edge, size) in [
+                    (cx, view.origin.0, view.size.0),
+                    (cy, view.origin.1, view.size.1),
+                ] {
+                    assert!(
+                        (f64::from(actual) - edge - size / view.scale / 2.).abs()
+                            <= f64::from(step) / 2. + 1e-8
+                    );
+                }
+            }
+        }
     }
 }

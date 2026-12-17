@@ -62,7 +62,7 @@ All interactive builds start in Macroquad Classic by default. The device path re
 tile and sprite list across fades. The audit compares screen publications
 for the field, production, settings, house choice, logo, title, tutorial,
 briefing, statistics, banners and finale. It steps both fade directions
-on the field, production, settings and logo. Readback is test-only.
+for every sampled picture, including each Graphics option. Readback is test-only.
 
 ## Extended coverage
 
@@ -80,8 +80,9 @@ Exit Game using the usual cursor or pointer. Use Up and Down to focus a row, Lef
 it, Enter to select, and Escape to return. Changes last for the session.
 View switches between Classic and Extended. Both use Macroquad.
 World zoom and HUD size are independent in Extended.
-Radar clicks move the logical camera, and visible status pieces consume hits
-before the world. Reset restores Classic with the original fit.
+The white radar outline tracks the clipped world view. Radar clicks center
+the logical camera on the chosen dot within the existing pan limits. Visible
+status pieces consume hits before the world. Reset restores Classic with the original fit.
 
 ## Output sampling
 
@@ -102,23 +103,35 @@ against synthetic byte results, including repeated colors and edges.
 Extents above 4096 per side or failed shaders bypass the effect and restore
 nearest sampling. Select Off to avoid the additional target.
 
+## Refactoring 03 review
+
+| Blocks | Review and regression evidence |
+| --- | --- |
+| 01–02 | The replay checks semantic state and audio. The device comparison pins one publication, checks its camera pair and tests idle reuse. |
+| 03–05 | Atlas uploads now extend edge texels through the existing gutter. Seven fractional scales cover flipped opaque tiles over contrasting ground on a 97 × 81 target. Independent comparisons cover terrain color, priority, sprite occlusion and complete Classic output. |
+| 06–07 | Both map sizes use the same projection for world clicks and construction scores. The publication retains the cell with its geometry. Four synthetic building types cover legal and illegal sites outside Classic at two pointer positions each. |
+| 08 | The HUD uses the displayed extent for the radar rectangle and the row generator's map origin for clicks. Tests cover fractional DPI, clipped maps, hidden radar, independent UI size and device outlines at two zooms. Changing only UI size retains world targets. |
+| 09 | The previous harness applied fades to four screen families. All sampled screens now compare every fade step in both directions, including recovery from retained data. These samples do not traverse every gameplay branch. |
+| 10–11 | Synthetic kernels, unsupported effects, device fault injection, explicit software comparison, native default and the two release targets are covered below. Physical device limitations remain. |
+
 ## Qualification run
 
-The tested revision is identified by Git trees `src` at `fafd599c1bbd`
-and `examples` at `d411dec0d3c1` (compare with `git rev-parse HEAD:src HEAD:examples`).
+The tested revision is identified by Git trees `src` at `d756465e8d3a`
+and `examples` at `532232e82b4c` (compare with `git rev-parse HEAD:src HEAD:examples`).
+Only host formatting and fixture documentation changed after timing.
 The build uses locked release dependencies with graphical and test-support
 features. The desktop target is aarch64-apple-darwin. The browser target
 is wasm32-unknown-unknown on Chromium 160.0.8195.19, headless ANGLE Vulkan
 SwiftShader, texture limit 8192. The desktop GPU model was not queried.
 Both runs request vsync, use 960 × 672 windows and disable optional effects.
-The cold fixture and reference setup took 1.088 ms on desktop and 3.000 ms in
+The cold fixture and reference setup took 0.531 ms on desktop and 1.000 ms in
 the browser. These numbers exclude context creation and shader warm-up.
 
 Each target passed 124 software transfer checks, 70 terrain color and 70
-priority checks, 120 native Classic frames, 120 unchanged repeats and 85
+priority checks, 120 native Classic frames, 120 unchanged repeats and 492
 screen observations. Screen observations also tested recovery by software
 from the retained lists. The separate local desktop pass matched 120 Classic
-frames and 85 screen observations. No game image is included in the report.
+frames and 492 screen observations. No game image is included in the report.
 
 The table shows the median of three warmed runs for each metric over 120
 refreshes. Times are milliseconds. Prep includes the scheduler. Allocation
@@ -129,12 +142,12 @@ Extended HUD. The two Classic rows per platform are directly comparable.
 
 | Target | Path | Hz | Prep | Submit | p50 | p95 | p99 | Quads | Allocations |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Desktop | Software | 60.02 | 1.433 | 0.457 | 16.675 | 18.106 | 18.660 | 120 | 54814 |
-| Desktop | Native | 59.97 | 0.232 | 1.655 | 16.687 | 18.225 | 18.574 | 43178 | 55215 |
-| Desktop | Extended | 59.99 | 0.261 | 1.928 | 16.678 | 18.383 | 18.609 | 91696 | 55534 |
-| Chromium | Software | 60.00 | 0.558 | 0.050 | 17.000 | 18.000 | 19.000 | 120 | 54814 |
-| Chromium | Native | 59.17 | 0.125 | 0.125 | 17.000 | 19.000 | 25.000 | 43178 | 55215 |
-| Chromium | Extended | 59.52 | 0.192 | 0.167 | 17.000 | 20.000 | 20.000 | 91696 | 55534 |
+| Desktop | Software | 60.02 | 1.429 | 0.453 | 16.665 | 18.553 | 18.790 | 120 | 54814 |
+| Desktop | Native | 60.02 | 0.258 | 1.697 | 16.668 | 18.229 | 18.430 | 43178 | 55215 |
+| Desktop | Extended | 60.02 | 0.258 | 1.940 | 16.666 | 18.128 | 18.636 | 91696 | 55534 |
+| Chromium | Software | 60.00 | 0.600 | 0.050 | 17.000 | 18.000 | 19.000 | 120 | 54814 |
+| Chromium | Native | 59.97 | 0.142 | 0.125 | 17.000 | 18.000 | 20.000 | 43178 | 55215 |
+| Chromium | Extended | 60.00 | 0.150 | 0.225 | 17.000 | 19.000 | 19.000 | 91696 | 55534 |
 
 Software uploaded 108 frames (30,965,760 bytes) in each run. Both native
 paths reported zero warmed atlas writes and no frame uploads. The measured
@@ -151,7 +164,7 @@ Macroquad Classic is the requested default on both targets. Combining backdrop w
 first covered tile and reusing unchanged terrain reduced native Classic
 submissions from 128,646 to 43,178 quads. Desktop submission still costs
 more than the reference. Vsync hides differences and one browser Classic
-run reached 29 ms p99. No GPU timestamps or physical browser GPU measurements
+run reached 21 ms p99. No GPU timestamps or physical browser GPU measurements
 are available. Extended remains opt-in. Set `OPENBURSEG_RENDERER=software`
 at build time for the explicit reference and `OPENBURSEG_RENDERER=macroquad`
 for a native cold start. The pause menu adjusts coverage and output
