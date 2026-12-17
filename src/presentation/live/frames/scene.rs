@@ -326,20 +326,33 @@ impl BattlefieldPaint {
         scene: &Scene,
         current: bool,
     ) -> Result<Option<Raster>> {
-        if current && self.publication.as_ref().is_some_and(|old| old.same(scene)) {
+        self.paint_faded(assets, scene, current, 0)
+    }
+
+    /// Repaint the pinned observation under its published blackening step.
+    /// - `assets` Current resource generation.
+    /// - `scene` Immutable publication to recover or display.
+    /// - `current` Whether the texture still holds the last software picture.
+    /// - `steps` Completed blackening passes.
+    ///
+    /// Returns a new raster when the publication or palette requires it.
+    pub fn paint_faded(
+        &mut self, assets: &GameAssets, scene: &Scene, current: bool, steps: u8,
+    ) -> Result<Option<Raster>> {
+        if current && self.fade == steps && self.publication.as_ref().is_some_and(|old| old.same(scene)) {
             return Ok(None);
         }
-        if crate::presentation::retained::enabled() {
-            self.publication = Some(scene.clone());
-            return scene.picture(assets).map(Some);
-        }
-        let raster = scene.sprites().raster_using(
-            assets,
-            scene.terrain(),
-            &mut self.priority,
-            &mut self.occupied,
-        )?;
+        let raster = if crate::presentation::retained::enabled() {
+            scene.picture(assets)?
+        } else {
+            scene.sprites().raster_using(assets, scene.terrain(), &mut self.priority, &mut self.occupied)?
+        };
         self.publication = Some(scene.clone());
-        Ok(Some(raster))
+        self.fade = steps;
+        if steps == 0 {
+            Ok(Some(raster))
+        } else {
+            Ok(Some(crate::presentation::palette::blacken(raster, u32::from(steps))))
+        }
     }
 }

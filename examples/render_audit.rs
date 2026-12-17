@@ -7,6 +7,8 @@ mod battle;
 mod device;
 #[path = "render_audit/effects.rs"]
 mod effects;
+#[path = "render_audit/ending.rs"]
+mod ending;
 #[path = "render_audit/parity.rs"]
 mod parity;
 #[path = "../src/bin/host/renderer/filter.rs"]
@@ -140,6 +142,7 @@ async fn main() {
     terrain_audit(&assets);
     parity::run(&assets, true).await;
     extended_audit(&assets);
+    ending::run(&assets).await;
     screens::run(&assets);
     let mut scenario = Scenario::new(&assets, true);
     let mut paint = BattlefieldPaint::default();

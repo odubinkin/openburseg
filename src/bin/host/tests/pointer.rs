@@ -204,7 +204,13 @@ fn production_keeps_the_game_pointer_through_transitions_and_cached_frames() {
         .unwrap();
     let (id, origin) = (yard.id, yard.origin);
     let frozen = begin_panel_opening(&mut host, id, origin);
-    let fade = host.panel_fade.as_ref().unwrap().fade.raster();
+    let fade = &host.panel_fade.as_ref().unwrap().fade;
+    assert!(fade.raster().is_none());
+    let pinned = host.renderer.presented.as_ref().unwrap();
+    let fade = live::BattlefieldPaint::default()
+        .paint_faded(&host.assets, pinned, false, fade.blackening_steps())
+        .unwrap()
+        .unwrap();
     let while_fading = graphics::Frame {
         elapsed: 0.0,
         window: (480.0, 400.0),

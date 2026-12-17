@@ -5,7 +5,7 @@ use openburseg::world::{
     control::{panel_kind, PanelKind},
     World,
 };
-use pointer::battlefield_cursor_visible;
+use renderer::BattlefieldSource;
 
 /// Phase governed by the palette fade and the panel's asset waits.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -145,34 +145,6 @@ impl Host {
         ) {}
     }
 
-    /// Preserve the world projection on both sides of the fixed-size panel.
-    ///
-    /// - `view` Window fit used by the panel and Classic fallback.
-    /// - `raster` Retained fallback picture with the published palette step.
-    /// - `battlefield` Whether this observation still shows the world.
-    /// - `updated` Whether a display interrupt has replaced the visible scene.
-    pub(super) fn present_transition(
-        &mut self,
-        view: FrameView,
-        raster: &Raster,
-        battlefield: bool,
-        updated: bool,
-    ) {
-        #[cfg(not(test))]
-        if battlefield
-            && self.renderer.transition(
-                &self.assets,
-                updated.then_some(&self.sprite_frames),
-                raster.fade,
-            )
-        {
-            return;
-        }
-        #[cfg(test)]
-        let _ = (battlefield, updated);
-        present_live(&self.texture, raster, view.left, view.top, view.scale);
-    }
-
     /// Advance panel fades and battlefield loading before gameplay input.
     ///
     /// - `frame_time` Wall-clock seconds reported by the graphical host.
@@ -196,6 +168,7 @@ impl Host {
             let entering =
                 matches!(phase, PanelFadePhase::Opening { .. }) && self.control.panel.is_some();
             let revealing = *phase == PanelFadePhase::Revealing;
+            let battlefield = revealing || matches!(phase, PanelFadePhase::Opening { .. });
             while self.fade_clock.take_tick() {
                 if entering && fade.finished() {
                     if self
@@ -244,39 +217,31 @@ impl Host {
                     break;
                 }
             }
-            if outgoing_updated && !finished {
-                match self.sprite_frames.raster(&self.assets) {
-                    Ok(raster) => fade.replace_frame(raster),
-                    Err(e) => {
-                        eprintln!("OpenBurseg outgoing panel fade: {e}");
-                        return Err(FrameFlow::Stop);
-                    }
-                }
-            }
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
             if !finished {
-                let raster = if revealing {
-                    match self.sprite_frames.raster(&self.assets) {
-                        Ok(raster) => raster,
+                let game_cursor = if battlefield {
+                    let source = if revealing || outgoing_updated {
+                        BattlefieldSource::Published
+                    } else {
+                        BattlefieldSource::Retained
+                    };
+                    let steps = fade.blackening_steps();
+                    match self.present_battlefield(view, source, steps, false) {
+                        Ok(cursor) => cursor,
                         Err(e) => {
-                            eprintln!("OpenBurseg reveal: {e}");
+                            eprintln!("OpenBurseg panel transition: {e}");
                             return Err(FrameFlow::Stop);
                         }
                     }
                 } else {
-                    fade.raster()
+                    let Some(raster) = fade.raster() else {
+                        return Err(FrameFlow::Stop);
+                    };
+                    view.present(&self.texture, &raster);
+                    false
                 };
-                let battlefield = revealing || (entering && !fade.finished());
-                self.present_transition(
-                    view,
-                    &raster,
-                    battlefield,
-                    revealing || outgoing_updated,
-                );
-                let game_cursor =
-                    battlefield && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
                 view.finish_frame(game_cursor).await;
                 return Err(FrameFlow::Next);
             }

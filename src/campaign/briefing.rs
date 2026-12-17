@@ -289,7 +289,7 @@ impl BriefingFlow {
     /// Returns the closing pixel buffer if it is available.
     pub(crate) fn closing_raster(&self) -> Option<Raster> {
         match &self.entry {
-            Some(MentatEntry::Outgoing(fade)) => Some(fade.raster()),
+            Some(MentatEntry::Outgoing(fade)) => fade.raster(),
             _ => None,
         }
     }

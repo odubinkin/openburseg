@@ -95,6 +95,13 @@ for the field, production, settings, house choice, logo, title, tutorial,
 briefing, statistics, banners and finale. It steps both fade directions
 for every sampled picture, including each Graphics option. Readback is test-only.
 
+The campaign workload drives victory and defeat through the result callback.
+It checks flag motion, the Classic reference, the Extended world and HUD at
+480 × 352, and the palette holds until the authored banner. A simulated
+context failure mid-fade recovers the same pinned observation in Software
+Classic. Indexed layers, procedural radar ink and the separate Extended HUD
+all consume the published blackening step.
+
 ## Extended coverage
 
 To start in Classic on desktop or WASM, set `OPENBURSEG_VIEW=classic` at

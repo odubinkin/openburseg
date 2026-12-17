@@ -2,7 +2,7 @@
 
 use super::*;
 use panel_transition::{PanelFade, PanelFadePhase, PanelFrameState};
-use pointer::battlefield_cursor_visible;
+use renderer::BattlefieldSource;
 use std::ops::ControlFlow;
 
 /// The last logical picture available for reuse in the shared host texture.
@@ -563,15 +563,8 @@ impl Host {
             self.control.reconcile(self.simulation.world());
         }
         if pause_requested {
-            let outgoing = match self.sprite_frames.raster(&self.assets) {
-                Ok(raster) => raster,
-                Err(e) => {
-                    eprintln!("OpenBurseg settings: {e}");
-                    return Err(FrameFlow::Abort);
-                }
-            };
             self.settings_fade = Some((
-                RasterFade::with_delay(outgoing, self.last_palette, FadeDirection::Black, 1),
+                RasterFade::battlefield(self.last_palette, FadeDirection::Black, 1),
                 held | 128,
                 ModalWindow::Settings.loading_observations(&self.assets),
             ));
@@ -689,9 +682,15 @@ impl Host {
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
-            let visible = !fade.finished();
-            self.present_transition(view, &fade.raster(), visible, false);
-            view.finish_frame(visible && battlefield_cursor_visible(&self.assets, &self.sprite_frames)).await;
+            let steps = fade.blackening_steps();
+            let cursor = match self.present_battlefield(view, BattlefieldSource::Retained, steps, texture == GameplayTexture::Battlefield) {
+                Ok(cursor) => cursor,
+                Err(e) => {
+                    eprintln!("OpenBurseg settings fade: {e}");
+                    return FrameFlow::Stop;
+                }
+            };
+            view.finish_frame(cursor).await;
             return FrameFlow::Next;
         }
         if self.simulation.outcome() != openburseg::world::economy::MissionOutcome::Running {
@@ -729,35 +728,33 @@ impl Host {
             } else {
                 PanelFadePhase::Closing
             };
-            #[cfg(not(test))]
-            if self.shown_panel.is_none() && texture == GameplayTexture::Battlefield {
-                match self.renderer.outgoing(&self.assets) {
-                    Ok(Some(picture)) => self.last_live = picture,
-                    Ok(None) => {}
-                    Err(_) => return FrameFlow::Stop,
+            let (fade, game_cursor) = if phase == PanelFadePhase::Closing {
+                let fade = RasterFade::with_delay(
+                    self.last_live.clone(), self.last_palette, FadeDirection::Black, 1,
+                );
+                if let Some(raster) = fade.raster() {
+                    view.present(&self.texture, &raster);
                 }
-            }
-            let fade = if phase == PanelFadePhase::Closing {
-                RasterFade::with_delay(
-                    self.last_live.clone(),
-                    self.last_palette,
-                    FadeDirection::Black,
-                    1,
-                )
+                (fade, false)
             } else {
-                RasterFade::new(
-                    self.last_live.clone(),
-                    self.last_palette,
-                    FadeDirection::Black,
-                )
+                let fade = RasterFade::battlefield(
+                    self.last_palette, FadeDirection::Black, openburseg::presentation::palette::MISSION_FADE_DELAY,
+                );
+                let cursor = match self.present_battlefield(
+                    view, BattlefieldSource::Retained, 0, texture == GameplayTexture::Battlefield,
+                ) {
+                    Ok(cursor) => cursor,
+                    Err(e) => {
+                        eprintln!("OpenBurseg panel fade: {e}");
+                        return FrameFlow::Stop;
+                    }
+                };
+                (fade, cursor)
             };
-            self.present_transition(view, &fade.raster(), self.shown_panel.is_none(), false);
             self.panel_fade = Some(PanelFade { phase, fade });
             self.fade_clock.clear();
             self.clock.clear();
             self.panel_clock.clear();
-            let game_cursor = self.shown_panel.is_none()
-                && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
             view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }
@@ -847,39 +844,23 @@ impl Host {
                 self.simulation.credit().glyphs(),
                 self.simulation.display_tick(),
             );
-            #[cfg(not(test))]
-            if !switch_ready {
-                if let Some(color) =
-                    self.renderer
-                        .native(&self.assets, Some(&self.sprite_frames), 0)
-                {
-                    let pointer_drawn = if let Some(project) = self.renderer.view {
-                        let cursor = self.extended_cursor(view, project);
-                        self.renderer.present_extended(&color, cursor);
-                        cursor.is_some()
-                    } else {
-                        draw_live(&color, left, top, scale);
-                        self.renderer.classic_fit = Some(view);
-                        self.renderer.presented.as_ref()
-                            .is_none_or(|scene| view.classic_radar_target(scene.sprites()).is_none())
-                    };
-                    self.shown_panel = None;
-                    self.last_palette = self.assets.battlefield.atlas.palette;
-                    self.panel_palette_pending = false;
-                    self.gameplay_texture = GameplayTexture::Battlefield;
-                    let game_cursor = pointer_drawn
-                        && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
-                    view.finish_frame(game_cursor).await;
-                    return FrameFlow::Next;
+            let source = if switch_ready { BattlefieldSource::Published } else { BattlefieldSource::Playing };
+            let game_cursor = match self.present_battlefield(view, source, 0, texture == GameplayTexture::Battlefield) {
+                Ok(cursor) => cursor,
+                Err(e) => {
+                    eprintln!("OpenBurseg battlefield presentation: {e}");
+                    return FrameFlow::Stop;
                 }
+            };
+            self.shown_panel = None;
+            self.panel_palette_pending = false;
+            if switch_ready {
+                let fade = RasterFade::battlefield(self.last_palette, FadeDirection::Reveal, 1);
+                self.panel_fade = Some(PanelFade { phase: PanelFadePhase::Revealing, fade });
+                self.fade_clock.clear();
             }
-            self.renderer
-                .update(
-                    &self.assets,
-                    &self.sprite_frames,
-                    texture == GameplayTexture::Battlefield,
-                )
-                .map(|raster| (raster, self.assets.battlefield.atlas.palette))
+            view.finish_frame(game_cursor).await;
+            return FrameFlow::Next;
         };
         let (raster, palette) = match frame {
             Ok(v) => v,
@@ -898,22 +879,7 @@ impl Host {
         // hidden wait. The first modal observation publishes those colors.
         self.panel_palette_pending =
             self.shown_panel.is_some() && (switch_ready || self.panel_palette_pending);
-        if switch_ready && self.shown_panel.is_none() {
-            // Selector four has already published the mission palette.
-            // Keep it visible while the source's equal pass waits.
-            let fade = RasterFade::with_delay(
-                self.last_live.clone(),
-                self.last_palette,
-                FadeDirection::Reveal,
-                1,
-            );
-            self.present_transition(view, &fade.raster(), true, true);
-            self.panel_fade = Some(PanelFade {
-                phase: PanelFadePhase::Revealing,
-                fade,
-            });
-            self.fade_clock.clear();
-        } else if self.panel_palette_pending {
+        if self.panel_palette_pending {
             clear_background(BLACK);
         } else {
             if repaint {
@@ -921,20 +887,9 @@ impl Host {
             } else {
                 draw_screen(&self.texture, left, top, scale);
             }
-            self.gameplay_texture = if self.shown_panel.is_some() {
-                GameplayTexture::Panel
-            } else {
-                GameplayTexture::Battlefield
-            };
-            #[cfg(not(test))]
-            if self.shown_panel.is_none() {
-                self.renderer.classic_fit = Some(view);
-            }
+            self.gameplay_texture = GameplayTexture::Panel;
         }
-        let game_cursor = self.shown_panel.is_none()
-            && self.sprite_frames.published().is_none_or(|frame| view.classic_radar_target(frame).is_none())
-            && battlefield_cursor_visible(&self.assets, &self.sprite_frames);
-        view.finish_frame(game_cursor).await;
+        view.finish_frame(false).await;
         FrameFlow::Next
     }
 }

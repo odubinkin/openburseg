@@ -629,7 +629,7 @@ pub(crate) fn house_choice_palette(assets: &GameAssets) -> Result<&[u16; 64]> {
 pub fn house_choice(assets: &GameAssets, chooser: &HouseChooser) -> Result<Raster> {
     use crate::pause::HouseChooserEntry;
     match &chooser.entry {
-        Some(HouseChooserEntry::Fading(fade)) => return Ok(fade.raster()),
+        Some(HouseChooserEntry::Fading(fade)) => return fade.raster().ok_or_else(|| bad("house chooser fade picture")),
         Some(HouseChooserEntry::Reveal(_)) | None => {}
         _ => return Ok(Raster::new(320, 224)),
     }

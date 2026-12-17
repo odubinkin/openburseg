@@ -255,6 +255,7 @@ fn hud_publication(n: u64, assets: &GameAssets, a: &Scene, b: &Scene) -> Result<
 /// - `size` Destination pixel dimensions.
 /// - `origin` Piece destination origin.
 /// - `scale` Destination pixels per source pixel.
+/// - `steps` Published blackening steps.
 fn hud_piece(
     pixels: &mut [u8],
     scene: &Scene,
@@ -263,6 +264,7 @@ fn hud_piece(
     size: (usize, usize),
     origin: Pair,
     scale: f64,
+    steps: u8,
 ) {
     let piece = scene.sprites().pieces()[index].piece;
     let (cols, rows) = (piece.columns(), piece.rows());
@@ -300,7 +302,7 @@ fn hud_piece(
                 let palette = assets.battlefield.atlas.palette;
                 let rgb = color_rgb(
                     palette[usize::from(tile.attributes.palette()) * 16 + usize::from(ink)],
-                );
+                ).map(|value| darken(value, steps));
                 let at = (y * size.0 + x) * 4;
                 pixels[at..at + 3].copy_from_slice(&rgb);
             }
@@ -316,11 +318,11 @@ fn hud_piece(
 ///
 /// Returns the relocated piece origin.
 fn hud_origin(role: UiRole, view: View, at: (i32, i32)) -> Pair {
-    let right = WINDOW.0 - WIDTH as f64 * view.ui;
-    let bottom = WINDOW.1 - HEIGHT as f64 * view.ui;
+    let right = view.size.0 - WIDTH as f64 * view.ui;
+    let bottom = view.size.1 - HEIGHT as f64 * view.ui;
     let (x, y) = (f64::from(at.0) * view.ui, f64::from(at.1) * view.ui);
     match role {
-        UiRole::Radar if WINDOW.1 < 208. * view.ui => (x - 224. * view.ui, y + bottom),
+        UiRole::Radar if view.size.1 < 208. * view.ui => (x - 224. * view.ui, y + bottom),
         UiRole::Radar => (x + right, y + bottom),
         UiRole::Notice => (x + right / 2., y + bottom / 2.),
         _ => (x + right, y),
@@ -332,7 +334,8 @@ fn hud_origin(role: UiRole, view: View, at: (i32, i32)) -> Pair {
 /// - `pixels` Expected final image.
 /// - `view` Published world projection.
 /// - `size` Drawable dimensions.
-fn radar(pixels: &mut [u8], view: View, size: (usize, usize)) {
+/// - `steps` Published blackening steps.
+fn radar(pixels: &mut [u8], view: View, size: (usize, usize), steps: u8) {
     let start = hud_origin(UiRole::Radar, view, (240, 144));
     let stride = (view.region.side() * 32) as f64 / 64.;
     let world_start = f64::from(view.region.margin()) * 32.;
@@ -358,10 +361,20 @@ fn radar(pixels: &mut [u8], view: View, size: (usize, usize)) {
             if x < l + line || x >= r - line || y < t + line || y >= b - line {
                 let (x, y) = (x as usize, y as usize);
                 let at = (y * size.0 + x) * 4;
-                pixels[at..at + 4].fill(255);
+                pixels[at..at + 3].fill(darken(255, steps));
+                pixels[at + 3] = 255;
             }
         }
     }
+}
+
+/// Apply the reference fade to one previously resolved 3-bit color channel.
+/// - `channel` Expanded source color.
+/// - `steps` Published blackening passes.
+/// Returns the faded color channel.
+pub(super) fn darken(channel: u8, steps: u8) -> u8 {
+    let level = (u16::from(channel) * 7 + 127) / 255;
+    (level.saturating_sub(u16::from(steps)) * 255 / 7) as u8
 }
 
 /// Sample HUD ink and the pointer over the verified world.
@@ -371,14 +384,16 @@ fn radar(pixels: &mut [u8], view: View, size: (usize, usize)) {
 /// - `view` World coverage and UI scale.
 /// - `pointer` Free pointer position.
 /// - `world` Independent world raster.
+/// - `steps` Published blackening steps already applied to the world.
 ///
 /// Returns the composed RGBA bytes.
-fn composed(
+pub(super) fn composed(
     assets: &GameAssets,
     scene: &Scene,
     view: View,
     pointer: Vec2,
     mut world: Raster,
+    steps: u8,
 ) -> Vec<u8> {
     let size = (usize::from(world.width), usize::from(world.height));
     let mut visible_radar = false;
@@ -393,11 +408,12 @@ fn composed(
                 size,
                 hud_origin(role, view, item.position),
                 view.ui,
+                steps,
             );
         }
     }
     if visible_radar {
-        radar(&mut world.rgba, view, size);
+        radar(&mut world.rgba, view, size, steps);
     }
     for (index, item) in scene.sprites().pieces().iter().enumerate().rev() {
         if item.id == DescriptorId::Ui(UiRole::Cursor) {
@@ -413,6 +429,7 @@ fn composed(
                 size,
                 point,
                 view.scale,
+                steps,
             );
         }
     }
@@ -448,7 +465,7 @@ fn hud_pixels(n: u64, a: &[u8], b: &[u8], width: usize) -> Result<(), Mismatch> 
 /// - `pointer` Free pointer position.
 ///
 /// Returns the in-memory image with HUD.
-fn draw(battle: &Battle, target: &Surface, pointer: Vec2) -> Image {
+pub(super) fn draw(battle: &Battle, target: &Surface, pointer: Vec2) -> Image {
     target.pass(None, || {
         draw_texture(&battle.color.target.texture, 0., 0., WHITE);
         battle.overlay(Some(pointer));
@@ -549,7 +566,7 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
         counts.samples.1 +=
             u64::from(color.width) * u64::from(color.height) - (WIDTH * HEIGHT) as u64;
         hud_publication(n, assets, &base, &large).expect("first HUD publication difference");
-        let expected_pixels = composed(assets, &large, display, pointer, expected.raster.clone());
+        let expected_pixels = composed(assets, &large, display, pointer, expected.raster.clone(), 0);
         let output = draw(&wide, &target, pointer);
         hud_pixels(n, &expected_pixels, &output.bytes, color.width as usize)
             .expect("first final composition difference");

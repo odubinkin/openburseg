@@ -309,6 +309,7 @@ async fn start(
         simulation.credit().glyphs(),
         simulation.display_tick(),
     );
+    #[cfg(test)]
     let initial = match sprite_frames.raster(&assets) {
         Ok(v) => v,
         Err(e) => {
@@ -320,7 +321,10 @@ async fn start(
     let texture=ScreenTexture::default();
     #[cfg(test)]
     let texture=Texture2D::from_rgba8(initial.width,initial.height,&initial.rgba);
+    #[cfg(test)]
     let last_live = initial;
+    #[cfg(not(test))]
+    let last_live = Raster { width: WIDTH as u16, height: HEIGHT as u16, rgba: Vec::new(), picture: None, fade: 0 };
     let last_palette = assets.battlefield.atlas.palette;
     let cold_entry = true;
     let mission_entry = direct.then(|| MissionEntry::new(last_palette, true));

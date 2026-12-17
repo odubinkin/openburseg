@@ -1,6 +1,7 @@
 //! Settings, house selection, and campaign briefing screens.
 
 use super::*;
+use renderer::BattlefieldSource;
 
 impl Host {
     /// Advance the active pause or campaign selection screen and present it.
@@ -51,26 +52,21 @@ impl Host {
                     *assets_left -= 1;
                 }
             }
-            if refresh_picture {
-                match self.sprite_frames.raster(&self.assets) {
-                    Ok(raster) => fade.replace_frame(raster),
-                    Err(e) => {
-                        eprintln!("OpenBurseg Settings fade: {e}");
-                        return FrameFlow::Abort;
-                    }
-                }
-            }
-            let raster = fade.raster();
-            let visible = !fade.finished();
-            let game_cursor = visible
-                && pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
+            let steps = fade.blackening_steps();
             if ready {
                 self.settings_opening =
                     Some(PauseOpening::new(&self.assets, *opening_buttons, false));
                 self.settings_fade = None;
                 self.pause_clock.clear();
             }
-            self.present_transition(view, &raster, visible, refresh_picture);
+            let source = if refresh_picture { BattlefieldSource::Published } else { BattlefieldSource::Retained };
+            let game_cursor = match self.present_battlefield(view, source, steps, false) {
+                Ok(cursor) => cursor,
+                Err(e) => {
+                    eprintln!("OpenBurseg Settings fade: {e}");
+                    return FrameFlow::Abort;
+                }
+            };
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
@@ -442,49 +438,27 @@ impl Host {
                 );
                 resumed = true;
             }
-            let mut game_cursor = false;
-            let mut battlefield_visible = false;
-            let frame = if let Some(menu) = self
+            let screen = if let Some(menu) = self
                 .pause_menu
                 .as_ref()
                 .filter(|menu| !menu.revealing_mission())
             {
-                openburseg::presentation::pause::pause(&self.assets, menu, &self.simulation)
+                openburseg::presentation::pause::pause(&self.assets, menu, &self.simulation).map(Some)
             } else if let Some(chooser) = &self.house_chooser {
-                openburseg::presentation::pause::house_choice(&self.assets, chooser)
+                openburseg::presentation::pause::house_choice(&self.assets, chooser).map(Some)
             } else if let Some(flow) = &self.briefing_flow {
-                openburseg::presentation::briefing::briefing(&self.assets, flow)
+                openburseg::presentation::briefing::briefing(&self.assets, flow).map(Some)
             } else {
-                battlefield_visible = true;
                 #[cfg(not(test))]
                 self.refit_battlefield();
-                let battlefield = self.sprite_frames.battlefield(
-                    &self.assets,
-                    self.simulation.world(),
-                    self.camera,
-                    &self.control,
-                    &self.navigation,
-                    self.simulation.credit().glyphs(),
-                    self.simulation.display_tick(),
+                self.sprite_frames.seed_battlefield(
+                    &self.assets, self.simulation.world(), self.camera, &self.control, &self.navigation,
+                    self.simulation.credit().glyphs(), self.simulation.display_tick(),
                 );
-                game_cursor = pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
-                battlefield
+                Ok(None)
             };
-            let raster = match frame {
-                Ok(raster) => {
-                    if !battlefield_visible {
-                        update_screen(&self.texture,&raster);
-                    }
-                    if self.pause_menu.is_none()
-                        && self.house_chooser.is_none()
-                        && self.briefing_flow.is_none()
-                    {
-                        self.last_live = raster.clone();
-                        self.last_palette = self.assets.battlefield.atlas.palette;
-                        self.shown_panel = None;
-                    }
-                    raster
-                }
+            let screen = match screen {
+                Ok(screen) => screen,
                 Err(e) => {
                     eprintln!("OpenBurseg modal presentation: {e}");
                     return FrameFlow::Stop;
@@ -508,11 +482,20 @@ impl Host {
                 view.finish_frame(false).await;
                 return FrameFlow::Next;
             }
-            if battlefield_visible {
-                self.present_transition(view, &raster, true, true);
+            let game_cursor = if let Some(raster) = screen {
+                update_screen(&self.texture, &raster);
+                draw_screen(&self.texture, left, top, scale);
+                false
             } else {
-                draw_screen(&self.texture,left,top,scale);
-            }
+                self.shown_panel = None;
+                match self.present_battlefield(view, BattlefieldSource::Published, 0, false) {
+                    Ok(cursor) => cursor,
+                    Err(e) => {
+                        eprintln!("OpenBurseg restored battlefield: {e}");
+                        return FrameFlow::Stop;
+                    }
+                }
+            };
             view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }

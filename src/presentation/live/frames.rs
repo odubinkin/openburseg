@@ -108,6 +108,8 @@ struct PublishedFrame {
 pub struct BattlefieldPaint {
     /// The publication used to draw the host's current picture.
     publication: Option<scene::Scene>,
+    /// Last blackening step drawn into the software texture.
+    fade: u8,
     /// Terrain pixel priority mask reused between paints.
     priority: Vec<bool>,
     /// Sprite pixel occupancy mask reused between paints.

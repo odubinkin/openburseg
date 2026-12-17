@@ -12,11 +12,13 @@ pub(super) mod screen;
 #[cfg(not(test))]
 mod video;
 
+#[cfg(not(test))]
+use openburseg::assets::GameAssets;
+
 use openburseg::{
-    assets::{GameAssets, Result},
+    assets::Result,
     presentation::{
-        live::{BattlefieldPaint, MissionFrames},
-        Raster,
+        live::{scene::Scene, BattlefieldPaint},
     },
 };
 
@@ -55,8 +57,7 @@ pub(super) struct Renderer {
     #[cfg(not(test))]
     pub(super) preferences: Option<openburseg::presentation::live::view::ViewPreferences>,
     /// The pinned publication seen by the user.
-    #[cfg(not(test))]
-    pub(super) presented: Option<openburseg::presentation::live::scene::Scene>,
+    pub(super) presented: Option<Scene>,
     /// Last Classic window fit, including the letterbox seen by the player.
     #[cfg(not(test))]
     pub(super) classic_fit: Option<super::FrameView>,
@@ -116,10 +117,10 @@ impl Renderer {
         openburseg::presentation::retained::select(self.backend == Backend::Macroquad);
         self.generation = self.generation.wrapping_add(1);
         self.software = BattlefieldPaint::default();
+        self.presented = None;
         #[cfg(not(test))]
         {
             self.gpu = None;
-            self.presented = None;
             self.classic_fit = None;
             self.view = None;
             self.cursor = None;
@@ -184,56 +185,29 @@ impl Renderer {
         }
     }
 
-    /// Draw only the current publication and recover once at this same boundary.
-    ///
-    /// - `assets` Original generation.
-    /// - `frames` Current history, or reuse the visible picture on the first fade frame.
+    /// Draw the selected publication using the device.
+    /// - `assets` Resources of the captured generation.
+    /// - `scene` The pinned battlefield observation.
+    /// - `view` The matching Extended projection, absent in Classic.
     /// - `steps` Published palette blackening passes.
     ///
-    /// Returns the processed device texture when native rendering succeeds.
+    /// Returns a resolved device texture or a reason to recover the same scene in software.
     #[cfg(not(test))]
-    pub(super) fn native(
+    fn native(
         &mut self,
         assets: &GameAssets,
-        frames: Option<&MissionFrames>,
+        scene: &Scene,
+        view: Option<openburseg::presentation::live::view::View>,
         steps: u8,
-    ) -> Option<macroquad::texture::Texture2D> {
-        if self.backend != Backend::Macroquad {
-            return None;
+    ) -> std::result::Result<macroquad::texture::Texture2D, &'static str> {
+        if self.gpu.is_none() {
+            self.gpu = Some(battle::Battle::new(assets)?);
         }
-        let result = (|| {
-            let scene = match frames {
-                Some(current) => current
-                    .scene(self.generation)
-                    .map_err(|_| "no complete publication")?,
-                None => self.presented.clone().ok_or("no outgoing scene")?,
-            };
-            let last = self.presented.as_ref().map(|last| (last, self.view));
-            let (scene, view) = complete_observation(scene, self.preferences, last)
-                .ok_or("no complete Extended observation")?;
-            if self.gpu.is_none() {
-                self.gpu = Some(battle::Battle::new(assets)?);
-            }
-            let gpu = self.gpu.as_mut().unwrap();
-            gpu.configure_display(view, filter::SETTINGS.get())?;
-            let draws = if steps == 0 {
-                gpu.render(assets, &scene)?
-            } else {
-                gpu.render_faded(assets, &scene, steps)?
-            };
-            self.view = view;
-            self.presented = Some(scene);
-            Ok(draws)
-        })();
-        if let Err(reason) = result {
-            eprintln!("OpenBurseg: switching to Software Classic ({reason})");
-            recover(reason);
-            self.synchronize();
-            return None;
-        }
-        let source = &self.gpu.as_ref()?.color.target.texture;
-        let changed = result.ok()? != 0;
-        Some(if self.view.is_some() {
+        let gpu = self.gpu.as_mut().unwrap();
+        gpu.configure_display(view, filter::SETTINGS.get())?;
+        let changed = if steps == 0 { gpu.render(assets, scene)? } else { gpu.render_faded(assets, scene, steps)? } != 0;
+        let source = &gpu.color.target.texture;
+        Ok(if view.is_some() {
             self.filter.apply_world(source, changed)
         } else {
             self.filter.apply(source, changed)
@@ -269,69 +243,109 @@ impl Renderer {
         }
     }
 
-    /// Keep the battlefield at its current scale until the actual menu replaces it.
+}
+
+/// Which observation may replace the displayed battlefield.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BattlefieldSource {
+    /// Current publication with a live window pointer.
+    Playing,
+    /// Latest publication during an animation or an observed fade callback.
+    Published,
+    /// Hold the observation the player saw before the transition.
+    Retained,
+}
+
+impl super::Host {
+    /// Present one battlefield observation in the active backend.
     ///
-    /// - `assets` Active generation.
-    /// - `frames` Newly observed scene, absent while holding the last picture.
-    /// - `steps` Number of published palette passes.
+    /// - `frame` Window fit and free pointer.
+    /// - `source` Whether an observation is available to replace the visible scene.
+    /// - `steps` Blackening already published by the transition clock.
+    /// - `texture_current` Whether the shared texture still contains the last software picture.
     ///
-    /// Returns true if the Extended picture was presented.
-    #[cfg(not(test))]
-    pub(super) fn transition(
+    /// Returns whether a game cursor is visible, or a projection error.
+    pub(super) fn present_battlefield(
         &mut self,
-        assets: &GameAssets,
-        frames: Option<&MissionFrames>,
+        frame: super::FrameView,
+        source: BattlefieldSource,
         steps: u8,
-    ) -> bool {
-        if (self.view.is_none() && self.preferences.is_none())
-            || (frames.is_none() && self.presented.is_none())
-        {
-            return false;
-        }
-        let Some(color) = self.native(assets, frames, steps) else {
-            return false;
+        texture_current: bool,
+    ) -> Result<bool> {
+        let pending = if source == BattlefieldSource::Retained {
+            self.renderer.presented.clone()
+        } else {
+            None
         };
-        if self.view.is_none() {
-            return false;
-        }
-        self.present_extended(&color, self.cursor);
-        true
-    }
-
-    /// Pin the outgoing tile list for the panel transition.
-    ///
-    /// - `assets` Resources of the outgoing picture.
-    ///
-    /// Returns the retained transition source if a device picture was visible.
-    #[cfg(not(test))]
-    pub(super) fn outgoing(&mut self, assets: &GameAssets) -> Result<Option<Raster>> {
-        let Some(scene) = self.gpu.as_ref().and_then(|gpu| gpu.last.as_ref()) else {
-            return Ok(None);
+        let scene = match pending {
+            Some(scene) => scene,
+            None => self.sprite_frames.scene(self.renderer.generation)?,
         };
-        scene.picture(assets).map(Some)
-    }
-
-    /// Render the published pair for software play or a transition.
-    ///
-    /// - `assets` Current resources.
-    /// - `frames` Mission publication history.
-    /// - `current` Whether a modal or another screen replaced the picture.
-    ///
-    /// Returns a replacement raster if needed, or a projection error.
-    pub(super) fn update(
-        &mut self,
-        assets: &GameAssets,
-        frames: &MissionFrames,
-        current: bool,
-    ) -> Result<Option<Raster>> {
-        let scene = frames.scene(self.generation)?;
-        let raster = self.software.paint(assets, &scene, current)?;
+        #[cfg(not(test))]
+        let scene = if self.renderer.backend == Backend::Macroquad {
+            let previous = self.renderer.presented.as_ref().map(|last| (last, self.renderer.view));
+            let Some((scene, view)) = complete_observation(scene, self.renderer.preferences, previous) else {
+                macroquad::prelude::clear_background(macroquad::prelude::BLACK);
+                return Ok(false);
+            };
+            match self.renderer.native(&self.assets, &scene, view, steps) {
+                Ok(color) => {
+                    self.renderer.view = view;
+                    self.renderer.presented = Some(scene.clone());
+                    let sprites = scene.sprites();
+                    let cursor_visible = if let Some(project) = view {
+                        let cursor = if source == BattlefieldSource::Playing
+                            || sprites.relative_cursor.is_some() || sprites.placement_mode
+                        {
+                            self.extended_cursor(frame, project)
+                        } else {
+                            self.renderer.cursor
+                        };
+                        self.renderer.present_extended(&color, cursor);
+                        cursor.is_some()
+                    } else {
+                        super::draw_live(&color, frame.left, frame.top, frame.scale);
+                        self.renderer.classic_fit = Some(frame);
+                        frame.classic_radar_target(sprites).is_none()
+                    };
+                    self.last_palette = self.assets.battlefield.atlas.palette;
+                    if source == BattlefieldSource::Playing {
+                        self.gameplay_texture = super::gameplay::GameplayTexture::Battlefield;
+                    }
+                    return Ok(steps < 7 && cursor_visible && super::pointer::snapshot_cursor_visible(&self.assets, sprites));
+                }
+                Err(reason) => {
+                    eprintln!("OpenBurseg: switching to Software Classic ({reason})");
+                    recover(reason);
+                    self.renderer.synchronize();
+                    scene
+                }
+            }
+        } else {
+            scene
+        };
+        let raster = self.renderer.software.paint_faded(&self.assets, &scene, texture_current, steps)?;
+        if let Some(raster) = raster {
+            frame.present(&self.texture, &raster);
+            if steps == 0 {
+                self.last_live = raster;
+            }
+        } else {
+            super::draw_screen(&self.texture, frame.left, frame.top, frame.scale);
+        }
         #[cfg(not(test))]
         {
-            self.view = None;
-            self.presented = Some(scene);
+            self.renderer.view = None;
+            self.renderer.classic_fit = Some(frame);
         }
-        Ok(raster)
+        self.last_palette = self.assets.battlefield.atlas.palette;
+        if source == BattlefieldSource::Playing {
+            self.gameplay_texture = super::gameplay::GameplayTexture::Battlefield;
+        }
+        let cursor = steps < 7 && frame.classic_radar_target(scene.sprites()).is_none()
+            && super::pointer::snapshot_cursor_visible(&self.assets, scene.sprites());
+        self.renderer.presented = Some(scene);
+        Ok(cursor)
     }
 }
 
@@ -342,10 +356,10 @@ impl Renderer {
 ///
 /// Returns a coherent scene and its corresponding view, or none before a first complete capture.
 fn complete_observation(
-    scene: openburseg::presentation::live::scene::Scene,
+    scene: Scene,
     requested: Option<openburseg::presentation::live::view::ViewPreferences>,
-    previous: Option<(&openburseg::presentation::live::scene::Scene, Option<openburseg::presentation::live::view::View>)>,
-) -> Option<(openburseg::presentation::live::scene::Scene, Option<openburseg::presentation::live::view::View>)> {
+    previous: Option<(&Scene, Option<openburseg::presentation::live::view::View>)>,
+) -> Option<(Scene, Option<openburseg::presentation::live::view::View>)> {
     let sprites = scene.sprites();
     let view = requested.and_then(|p| p.project(sprites.camera, sprites.region));
     if view.is_some_and(|view| !scene.supports(view)) {
@@ -471,7 +485,7 @@ fn adaptive_world_and_hud_scales() {
 fn a_resize_holds_the_previous_complete_projection_until_publication() {
     use openburseg::{
         mission::{House, Region},
-        presentation::live::{navigation::Navigation, view::{Mode, ViewPreferences}, Camera},
+        presentation::live::{navigation::Navigation, view::{Mode, ViewPreferences}, Camera, MissionFrames},
         world::{control::Control, World},
     };
     let assets = openburseg::authored_host_assets();

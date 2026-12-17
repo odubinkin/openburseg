@@ -67,7 +67,7 @@ pub(super) fn run(a: &GameAssets) {
                 };
                 let (mut x, mut y) = (wrap(cpu.clone()), wrap(native.clone()));
                 loop {
-                    check(x.raster(), y.raster());
+                    check(x.raster().unwrap(), y.raster().unwrap());
                     if x.finished() {
                         break;
                     }

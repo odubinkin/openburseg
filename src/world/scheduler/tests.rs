@@ -778,7 +778,7 @@ fn native_palette_panel_transitions_freeze_world_and_use_stock_pixels() {
                 observed += 1;
                 assert_eq!(fade.observe(), i == waits);
             }
-            let result = fade.raster();
+            let result = fade.raster().unwrap();
             match direction {
                 FadeDirection::Black => {
                     assert!(result.rgba.chunks_exact(4).all(|p| p == [0, 0, 0, 255]))

@@ -289,7 +289,7 @@ async fn options(
         for sound in simulation.take_sound_commands() {
             audio.accept(sound);
         }
-        display(texture, fade.raster()).await;
+        display(texture, fade.raster().expect("startup fade retains its authored picture")).await;
         if ready {
             break;
         }

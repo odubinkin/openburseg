@@ -12,7 +12,7 @@ fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
         pause::PauseMenu,
         presentation::{
             live::navigation::Button,
-            palette::{FadeDirection, RasterFade},
+            palette::{FadeDirection, RasterFade, MISSION_FADE_DELAY},
         },
         test_fixtures,
         world::{scheduler::MissionSimulation, scripts::GameRandom},
@@ -26,17 +26,12 @@ fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
     let control = Control::default();
     let mut frames = MissionFrames::default();
     frames.seed_battlefield(&assets, sim.world(), camera, &control, &navigation, 0, 17);
-    let initial = frames.raster(&assets).unwrap();
     let start_point = navigation.point();
-    let mut fade = RasterFade::new(
-        initial,
-        assets.battlefield.atlas.palette,
-        FadeDirection::Black,
-    );
+    let mut fade = RasterFade::battlefield(assets.battlefield.atlas.palette, FadeDirection::Black, MISSION_FADE_DELAY);
     let finished_at = (1..=32)
         .find(|_| {
             frames
-                .observe_settings_fade(
+                .advance_settings_fade(
                     &mut fade,
                     &assets,
                     &mut sim,
@@ -45,12 +40,12 @@ fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
                     &mut navigation,
                     [8, 0],
                 )
-                .unwrap()
         })
         .unwrap();
     assert!(finished_at >= 25);
-    assert!(fade
-        .raster()
+    let scene = frames.scene(0).unwrap();
+    let black = BattlefieldPaint::default().paint_faded(&assets, &scene, false, fade.blackening_steps()).unwrap().unwrap();
+    assert!(black
         .rgba
         .chunks_exact(4)
         .all(|pixel| pixel == [0, 0, 0, 255]));

@@ -292,37 +292,6 @@ impl MissionFrames {
         held
     }
 
-    /// Settings fades the accepted battlefield while its gameplay callback
-    /// is still running. After blanking, the old image queue drains before
-    /// any observation can count toward loading the menu.
-    ///
-    /// - `fade` The fade to update.
-    /// - `assets` The loaded game assets and tables used for this operation.
-    /// - `simulation` The simulation to update.
-    /// - `control` The player's selection and input state.
-    /// - `camera` The battlefield camera used for coordinate projection.
-    /// - `navigation` The current cursor and navigation state.
-    /// - `directions` The directions used by this operation.
-    ///
-    /// Returns whether the requested condition held or the state transition completed, or an error if the operation cannot complete.
-    pub fn observe_settings_fade(
-        &mut self,
-        fade: &mut RasterFade,
-        assets: &GameAssets,
-        simulation: &mut MissionSimulation,
-        control: &Control,
-        camera: &mut Camera,
-        navigation: &mut Navigation,
-        directions: [u8; 2],
-    ) -> Result<bool> {
-        let live = !fade.finished();
-        let loading = self.advance_settings_fade(fade, assets, simulation, control, camera, navigation, directions);
-        if live {
-            fade.replace_frame(self.raster(assets)?);
-        }
-        Ok(loading)
-    }
-
     /// Process a Settings observation without rasterizing its intermediate surface.
     ///
     /// - `fade` The fade to update.

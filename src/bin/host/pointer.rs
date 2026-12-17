@@ -7,7 +7,7 @@ use openburseg::{
     presentation::live::{
         projection::{DescriptorId, UiRole},
         view::View,
-        MissionFrames, SpriteFrameSnapshot,
+        SpriteFrameSnapshot,
     },
 };
 
@@ -38,14 +38,12 @@ impl MenuPointer {
     }
 }
 
-/// Check for cursor artwork in the published battlefield frame.
-/// - `assets` The tiles used by the battlefield renderer.
-/// - `frames` The retained battlefield frames.
-/// Returns whether the published picture contains gameplay pointer artwork.
-pub(super) fn battlefield_cursor_visible(assets: &GameAssets, frames: &MissionFrames) -> bool {
-    let Some(frame) = frames.published() else {
-        return false;
-    };
+/// Check whether the retained game pointer contributes visible ink.
+/// - `assets` Cursor image resources of the observation.
+/// - `frame` The published sprite list.
+///
+/// Returns whether a cursor with a complete source bank is visible.
+pub(super) fn snapshot_cursor_visible(assets: &GameAssets, frame: &SpriteFrameSnapshot) -> bool {
     let Some(banks) = frame.cursor_banks() else {
         return false;
     };
