@@ -345,7 +345,7 @@ const types = {
         "pause did not retain the Extended world target");
       console.log("PASS: Extended world projection during pause");
     }
-    await hoverSettingsRow(168); // Graphics
+    await hoverSettingsRow(152); // Graphics
     await page.keyboard.press("Enter", {delay: 90});
     const reference = process.env.OPENBURSEG_RENDERER === "software";
     await hoverSettingsRow(56); // View or reference sampling
@@ -358,16 +358,16 @@ const types = {
       assert.notEqual(current, previous, "graphics did not change");
       previous = current;
     }
-    await hoverSettingsRow(reference ? 72 : 120); // Reset display defaults
+    await hoverSettingsRow(reference ? 88 : 136); // Reset display defaults
     await page.keyboard.press("Enter", {delay: 90});
     await hoverSettingsRow(40); // Back
     await page.keyboard.press("Enter", {delay: 90});
-    await hoverSettingsRow(152); // Choose House
+    await hoverSettingsRow(120); // Choose House
     await waitForQuiet("selecting Choose House");
     await hear("Enter", "opening the confirmation (FM)");
     await hear("ArrowRight", "confirmation cursor arrival (FM)");
     await hear("Enter", "declining the confirmation (FM)");
-    await hoverSettingsRow(88); // Sound
+    await hoverSettingsRow(168); // Sound
     await page.keyboard.press("Enter", {delay: 80});
     for (const label of ["Effects", "Music preview", "Effect preview"]) {
       await hear("ArrowDown", label);
@@ -378,7 +378,7 @@ const types = {
 
     await hoverSettingsRow(40); // Back
     await page.keyboard.press("Enter", {delay: 80});
-    await hoverSettingsRow(120); // Password
+    await hoverSettingsRow(88); // Password
     await page.keyboard.press("Enter", {delay: 80});
     const password = await observePicture();
     await page.keyboard.type("pAx");

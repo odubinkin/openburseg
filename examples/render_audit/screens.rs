@@ -87,7 +87,7 @@ pub(super) fn run(a: &GameAssets) {
     pair(&|| p::pause::pause(a, menu.menu(), &sim).unwrap());
     let mut options = menu.menu().clone();
     options
-        .step_with_pointer(a, &mut sim, 64, Some((48, 168)))
+        .step_with_pointer(a, &mut sim, 64, Some((48, 152)))
         .unwrap();
     assert!(options.graphics_menu);
     for expected in 1..=openburseg::pause::EFFECTS.len() {
