@@ -391,14 +391,16 @@ fn settings_text(
 fn guide_rows(guide: ControlGuide, menu: &PauseMenu) -> Vec<(&'static str, &'static str)> {
     match guide {
         ControlGuide::Gamepad => vec![
-            ("LEFT STICK", "MOVE CURSOR"),
-            ("D-PAD", "MOVE CURSOR"),
-            ("STICK / D-PAD", "NAVIGATE MENUS"),
+            ("LEFT STICK", "CURSOR / MENUS"),
+            ("D-PAD", "CURSOR / MENUS"),
+            ("RIGHT STICK", "SCROLL MAP"),
             ("A", "ACT / CONFIRM"),
             ("B", "CANCEL / BACK"),
             ("Y", "RETURN TO BASE"),
-            ("RT", "ZOOM IN"),
-            ("LT", "ZOOM OUT"),
+            ("START", "PAUSE MENU"),
+            ("RT / R2", "HOLD TO ZOOM IN"),
+            ("LT / L2", "HOLD TO ZOOM OUT"),
+            ("HOLD A + MOVE", "GROUP IN MODERN"),
         ],
         ControlGuide::KeyboardMouse => {
             let (primary, secondary) = if menu.left_hand {
@@ -453,7 +455,7 @@ pub fn pause(
         Some((8, "OPTIONS > PASSWORD"))
     } else if menu.controls_menu {
         Some((16, match menu.guide {
-            Some(ControlGuide::KeyboardMouse) => "CONTROLS > KEYBOARD & MOUSE",
+            Some(ControlGuide::KeyboardMouse) => "CONTROLS > KEYBOARD AND MOUSE",
             Some(ControlGuide::Gamepad) => "CONTROLS > GAMEPAD",
             None => "OPTIONS > CONTROLS",
         }))
@@ -553,7 +555,7 @@ pub fn pause(
                         (label,entry.as_str())
                     }
                     Controls => ("CONTROLS", ""),
-                    Guide(ControlGuide::KeyboardMouse) => ("KEYBOARD & MOUSE", ""),
+                    Guide(ControlGuide::KeyboardMouse) => ("KEYBOARD AND MOUSE", ""),
                     Guide(ControlGuide::Gamepad) => ("GAMEPAD", ""),
                     MouseMode => ("MOUSE MODE", if menu.modern_mouse { "MODERN" } else { "CLASSIC" }),
                     LeftHand => ("LEFT HAND MODE", toggle(menu.left_hand)),

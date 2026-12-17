@@ -412,7 +412,7 @@ impl Host {
             let clicked_camera = self.camera;
             if self.modern_field() {
                 self.sample_mouse(selection_view, clicked_camera, left_click, right_click);
-                self.sample_gamepad_actions(clicked_camera);
+                self.sample_gamepad_actions(selection_view, clicked_camera);
             } else {
                 self.mouse = Default::default();
                 let action = if left_click {
@@ -482,7 +482,8 @@ impl Host {
             self.simulation.credit().glyphs(),
             self.simulation.display_tick(),
         );
-        let pan = gameplay_directions([KeyCode::Up, KeyCode::Down, KeyCode::Left, KeyCode::Right]);
+        let pan = gamepad::pan()
+            | gameplay_directions([KeyCode::Up, KeyCode::Down, KeyCode::Left, KeyCode::Right]);
         let relative = if self.pending_mouse.is_some() { 0 } else { cursor_directions() };
         if pan != 0 || relative != 0 || self.camera_mouse.center.is_some() {
             self.camera_mouse.base_pan = None;

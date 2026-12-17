@@ -4,7 +4,7 @@ title: "Complete gamepad selection, pause, pan and DualShock zoom"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 6
 origin:
   system: "manual"
 depends_on: []
@@ -36,7 +36,7 @@ events:
     to: "DOING"
     note: "Start: Complete gamepad controls and handle DualShock 4 analog triggers on macOS."
 doc_version: 3
-doc_updated_at: "2026-12-17T16:23:50.712Z"
+doc_updated_at: "2026-12-17T16:29:25.659Z"
 doc_updated_by: "CODER"
 description: "Fix macOS DualShock 4 triggers, support Modern A-drag selection, Start pause and right stick scrolling, and update both Controls references with printable labels."
 sections:
@@ -53,7 +53,7 @@ sections:
     - git diff --check
   Verification: "Pending host tests, native and web builds."
   Rollback Plan: "Revert the controller implementation commit."
-  Findings: "The reported controller is a DualShock 4 on macOS."
+  Findings: "The user confirmed single-step trigger operation on DualShock 4 and requested repeat on hold. Tap steps immediately. Holding repeats after 200 ms and then every 80 ms. Both triggers together cancel. Controller reports and timing were simulated in tests. No physical repeat test was performed."
 id_source: "generated"
 ---
 ## Summary
@@ -88,4 +88,4 @@ Revert the controller implementation commit.
 
 ## Findings
 
-The reported controller is a DualShock 4 on macOS.
+The user confirmed single-step trigger operation on DualShock 4 and requested repeat on hold. Tap steps immediately. Holding repeats after 200 ms and then every 80 ms. Both triggers together cancel. Controller reports and timing were simulated in tests. No physical repeat test was performed.

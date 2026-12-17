@@ -15,7 +15,7 @@ mod land;
 pub(super) mod screen;
 #[cfg(not(test))]
 mod video;
-mod zoom;
+pub(super) mod zoom;
 
 use zoom::{complete_observation, projection, WheelInput};
 #[cfg(not(test))]

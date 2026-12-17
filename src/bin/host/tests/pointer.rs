@@ -620,6 +620,7 @@ fn gamepad_selects_and_cancels_then_moves_like_wasd() {
     };
     for _ in 0..5 { observe(&mut host, frame); }
     observe(&mut host, graphics::Frame { gamepad: 64, ..frame });
+    observe(&mut host, frame);
     assert_eq!(host.control.selection, Some(Selection::Unit(id)));
     observe(&mut host, graphics::Frame { gamepad: 16, ..frame });
     assert!(host.control.selection.is_none());
@@ -628,4 +629,51 @@ fn gamepad_selects_and_cancels_then_moves_like_wasd() {
     }
     assert!(host.navigation.relative());
     assert!(host.navigation.point().0 > x);
+}
+
+#[test]
+fn gamepad_drag_releases_a_group_and_b_aborts_the_next_rectangle() {
+    let mut host = authored_mission();
+    host.camera = Camera { x: 624, y: 752 };
+    let idle = graphics::Frame {
+        window: (320., 224.), mouse: (80., 64.), ..Default::default()
+    };
+    for _ in 0..4 { observe(&mut host, idle); }
+    let held = graphics::Frame { gamepad: 64, ..idle };
+    observe(&mut host, held);
+    for _ in 0..46 {
+        observe(&mut host, graphics::Frame { gamepad: 64 | 8 | 2, ..idle });
+    }
+    assert!(host.mouse.group.members().is_empty());
+    {
+        let mut task = pin!(host.step_frame());
+        assert!(graphics::step(task.as_mut(), held).0.is_pending());
+        assert!(!graphics::outline().is_empty());
+        assert!(matches!(graphics::step(task.as_mut(), held).0, Poll::Ready(FrameFlow::Next)));
+    }
+    observe(&mut host, idle);
+    let members = host.mouse.group.members().to_vec();
+    assert!(members.len() >= 2);
+    observe(&mut host, held);
+    for _ in 0..6 { observe(&mut host, graphics::Frame { gamepad: 64 | 4, ..idle }); }
+    observe(&mut host, graphics::Frame { gamepad: 64 | 16, ..idle });
+    observe(&mut host, idle);
+    assert_eq!(host.mouse.group.members(), members);
+}
+
+#[test]
+fn right_stick_pans_and_start_opens_the_pause_menu() {
+    let mut host = authored_mission();
+    let camera = host.camera;
+    let cursor = host.navigation.point();
+    let pan = graphics::Frame { gamepad: 8 << 10, ..Default::default() };
+    for _ in 0..5 { observe(&mut host, pan); }
+    assert!(host.camera.x > camera.x);
+    assert_eq!(host.navigation.point(), cursor);
+    observe(&mut host, graphics::Frame { gamepad: 512, ..Default::default() });
+    for _ in 0..100 {
+        if host.pause_menu.is_some() { break; }
+        observe(&mut host, graphics::Frame::default());
+    }
+    assert!(host.pause_menu.is_some());
 }

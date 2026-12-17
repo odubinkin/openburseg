@@ -22,6 +22,8 @@ enum Gesture {
 pub(super) struct BattleMouse {
     /// Press origin in battlefield pixels and window coordinates.
     drag: Option<(Point, Vec2)>,
+    /// Gamepad press position in battlefield pixels, independent of the OS pointer.
+    pad_anchor: Option<Point>,
     /// Completed gestures in the order they were sampled.
     pending: VecDeque<Gesture>,
     /// Unit selection used for contextual orders.
@@ -37,6 +39,7 @@ impl BattleMouse {
     /// Clear any unfinished drag and queued gestures.
     pub(super) fn cancel(&mut self) {
         self.drag = None;
+        self.pad_anchor = None;
         self.pending.clear();
     }
 
@@ -48,7 +51,7 @@ impl BattleMouse {
     /// - `held` Whether the primary button remains down.
     fn sample(&mut self, hit: Option<(Point, Vec2)>, primary: bool, secondary: bool, held: bool) {
         if secondary {
-            let dragging = self.drag.is_some();
+            let dragging = self.drag.is_some() || self.pad_anchor.is_some();
             self.cancel();
             if !dragging {
                 self.pending.push_back(Gesture::Cancel);
@@ -56,6 +59,7 @@ impl BattleMouse {
             return;
         }
         if primary {
+            self.pad_anchor = None;
             self.drag = hit;
         }
         if !held {
@@ -265,26 +269,49 @@ impl Host {
         if self.modern_field() { keyboard_actions(pressed) } else { gameplay_actions(pressed) }
     }
 
-    /// Queue a contextual action at the displayed cursor, independent of the OS pointer.
-    /// - `camera` Camera used for the last displayed frame.
-    pub(super) fn sample_gamepad_actions(&mut self, camera: Camera) {
-        let buttons = gamepad::buttons(true);
-        if buttons & 16 != 0 {
+    /// Resolve the game cursor in world pixels for both ends of a gamepad drag.
+    /// - `view` Displayed pointer projection before relative movement starts.
+    /// - `camera` Camera used to draw the current battlefield.
+    /// Returns the displayed cursor position or its logical fallback.
+    fn gamepad_point(&self, view: FrameView, camera: Camera) -> Point {
+        if self.navigation.relative() {
+            if let Some(point) = self.renderer.presented.as_ref()
+                .and_then(|scene| scene.sprites().relative_cursor)
+            {
+                return point;
+            }
+        } else if let (Some(project), Some(p)) = (self.renderer.view, view.window_mouse) {
+            if let Some((x, y)) = project.world((p.x.into(), p.y.into())) {
+                return (x as i32, y as i32);
+            }
+        }
+        let (x, y) = self.navigation.point();
+        (camera.x + x, camera.y + y)
+    }
+
+    /// Resolve A on release so starting a rectangle never issues an order.
+    /// - `view` Current window and pointer sample.
+    /// - `camera` Last displayed camera.
+    pub(super) fn sample_gamepad_actions(&mut self, view: FrameView, camera: Camera) {
+        let pressed = gamepad::buttons(true);
+        if pressed & 16 != 0 {
+            let dragging = self.mouse.pad_anchor.is_some() || self.mouse.selecting();
             self.mouse.cancel();
-            self.mouse.pending.push_back(Gesture::Cancel);
-        } else if buttons & 64 != 0 {
-            let target = if !self.navigation.relative() && self.renderer.view.is_some() {
-                self.sprite_frames.pointer_cell()
-            } else {
-                match self.navigation.command(
-                    Some(Button::A), camera, &self.assets, self.simulation.world(), &self.control,
-                ) {
-                    Some(Input::A(cell)) => Some(cell),
-                    _ => None,
-                }
-            };
-            if let Some(cell) = target {
-                self.mouse.pending.push_back(Gesture::Click(cell));
+            if !dragging {
+                self.mouse.pending.push_back(Gesture::Cancel);
+            }
+        } else if pressed & 64 != 0 {
+            self.mouse.drag = None;
+            self.mouse.pad_anchor = Some(self.gamepad_point(view, camera));
+        } else if gamepad::buttons(false) & 64 == 0 {
+            if let Some(start) = self.mouse.pad_anchor.take() {
+                let end = self.gamepad_point(view, camera);
+                let moved = start.0.abs_diff(end.0).max(start.1.abs_diff(end.1)) >= 4;
+                self.mouse.pending.push_back(if moved {
+                    Gesture::Box(start, end)
+                } else {
+                    Gesture::Click(cell(start))
+                });
             }
         }
     }
@@ -326,22 +353,35 @@ impl Host {
         let Some(scene) = self.renderer.presented.as_ref() else {
             return;
         };
-        let (Some((start, _)), Some(end)) = (self.mouse.drag, view.window_mouse) else {
+        let camera = scene.sprites().camera;
+        let project = |point: Point| -> Pair {
+            if let Some(v) = self.renderer.view {
+                v.project((point.0.into(), point.1.into()))
+            } else {
+                let x = view.left + (point.0 - camera.x) as f32 * view.scale;
+                let y = view.top + (point.1 - camera.y) as f32 * view.scale;
+                (x.into(), y.into())
+            }
+        };
+        let (anchor, end) = if let Some(start) = self.mouse.pad_anchor {
+            let end = self.gamepad_point(view, camera);
+            if start == end { return; }
+            (project(start), project(end))
+        } else if let (Some((start, _)), Some(p)) = (self.mouse.drag, view.window_mouse) {
+            (project(start), (p.x.into(), p.y.into()))
+        } else {
             return;
         };
-        let (anchor, ui, dpi) = if let Some(v) = self.renderer.view {
-            (v.project((start.0.into(), start.1.into())), v.ui, v.dpi)
+        let (ui, dpi) = if let Some(v) = self.renderer.view {
+            (v.ui, v.dpi)
         } else {
-            let camera = scene.sprites().camera;
-            let x = view.left + (start.0 - camera.x) as f32 * view.scale;
-            let y = view.top + (start.1 - camera.y) as f32 * view.scale;
             #[cfg(not(test))]
             let dpi = f64::from(screen_dpi_scale());
             #[cfg(test)]
             let dpi = 1.;
-            ((x.into(), y.into()), view.scale.into(), dpi)
+            (view.scale.into(), dpi)
         };
-        let outline = live::view::RadarOutline::drag(anchor, (end.x.into(), end.y.into()), ui, dpi);
+        let outline = live::view::RadarOutline::drag(anchor, end, ui, dpi);
         let ink = live::view::RadarOutline::intensity(0);
         for span in outline.spans() {
             draw_rectangle(

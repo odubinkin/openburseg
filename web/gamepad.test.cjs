@@ -38,3 +38,19 @@ test("unavailable, hidden and unmapped controllers stay neutral", () => {
     assert.equal(reader(undefined)(), 0);
     assert.equal(reader(() => { throw Error("blocked"); })(), 0);
 });
+
+test("right stick, Start and analog triggers use independent controls", () => {
+    const pad = { connected: true, mapping: "standard", buttons: [], axes: [0, 0, 0.8, -0.9] };
+    const read = reader(() => [pad]);
+    assert.equal(read(), 9 << 10);
+    pad.axes = [0, 0, -0.7, 0.6];
+    pad.buttons[9] = { pressed: true };
+    assert.equal(read(), (6 << 10) | 512);
+    pad.axes = [];
+    pad.buttons = [];
+    pad.buttons[6] = { pressed: false, value: 0.55 };
+    assert.equal(read(), 32);
+    pad.buttons[6].value = 0.1;
+    pad.buttons[7] = { pressed: false, value: 0.6 };
+    assert.equal(read(), 128);
+});

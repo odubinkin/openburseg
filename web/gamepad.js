@@ -12,14 +12,20 @@
         let mask = 0;
         for (const pad of pads ?? []) {
             if (!pad?.connected || pad.mapping !== "standard") continue;
-            const [x, y] = pad.axes;
+            const [x, y, rx, ry] = pad.axes;
             if (y < -0.4) mask |= 1;
             if (y > 0.4) mask |= 2;
             if (x < -0.4) mask |= 4;
             if (x > 0.4) mask |= 8;
-            // Up, down, left, right, B, LT, A, RT, Y.
-            [12, 13, 14, 15, 1, 6, 0, 7, 3].forEach((index, bit) => {
-                if (pad.buttons[index]?.pressed) mask |= 1 << bit;
+            if (ry < -0.4) mask |= 1 << 10;
+            if (ry > 0.4) mask |= 2 << 10;
+            if (rx < -0.4) mask |= 4 << 10;
+            if (rx > 0.4) mask |= 8 << 10;
+            // Up, down, left, right, B, LT, A, RT, Y, Start.
+            [12, 13, 14, 15, 1, 6, 0, 7, 3, 9].forEach((index, bit) => {
+                const button = pad.buttons[index];
+                const trigger = index === 6 || index === 7;
+                if (button?.pressed || (trigger && button?.value >= 0.35)) mask |= 1 << bit;
             });
         }
         return mask;
