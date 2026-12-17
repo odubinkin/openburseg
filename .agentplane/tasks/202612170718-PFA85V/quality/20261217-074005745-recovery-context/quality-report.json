@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612170718-PFA85V",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T07:40:05.745Z",
+  "verdict": "pass",
+  "summary": "Radar geometry, retained recovery and asset compatibility pass without a proprietary dependency.",
+  "evaluated_sha": "3d9e2a29a9455230783d82f2b0a79a2920e379ca",
+  "blueprint_digest": "b9e71a4206c55b2a148f7102b265cfe71981e11b8f79b28af1afb1b5bbe74ca9",
+  "findings": [
+    "Checked Classic parity and all fade steps, and reviewed authored replay fields independently of scheduler results."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612170718-PFA85V/README.md",
+    "Focused and workspace tests, synthetic directory and browser archive load test, locked release audit, and staged source review."
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
