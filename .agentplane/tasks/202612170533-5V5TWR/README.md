@@ -1,10 +1,11 @@
 ---
 id: "202612170533-5V5TWR"
 title: "Default to Extended with adaptive zoom, percentage HUD and stable pause fades"
-status: "DOING"
+result_summary: "Defaulted to Extended with adaptive zoom and 50 to 150 percent HUD scale, preserving projection while pausing and resuming."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -39,7 +40,9 @@ quality_review:
     - "tools/smoke_web.cjs"
   findings:
     - "Default Extended and reset match Classic scale at 100 percent. Both playable areas fit at minimum, the HUD has independent percentage settings, and pause keeps the world target."
-commit: null
+commit:
+  hash: "83a1e7b20e7d80ca5db17d90e819e1317019f717"
+  message: "🧩 5V5TWR code: default to Extended, fit the battlefield and HUD and preserve pause zoom"
 comments:
   -
     author: "CODER"
@@ -50,6 +53,9 @@ comments:
   -
     author: "CODER"
     body: "Start: clip whole-map capture to the playable extent and repeat device checks."
+  -
+    author: "CODER"
+    body: "Verified: Extended defaults match Classic magnification, the map fits at minimum and the pause transition keeps the projected battlefield."
 events:
   -
     type: "status"
@@ -78,8 +84,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified default Extended coverage, whole-map and Classic endpoints, independent HUD scaling and pause geometry on desktop and WebGL."
+  -
+    type: "status"
+    at: "2026-12-17T05:45:29.310Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Extended defaults match Classic magnification, the map fits at minimum and the pause transition keeps the projected battlefield."
 doc_version: 3
-doc_updated_at: "2026-12-17T05:45:14.488Z"
+doc_updated_at: "2026-12-17T05:45:29.311Z"
 doc_updated_by: "CODER"
 description: "Keep battlefield projection during pause and resume, default to native Extended, fit world between whole map and Classic, derive 50 to 150 percent HUD from Classic, verify native and WebGL behavior without embedding pack content."
 sections:
