@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171300-WRVC49",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T13:05:40.963Z",
+  "verdict": "pass",
+  "summary": "All requested selection visuals are covered by synthetic tests and the graphical build.",
+  "evaluated_sha": "1593c13ee251b54b63fa55086c6c835ebc7a13c4",
+  "blueprint_digest": "113f6c8f78c8bda0b6b507ee4c108438d42151ae13be515570496817157afe1a",
+  "findings": [
+    "Drag and radar use shared edge geometry. Additional markers use the same admitted sprite and blink phase. The portrait count uses loaded credit tiles with independent HUD placement. The default cursor switches to the stock command sprite."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171300-WRVC49/README.md",
+    "src/presentation/live/frames/tests/selection.rs",
+    "src/presentation/live/view.rs",
+    "src/bin/host/tests/pointer.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No manual playthrough with local art."
+  ]
+}

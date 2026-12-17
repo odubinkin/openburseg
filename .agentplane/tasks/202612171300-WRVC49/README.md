@@ -1,10 +1,11 @@
 ---
 id: "202612171300-WRVC49"
 title: "Match modern group selection to battlefield graphics"
-status: "DOING"
+result_summary: "Matched radar stroke, stock markers and command cursor, and added live group count beside the portrait."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -22,11 +23,34 @@ verification:
   updated_by: "CODER"
   note: "All 765 active tests and native build passed. Reviewed source-only index. No ROM content or extracted artwork."
   attempts: 0
-commit: null
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-17T13:05:40.963Z"
+  updated_by: "EVALUATOR"
+  note: "All requested selection visuals are covered by synthetic tests and the graphical build."
+  evaluated_sha: "1593c13ee251b54b63fa55086c6c835ebc7a13c4"
+  blueprint_digest: "113f6c8f78c8bda0b6b507ee4c108438d42151ae13be515570496817157afe1a"
+  evidence_refs:
+    - ".agentplane/tasks/202612171300-WRVC49/README.md"
+    - ".agentplane/tasks/202612171300-WRVC49/quality/20261217-130540963-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612171300-WRVC49/quality/20261217-130540963-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612171300-WRVC49/quality/20261217-130540963-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612171300-WRVC49/blueprint/resolved-snapshot.json"
+    - "src/presentation/live/frames/tests/selection.rs"
+    - "src/presentation/live/view.rs"
+    - "src/bin/host/tests/pointer.rs"
+  findings:
+    - "Drag and radar use shared edge geometry. Additional markers use the same admitted sprite and blink phase. The portrait count uses loaded credit tiles with independent HUD placement. The default cursor switches to the stock command sprite."
+commit:
+  hash: "1593c13ee251b54b63fa55086c6c835ebc7a13c4"
+  message: "✨ WRVC49 code: render stock group markers, command cursor and HUD count"
 comments:
   -
     author: "CODER"
     body: "Start: Update modern selection visuals and cover the new HUD behavior with synthetic tests."
+  -
+    author: "CODER"
+    body: "Verified: Synthetic selection and HUD regressions, native graphical build and resource audit passed."
 events:
   -
     type: "status"
@@ -41,8 +65,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "All 765 active tests and native build passed. Reviewed source-only index. No ROM content or extracted artwork."
+  -
+    type: "status"
+    at: "2026-12-17T13:05:41.783Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Synthetic selection and HUD regressions, native graphical build and resource audit passed."
 doc_version: 3
-doc_updated_at: "2026-12-17T13:05:25.757Z"
+doc_updated_at: "2026-12-17T13:05:41.784Z"
 doc_updated_by: "CODER"
 description: "Use radar stroke for drag, stock selection markers and command cursor, and an in-game count next to the portrait. Synthetic tests without ROM assets."
 sections:
