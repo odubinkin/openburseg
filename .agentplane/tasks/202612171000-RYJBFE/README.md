@@ -1,10 +1,11 @@
 ---
 id: "202612171000-RYJBFE"
 title: "Refactoring 05.4 — Filter transparent HUD groups on the GPU"
-status: "DOING"
+result_summary: "Assembled transparent HUD groups with bounded filtered storage"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "src/bin/host/renderer/hud.rs"
   findings:
     - "An isolated credits change rebuilt one group with zero world rebuilds or filters. Idle and UI-only changes reused the groups. The release fixture verified independently sampled holes, seams and both sampling modes."
-commit: null
+commit:
+  hash: "0dac1ac76da549bde518693190daecd54cae6baa"
+  message: "✨ RYJBFE code: resolve and filter transparent GPU HUD groups"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: filtered HUD, alpha coverage, selective cache updates and direct fallback passed on Apple M1."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Audit unit tests and the Apple M1 release audit passed. 160 final-picture comparisons include both regions, both sampling modes and every fade. Cache, alpha and injected allocation fallback checks passed."
+  -
+    type: "status"
+    at: "2026-12-17T10:24:48.203Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: filtered HUD, alpha coverage, selective cache updates and direct fallback passed on Apple M1."
 doc_version: 3
-doc_updated_at: "2026-12-17T10:24:44.063Z"
+doc_updated_at: "2026-12-17T10:24:48.203Z"
 doc_updated_by: "CODER"
 description: "Resolve accepted HUD groups independently of placement with transparent coverage, shared backing limits, invalidation, effects, and fallback. Integrate group pixel verification and transfer checks."
 sections:
