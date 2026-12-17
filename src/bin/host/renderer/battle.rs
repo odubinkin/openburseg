@@ -91,7 +91,7 @@ impl Battle {
         settings: super::filter::Settings,
     ) -> Result<(), &'static str> {
         if let Some(v) = view.filter(|_| settings.linear || settings.mode != 0) {
-            return self.configure_targets(view, super::filter::world_source(v, settings.mode));
+            return self.configure_targets(view, super::filter::world_source(v));
         }
         self.configure(view)
     }

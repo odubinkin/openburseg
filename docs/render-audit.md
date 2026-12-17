@@ -96,8 +96,8 @@ final color image. Effects operate once before fit on Classic including HUD,
 or before the separate HUD pass in Extended. Without filters, Extended renders
 directly at drawable size. Linear sampling and effects use the visible world's
 pixel grid so the filter acts on the map detail before presentation. At wide
-coverage, Scale2x and Scale3x can use a smaller source grid to fit the device
-budget while keeping the same visible rectangle. No optional CPU library is used.
+coverage, Scale2x and Scale3x cap the effect output to fit the device budget.
+The source retains the visible world pixels and covers the same rectangle. No optional CPU library is used.
 
 The optional pass uses clamped source neighbors, opaque 8-bit RGB and a single
 distinct output. Scale2x and Scale3x select neighbors by exact color equality.

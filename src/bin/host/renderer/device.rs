@@ -36,7 +36,8 @@ const ROW: usize = SIDE / PITCH;
 /// Maximum resident tile pages per pack.
 const PAGES: usize = 8;
 /// Upper bound for simultaneously live color surfaces.
-const BUDGET: u64 = 128 * 1024 * 1024;
+/// Maximum memory for one set of live render targets.
+pub(super) const BUDGET: u64 = 128 * 1024 * 1024;
 
 /// Validate dimensions before making any graphics calls.
 ///

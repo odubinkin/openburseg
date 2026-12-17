@@ -219,10 +219,13 @@ impl Renderer {
             self.synchronize();
             return None;
         }
-        Some(
-            self.filter
-                .apply(&self.gpu.as_ref()?.color.target.texture, result.ok()? != 0),
-        )
+        let source = &self.gpu.as_ref()?.color.target.texture;
+        let changed = result.ok()? != 0;
+        Some(if self.view.is_some() {
+            self.filter.apply_world(source, changed)
+        } else {
+            self.filter.apply(source, changed)
+        })
     }
 
     /// Present the world and HUD with one projection during play and fades.

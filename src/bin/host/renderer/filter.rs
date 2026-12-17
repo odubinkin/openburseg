@@ -1,5 +1,5 @@
 //! One optional pass over resolved opaque colors. Never sample indices here.
-use super::device::{footprint, shader, Surface};
+use super::device::{footprint, shader, Surface, BUDGET};
 use macroquad::prelude::*;
 use std::cell::Cell;
 
@@ -17,10 +17,13 @@ thread_local! {
     /// Sole host display on this thread, independent of all simulation state.
     pub static SETTINGS:Cell<Settings>=Cell::new(Settings::default());
 }
+/// Source width, height, effect and whether to cap its output.
+type EffectKey = (u32, u32, usize, bool);
+
 /// One live pass with its resolved source dimensions.
 struct Pass {
     /// Source width and height and selected algorithm.
-    key: (u32, u32, usize),
+    key: EffectKey,
     /// Program specialized to avoid dynamic indexing in WebGL 1.
     material: Material,
     /// Destination distinct from the unfiltered picture.
@@ -33,7 +36,7 @@ pub struct Chain {
     /// Effect resources for the most recent supported source.
     pass: Option<Pass>,
     /// Last unsupported extent and effect, with the reason shown in Graphics.
-    failure: Option<((u32, u32, usize), &'static str)>,
+    failure: Option<(EffectKey, &'static str)>,
 }
 
 /// Determine the output extent before allocating.
@@ -55,35 +58,38 @@ pub fn extent(size: (u32, u32), mode: usize) -> Result<(u32, u32), &'static str>
     Ok(out)
 }
 
-/// Choose a world-pixel grid that leaves room for the requested effect.
+/// Choose a grid that retains the pixels covered by the visible world.
 ///
 /// - `view` Displayed world rectangle.
-/// - `mode` Selected effect index.
 ///
 /// Returns source dimensions covering the same rectangle as the display.
-pub fn world_source(view: openburseg::presentation::live::view::View, mode: usize) -> (u32, u32) {
-    let world_width = view.size.0 / view.scale;
-    let world_height = view.size.1 / view.scale;
-    let size_at = |density: f64| {
-        let pixels = |side: f64| (side * density).round().max(1.) as u32;
-        (pixels(world_width), pixels(world_height))
-    };
-    let size = size_at(1.);
-    if !matches!(mode, 1 | 2) || extent(size, mode).is_ok() {
-        return size;
+pub fn world_source(view: openburseg::presentation::live::view::View) -> (u32, u32) {
+    let pixels = |side: f64| (side / view.scale).ceil().max(1.) as u32;
+    (pixels(view.size.0), pixels(view.size.1))
+}
+
+/// Limit the effect output while retaining the full source pixel grid.
+///
+/// - `size` Source width and height.
+/// - `mode` Selected effect.
+///
+/// Returns a bounded output extent or an error for an unsupported mode or source.
+fn world_effect_extent(size: (u32, u32), mode: usize) -> Result<(u32, u32), &'static str> {
+    if !matches!(mode, 1 | 2) {
+        return extent(size, mode);
     }
-    // Retain the full world rectangle while reducing both axes together.
-    let mut lower = 0.;
-    let mut upper = 1.;
-    for _ in 0..16 {
-        let middle = (lower + upper) * 0.5;
-        if extent(size_at(middle), mode).is_ok() {
-            lower = middle;
-        } else {
-            upper = middle;
-        }
-    }
-    size_at(lower)
+    let source_bytes = footprint(size, 3, 4096)?;
+    let factor: f64 = if mode == 1 { 2. } else { 3. };
+    let (width, height) = (f64::from(size.0), f64::from(size.1));
+    let max_scale = (4096. / width.max(height))
+        .min(((BUDGET - source_bytes) as f64 / (4. * width * height)).sqrt())
+        .min(factor);
+    let output = (
+        (width * max_scale).floor() as u32,
+        (height * max_scale).floor() as u32,
+    );
+    footprint(output, 1, 4096)?;
+    Ok(output)
 }
 
 impl Chain {
@@ -94,8 +100,34 @@ impl Chain {
     ///
     /// Returns the picture to draw at the final destination scale.
     pub fn apply(&mut self, source: &Texture2D, changed: bool) -> Texture2D {
+        self.apply_to(source, changed, false)
+    }
+
+    /// Process an Extended battlefield without reducing the source resolution.
+    ///
+    /// - `source` Visible world at its pixel resolution.
+    /// - `changed` Whether the world picture changed.
+    ///
+    /// Returns the processed texture for final sampling.
+    pub fn apply_world(&mut self, source: &Texture2D, changed: bool) -> Texture2D {
+        self.apply_to(source, changed, true)
+    }
+
+    /// Process and sample a retained picture using the appropriate target budget.
+    ///
+    /// - `source` Unfiltered color texture.
+    /// - `changed` Whether the producer published new pixels.
+    /// - `world` Whether the output can use a capped reconstruction grid.
+    ///
+    /// Returns the sampled result, or the original source on device failure.
+    fn apply_to(&mut self, source: &Texture2D, changed: bool, world: bool) -> Texture2D {
         let mut settings = SETTINGS.get();
-        let key = (source.width() as u32, source.height() as u32, settings.mode);
+        let key = (
+            source.width() as u32,
+            source.height() as u32,
+            settings.mode,
+            world,
+        );
         let output = if settings.mode == 0 {
             *self = Self::default();
             source.clone()
@@ -140,13 +172,17 @@ impl Chain {
         &mut self,
         source: &Texture2D,
         changed: bool,
-        key: (u32, u32, usize),
+        key: EffectKey,
     ) -> Result<Texture2D, &'static str> {
-        let (w, h, mode) = key;
+        let (w, h, mode, world) = key;
         let rebuild = self.pass.as_ref().is_none_or(|p| p.key != key);
         if rebuild {
             self.pass = None;
-            let out = extent((w, h), mode)?;
+            let out = if world {
+                world_effect_extent((w, h), mode)?
+            } else {
+                extent((w, h), mode)?
+            };
             let code = PROGRAM
                 .replace("SOURCE_SIZE", &format!("vec2({w}.0,{h}.0)"))
                 .replace("EFFECT", &format!("{mode}"));

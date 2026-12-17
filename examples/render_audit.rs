@@ -734,7 +734,7 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
         let changed = gpu.render(assets, &scene).unwrap() != 0;
         let source = &gpu.color.target.texture;
         assert_eq!((source.width(), source.height()), (640., 360.));
-        let output = effects.apply(source, changed);
+        let output = effects.apply_world(source, changed);
         assert!(filter::SETTINGS.get().warning.is_none());
         hud.pass(None, || {
             draw_texture_ex(
@@ -791,9 +791,11 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
     gpu.configure_display(Some(whole), settings).unwrap();
     gpu.render(assets, &visible).unwrap();
     let source = &gpu.color.target.texture;
-    let output = effects.apply(source, true);
-    assert_eq!(output.width(), source.width() * 3.);
-    assert_eq!(output.height(), source.height() * 3.);
+    let output = effects.apply_world(source, true);
+    assert_eq!(source.width(), 1984.);
+    assert_eq!(source.height(), 1389.);
+    assert_eq!(output.width(), 4096.);
+    assert!(output.height() > source.height());
     assert!(filter::SETTINGS.get().warning.is_none());
     filter::SETTINGS.set(Default::default());
     info!("audit bounded Extended Scale3x passed");
