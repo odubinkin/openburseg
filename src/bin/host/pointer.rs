@@ -116,6 +116,10 @@ impl FrameView {
     }
 
     /// Resolve the world cell on the displayed projection after HUD hit testing.
+    ///
+    /// - `displayed` Projection of the last displayed battlefield.
+    ///
+    /// Returns the projected cell, if the pointer lies on the active battlefield.
     pub(super) fn extended_cell(self, displayed: View) -> Option<openburseg::mission::Cell> {
         let p = self.window_mouse.filter(|_| self.mouse_inside)?;
         displayed.cell((p.x.into(), p.y.into()))

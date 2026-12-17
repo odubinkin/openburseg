@@ -16,6 +16,12 @@ use openburseg::{
     },
 };
 
+/// Create a repeatable color pattern for GPU and CPU comparisons.
+///
+/// - `width` Pattern width in texels.
+/// - `height` Pattern height in texels.
+///
+/// Returns the source texture and its row-major RGBA texels.
 fn pattern((width, height): (usize, usize)) -> (Texture2D, Vec<[u8; 4]>) {
     let grid: Vec<_> = (0..height)
         .flat_map(|y| (0..width).map(move |x| (x, y)))
@@ -33,11 +39,18 @@ fn pattern((width, height): (usize, usize)) -> (Texture2D, Vec<[u8; 4]>) {
     (image, grid)
 }
 
+/// Find the nearest texel indices on either side of a rounding tolerance.
+///
+/// - `at` Source position in texel units.
+/// - `len` Number of texels along the sampled axis.
+///
+/// Returns the clamped indices, which coincide away from a texel boundary.
 fn indices(at: f64, len: usize) -> [usize; 2] {
     // Allow adjacent texels only at a boundary within float shader precision.
     [at - 0.001, at + 0.001].map(|x| x.floor().clamp(0., (len - 1) as f64) as usize)
 }
 
+/// Compare the renderer's world-filter grids with independent reference pixels.
 pub(super) fn compare_grids() {
     let mut total = 0;
     let copy = world_color().unwrap();
@@ -134,6 +147,11 @@ pub(super) fn compare_grids() {
 }
 
 /// Draw the active part of an oversized backing without sampling its padding.
+///
+/// - `active` Extent of the valid rectangle in source texels.
+/// - `target` Oversized backing texture holding the active rectangle.
+/// - `program` Shader that clamps to active texel centers.
+/// - `size` Size of the destination quad.
 fn clamp(active: (u32, u32), target: &Texture2D, program: &Material, size: Vec2) {
     program.set_uniform("Active", vec2(active.0 as f32, active.1 as f32));
     program.set_uniform("Backing", vec2(target.width(), target.height()));
@@ -151,6 +169,7 @@ fn clamp(active: (u32, u32), target: &Texture2D, program: &Material, size: Vec2)
     gl_use_default_material();
 }
 
+/// Fragment shader that samples only the active rectangle of a larger texture.
 const CLAMPED: &str = r#"#version 100
 precision highp float;
 uniform vec2 Active;
@@ -165,7 +184,9 @@ void main(){
 
 /// Compare exact replacements with one larger reusable backing across repeated resizes.
 pub(super) async fn profile_reuse() {
+    /// Output extents cycled during the backing-reuse profile.
     const SIZES: [(u32, u32); 4] = [(1920, 1344), (720, 1080), (640, 448), (1917, 767)];
+    /// Number of draws profiled under each allocation strategy.
     const FRAMES: usize = 24;
     let (source, _) = pattern((960, 672));
     let kernel = Kernel::new(2).unwrap();

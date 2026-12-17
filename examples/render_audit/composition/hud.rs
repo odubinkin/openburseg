@@ -2,6 +2,11 @@
 use super::{effects, parity, GameAssets, Scene, UiRole, View};
 use openburseg::presentation::{live::projection::DescriptorId, Raster};
 
+/// Classify a HUD role for grouping consecutive draws.
+///
+/// - `role` Role of an authored HUD element.
+///
+/// Returns the group identifier, with ordinary panel roles in group zero.
 fn stack(role: UiRole) -> u8 {
     match role {
         UiRole::Credits => 1,
@@ -11,6 +16,16 @@ fn stack(role: UiRole) -> u8 {
     }
 }
 
+/// Filter HUD groups on their local grids and alpha-blend them over the world.
+///
+/// - `world` Destination raster, updated in place.
+/// - `assets` Graphics and palettes used to resolve HUD pieces.
+/// - `scene` Pinned publication containing the ordered pieces.
+/// - `view` Projection that places and scales each group.
+/// - `mode` Neighborhood filter index.
+/// - `linear` Whether to interpolate the filtered colors.
+/// - `upper` Horizontal and vertical tie choices for nearest sampling.
+/// - `fade` Palette darkening steps for HUD colors.
 pub(super) fn over(
     world: &mut Raster,
     assets: &GameAssets,
@@ -114,10 +129,27 @@ pub(super) fn over(
     }
 }
 
+/// Read one RGBA texel with edge replication.
+///
+/// - `data` Texels stored in row-major order.
+/// - `w` Texture width.
+/// - `h` Texture height.
+/// - `x` Requested column before clamping.
+/// - `y` Requested row before clamping.
+///
+/// Returns the four byte channels at the clamped coordinate.
 fn at(data: &[[u8; 4]], (w, h): (usize, usize), x: isize, y: isize) -> [u8; 4] {
     data[y.clamp(0, h as isize - 1) as usize * w + x.clamp(0, w as isize - 1) as usize]
 }
 
+/// Interpolate a color between four neighboring texel centers.
+///
+/// - `data` Source RGBA texels.
+/// - `size` Texture width and height.
+/// - `x` Horizontal coordinate in texel units.
+/// - `y` Vertical coordinate in texel units.
+///
+/// Returns the interpolated channels before byte rounding.
 fn bilinear(data: &[[u8; 4]], size: (usize, usize), x: f64, y: f64) -> [f64; 4] {
     let (x, y) = (x - 0.5, y - 0.5);
     let (i, j) = (x.floor() as isize, y.floor() as isize);

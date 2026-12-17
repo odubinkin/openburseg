@@ -16,7 +16,9 @@ use std::{
 pub(crate) struct Preferences {
     /// Whether to show the radar.
     radar: Option<bool>,
+    /// Saved Modern or Classic mouse control override.
     modern_mouse: Option<bool>,
+    /// Saved primary-button handedness override.
     left_hand: Option<bool>,
     /// Whether to extend battlefield coverage.
     extended: Option<bool>,
@@ -28,6 +30,7 @@ pub(crate) struct Preferences {
     effect: Option<usize>,
     /// Explicit Extended graphics settings, when present.
     pixel_filter: Option<usize>,
+    /// Saved drawable mask index for Extended graphics.
     display_effect: Option<usize>,
     /// Whether to play music.
     music: Option<bool>,
@@ -163,6 +166,12 @@ impl Preferences {
     }
 }
 
+/// Look up a saved effect name without regard to ASCII case.
+///
+/// - `names` Supported names in menu index order.
+/// - `value` Text read from the preferences file.
+///
+/// Returns the index of the first matching name, if any.
 fn named(names: &[&str], value: &str) -> Option<usize> {
     names.iter().position(|name| name.eq_ignore_ascii_case(value))
 }
@@ -198,14 +207,23 @@ impl Settings {
         settings
     }
 
+    /// Resolve the current mouse control mode.
+    ///
+    /// Returns whether Modern mouse controls are active, defaulting to true.
     pub(crate) fn modern_mouse(&self) -> bool {
         self.preferences.modern_mouse.unwrap_or(true)
     }
 
+    /// Resolve the current primary-button handedness.
+    ///
+    /// Returns whether the right mouse button is primary, defaulting to false.
     pub(crate) fn left_hand(&self) -> bool {
         self.preferences.left_hand.unwrap_or(false)
     }
 
+    /// Populate the pause menu's mouse options from saved preferences.
+    ///
+    /// - `menu` Pause controller that receives the active control choices.
     pub(crate) fn apply_controls(&self, menu: &mut openburseg::pause::PauseMenu) {
         menu.modern_mouse = self.modern_mouse();
         menu.left_hand = self.left_hand();

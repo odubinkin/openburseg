@@ -154,6 +154,9 @@ impl Graphics {
 }
 
 impl super::PauseMenu {
+    /// Expose display fallback feedback while the Graphics menu is open.
+    ///
+    /// Returns the active renderer warning, if present.
     pub(crate) fn graphics_hint(&self) -> Option<&'static str> {
         self.graphics_menu.then_some(self.graphics.warning).flatten()
     }

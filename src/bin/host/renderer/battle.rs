@@ -21,7 +21,9 @@ pub struct Battle {
     size: (u32, u32),
     /// Runtime glyph images in HUD order.
     hud: Vec<super::hud::Tile>,
+    /// Retained transparent HUD groups for optional filtering.
     hud_groups: Hud,
+    /// Drawable mask shared with the session's fixed-aspect screens.
     display: SharedDisplay,
     /// Transparent glyph palette lookup.
     hud_shader: Material,
@@ -37,7 +39,9 @@ pub struct Battle {
     index: Material,
     /// Priority resolve program.
     resolve: Material,
+    /// Material used for the final world color draw.
     world_copy: Material,
+    /// Whether world color uses linear sampling.
     linear_world: bool,
     /// Pinned publication represented by the targets.
     pub last: Option<Scene>,
@@ -68,6 +72,12 @@ impl Battle {
         Self::with_display(assets, SharedDisplay::default())
     }
 
+    /// Create the battlefield renderer with a shared display effect.
+    ///
+    /// - `assets` Graphics used to initialize the indexed atlas.
+    /// - `display` Session-wide drawable mask state.
+    ///
+    /// Returns the renderer or an error allocating or compiling required resources.
     pub(super) fn with_display(
         assets: &GameAssets,
         display: SharedDisplay,
@@ -272,6 +282,11 @@ impl Battle {
     }
 
     /// Draw the Extended picture in the host's current drawable coordinate system.
+    ///
+    /// - `color` Resolved world texture, after any world filtering.
+    /// - `cursor` Optional free pointer hotspot in window coordinates.
+    /// - `window` Current window extent in logical units.
+    /// - `dpi` Drawable pixels per window unit.
     pub fn compose(&mut self, color: &Texture2D, cursor: Option<Vec2>, window: Vec2, dpi: f32) {
         let Some(view) = self.view else { return };
         let mut display = self.display.borrow_mut();
@@ -309,6 +324,9 @@ impl Battle {
         self.draw_cursor(view, cursor);
     }
 
+    /// Paint the filtered or indexed HUD, followed by the radar outline.
+    ///
+    /// - `view` Projection of the displayed battlefield and its HUD anchors.
     fn draw_hud(&self, view: View) {
         self.atlas.bind_palette(&self.hud_shader);
         if !self.hud_groups.draw(view) {
@@ -328,6 +346,10 @@ impl Battle {
         }
     }
 
+    /// Draw the free pointer after the drawable mask has been applied.
+    ///
+    /// - `view` Projection supplying the sprite scale.
+    /// - `cursor` Optional pointer hotspot in window coordinates.
     fn draw_cursor(&self, view: View, cursor: Option<Vec2>) {
         if let Some(cursor) = cursor {
             self.atlas.bind_palette(&self.hud_shader);

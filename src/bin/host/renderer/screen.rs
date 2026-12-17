@@ -18,10 +18,19 @@ use std::sync::Arc;
 /// Final sampling and effects for every fixed-aspect picture.
 #[derive(Default)]
 pub struct ScreenOutput {
+    /// Reusable neighborhood filter for fixed-aspect pictures.
     filter: Chain,
 }
 
 impl ScreenOutput {
+    /// Filter and present a retained screen using the current display settings.
+    ///
+    /// - `source` Resolved screen texture.
+    /// - `changed` Whether the producer published new pixels.
+    /// - `fit` Destination rectangle in window coordinates.
+    /// - `window` Window width and height in logical units.
+    /// - `dpi` Drawable pixels per window unit.
+    /// - `display` Session display mask used when Extended effects are enabled.
     pub fn draw(
         &mut self,
         source: &Texture2D,

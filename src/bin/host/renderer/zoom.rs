@@ -12,12 +12,20 @@ use openburseg::{
 /// The wheel's unfinished input and the direction of the latest gesture.
 #[derive(Default)]
 pub struct WheelInput {
+    /// Fractional wheel motion carried to the next sample.
     pub remainder: f32,
+    /// Sign of the last accepted wheel sample, or zero before input.
     pub direction: i8,
+    /// Map region that owns the accumulated input.
     region: Option<Region>,
 }
 
 impl WheelInput {
+    /// Accumulate a clamped delta and clear old motion when the direction reverses.
+    ///
+    /// - `delta` Wheel delta for the current sample.
+    ///
+    /// Returns the signed number of whole steps to apply.
     fn update(&mut self, delta: f32) -> i8 {
         if !delta.is_finite() || delta == 0. {
             return 0;
@@ -34,12 +42,26 @@ impl WheelInput {
     }
 }
 
+/// Check whether a displayed view belongs to the current window.
+///
+/// - `view` Projection being considered for reuse.
+/// - `window` Current logical width and height.
+/// - `dpi` Current drawable scale.
+///
+/// Returns whether the window extent and drawable scale match.
 fn same_window(view: View, window: (f64, f64), dpi: f64) -> bool {
     let seen = view.hud().window;
     view.dpi == dpi && (seen.0 - window.0).abs() <= 1e-7 && (seen.1 - window.1).abs() <= 1e-7
 }
 
 /// Choose a complete scene and projection without advancing the mission clock.
+///
+/// - `scene` Latest complete scene publication.
+/// - `requested` Preferred projection, if the Extended view is active.
+/// - `previous` Last scene and projection available for fallback.
+/// - `direction` Direction of the current wheel gesture.
+///
+/// Returns a compatible scene and optional projection, or none when no complete pair can be shown.
 pub fn complete_observation(
     scene: Scene,
     requested: Option<ViewPreferences>,
@@ -108,6 +130,16 @@ pub fn complete_observation(
 }
 
 /// Convert one host input sample to a requested, camera-independent projection.
+///
+/// - `display` Graphics preferences whose zoom and minimum are updated.
+/// - `input` Wheel accumulator for the active region.
+/// - `delta` Current wheel sample.
+/// - `window` Logical window dimensions.
+/// - `dpi` Drawable pixels per window unit.
+/// - `region` Map bounds used to compute the minimum zoom.
+/// - `displayed` Last visible projection, used when reversing direction.
+///
+/// Returns Extended view preferences when the window and graphics mode support them.
 pub fn projection(
     display: &mut Graphics,
     input: &mut WheelInput,
@@ -158,6 +190,14 @@ pub fn projection(
     Some(zoom_preferences(*display, window, dpi, classic.scale))
 }
 
+/// Express stored zoom and HUD choices at the current drawable scale.
+///
+/// - `display` Graphics preferences for zoom and HUD size.
+/// - `window` Logical window dimensions.
+/// - `dpi` Drawable pixels per window unit.
+/// - `classic_scale` Classic fit scale used as the reference for both percentages.
+///
+/// Returns preferences that can be projected for a published camera.
 fn zoom_preferences(
     display: Graphics,
     window: (f64, f64),

@@ -96,6 +96,8 @@ pub(super) struct Renderer {
 
 impl Renderer {
     /// Create the fixed-aspect screen cache with the session's drawable mask.
+    ///
+    /// Returns a screen cache that allocates its render targets on demand.
     #[cfg(not(test))]
     pub(super) fn screen_texture(&self) -> super::ScreenTexture {
         super::ScreenTexture::with_display(self.drawable.clone())

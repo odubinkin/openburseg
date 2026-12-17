@@ -7,10 +7,18 @@ pub struct MouseGroup(Vec<UnitId>);
 
 impl MouseGroup {
     /// Current group in stable selection order.
+    ///
+    /// Returns the selected unit identifiers in stable selection order.
     pub fn members(&self) -> &[UnitId] {
         &self.0
     }
 
+    /// Check whether a unit can receive orders through the mouse group.
+    ///
+    /// - `world` Current mission world used to validate the unit.
+    /// - `id` Unit identifier to check.
+    ///
+    /// Returns whether the unit is live, friendly and eligible for field orders.
     fn eligible(world: &World, id: UnitId) -> bool {
         Control::unit_selection_is_live(world, id)
             && world
@@ -19,6 +27,9 @@ impl MouseGroup {
     }
 
     /// Drop lost units and transfer focus if the first one was destroyed.
+    ///
+    /// - `world` Current world used to remove units no longer eligible.
+    /// - `control` Selection state whose primary focus may change.
     pub fn reconcile(&mut self, world: &World, control: &mut Control) {
         if self.0.is_empty() {
             return;
@@ -35,6 +46,11 @@ impl MouseGroup {
     }
 
     /// Select deployed units by center, in battlefield pixels, in either drag direction.
+    ///
+    /// - `world` Current world providing eligible units and their positions.
+    /// - `control` Selection state updated to the first unit in the rectangle.
+    /// - `a` First corner in battlefield pixels.
+    /// - `b` Opposite corner in battlefield pixels.
     pub fn rectangle(
         &mut self,
         world: &World,
@@ -55,7 +71,13 @@ impl MouseGroup {
         control.selection = self.0.first().copied().map(Selection::Unit);
     }
 
-    /// A building click continues through the ordinary panel and palace dispatcher.
+    /// Select a unit or forward a building click to the ordinary dispatcher.
+    ///
+    /// - `assets` Game data used for selection rules.
+    /// - `world` Current world used to resolve the clicked tile.
+    /// - `control` Selection state updated by the click.
+    /// - `cell` Battlefield cell under the primary click.
+    ///
     /// Returns the input to forward, if any.
     pub fn click(
         &mut self,
@@ -82,6 +104,13 @@ impl MouseGroup {
     }
 
     /// Dispatch each unit's contextual action and keep the group available for retargeting.
+    ///
+    /// - `assets` Game data used to resolve each unit's contextual action.
+    /// - `world` World that receives the queued actions.
+    /// - `control` Selection state used to dispatch actions for each selected unit.
+    /// - `cell` Battlefield target of the secondary click.
+    ///
+    /// Returns success or the first error reported by the unit action dispatcher.
     pub fn order(
         &mut self,
         assets: &GameAssets,

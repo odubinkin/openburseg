@@ -257,6 +257,8 @@ pub(super) async fn windows(assets: &GameAssets) {
 }
 
 /// Exercise optional faults and recover a moving, partially faded publication.
+///
+/// - `assets` Mission and graphics resources for the recovery trials.
 pub(super) fn recover_during_zoom(assets: &GameAssets) {
     let original_budget = device::remaining_backing();
     let mut checks = 0;

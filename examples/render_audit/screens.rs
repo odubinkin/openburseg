@@ -245,6 +245,8 @@ pub(super) fn run(a: &GameAssets) {
 }
 
 /// Verify same-frame changes on one retained Graphics picture, independent of label updates.
+///
+/// - `assets` Game resources used to draw the Graphics pause page.
 fn graphics_preview(assets: &GameAssets) {
     let mut mission = openburseg::startup::new_session(assets, House::Atreides, 1).unwrap();
     let mut opening = PauseOpening::new(assets, 0, false);

@@ -399,6 +399,17 @@ pub(super) fn composed(
     composed_with(assets, scene, view, pointer, world, steps, |_| {})
 }
 
+/// Paint the unfiltered reference HUD and finish the display composition.
+///
+/// - `assets` Graphics and palettes for the authored pieces.
+/// - `scene` Publication providing ordered HUD descriptors.
+/// - `view` Projection for HUD placement and final overlays.
+/// - `pointer` Free pointer hotspot in window coordinates.
+/// - `world` Precomposed reference world raster.
+/// - `steps` Palette darkening steps.
+/// - `display` Callback that applies the display mask before the free pointer.
+///
+/// Returns the final RGBA8 bytes.
 pub(super) fn composed_with(
     assets: &GameAssets, scene: &Scene, view: View, pointer: Vec2, mut world: Raster, steps: u8, display: impl FnOnce(&mut Raster),
 ) -> Vec<u8> {
@@ -421,6 +432,16 @@ pub(super) fn composed_with(
 }
 
 /// Paint the outline and free pointer over an independently composed HUD.
+///
+/// - `assets` Graphics and palettes for overlay sprites.
+/// - `scene` Publication supplying the radar and pointer state.
+/// - `view` Projection for overlay placement.
+/// - `pointer` Free pointer hotspot in window coordinates.
+/// - `world` Reference raster with the HUD already composed.
+/// - `steps` Palette darkening steps.
+/// - `display` Callback that applies the display mask after the radar outline.
+///
+/// Returns the final RGBA8 bytes.
 pub(super) fn overlay_finish(
     assets: &GameAssets, scene: &Scene, view: View, pointer: Vec2, mut world: Raster, steps: u8, display: impl FnOnce(&mut Raster),
 ) -> Vec<u8> {

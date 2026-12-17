@@ -327,6 +327,8 @@ pub struct TerrainSnapshot {
 
 impl TerrainSnapshot {
     /// Bytes reserved by the retained terrain cell vector for the audit.
+    ///
+    /// Returns the vector capacity multiplied by the size of a retained cell.
     #[cfg(feature = "test-support")]
     pub fn audit_cell_bytes(&self) -> usize {
         self.cells.capacity() * std::mem::size_of::<TerrainPattern>()

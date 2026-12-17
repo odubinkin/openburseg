@@ -12,19 +12,28 @@ use std::{cell::RefCell, rc::Rc};
 /// One drawable mask for the whole graphics session.
 pub(crate) type SharedDisplay = Rc<RefCell<Display>>;
 
+/// Graphics menu warning shown when the drawable mask falls back.
 const WARNING: &str = "Display effect bypassed";
 
 /// One bounded composite surface, allocated only while a display effect is active.
 #[derive(Default)]
 pub(crate) struct Display {
+    /// Selected display effect, with zero disabling the mask.
     effect: usize,
+    /// Drawable pixel extent and its reusable composite surface.
     surface: Option<((u32, u32), Surface)>,
+    /// Compiled drawable mask material.
     program: Option<Material>,
+    /// Most recent drawable extent that failed to allocate.
     failed_size: Option<(u32, u32)>,
+    /// Whether compiling the mask failed for the current effect.
     failed_program: bool,
 }
 
 impl Display {
+    /// Set the display effect and reset failure state when it changes.
+    ///
+    /// - `effect` Display menu index, with zero disabling the mask.
     pub fn configure(&mut self, effect: usize) {
         if self.effect == effect {
             return;
@@ -43,10 +52,16 @@ impl Display {
     }
 
     /// Free the optional composite before retrying a required allocation.
+    ///
+    /// Returns whether a surface was released.
     pub fn release(&mut self) -> bool {
         self.surface.take().is_some()
     }
 
+    /// Prepare the optional mask material and a surface at the current drawable extent.
+    ///
+    /// - `window` Window width and height in logical units.
+    /// - `dpi` Ratio of drawable pixels to window units.
     pub fn prepare(&mut self, window: Vec2, dpi: f32) {
         if self.effect == 0 || self.failed_program {
             return;
@@ -102,6 +117,11 @@ impl Display {
 
     /// Source coordinate zero is the top-left drawable pixel. The pass
     /// writes once at device resolution and leaves the caller's camera intact.
+    ///
+    /// - `window` Window extent to cover with the masked composite.
+    /// - `layers` Callback that paints the content into the composite surface.
+    ///
+    /// Returns whether the masked composition was drawn.
     pub fn draw(&self, window: Vec2, layers: impl FnOnce()) -> bool {
         let Some(((width, height), surface)) = &self.surface else {
             return false;
@@ -134,6 +154,7 @@ impl Display {
         true
     }
 
+    /// Publish the fallback warning in the active Graphics settings.
     fn warn() {
         let mut settings = SETTINGS.get();
         settings.warning = Some(WARNING);
@@ -141,6 +162,7 @@ impl Display {
     }
 }
 
+/// Fragment shader for drawable scanlines and optional RGB stripes.
 const MASK: &str = r#"#version 100
 precision highp float;
 uniform sampler2D Texture;

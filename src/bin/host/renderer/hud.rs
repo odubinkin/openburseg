@@ -9,26 +9,42 @@ use macroquad::{
 };
 use openburseg::presentation::live::{projection::UiRole, view::View};
 
+/// An ordered HUD tile's role, indexed atlas region and authored origin.
 pub(super) type Tile = (UiRole, Region, (i32, i32));
 
+/// Graphics menu warning shown when filtered HUD rendering falls back.
 const WARNING: &str = "HUD filter bypassed";
+/// Side length of one authored HUD tile in pixels.
 const TILE: i32 = 8;
 
+/// Sampling and filtering choices for retained HUD groups.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Style {
+    /// Whether to sample prepared HUD textures linearly.
     linear: bool,
+    /// Neighborhood effect index, with zero disabling the effect.
     mode: usize,
 }
 
+/// HUD placement shared by a contiguous run of tiles.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Anchor {
+    /// The main command panel.
     Panel,
+    /// The credits display.
     Credits,
+    /// The transient notice.
     Notice,
+    /// The radar display.
     Radar,
 }
 
 impl Anchor {
+    /// Assign a HUD role to its filtered placement group.
+    ///
+    /// - `role` Authored placement role of the tile.
+    ///
+    /// Returns the anchor for ordinary HUD layers, or none for unfiltered overlays.
     fn of(role: UiRole) -> Option<Self> {
         Some(match role {
             UiRole::Cursor | UiRole::Selection => return None,
@@ -39,6 +55,9 @@ impl Anchor {
         })
     }
 
+    /// Resolve the representative placement role of the anchor.
+    ///
+    /// Returns the role used to position the prepared group.
     fn role(self) -> UiRole {
         match self {
             Self::Panel => UiRole::Primary,
@@ -49,13 +68,21 @@ impl Anchor {
     }
 }
 
+/// Authored pixel bounds of a HUD run with a transparent border.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Bounds {
+    /// Top-left corner in authored HUD coordinates.
     origin: (i32, i32),
+    /// Width and height including the transparent border.
     size: (u32, u32),
 }
 
 impl Bounds {
+    /// Enclose a nonempty tile run with a one-pixel margin on every edge.
+    ///
+    /// - `tiles` Tiles in the same placement run.
+    ///
+    /// Returns the padded bounds in authored HUD pixels.
     fn of(tiles: &[Tile]) -> Self {
         // A transparent pixel around the union participates in interpolation
         // and gives the reconstruction a complete edge neighborhood.
@@ -77,17 +104,32 @@ impl Bounds {
     }
 }
 
+/// One retained run of HUD tiles and its render surfaces.
 struct Group {
+    /// Placement anchor shared by the tiles in the run.
     anchor: Anchor,
+    /// Ordinal of the run among groups with the same anchor.
     run: usize,
+    /// Padded authored bounds of the current content.
     bounds: Bounds,
+    /// Ordered tile descriptors used to detect source changes.
     content: Vec<Tile>,
+    /// Palette revision and fade step used to resolve the source.
     palette: Option<(u64, u8)>,
+    /// Premultiplied color surface at authored resolution.
     source: Surface,
+    /// Cached neighborhood effect index and output surface, if active.
     filtered: Option<(usize, Surface)>,
 }
 
 impl Group {
+    /// Allocate the source surface for an empty HUD cache entry.
+    ///
+    /// - `anchor` Placement anchor for the run.
+    /// - `run` Ordinal among runs with that anchor.
+    /// - `bounds` Padded source bounds in authored pixels.
+    ///
+    /// Returns the new cache entry or an allocation error.
     fn new(anchor: Anchor, run: usize, bounds: Bounds) -> Result<Self, &'static str> {
         Ok(Self {
             anchor,
@@ -100,6 +142,17 @@ impl Group {
         })
     }
 
+    /// Refresh cached source and filtered colors as their inputs change.
+    ///
+    /// - `tiles` Current ordered tile descriptors for this run.
+    /// - `palette` Palette revision and fade step.
+    /// - `bounds` Padded bounds for the current tiles.
+    /// - `atlas` Indexed atlas that supplies the tile artwork.
+    /// - `resolve` Palette-resolve material bound for drawing the atlas.
+    /// - `kernel` Optional neighborhood filter for the resolved group.
+    /// - `linear` Whether the final draw should use linear sampling.
+    ///
+    /// Returns success or a recoverable extent or allocation error.
     fn update(
         &mut self,
         tiles: &[Tile],
@@ -169,6 +222,9 @@ impl Group {
         Ok(())
     }
 
+    /// Choose the cached texture used for composition.
+    ///
+    /// Returns the filtered output when available, otherwise the authored source.
     fn texture(&self) -> &Texture2D {
         &self
             .filtered
@@ -178,6 +234,9 @@ impl Group {
             .texture
     }
 
+    /// Place and scale this group in the displayed HUD.
+    ///
+    /// - `view` Projection providing placement and UI scale.
     fn draw(&self, view: View) {
         let (x, y) = view.hud().place(self.anchor.role(), self.bounds.origin);
         draw_texture_ex(
@@ -200,16 +259,26 @@ impl Group {
 /// Group sources and results stay independent of the current HUD placement.
 #[derive(Default)]
 pub(super) struct Hud {
+    /// Active filtering and sampling choices, if grouped rendering is enabled.
     style: Option<Style>,
+    /// Prepared groups in submission order.
     groups: Vec<Group>,
+    /// Previous groups available for reuse during a rebuild.
     previous: Vec<Group>,
+    /// Most recently compiled HUD neighborhood effect.
     kernel: Option<Kernel>,
+    /// Material that blends premultiplied HUD colors over the world.
     over: Option<Material>,
+    /// Whether changed preferences require rebuilding on the next prepare.
     dirty: bool,
+    /// Whether an optional resource failure forced the indexed fallback.
     failed: bool,
 }
 
 impl Hud {
+    /// Update the filtered HUD style and invalidate groups when choices change.
+    ///
+    /// - `settings` Active renderer settings, if the filtered HUD path is applicable.
     pub fn configure(&mut self, settings: Option<Settings>) {
         let style = settings.and_then(|settings| {
             let mode = if (1..=4).contains(&settings.pixel_filter) {
@@ -249,6 +318,13 @@ impl Hud {
         SETTINGS.set(settings);
     }
 
+    /// Prepare grouped HUD surfaces when the publication or style changes.
+    ///
+    /// - `tiles` Tiles in composition order, including independently drawn overlays.
+    /// - `palette` Palette revision and fade step for the publication.
+    /// - `atlas` Tile atlas and active palette.
+    /// - `resolve` Material that resolves indexed colors.
+    /// - `changed` Whether a new publication needs to be considered.
     pub fn prepare(
         &mut self,
         tiles: &[Tile],
@@ -272,6 +348,15 @@ impl Hud {
         }
     }
 
+    /// Rebuild the ordered groups, reusing entries with the same anchor and run.
+    ///
+    /// - `tiles` HUD tiles in composition order.
+    /// - `palette` Palette revision and fade step used to resolve the source.
+    /// - `atlas` Indexed atlas that supplies source tiles.
+    /// - `resolve` Palette-resolve material for the source draw.
+    /// - `style` Sampling and effect settings for the rebuilt groups.
+    ///
+    /// Returns success or an error initializing a material or surface.
     fn rebuild(
         &mut self,
         mut tiles: &[Tile],
@@ -337,6 +422,10 @@ impl Hud {
     }
 
     /// Draw the filtered groups in the original order, independently of the pointer.
+    ///
+    /// - `view` Projection used to place and scale each group.
+    ///
+    /// Returns whether grouped rendering owns the HUD draw.
     pub fn draw(&self, view: View) -> bool {
         if self.style.is_none() || self.failed {
             return false;
@@ -351,12 +440,16 @@ impl Hud {
         true
     }
 
+    /// Discard the current grouped surfaces so the next prepare recreates them.
     #[cfg(feature = "test-support")]
     pub fn invalidate(&mut self) {
         self.groups.clear();
         self.dirty = true;
     }
 
+    /// Check for retained HUD group surfaces.
+    ///
+    /// Returns whether any prepared groups are present.
     pub fn has_surfaces(&self) -> bool {
         !self.groups.is_empty()
     }

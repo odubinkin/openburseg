@@ -97,7 +97,9 @@ pub struct SpriteFrameSnapshot {
 /// Capture preferences travel with the prepared geometry until publication.
 #[derive(Debug, Clone, PartialEq)]
 struct PreparedFrame {
+    /// Sprite observation prepared for a later publication.
     sprites: Arc<SpriteFrameSnapshot>,
+    /// View preferences used when preparing the captured geometry.
     coverage_view: Option<super::view::ViewPreferences>,
 }
 
@@ -108,6 +110,7 @@ struct PublishedFrame {
     sprites: Arc<SpriteFrameSnapshot>,
     /// The terrain stored for this published frame.
     terrain: TerrainSnapshot,
+    /// View preferences covered by this scene's published geometry.
     coverage_view: Option<super::view::ViewPreferences>,
 }
 
@@ -149,6 +152,7 @@ impl BattlefieldPaint {
 pub struct MissionFrames {
     /// The host draws an arrow instead of the ordinary absolute cursor.
     pub modern_mouse: bool,
+    /// Mouse group captured for the next battlefield observation.
     mouse_group: Vec<UnitId>,
     /// Window and display choices for the next prepared geometry.
     view_request: Option<super::view::ViewPreferences>,
@@ -179,6 +183,8 @@ pub struct MissionFrames {
 }
 impl MissionFrames {
     /// Capture the current selection for the next logical battlefield observation.
+    ///
+    /// - `members` Current unit identifiers in selection order.
     pub fn request_group(&mut self, members: &[UnitId]) {
         self.mouse_group.clear();
         self.mouse_group.extend_from_slice(members);

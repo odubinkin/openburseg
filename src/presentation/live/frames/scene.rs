@@ -96,6 +96,10 @@ impl Scene {
     }
 
     /// Install authored diagnostic UI shapes while keeping the pinned world.
+    ///
+    /// - `pieces` Synthetic UI roles, descriptors, positions and indexed tile chunks.
+    ///
+    /// Returns a separate publication with the replacement HUD and the same world.
     #[cfg(feature = "test-support")]
     pub fn audit_ui(&self, pieces: impl IntoIterator<Item = (UiRole, SpritePiece, Point, TileChunk)>) -> Self {
         let mut frame = (*self.frame).clone();
@@ -112,6 +116,10 @@ impl Scene {
     }
 
     /// Anchor the synthetic cursor shape as a published placement footprint.
+    ///
+    /// - `cell` Battlefield cell used to anchor the synthetic footprint.
+    ///
+    /// Returns a separate publication with the cursor shapes moved to the placement anchor.
     #[cfg(feature = "test-support")]
     pub fn audit_placement(&self, cell: Cell) -> Self {
         let mut frame = (*self.frame).clone();

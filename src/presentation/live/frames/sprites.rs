@@ -21,6 +21,8 @@ impl SpriteFrameSnapshot {
     }
 
     /// Whether the placement footprint has a world anchor in this publication.
+    ///
+    /// Returns whether the snapshot contains an anchored placement footprint.
     pub fn world_placement_visible(&self) -> bool {
         self.placement_mode && (self.placement.is_some() || self.relative_cursor.is_some())
     }
@@ -177,6 +179,10 @@ impl SpriteFrameSnapshot {
 }
 
 /// Keep the count in the same HUD projection as the portrait, even at fractional zoom.
+///
+/// - `pieces` Frame pieces that receive the group count.
+/// - `assets` Game assets containing the HUD digit art.
+/// - `count` Number of selected units.
 pub(super) fn append_group_count(pieces: &mut Vec<FramePiece>, assets: &GameAssets, count: usize) {
     let mut portrait = pieces.iter().enumerate()
         .filter(|(_, p)| p.id == DescriptorId::Ui(UiRole::Primary));

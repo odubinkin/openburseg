@@ -43,9 +43,23 @@ enum Work {
     /// Rebuild the sampling grid across distinct sizes with an effect active.
     Resize,
     /// Change the requested coverage while the previous preparation publishes.
-    Zoom { starting: u8, linear: bool, mode: usize, direct: bool },
+    Zoom {
+        /// Initial stored zoom step.
+        starting: u8,
+        /// Whether to use linear final sampling.
+        linear: bool,
+        /// Pixel filter index.
+        mode: usize,
+        /// Whether to allow the direct drawable grid.
+        direct: bool,
+    },
     /// Isolate retained output at the map-fit endpoint.
-    FitKernel { mode: usize, direct: bool },
+    FitKernel {
+        /// Pixel filter index.
+        mode: usize,
+        /// Whether to allow the direct drawable grid.
+        direct: bool,
+    },
 }
 
 /// Logical workload and its current displayed state.
@@ -62,6 +76,7 @@ struct Driver {
     nav: Navigation,
     /// Capture independent of the output extent.
     capture: ViewPreferences,
+    /// Wheel and publication state for the zoom workload.
     wheel: Option<Wheel>,
 }
 

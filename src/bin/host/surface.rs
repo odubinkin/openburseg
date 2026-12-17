@@ -27,6 +27,11 @@ pub(crate) struct ScreenTexture {
 }
 
 impl ScreenTexture {
+    /// Create a fixed-aspect presenter with the session's shared display effect.
+    ///
+    /// - `display` Drawable mask state shared with the battlefield renderer.
+    ///
+    /// Returns the initialized presenter.
     pub(super) fn with_display(display: SharedDisplay) -> Self {
         Self {
             display,

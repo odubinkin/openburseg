@@ -14,16 +14,27 @@ pub(super) struct DrawMetrics {
     pub ground_cells: usize,
     /// Requests made to the indexed atlas.
     pub lookups: usize,
+    /// Indexed tile requests satisfied by the atlas cache.
     pub atlas_hits: usize,
+    /// Indexed tile requests requiring new atlas content.
     pub atlas_misses: usize,
+    /// Completed battlefield composition calls.
     pub compositions: usize,
+    /// Collections of HUD tiles for a publication.
     pub hud_collections: usize,
+    /// HUD group sources rebuilt from indexed tiles.
     pub hud_rebuilds: usize,
+    /// Output pixels written by HUD neighborhood filters.
     pub hud_filter_pixels: u64,
+    /// Filtered HUD group draws submitted for composition.
     pub hud_composition_draws: usize,
+    /// HUD group lookups that reused the cached picture.
     pub hud_cache_hits: usize,
+    /// HUD group lookups that redrew the source or filtered picture.
     pub hud_cache_misses: usize,
+    /// Neighborhood filter draws submitted for the world.
     pub world_filter_draws: usize,
+    /// Output pixels written by world neighborhood filters.
     pub world_filter_pixels: u64,
     /// Indexed terrain, sprite and palette-resolve submissions.
     pub indexed: [usize; 3],
@@ -94,6 +105,11 @@ thread_local! {
     static TEXTURE_LIMIT: Cell<Option<u32>> = const { Cell::new(None) };
 }
 
+/// Replace the cached texture side limit for an audit trial.
+///
+/// - `limit` Override in pixels, or none to query the device again.
+///
+/// Returns the previous cached value.
 #[cfg(feature = "test-support")]
 pub(super) fn audit_texture_limit(limit: Option<u32>) -> Option<u32> {
     TEXTURE_LIMIT.replace(limit)
@@ -224,6 +240,9 @@ impl Surface {
         surface.pass(None, || {});
         Ok(surface)
     }
+    /// Read the backing texture extent.
+    ///
+    /// Returns the render target width and height in pixels.
     pub fn size(&self) -> (u32, u32) {
         (self.target.texture.width() as u32, self.target.texture.height() as u32)
     }
@@ -288,6 +307,14 @@ pub(super) fn shader_with_uniforms(fragment: &str, textures: &[&str], uniforms: 
     shader_with_pipeline(fragment, textures, uniforms, Default::default())
 }
 
+/// Compile a renderer material with explicit pipeline state.
+///
+/// - `fragment` Fragment shader source paired with the shared vertex shader.
+/// - `textures` Additional texture sampler names.
+/// - `uniforms` Effect-specific uniforms for the material.
+/// - `pipeline_params` Pipeline state including blending and depth settings.
+///
+/// Returns the compiled material or a recoverable shader initialization error.
 pub(super) fn shader_with_pipeline(
     fragment: &str,
     textures: &[&str],
@@ -343,6 +370,8 @@ void main(){gl_FragColor=texture2D(Texture,uv);}
 "#;
 
 /// Snap Nearest to the intended texel center before the device sampler.
+///
+/// Returns the world sampling material or an error if shader creation fails.
 pub(super) fn world_color() -> Result<Material, &'static str> {
     use macroquad::miniquad::{UniformDesc, UniformType};
     shader_with_uniforms(WORLD_COLOR, &[], vec![
@@ -351,12 +380,18 @@ pub(super) fn world_color() -> Result<Material, &'static str> {
     ])
 }
 
+/// Bind world sampling uniforms and activate the color material.
+///
+/// - `program` World copy material receiving the uniforms.
+/// - `source` Texture whose extent defines the texel grid.
+/// - `linear` Whether to keep the original sampling coordinates for linear interpolation.
 pub(super) fn bind_world_color(program: &Material, source: &Texture2D, linear: bool) {
     program.set_uniform("SourceSize", vec2(source.width(), source.height()));
     program.set_uniform("Nearest", if linear { 0_f32 } else { 1_f32 });
     gl_use_material(program);
 }
 
+/// World fragment shader with explicit nearest texel alignment.
 const WORLD_COLOR: &str = r#"#version 100
 precision highp float;
 varying highp vec2 uv;

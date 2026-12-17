@@ -22,6 +22,11 @@ pub struct Settings {
     pub warning: Option<&'static str>,
 }
 impl From<openburseg::pause::Graphics> for Settings {
+    /// Translate pause-menu choices to the renderer's active preferences.
+    ///
+    /// - `graphics` Graphics state from the pause menu.
+    ///
+    /// Returns the settings used to configure presentation.
     fn from(graphics: openburseg::pause::Graphics) -> Self {
         Self {
             extended: graphics.native && graphics.extended,
@@ -38,10 +43,14 @@ thread_local! {
     /// Sole host display on this thread, independent of all simulation state.
     pub static SETTINGS:Cell<Settings>=Cell::new(Settings::default());
 }
+/// Output grid selection for a retained neighborhood filter.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Grid {
+    /// Full effect extent for a fixed-aspect picture.
     Fixed,
+    /// World effect extent constrained by texture limits and available backing.
     Bounded,
+    /// Direct sampling grid at the supplied drawable pixel extent.
     Drawable((u32, u32)),
 }
 
@@ -123,6 +132,13 @@ fn world_effect_extent(size: (u32, u32), mode: usize) -> Result<(u32, u32), &'st
     Ok(output)
 }
 
+/// Check whether nearest sampling can render directly to the drawable grid.
+///
+/// - `source` Resolved world texture width and height.
+/// - `view` Destination projection and drawable alignment.
+/// - `mode` Neighborhood filter index.
+///
+/// Returns the aligned drawable extent when direct sampling is supported.
 fn direct_extent(source: (u32, u32), view: View, mode: usize) -> Option<(u32, u32)> {
     let factor = match mode { 1 => 2, 2 => 3, _ => return None };
     let target = view.extent();
@@ -148,6 +164,11 @@ impl Chain {
     }
 
     /// Apply the Extended pixel filter on the authored picture's fixed grid.
+    ///
+    /// - `source` Resolved fixed-aspect picture at authored resolution.
+    /// - `changed` Whether the producer wrote new source pixels.
+    ///
+    /// Returns the texture to sample for presentation.
     pub fn apply_extended_screen(&mut self, source: &Texture2D, changed: bool) -> Texture2D {
         self.apply_to(source, changed, SETTINGS.get().pixel_filter, Grid::Fixed)
     }
@@ -164,6 +185,12 @@ impl Chain {
 
     /// Reconstruct ideal subpixels directly at aligned Nearest drawable centers.
     /// The small result is retained, so a HUD-only change submits no world filter.
+    ///
+    /// - `source` Resolved world texture at world-pixel resolution.
+    /// - `changed` Whether the source texture contains a new picture.
+    /// - `view` Displayed projection used to choose the drawable grid.
+    ///
+    /// Returns the direct drawable, bounded world or unfiltered texture selected for final sampling.
     pub fn apply_world_for(&mut self, source: &Texture2D, changed: bool, view: View) -> Texture2D {
         let settings = SETTINGS.get();
         let mode = settings.pixel_filter;
@@ -184,6 +211,13 @@ impl Chain {
     }
 
     /// Process and sample a retained picture, bypassing unsupported stages.
+    ///
+    /// - `source` Unfiltered resolved color texture.
+    /// - `changed` Whether the source must be rendered again.
+    /// - `mode` Effect index, with zero disabling the pass.
+    /// - `grid` Policy for choosing the output extent.
+    ///
+    /// Returns the selected texture with its final sampling mode applied.
     fn apply_to(&mut self, source: &Texture2D, changed: bool, mode: usize, grid: Grid) -> Texture2D {
         let mut settings = SETTINGS.get();
         let key = ((source.width() as u32, source.height() as u32), mode, grid);
@@ -271,22 +305,38 @@ impl Chain {
 
 /// One neighborhood program reusable across source and destination sizes.
 pub(super) struct Kernel {
+    /// Effect index specialized into the fragment program.
     pub mode: usize,
+    /// Compiled material reused for different texture extents.
     material: Material,
 }
 
 impl Kernel {
+    /// Compile the program for one neighborhood effect.
+    ///
+    /// - `mode` Effect index substituted into the fragment shader.
+    ///
+    /// Returns the reusable kernel or a shader initialization error.
     pub fn new(mode: usize) -> Result<Self, &'static str> {
         let code = PROGRAM.replace("EFFECT", &mode.to_string());
         let material = shader_with_uniforms(&code, &[], vec![UniformDesc::new("SourceSize", UniformType::Float2)])?;
         Ok(Self { mode, material })
     }
 
+    /// Render filtered source colors across the full output surface.
+    ///
+    /// - `source` Resolved color texture to process.
+    /// - `output` Distinct destination surface.
     pub fn render(&self, source: &Texture2D, output: &Surface) {
         let texture = &output.target.texture;
         self.render_region(source, output, vec2(texture.width(), texture.height()));
     }
 
+    /// Write filtered colors into the active region of the output surface.
+    ///
+    /// - `source` Resolved color texture to process.
+    /// - `output` Surface receiving filtered pixels.
+    /// - `active` Width and height of the destination quad in surface pixels.
     pub(super) fn render_region(&self, source: &Texture2D, output: &Surface, active: Vec2) {
         source.set_filter(FilterMode::Nearest);
         self.material.set_uniform("SourceSize", vec2(source.width(), source.height()));

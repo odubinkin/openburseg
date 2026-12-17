@@ -22,7 +22,9 @@ pub(super) use display::mask as mask_pixels;
 #[path = "composition/hud.rs"]
 mod hud;
 
+/// Window coordinates of the free pointer in the composition fixture.
 const POINTER: (i32, i32) = (176, 151);
+/// HUD roles checked for visible representative samples.
 const ROLES: [UiRole; 10] = [
     Primary,
     Secondary,
@@ -36,15 +38,22 @@ const ROLES: [UiRole; 10] = [
     Cursor,
 ];
 
+/// An authored HUD test shape with deterministic indexed artwork.
 #[derive(Clone, Copy)]
 struct Shape {
+    /// Role that determines where the HUD places the shape.
     role: UiRole,
+    /// Origin in authored HUD pixels.
     origin: (i32, i32),
+    /// Width and height in tiles.
     tiles: (usize, usize),
+    /// Offset that varies the color pattern between shapes.
     seed: usize,
+    /// Tile-reference bits selecting the mirrored axes.
     flips: u16,
 }
 
+/// HUD shapes covering the overlapping layers in the fixture.
 const SHAPES: [Shape; 13] = [
     Shape {
         role: Primary,
@@ -139,15 +148,27 @@ const SHAPES: [Shape; 13] = [
     },
 ];
 
+/// Deliberate deviations the composition audit should detect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fault {
+    /// Render the reference case without an injected fault.
     None,
+    /// Omit the primary status bar from the fixture.
     BypassedBar,
+    /// Fill the transparent credit sample.
     OpaqueHole,
+    /// Shift the primary portrait's indexed pattern.
     StalePortrait,
+    /// Apply an extra palette darkening pass.
     DoubleFade,
 }
 
+/// Encode a diagnostic shape as indexed sprite tiles.
+///
+/// - `shape` Placement and pattern for the authored shape.
+/// - `fault` Optional deviation represented by the fixture.
+///
+/// Returns the role, sprite descriptor, origin and tile data.
 fn authored(shape: Shape, fault: Fault) -> (UiRole, SpritePiece, (i32, i32), TileChunk) {
     let Shape {
         role,
@@ -190,6 +211,14 @@ fn authored(shape: Shape, fault: Fault) -> (UiRole, SpritePiece, (i32, i32), Til
     (role, piece, origin, TileChunk { first: 0, bytes })
 }
 
+/// Seed a deterministic battlefield for composition checks.
+///
+/// - `assets` Game data used to seed the mission and graphics.
+/// - `region` Map region to expose.
+/// - `camera` Initial camera origin.
+/// - `prefs` Projection preferences used for coverage.
+///
+/// Returns the first complete scene publication.
 fn fixture(assets: &GameAssets, region: Region, camera: Camera, prefs: ViewPreferences) -> Scene {
     let mut world = World::from_assets(assets, House::Atreides, 5).unwrap();
     world.map.region = region;
@@ -208,6 +237,12 @@ fn fixture(assets: &GameAssets, region: Region, camera: Camera, prefs: ViewPrefe
     frames.scene(1).unwrap()
 }
 
+/// Install the diagnostic HUD shapes on a pinned battlefield.
+///
+/// - `base` Publication providing the world and original camera.
+/// - `fault` Deviation to apply when authoring the HUD.
+///
+/// Returns a scene containing the synthetic HUD.
 fn shapes(base: &Scene, fault: Fault) -> Scene {
     base.audit_ui(
         SHAPES
@@ -217,6 +252,19 @@ fn shapes(base: &Scene, fault: Fault) -> Scene {
     )
 }
 
+/// Compose the independent CPU reference for an audited draw.
+///
+/// - `assets` Resources used to resolve terrain, sprites and palettes.
+/// - `scene` Pinned publication to compose.
+/// - `view` World and HUD projection.
+/// - `mode` Pixel filter index.
+/// - `fade` Number of palette darkening steps.
+/// - `phase` World subpixel choices at nearest-sampling ties.
+/// - `hud_phase` HUD subpixel choices at nearest-sampling ties.
+/// - `linear` Whether to use linear sampling.
+/// - `display_effect` Drawable mask index.
+///
+/// Returns the composed RGBA8 picture including the free pointer.
 fn expected(
     assets: &GameAssets,
     scene: &Scene,
@@ -290,6 +338,18 @@ fn expected(
     }
 }
 
+/// Render the same composition through the production GPU path.
+///
+/// - `assets` Current game resources.
+/// - `battle` Battle and HUD renderer.
+/// - `chain` Reusable world filter chain.
+/// - `target` Surface that captures the final output.
+/// - `scene` Pinned publication to render.
+/// - `view` Projection to use for the draw.
+/// - `settings` Filtering and display effect settings.
+/// - `fade` Number of palette darkening steps.
+///
+/// Returns the final RGBA8 readback.
 fn draw(
     assets: &GameAssets,
     battle: &mut Battle,
@@ -318,6 +378,12 @@ fn draw(
     target.target.texture.get_texture_data().bytes
 }
 
+/// Locate the first differing pixel at the audit's fixed width.
+///
+/// - `a` First RGBA8 picture.
+/// - `b` Second RGBA8 picture of equal length.
+///
+/// Returns the differing pixel coordinate, or none if the pictures match.
 fn difference(a: &[u8], b: &[u8]) -> Option<(i32, i32)> {
     assert_eq!(a.len(), b.len());
     a.chunks_exact(4)
@@ -326,6 +392,12 @@ fn difference(a: &[u8], b: &[u8]) -> Option<(i32, i32)> {
         .map(|i| ((i % WIDTH) as i32, (i / WIDTH) as i32))
 }
 
+/// Find the first authored HUD shape covering a point.
+///
+/// - `x` Horizontal pixel coordinate.
+/// - `y` Vertical pixel coordinate.
+///
+/// Returns the covering shape's role, if any.
 fn role_at((x, y): (i32, i32)) -> Option<UiRole> {
     SHAPES
         .iter()
@@ -341,6 +413,13 @@ fn role_at((x, y): (i32, i32)) -> Option<UiRole> {
         .map(|s| s.role)
 }
 
+/// Check that repeated draws reuse caches and that injected failures recover.
+///
+/// - `assets` Game resources used by the renderer.
+/// - `base` Unmodified battlefield used to build alternate publications.
+/// - `scene` Initial publication with diagnostic HUD shapes.
+/// - `target` Readback surface for comparing draws.
+/// - `view` Fixed projection for the comparisons.
 fn cache_and_recovery(
     assets: &GameAssets,
     base: &Scene,
@@ -521,6 +600,8 @@ fn cache_and_recovery(
 }
 
 /// Follow the pause controller's normal pixel filter row into the device.
+///
+/// - `assets` Game resources for the pause menu backdrop and mission.
 fn menu_filters(assets: &GameAssets) {
     use openburseg::pause::{Outcome, PauseOpening, PIXEL_FILTERS};
     let mut mission = openburseg::startup::new_session(assets, House::Atreides, 1).unwrap();
@@ -589,6 +670,8 @@ fn menu_filters(assets: &GameAssets) {
 }
 
 /// Exercise opaque and transparent positions after final GPU composition.
+///
+/// - `assets` Game resources for the audited battlefield and HUD.
 pub(super) fn run(assets: &GameAssets) {
     menu_filters(assets);
     let prefs = ViewPreferences {

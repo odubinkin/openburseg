@@ -74,6 +74,13 @@ pub struct RadarOutline([PixelRect; 4]);
 
 impl RadarOutline {
     /// Round the drag bounds to drawable pixels, using the radar's inside stroke.
+    ///
+    /// - `a` First drag endpoint in window coordinates.
+    /// - `b` Second drag endpoint in window coordinates.
+    /// - `ui` HUD scale that determines stroke width.
+    /// - `dpi` Drawable pixels per window unit.
+    ///
+    /// Returns the drawable outline with non-overlapping corners.
     pub fn drag(a: Pair, b: Pair, ui: f64, dpi: f64) -> Self {
         Self::from_edges(
             (a.0.min(b.0) * dpi).floor() as i32,
@@ -84,6 +91,16 @@ impl RadarOutline {
         )
     }
 
+    /// Build a clipped inside stroke from drawable edges.
+    ///
+    /// - `x` Left edge in drawable pixels.
+    /// - `y` Top edge in drawable pixels.
+    /// - `right` Exclusive right edge in drawable pixels.
+    /// - `bottom` Exclusive bottom edge in drawable pixels.
+    /// - `ui` HUD scale determining the nominal stroke width.
+    /// - `dpi` Drawable pixels per window unit.
+    ///
+    /// Returns four disjoint edge rectangles within the supplied bounds.
     fn from_edges(x: i32, y: i32, right: i32, bottom: i32, ui: f64, dpi: f64) -> Self {
         let (w, h) = (right - x, bottom - y);
         let line = (ui * dpi).round().max(1.) as i32;

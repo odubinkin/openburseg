@@ -6,27 +6,43 @@ use openburseg::{
 };
 use std::collections::VecDeque;
 
+/// A point in battlefield pixels.
 type Point = (i32, i32);
 
+/// A completed mouse gesture waiting for a simulation tick.
 enum Gesture {
+    /// Select at the cell where the primary button was pressed.
     Select(Cell),
+    /// Select units between the press and release points.
     Box(Point, Point),
+    /// Issue the contextual order at the clicked cell.
     Order(Cell),
 }
 
+/// Host-side mouse input for Modern battlefield controls.
 #[derive(Default)]
 pub(super) struct BattleMouse {
+    /// Press origin in battlefield pixels and window coordinates.
     drag: Option<(Point, Vec2)>,
+    /// Completed gestures in the order they were sampled.
     pending: VecDeque<Gesture>,
+    /// Unit selection used for contextual orders.
     pub(super) group: MouseGroup,
 }
 
 impl BattleMouse {
+    /// Clear any unfinished drag and queued gestures.
     pub(super) fn cancel(&mut self) {
         self.drag = None;
         self.pending.clear();
     }
 
+    /// Track a press or queue the completed gesture.
+    ///
+    /// - `hit` Optional pointer hit in battlefield and window coordinates.
+    /// - `primary` Whether the primary button was just pressed.
+    /// - `secondary` Whether the secondary button was just pressed.
+    /// - `held` Whether the primary button remains down.
     fn sample(&mut self, hit: Option<(Point, Vec2)>, primary: bool, secondary: bool, held: bool) {
         if secondary {
             self.drag = None;
@@ -50,6 +66,12 @@ impl BattleMouse {
     }
 }
 
+/// Convert a battlefield pixel to its map cell.
+///
+/// - `x` Horizontal battlefield pixel.
+/// - `y` Vertical battlefield pixel.
+///
+/// Returns the cell containing the point.
 fn cell((x, y): Point) -> Cell {
     Cell {
         x: (x / 32) as u8,
@@ -58,6 +80,9 @@ fn cell((x, y): Point) -> Cell {
 }
 
 impl Host {
+    /// Resolve the physical buttons from the current handedness setting.
+    ///
+    /// Returns the primary and secondary buttons in that order.
     pub(super) fn action_buttons(&self) -> (MouseButton, MouseButton) {
         if self.settings.left_hand() {
             (MouseButton::Right, MouseButton::Left)
@@ -66,6 +91,9 @@ impl Host {
         }
     }
 
+    /// Determine whether Modern mouse gestures own battlefield input.
+    ///
+    /// Returns whether Modern controls are enabled and no placement, palace targeting or panel has focus.
     pub(super) fn modern_field(&self) -> bool {
         let world = self.simulation.world();
         self.settings.modern_mouse()
@@ -74,6 +102,12 @@ impl Host {
             && self.control.panel.is_none()
     }
 
+    /// Project the sampled mouse into the battlefield and update gesture state.
+    ///
+    /// - `view` Window hit and the current Classic picture mapping.
+    /// - `camera` Camera used for Classic battlefield hits.
+    /// - `primary` Whether the primary action was just pressed.
+    /// - `secondary` Whether the secondary action was just pressed.
     pub(super) fn sample_mouse(
         &mut self,
         view: FrameView,
@@ -101,6 +135,8 @@ impl Host {
     }
 
     /// Building interactions still need the normal panel dispatch and its wait state.
+    ///
+    /// Returns an input to forward to the ordinary dispatcher when the gesture requires it.
     pub(super) fn dispatch_mouse(&mut self) -> Option<Input> {
         let world = self.simulation.world_mut()?;
         let gesture = self.mouse.pending.pop_front()?;
@@ -135,6 +171,9 @@ impl Host {
         None
     }
 
+    /// Paint the selection box for an active gesture.
+    ///
+    /// - `view` Current pointer and Classic picture mapping.
     pub(super) fn draw_mouse_selection(&self, view: FrameView) {
         if !self.modern_field() {
             return;

@@ -13,52 +13,97 @@ use openburseg::{
     world::{control::Control, World},
 };
 
+/// Fixed window extent used in wheel trials.
 const WINDOW: (f64, f64) = (960., 672.);
+/// Drawable pixels per window unit for the trials.
 const DPI: f64 = 1.;
 
+/// Outcome of choosing a projection for the current refresh.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Choice {
+    /// The requested zoom projection was displayed.
     Target,
+    /// A complete intermediate projection was displayed.
     Intermediate,
+    /// Coverage could not advance the displayed zoom toward the target.
     UngainedCoverage,
+    /// Usable intermediate coverage was skipped.
     SkippedUsable,
 }
 
+/// Input, coverage and presentation recorded at one window refresh.
 #[derive(Clone, Copy, Debug)]
 struct Refresh {
+    /// Elapsed milliseconds since the start of the gesture.
     ms: u32,
+    /// Wheel delta sampled on this refresh.
     input: f32,
+    /// Fractional input remaining after whole steps were consumed.
     remainder: f32,
+    /// Requested zoom step after accepting the current input.
     target: u8,
+    /// Capture prepared for a later publication.
     prepared: Capture,
+    /// Capture available in the latest published scene.
     published: Capture,
+    /// Zoom step represented by the displayed projection.
     displayed: u8,
+    /// Camera carried by the newest battlefield observation.
     camera: Camera,
+    /// Revision of the newest battlefield observation.
     observation: u32,
+    /// Revision of the battlefield observation actually shown.
     shown_observation: u32,
+    /// Classification of the selected presentation.
     choice: Choice,
 }
 
 /// Author the next input and drive the actual publication clock order.
 pub(super) struct Wheel {
+    /// Retained battlefield publications and pending coverage.
     frames: MissionFrames,
+    /// Deterministic world used to prepare each publication.
     world: World,
+    /// Camera used to seed and prepare observations.
     camera: Camera,
+    /// Pointer and navigation state carried by the fixture.
     navigation: Navigation,
+    /// Graphics preferences updated by host zoom input.
     graphics: Graphics,
+    /// Fractional wheel input and direction.
     input: WheelInput,
+    /// Coverage preferences prepared for the next publication.
     prepared: ViewPreferences,
+    /// Coverage preferences from the most recent publication.
     published: ViewPreferences,
+    /// Last displayed scene and its projection.
     shown: (Scene, View),
+    /// Number of logical publication ticks driven so far.
     tick: u32,
+    /// Whether to prepare coverage for one extra outward step.
     lookahead: bool,
 }
 
 impl Wheel {
+    /// Seed a wheel audit at the specified region and zoom.
+    ///
+    /// - `assets` Mission and graphics resources.
+    /// - `region` Map bounds for the test scene.
+    /// - `starting_zoom` Initial zoom step.
+    ///
+    /// Returns a driver with a complete initial observation.
     pub(super) fn new(assets: &GameAssets, region: Region, starting_zoom: u8) -> Self {
         Self::with_lookahead(assets, region, starting_zoom, false)
     }
 
+    /// Seed a wheel trial with optional extra coverage preparation.
+    ///
+    /// - `assets` Game resources used to build the world and first scene.
+    /// - `region` Map bounds for the fixture.
+    /// - `starting_zoom` Initial zoom step.
+    /// - `lookahead` Whether to prepare the next outward step early.
+    ///
+    /// Returns the initialized driver and its first displayed scene.
     fn with_lookahead(
         assets: &GameAssets,
         region: Region,
@@ -112,6 +157,14 @@ impl Wheel {
         }
     }
 
+    /// Advance one refresh and expose the picture selected by the host.
+    ///
+    /// - `assets` Resources used to prepare battlefield updates.
+    /// - `input` Wheel delta for this refresh.
+    /// - `ticks` Logical ticks elapsed since the preceding refresh.
+    /// - `ms` Elapsed milliseconds in the trial.
+    ///
+    /// Returns the scene and view selected for display.
     pub(super) fn step(
         &mut self,
         assets: &GameAssets,
@@ -122,6 +175,14 @@ impl Wheel {
         self.sample(assets, input, ticks, ms).1
     }
 
+    /// Drive input, publication and presentation in host order and record the decision.
+    ///
+    /// - `assets` Resources used by battlefield preparation.
+    /// - `input` Wheel delta sampled at this refresh.
+    /// - `ticks` Logical ticks to process before selecting the next picture.
+    /// - `ms` Elapsed trial time in milliseconds.
+    ///
+    /// Returns the refresh record and the scene-view pair that was displayed.
     fn sample(
         &mut self,
         assets: &GameAssets,
@@ -219,6 +280,13 @@ impl Wheel {
 }
 
 /// Measure one additional accepted wheel step without changing the request.
+///
+/// - `prefs` Current requested view preferences.
+/// - `graphics` Copy of the graphics state used to calculate the next step.
+/// - `region` Map region that constrains zoom.
+/// - `lookahead` Whether to simulate the extra outward step.
+///
+/// Returns the preferences used for coverage preparation.
 fn coverage(
     prefs: ViewPreferences,
     mut graphics: Graphics,
@@ -241,7 +309,15 @@ fn coverage(
     }
 }
 
+/// Compare retained coverage and first-motion latency with and without lookahead.
+///
+/// - `assets` Game resources used to seed each wheel trial.
 fn lookahead_trial(assets: &GameAssets) {
+    /// Calculate a capture rectangle's area in battlefield pixels.
+    ///
+    /// - `rect` Rectangle with exclusive end coordinates.
+    ///
+    /// Returns its width times height.
     fn area(rect: Capture) -> i32 {
         (rect.end.0 - rect.start.0) * (rect.end.1 - rect.start.1)
     }
@@ -278,6 +354,13 @@ fn lookahead_trial(assets: &GameAssets) {
     }
 }
 
+/// Replay a short gesture with a fixed number of ticks between inputs.
+///
+/// - `assets` Resources used to seed and advance the scene.
+/// - `ticks` Publication ticks between refreshes after the first.
+/// - `inward` Whether the gesture zooms in.
+///
+/// Returns the observations in refresh order.
 fn exact(assets: &GameAssets, ticks: u32, inward: bool) -> Vec<Refresh> {
     let mut wheel = Wheel::new(assets, Region::Full, if inward { 88 } else { 100 });
     let direction = if inward { 1. } else { -1. };
@@ -292,6 +375,13 @@ fn exact(assets: &GameAssets, ticks: u32, inward: bool) -> Vec<Refresh> {
         .collect()
 }
 
+/// Replay a gesture at a fixed refresh rate against the 50 Hz mission clock.
+///
+/// - `assets` Resources used to seed and advance the trial.
+/// - `hz` Window refreshes per second.
+/// - `inward` Whether wheel input requests a closer view.
+///
+/// Returns the recorded refreshes in chronological order.
 fn scheduled(assets: &GameAssets, hz: u32, inward: bool) -> Vec<Refresh> {
     let mut wheel = Wheel::new(assets, Region::Full, if inward { 52 } else { 100 });
     let mut time_tick = 0;
@@ -309,6 +399,10 @@ fn scheduled(assets: &GameAssets, hz: u32, inward: bool) -> Vec<Refresh> {
         .collect()
 }
 
+/// Report visible motion and settlement across a captured wheel trace.
+///
+/// - `name` Label for the log output.
+/// - `frames` Refreshes in chronological order, including wheel input.
 fn summary(name: &str, frames: &[Refresh]) {
     let first_input = frames.iter().position(|f| f.input != 0.).unwrap();
     let last_input = frames.iter().rposition(|f| f.input != 0.).unwrap();
@@ -356,6 +450,9 @@ fn summary(name: &str, frames: &[Refresh]) {
     );
 }
 
+/// Run and report the deterministic wheel and publication trials.
+///
+/// - `assets` Game resources shared by all wheel fixtures.
 pub(super) fn report(assets: &GameAssets) {
     let frames = exact(assets, 1, false);
     for (i, pair) in frames.windows(2).enumerate() {
@@ -476,6 +573,11 @@ fn zoom_reprojects_a_moving_observation_with_its_camera() {
 /// Observe actual Macroquad wheel events while presenting the authored mission.
 /// Browser events arrive through the canvas listener. The native entry is an
 /// interactive hardware check using the same accumulated input.
+///
+/// - `assets` Game resources for the interactive battlefield.
+/// - `browser` Whether to use the browser event count and timeout.
+///
+/// Returns whether the trial observed the expected wheel and zoom changes.
 pub(super) async fn device_events(assets: &GameAssets, browser: bool) -> bool {
     use macroquad::prelude::*;
     let mut wheel = Wheel::new(assets, Region::Full, 100);
