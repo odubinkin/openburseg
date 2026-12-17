@@ -196,6 +196,16 @@ pub(super) fn slots(root: &dyn AssetSource, family: &str, n: usize) -> Result<Ve
         .collect()
 }
 impl LiveAssets {
+    /// Relocate the authored radar quadrants for a marker source test.
+    /// - `first` First synthetic tile index of the ordinary radar image.
+    #[cfg(test)]
+    pub(super) fn relocate_synthetic_radar(&mut self, first: u16) {
+        for (i, piece) in self.radar_frame.pieces.iter_mut().enumerate() {
+            piece.tile.0 = (piece.tile.0 & !0x07ff) | (first + 16 * i as u16);
+        }
+        self.radar_animation_frame = super::descriptors::radar_animation_frame(&self.radar_frame).unwrap();
+    }
+
     /// Stock radar descriptors share four quadrants; the animation
     /// reflects a single tile image and inherits its palette.
     ///

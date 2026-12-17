@@ -13,6 +13,8 @@ mod effects;
 mod ending;
 #[path = "render_audit/parity.rs"]
 mod parity;
+#[path = "render_audit/qualification.rs"]
+mod qualification;
 #[path = "../src/bin/host/renderer/filter.rs"]
 mod filter;
 #[path = "../src/bin/host/renderer/screen.rs"]
@@ -135,6 +137,8 @@ async fn main() {
         info!("audit complete");
         return;
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    qualification::describe_device();
     sampling();
     placement_audit();
     effects::run();
@@ -149,8 +153,10 @@ async fn main() {
         ..Camera2D::from_display_rect(Rect::new(0., 0., w, h))
     };
     info!("audit cold_ms={:.3}", 1000. * (get_time() - start));
-    terrain_audit(&assets);
     let small = conformance::centered(openburseg::authored_host_assets(), &[1, 5]);
+    qualification::windows(&assets).await;
+    qualification::windows(&small).await;
+    terrain_audit(&assets);
     let small_reload = conformance::centered(openburseg::authored_host_assets(), &[6]);
     parity::run(&small_reload, true).await;
     parity::run(&small, false).await;
@@ -161,6 +167,7 @@ async fn main() {
     extended_audit(&assets);
     ending::run(&assets).await;
     ending::run(&small).await;
+    qualification::atlas_capacity();
     screens::run(&assets);
     let mut scenario = Scenario::new(&assets, true);
     let mut paint = BattlefieldPaint::default();
@@ -341,6 +348,8 @@ async fn main() {
             mode,run,120000./intervals.iter().sum::<f64>(),prep*1000./120.,submit*1000./120.,intervals[59],intervals[113],intervals[118],draws,updates,bytes,area.0*area.1*4*if candidate.is_some(){3}else{1});
         }
     }
+    #[cfg(target_arch = "wasm32")]
+    workloads::run(&assets).await;
     info!("audit complete");
 }
 

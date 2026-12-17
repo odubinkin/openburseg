@@ -119,8 +119,15 @@ mod tests {
             world::{control::Control, scheduler::MissionSimulation, scripts::GameRandom},
         };
 
-        let assets = crate::test_fixtures::mission_return_assets();
+        let mut assets = crate::test_fixtures::mission_return_assets();
         let owner = House::Atreides;
+        assets.live.relocate_synthetic_radar(OWNER_MARKER_RADAR_TILE - 15);
+        assets.world_rules.building_marker_tiles[owner.id()][3] = TileRef(0x8000 | OWNER_MARKER_RADAR_TILE);
+        let radar_ink: [u8; 32] = std::array::from_fn(|i| {
+            let row = assets.radar.initial_row(owner, 24 + i / 4);
+            let x = 24 + i % 4 * 2;
+            row[x] << 4 | row[x + 1]
+        });
         let mut world = World::from_assets(&assets, owner, 5).unwrap();
         let yard = Cell { x: 27, y: 24 };
         let marker = Cell {
@@ -145,6 +152,7 @@ mod tests {
             let terrain = TerrainSnapshot::capture_view(&assets, world, camera, Some(crop));
             let pattern = terrain.pattern(marker).unwrap();
             assert_eq!(pattern.marker, Some(owner));
+            assert!(terrain.marker_radar() == Some(&radar_ink), "missing lower-right marker source");
             for (slot, tile) in [8, 9, 12, 13].into_iter().enumerate() {
                 assert_eq!(
                     pattern.overlay_tile(&assets, tile, TileRef(0)),
@@ -402,11 +410,12 @@ impl TerrainSnapshot {
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `world` The mission world with the current entity and terrain state.
     pub(super) fn capture_marker_radar(&mut self, assets: &GameAssets, world: &World) {
-        if self
-            .cells
-            .iter()
-            .any(|cell| cell.overlay_tile(assets, 8, TileRef(0)).id() == OWNER_MARKER_RADAR_TILE)
-        {
+        let uses_radar = |owner: House| {
+            assets.world_rules.building_marker_tiles[owner.id()]
+                .iter()
+                .any(|tile| tile.id() == OWNER_MARKER_RADAR_TILE)
+        };
+        if self.cells.iter().filter_map(|cell| cell.marker).any(uses_radar) {
             self.marker_radar = super::descriptors::radar_graphic(assets, world)
                 .tile(OWNER_MARKER_RADAR_TILE)
                 .copied();

@@ -76,7 +76,6 @@ impl Scenario {
             let world = World::from_assets(assets, House::Atreides, 5).unwrap();
             MissionSimulation::new(world, seed, 0, u64::MAX)
         };
-        simulation.world.mission.conditions.ending_flags = 0;
         let camera = Camera::new(simulation.world());
         simulation.enable_sound(Preferences::default());
         let control = Control::default();
@@ -169,7 +168,6 @@ impl Scenario {
                 .simulation
                 .reload_scenario(assets, House::Atreides, 6)
                 .unwrap();
-            self.simulation.world.mission.conditions.ending_flags = 0;
             self.camera = Camera::new(self.simulation.world());
             self.control = Control::default();
             self.frames = self.frames.reload_mission();

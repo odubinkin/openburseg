@@ -34,7 +34,7 @@ const wasm = path.join(root, "target/cargo/wasm32-unknown-unknown/release/exampl
         if (msg.text().includes("audit complete")) resolve();
         if (msg.type() === "error") reject(Error(msg.text()));
       });
-      setTimeout(() => reject(Error("No audit completion")), 120000).unref();
+      setTimeout(() => reject(Error("No audit completion")), 240000).unref();
     });
     await Promise.all([page.goto(origin), done]);
     console.log("WebGL", await page.evaluate(() => {

@@ -246,6 +246,116 @@ includes target configuration, device passes and the final composition.
   CPU frame uploads. Atlas uploads for new images and palette changes
   remain independent of full-frame presentation.
 
+## Refactoring 04 qualification
+
+The release example exercises seven window layouts on both playable map
+sizes. The matrix uses 240 × 168, 320 × 224, 960 × 672, 1920 × 1080,
+480 × 840 portrait and 1792 × 448 ultrawide, plus 960 × 672 at a density
+of two. These cases use the requested drawable sizes on actual offscreen
+targets. Each tries minimum, intermediate and maximum world zoom, and HUD
+scales of 50%, 115% and 150%. It checks the world pixel grid for the linear
+sampling path and keeps the same publication across all view changes.
+
+The fractional world probes project drawable pixel centers into the
+independent software crop. A source boundary within half of the device's
+reported drawable subpixel, plus the 32-bit transform allowance, permits
+the adjacent source samples only. Chromium reports four subpixel bits.
+At 320 × 224 map fit that precision accounts for a nearest-sample boundary
+at drawable coordinate (104, 5). The aligned pixel and HUD comparisons
+still require their exact expected bytes.
+
+The final audit explicitly releases its native world targets and checks
+Software Classic recovery at the same palette step. It also exhausts and
+reuses eight atlas pages while a previously drawn tile stays referenced.
+One-shot failures still cover unsupported target dimensions, allocation,
+shader compilation and context loss. The regression suite covers overlapping
+target reservations without making oversized device allocations.
+
+The local pack check uses the ordinary loader and an in-memory save round
+trip. The audit retains each scenario's mission conditions so the save
+decoder can match the original definition. The optional local qualification
+compared 120 observations, 8,601,600 aligned samples and 11,673,600 extra
+world samples. It stored no local-pack images or replay data.
+
+The review reproduced a missing terrain-marker source when the lower-right
+quadrant used the radar bank. The capture checks all four marker tiles and
+the synthetic test covers both clipping and save restoration.
+
+The qualified source trees are `src` at `0ff6ed57739e` and `examples` at
+`412f01fb4a29`. The launcher tree is `tools` at `3c558db4a974`.
+Both builds use locked release dependencies with `graphical,test-support`.
+The desktop target is `aarch64-apple-darwin`, Apple M1 on Apple's OpenGL
+4.1 Metal-backed driver. WASM uses `wasm32-unknown-unknown`, Chromium
+160.0.8195.19 and headless ANGLE Vulkan SwiftShader. The browser reports
+an 8,192-pixel texture limit. The renderer caps requests at 4,096 or the
+device limit, whichever is lower. Both environments use a 960 × 672
+drawable for the mixed timing runs. The window matrix uses the separate
+offscreen sizes above.
+
+| Compared on each platform | Total |
+| --- | ---: |
+| Paired scheduler and display observations | 240 |
+| Exact aligned world samples | 17,203,200 |
+| Exact extra Extended world samples | 23,347,200 |
+| Targeted terrain, radar, actor and HUD observations | 320 |
+| Campaign battlefield observations | 816 |
+| Authored screen observations | 492 |
+| Full index and color rebuild comparisons | 126 |
+| Window projections and drawable reference probes | 42 and 23,142 |
+
+The compared histories had zero unexplained pixel, state or clock
+mismatches. The procedural outline ran without either retired resource.
+Replay expectations only change for the documented display observations.
+Physical browser GPUs, other browser engines, OS-driven resize and DPI
+events outside the audited drawable configurations, and unrecoverable
+driver loss remain untested. Recovery checks cover supported device errors
+and explicit release of the render targets. GPU timestamps are unavailable.
+
+The browser profile below uses the same 36-refresh workloads as the
+desktop profile, with headless SwiftShader. Times are milliseconds and
+each row is the median of three warmed runs. The browser timer has
+millisecond resolution. Zero measured prep means the average fell below
+that resolution. The observed frame intervals exceeded the requested
+vsync interval on several workloads.
+
+| Workload | Hz | Prep | Submit | p50 | p95 | p99 | Terrain / sprites / resolve | Allocations | Upload bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| Idle | 21.00 | 0.000 | 0.167 | 45 | 64 | 66 | 0 / 0 / 0 | 218 | 0 |
+| Scroll | 12.20 | 0.111 | 2.306 | 80 | 96 | 104 | 187,338 / 108 / 36 | 2,069 | 0 |
+| Dense combat | 17.92 | 0.250 | 0.528 | 55 | 77 | 85 | 10,080 / 834 / 26 | 11,340 | 0 |
+| Credits only | 21.60 | 0.083 | 0.278 | 45 | 54 | 63 | 0 / 0 / 0 | 1,673 | 0 |
+| Radar | 19.39 | 0.083 | 0.222 | 48 | 63 | 83 | 0 / 0 / 0 | 1,666 | 0 |
+| Fade | 15.53 | 0.000 | 0.306 | 61 | 100 | 105 | 0 / 0 / 36 | 325 | 9,360 |
+| Map fit | 21.03 | 0.000 | 0.111 | 43 | 70 | 81 | 0 / 0 / 0 | 218 | 0 |
+| Resize with Sharpen | 36.22 | 0.000 | 1.139 | 27 | 35 | 35 | 126,864 / 144 / 36 | 1,144 | 0 |
+
+Each browser workload adds 2,484 HUD quads and 36 pointer quads. Peak
+tracked memory is 4,042,244 bytes for repeated resize and 8,790,276 bytes
+for the other workloads. Resize uses 144 target allocations and no shader
+compilations on warmed runs. These figures describe the emulated browser
+configuration.
+
+The mixed run uses nearest sampling and effects off. Extended covers a
+480 × 336 world rectangle at 2×. The shader sees the full 960 × 672 target
+before placing the HUD. The table reports medians of three warmed runs.
+Times are milliseconds. Quads here exclude the separate Extended HUD
+and pointer, which the workload table counts independently.
+
+| Platform | Path | Hz | Prep | Submit | p50 | p95 | p99 | Quads | Allocations |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | Software Classic | 60.02 | 1.322 | 0.413 | 16.667 | 17.545 | 18.769 | 120 | 54,214 |
+| Desktop | Macroquad Classic | 60.02 | 0.247 | 1.678 | 16.662 | 17.632 | 17.754 | 42,540 | 54,753 |
+| Desktop | Macroquad Extended | 60.01 | 0.254 | 0.916 | 16.665 | 17.624 | 17.744 | 78,445 | 54,540 |
+| Chromium | Software Classic | 17.99 | 2.092 | 0.117 | 52 | 76 | 107 | 120 | 54,214 |
+| Chromium | Macroquad Classic | 20.53 | 0.175 | 0.433 | 48 | 61 | 71 | 42,540 | 54,753 |
+| Chromium | Macroquad Extended | 18.31 | 0.258 | 0.608 | 48 | 89 | 122 | 78,445 | 54,540 |
+
+The Software Classic loop uploads 30,965,760 bytes in 108 updates. Both
+Macroquad loops record zero uploads after warming. The mixed runs use
+286,720, 860,160 and 7,741,440 bytes for the source texture or render
+targets respectively. The desktop frame interval stays near 60 Hz vsync.
+Headless browser intervals measure SwiftShader and its frame scheduling.
+
 ## Historical qualification run
 
 The tested revision is identified by Git trees `src` at `d756465e8d3a`
