@@ -1,10 +1,11 @@
 ---
 id: "202612170718-ERHRS6"
 title: "Build the three-path battlefield comparison"
-status: "DOING"
+result_summary: "verified-202612170718-ERHRS6"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -23,7 +24,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-17T07:26:17.362Z"
+  updated_at: "2026-12-17T07:26:35.384Z"
   updated_by: "CODER"
   note: "verified-202612170718-ERHRS6"
   attempts: 0
@@ -43,11 +44,16 @@ quality_review:
     - "Desktop locked release audit, eight semantic replay tests, provenance scan, and reviewed staged paths"
   findings:
     - "CPU comparison uses an independent pixel compositor and pins observations. The audit explicitly records the old reload coverage issue for the projection task."
-commit: null
+commit:
+  hash: "374fae0ecf1cbb72bc6174cf33c4bcf16cfdc9b7"
+  message: "🧩 ERHRS6 task: record battlefield audit verification"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612170718-ERHRS6. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -68,8 +74,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612170718-ERHRS6"
+  -
+    type: "verify"
+    at: "2026-12-17T07:26:35.384Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612170718-ERHRS6"
+  -
+    type: "status"
+    at: "2026-12-17T07:26:35.516Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612170718-ERHRS6. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-17T07:26:17.412Z"
+doc_updated_at: "2026-12-17T07:26:35.517Z"
 doc_updated_by: "CODER"
 description: "Refactoring 04 block 01. Pin publications across independent Classic and Extended histories and exercise the software and GPU oracles, transition coverage counters and mutation detection."
 sections:
@@ -136,9 +155,43 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-17T07:26:35.384Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612170718-ERHRS6
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T07:26:17.412Z, excerpt_hash=sha256:86cab2526c5c2d04ffcc6ba3a16469145b3fa6a0e5ac37ebc5a0918aae165de1
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170718-ERHRS6/blueprint/resolved-snapshot.json
+    - old_digest: 0eb96d121e91bec5a18221d943c824cda327dd608716ba610dc5cdd36acf0584
+    - current_digest: 0eb96d121e91bec5a18221d943c824cda327dd608716ba610dc5cdd36acf0584
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612170718-ERHRS6
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612170718-ERHRS6 --result verified-202612170718-ERHRS6 --commit 374fae0ecf1cbb72bc6174cf33c4bcf16cfdc9b7
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert this block and its changed expectations together while keeping synthetic reproducers where applicable. Use a forced complete redraw of the same publication to bypass incremental rendering. Keep the software reference available and never restore retired asset files."
   Findings: "The first unpadded audit run after reload diverged at observation 82, Extended world color, world location (567, 615). The baseline coverage request can retain the previous camera across a 36-pixel move. The aligned comparison uses two cells of overscan until block 04 fixes ordinary capture and tests reload without overscan. Expanded per-family and window qualification are covered by blocks 06 and 08."
+extensions:
+  implementation_commit:
+    hash: "efc016af165c5147c530e8c9f154ef405a9f60b8"
+    message: "✨ ERHRS6 code: compare all battlefield rendering paths"
 id_source: "generated"
 ---
 ## Summary
@@ -209,6 +262,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612170718-ERHRS6 --result verified-202612170718-ERHRS6 --commit efc016af165c5147c530e8c9f154ef405a9f60b8
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-17T07:26:35.384Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612170718-ERHRS6
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T07:26:17.412Z, excerpt_hash=sha256:86cab2526c5c2d04ffcc6ba3a16469145b3fa6a0e5ac37ebc5a0918aae165de1
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170718-ERHRS6/blueprint/resolved-snapshot.json
+- old_digest: 0eb96d121e91bec5a18221d943c824cda327dd608716ba610dc5cdd36acf0584
+- current_digest: 0eb96d121e91bec5a18221d943c824cda327dd608716ba610dc5cdd36acf0584
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612170718-ERHRS6
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612170718-ERHRS6 --result verified-202612170718-ERHRS6 --commit 374fae0ecf1cbb72bc6174cf33c4bcf16cfdc9b7
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
