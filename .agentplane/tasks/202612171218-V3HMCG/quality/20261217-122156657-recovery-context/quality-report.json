@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171218-V3HMCG",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T12:21:56.657Z",
+  "verdict": "pass",
+  "summary": "The local merge preserves both parents and records OpenBurseg 0.2.9 in the combined commit.",
+  "evaluated_sha": "db4973c2c75d5c2046206ae6f59ca9dd91e72773",
+  "blueprint_digest": "4acd125b907f6c9efe37739591f73ba6b9ee71be10dfd4208bcf078566f6c7fe",
+  "findings": [
+    "Only the version files and merge-task records differ from the feature parent. Tests, offline release builds and source provenance passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171218-V3HMCG/README.md",
+    "db4973c2c75d5c2046206ae6f59ca9dd91e72773",
+    "794 tests, matching Cargo metadata, macOS and WASM release binaries, and ROM-free source provenance"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
