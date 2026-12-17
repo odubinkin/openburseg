@@ -4,7 +4,7 @@ title: "Protect gamepad orders from residual stick movement"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -36,12 +36,12 @@ events:
     to: "DOING"
     note: "Start: Distinguish residual stick motion from intentional gamepad selection and verify orders."
 doc_version: 3
-doc_updated_at: "2026-12-17T16:47:58.306Z"
+doc_updated_at: "2026-12-17T16:50:02.129Z"
 doc_updated_by: "CODER"
 description: "Preserve the A press target for selected units during the first 150 ms of stick motion. Require continued movement for a selection box and preserve cancellation."
 sections:
   Summary: "Prevent accidental group reselection when giving an order while releasing the stick."
-  Scope: "Modern gamepad A gesture handling, rectangle preview and host tests."
+  Scope: "Modern gamepad and mouse orders, selection preview and host tests. The user also requested protection against small mouse drags during the same input fix."
   Plan: "Protect orders for 150 ms on A during stick travel. Keep the original target and require movement after the grace period to draw a rectangle. Verify selection and cancellation."
   Verify Steps: |-
     - cargo test --locked -p openburseg --features graphical --bin openburseg
@@ -51,7 +51,7 @@ sections:
     - git diff --check
   Verification: "Pending tests and compile checks."
   Rollback Plan: "Revert the gesture fix commit."
-  Findings: "Keep ordinary mouse and unselected gamepad gestures unchanged."
+  Findings: "Initial host run passed both order tests but the preview test dragged horizontally and produced a zero-height outline. Verify the rectangle preview with diagonal movement."
 id_source: "generated"
 ---
 ## Summary
@@ -60,7 +60,7 @@ Prevent accidental group reselection when giving an order while releasing the st
 
 ## Scope
 
-Modern gamepad A gesture handling, rectangle preview and host tests.
+Modern gamepad and mouse orders, selection preview and host tests. The user also requested protection against small mouse drags during the same input fix.
 
 ## Plan
 
@@ -84,4 +84,4 @@ Revert the gesture fix commit.
 
 ## Findings
 
-Keep ordinary mouse and unselected gamepad gestures unchanged.
+Initial host run passed both order tests but the preview test dragged horizontally and produced a zero-height outline. Verify the rectangle preview with diagonal movement.

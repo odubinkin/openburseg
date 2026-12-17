@@ -677,3 +677,78 @@ fn right_stick_pans_and_start_opens_the_pause_menu() {
     }
     assert!(host.pause_menu.is_some());
 }
+
+fn selected_squad_at_tile_edge() -> (Host, graphics::Frame) {
+    let mut host = authored_mission();
+    host.camera = Camera { x: 624, y: 752 };
+    let frame = graphics::Frame {
+        window: (320., 224.),
+        mouse: (173., 124.),
+        ..Default::default()
+    };
+    for _ in 0..4 { observe(&mut host, frame); }
+    host.mouse.group.rectangle(host.simulation.world(), &mut host.control, (660, 810), (810, 910));
+    assert!(host.mouse.group.members().len() >= 2);
+    (host, frame)
+}
+
+#[test]
+fn moving_gamepad_orders_use_the_press_tile_even_if_a_outlasts_stick_drift() {
+    for extra_frames in [0, 10] {
+        let (mut host, frame) = selected_squad_at_tile_edge();
+        let members = host.mouse.group.members().to_vec();
+        let target = host.camera.cell(173, 124).unwrap();
+        let moving = graphics::Frame { gamepad: 64 | 8 | 2, ..frame };
+        for _ in 0..6 { observe(&mut host, moving); }
+        let (x, y) = host.navigation.point();
+        assert_ne!(host.camera.cell(x, y), Some(target));
+        for _ in 0..extra_frames {
+            observe(&mut host, graphics::Frame { gamepad: 64, ..frame });
+        }
+        observe(&mut host, frame);
+        assert_eq!(host.simulation.world().clicked_cell(), target);
+        assert_eq!(host.control.selection, Some(Selection::Unit(members[0])));
+        assert_eq!(host.mouse.group.members(), members);
+    }
+}
+
+#[test]
+fn continued_stick_motion_arms_a_box_after_the_order_grace_period() {
+    let (mut host, frame) = selected_squad_at_tile_edge();
+    let moving = graphics::Frame { gamepad: 64 | 8 | 2, ..frame };
+    let members = host.mouse.group.members().to_vec();
+    for tick in 0..17 {
+        let mut task = pin!(host.step_frame());
+        assert!(graphics::step(task.as_mut(), moving).0.is_pending());
+        if tick <= 7 { assert!(graphics::outline().is_empty()); }
+        if tick == 16 { assert!(!graphics::outline().is_empty()); }
+        assert!(matches!(graphics::step(task.as_mut(), moving).0, Poll::Ready(FrameFlow::Next)));
+    }
+    observe(&mut host, graphics::Frame { gamepad: 64 | 16, ..frame });
+    observe(&mut host, frame);
+    assert_eq!(host.mouse.group.members(), members);
+    for _ in 0..17 { observe(&mut host, moving); }
+    observe(&mut host, frame);
+    assert!(host.mouse.group.members().is_empty());
+}
+
+#[test]
+fn slight_mouse_drift_across_a_tile_boundary_preserves_the_squad_order() {
+    let (mut host, frame) = selected_squad_at_tile_edge();
+    let members = host.mouse.group.members().to_vec();
+    let target = host.camera.cell(173, 124).unwrap();
+    let pressed = graphics::Frame { buttons: &[MouseButton::Left], ..frame };
+    observe(&mut host, pressed);
+    let drift = graphics::Frame { mouse: (180., 126.), ..frame };
+    assert_ne!(host.camera.cell(180, 126), Some(target));
+    observe(&mut host, drift);
+    assert_eq!(host.simulation.world().clicked_cell(), target);
+    assert_eq!(host.mouse.group.members(), members);
+    assert_eq!(host.control.selection, Some(Selection::Unit(members[0])));
+    observe(&mut host, pressed);
+    observe(&mut host, graphics::Frame { mouse: (190., 124.), ..frame });
+    assert_eq!(host.mouse.group.members(), members);
+    observe(&mut host, pressed);
+    observe(&mut host, graphics::Frame { mouse: (181., 127.), ..frame });
+    assert!(host.mouse.group.members().is_empty());
+}

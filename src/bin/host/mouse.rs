@@ -1,7 +1,7 @@
 //! Sample pointer gestures in the displayed view and consume them on simulation ticks.
 use super::*;
 use live::view::{Pair, View};
-use openburseg::{mission::Cell, world::control::MouseGroup};
+use openburseg::{mission::Cell, world::control::{MouseGroup, Selection}};
 use std::collections::VecDeque;
 
 /// A point in battlefield pixels.
@@ -17,13 +17,63 @@ enum Gesture {
     Cancel,
 }
 
+/// A mouse press keeps its order target even if the pointer drifts across a tile.
+#[derive(Clone, Copy)]
+struct MousePress {
+    /// World position when the primary button went down.
+    start: Point,
+    /// Original pointer position in window coordinates.
+    pointer: Vec2,
+    /// Whether the press can issue orders to selected units.
+    ordering: bool,
+}
+
+impl MousePress {
+    /// Check the same drag threshold for drawing and committing a selection.
+    /// - `end` Pointer position in window coordinates.
+    /// Returns true once the user has drawn a selection rectangle.
+    fn rectangle(self, end: Vec2) -> bool {
+        if self.ordering {
+            self.pointer.x != end.x && self.pointer.y != end.y && self.pointer.distance(end) >= 8.
+        } else {
+            self.pointer.distance(end) >= 4.
+        }
+    }
+}
+
+/// Track the order target separately from the movement that can start a box.
+#[derive(Clone, Copy)]
+struct PadPress {
+    /// World position when A went down.
+    target: Point,
+    /// Keep zero-area drags from replacing a selected squad.
+    ordering: bool,
+    /// Time left to ignore residual movement, in seconds.
+    grace: f32,
+    /// First position of intentional movement after the grace period.
+    anchor: Option<Point>,
+}
+
+impl PadPress {
+    /// Resolve the same rectangle for preview and release.
+    /// - `end` Current game cursor in world pixels.
+    /// Returns the rectangle origin once the cursor has moved far enough.
+    fn rectangle(self, end: Point) -> Option<Point> {
+        self.anchor.filter(|start| {
+            let dx = start.0.abs_diff(end.0);
+            let dy = start.1.abs_diff(end.1);
+            dx.max(dy) >= 4 && (!self.ordering || (dx != 0 && dy != 0))
+        })
+    }
+}
+
 /// Host-side mouse input for Modern battlefield controls.
 #[derive(Default)]
 pub(super) struct BattleMouse {
     /// Press origin in battlefield pixels and window coordinates.
-    drag: Option<(Point, Vec2)>,
+    drag: Option<MousePress>,
     /// Gamepad press position in battlefield pixels, independent of the OS pointer.
-    pad_anchor: Option<Point>,
+    pad_press: Option<PadPress>,
     /// Completed gestures in the order they were sampled.
     pending: VecDeque<Gesture>,
     /// Unit selection used for contextual orders.
@@ -39,7 +89,7 @@ impl BattleMouse {
     /// Clear any unfinished drag and queued gestures.
     pub(super) fn cancel(&mut self) {
         self.drag = None;
-        self.pad_anchor = None;
+        self.pad_press = None;
         self.pending.clear();
     }
 
@@ -49,9 +99,10 @@ impl BattleMouse {
     /// - `primary` Whether the primary button was just pressed.
     /// - `secondary` Whether the secondary button was just pressed.
     /// - `held` Whether the primary button remains down.
-    fn sample(&mut self, hit: Option<(Point, Vec2)>, primary: bool, secondary: bool, held: bool) {
+    /// - `ordering` Whether a unit is selected at the time of the press.
+    fn sample(&mut self, hit: Option<(Point, Vec2)>, primary: bool, secondary: bool, held: bool, ordering: bool) {
         if secondary {
-            let dragging = self.drag.is_some() || self.pad_anchor.is_some();
+            let dragging = self.drag.is_some() || self.pad_press.is_some();
             self.cancel();
             if !dragging {
                 self.pending.push_back(Gesture::Cancel);
@@ -59,15 +110,17 @@ impl BattleMouse {
             return;
         }
         if primary {
-            self.pad_anchor = None;
-            self.drag = hit;
+            self.pad_press = None;
+            self.drag = hit.map(|(start, pointer)| MousePress {
+                start, pointer, ordering,
+            });
         }
         if !held {
-            if let (Some((start, press)), Some((end, release))) = (self.drag.take(), hit) {
-                self.pending.push_back(if press.distance(release) >= 4. {
-                    Gesture::Box(start, end)
+            if let (Some(press), Some((end, release))) = (self.drag.take(), hit) {
+                self.pending.push_back(if press.rectangle(release) {
+                    Gesture::Box(press.start, end)
                 } else {
-                    Gesture::Click(cell(start))
+                    Gesture::Click(cell(press.start))
                 });
             }
         }
@@ -260,7 +313,8 @@ impl Host {
                 Some(((camera.x + x, camera.y + y), p))
             });
         let held = is_mouse_button_down(self.action_buttons().0);
-        self.mouse.sample(hit, primary, secondary, held);
+        let ordering = matches!(self.control.selection, Some(Selection::Unit(_)));
+        self.mouse.sample(hit, primary, secondary, held, ordering);
     }
 
     /// Returns controller actions without duplicating Modern gamepad gestures.
@@ -292,26 +346,44 @@ impl Host {
     /// Resolve A on release so starting a rectangle never issues an order.
     /// - `view` Current window and pointer sample.
     /// - `camera` Last displayed camera.
-    pub(super) fn sample_gamepad_actions(&mut self, view: FrameView, camera: Camera) {
+    /// - `elapsed` Seconds since the preceding sample.
+    pub(super) fn sample_gamepad_actions(&mut self, view: FrameView, camera: Camera, elapsed: f32) {
         let pressed = gamepad::buttons(true);
         if pressed & 16 != 0 {
-            let dragging = self.mouse.pad_anchor.is_some() || self.mouse.selecting();
+            let dragging = self.mouse.pad_press.is_some() || self.mouse.selecting();
             self.mouse.cancel();
             if !dragging {
                 self.mouse.pending.push_back(Gesture::Cancel);
             }
-        } else if pressed & 64 != 0 {
+            return;
+        }
+        let held = gamepad::buttons(false);
+        let moving = held & 15 != 0 || gamepad::pan() != 0;
+        if pressed & 64 != 0 {
             self.mouse.drag = None;
-            self.mouse.pad_anchor = Some(self.gamepad_point(view, camera));
-        } else if gamepad::buttons(false) & 64 == 0 {
-            if let Some(start) = self.mouse.pad_anchor.take() {
-                let end = self.gamepad_point(view, camera);
-                let moved = start.0.abs_diff(end.0).max(start.1.abs_diff(end.1)) >= 4;
-                self.mouse.pending.push_back(if moved {
-                    Gesture::Box(start, end)
-                } else {
-                    Gesture::Click(cell(start))
+            let target = self.gamepad_point(view, camera);
+            let ordering = matches!(self.control.selection, Some(Selection::Unit(_)));
+            let protect = moving && ordering;
+            self.mouse.pad_press = Some(PadPress {
+                target,
+                ordering,
+                grace: if protect { 0.150 } else { 0. },
+                anchor: (!protect).then_some(target),
+            });
+        } else if let Some(mut press) = self.mouse.pad_press.take() {
+            let end = self.gamepad_point(view, camera);
+            if held & 64 == 0 {
+                self.mouse.pending.push_back(match press.rectangle(end) {
+                    Some(start) => Gesture::Box(start, end),
+                    None => Gesture::Click(cell(press.target)),
                 });
+            } else {
+                // Never count distance already travelled while the stick was settling.
+                press.grace -= elapsed;
+                if press.anchor.is_none() && press.grace <= 0. && moving {
+                    press.anchor = Some(end);
+                }
+                self.mouse.pad_press = Some(press);
             }
         }
     }
@@ -363,12 +435,13 @@ impl Host {
                 (x.into(), y.into())
             }
         };
-        let (anchor, end) = if let Some(start) = self.mouse.pad_anchor {
+        let (anchor, end) = if let Some(press) = self.mouse.pad_press {
             let end = self.gamepad_point(view, camera);
-            if start == end { return; }
+            let Some(start) = press.rectangle(end) else { return };
             (project(start), project(end))
-        } else if let (Some((start, _)), Some(p)) = (self.mouse.drag, view.window_mouse) {
-            (project(start), (p.x.into(), p.y.into()))
+        } else if let (Some(press), Some(p)) = (self.mouse.drag, view.window_mouse) {
+            if !press.rectangle(p) { return; }
+            (project(press.start), (p.x.into(), p.y.into()))
         } else {
             return;
         };

@@ -417,7 +417,7 @@ impl Host {
             let clicked_camera = self.camera;
             if self.modern_field() {
                 self.sample_mouse(selection_view, clicked_camera, left_click, right_click);
-                self.sample_gamepad_actions(selection_view, clicked_camera);
+                self.sample_gamepad_actions(selection_view, clicked_camera, frame_time);
             } else {
                 self.mouse = Default::default();
                 let action = if left_click {
