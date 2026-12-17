@@ -1,10 +1,11 @@
 ---
 id: "202612170952-EYHRQY"
 title: "Specify Extended zoom responsiveness and GPU effects in Refactoring 05"
-status: "DOING"
+result_summary: "verified-202612170952-EYHRQY"
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -21,7 +22,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-17T09:55:44.960Z"
+  updated_at: "2026-12-17T09:55:58.297Z"
   updated_by: "CODER"
   note: "verified-202612170952-EYHRQY"
   attempts: 0
@@ -46,11 +47,16 @@ quality_review:
   findings:
     - "The fixture exposes discarded intermediate publications and explicitly separates the prediction from measured timings. The plan preserves the existing SourceSize uniform, memory cap, settings, recovery and Classic reference."
     - "All 19 links and seven delivery blocks matched. Only the spec and task records changed. Routing, doctor and whitespace checks passed."
-commit: null
+commit:
+  hash: "0eac8b40e7c2ca7e2a5ba1aa316d512687acb7b3"
+  message: "🧩 EYHRQY task: record specification checks and quality review"
 comments:
   -
     author: "DOCS"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612170952-EYHRQY. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -77,9 +83,22 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612170952-EYHRQY"
+  -
+    type: "verify"
+    at: "2026-12-17T09:55:58.297Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612170952-EYHRQY"
+  -
+    type: "status"
+    at: "2026-12-17T09:55:58.430Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612170952-EYHRQY. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-17T09:55:45.014Z"
-doc_updated_by: "DOCS"
+doc_updated_at: "2026-12-17T09:55:58.431Z"
+doc_updated_by: "CODER"
 description: "Write docs/specs/refactoring-05.md against completed Refactoring 04. Specify a reproducible wheel zoom-out fix, GPU composition of filtered HUD and world, compatibility, measurements and rollback. No runtime changes."
 sections:
   Summary: |-
@@ -189,6 +208,36 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-17T09:55:58.297Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612170952-EYHRQY
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T09:55:45.014Z, excerpt_hash=sha256:cb150cbea9da5c8a37741a1b08c378c1c6a97b236c7f1279f56fbfe338ea85eb
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170952-EYHRQY/blueprint/resolved-snapshot.json
+    - old_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+    - current_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612170952-EYHRQY
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612170952-EYHRQY --result verified-202612170952-EYHRQY --commit 0eac8b40e7c2ca7e2a5ba1aa316d512687acb7b3
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -200,6 +249,10 @@ sections:
     Command — `ap doctor`. Result — pass. Evidence — zero errors and warnings, one informational compatibility item.
     Command — `git diff --cached --check`. Result — pass. Evidence — no whitespace errors. Only the new specification was staged.
     Review — 19 relative links resolve and all seven delivery blocks match the section order. Checked current projection, publication, target reuse, uniform, device limits and preference handling. Wheel timing and the illustrated hold sequence remain implementation-time checks. No runtime behavior changed.
+extensions:
+  implementation_commit:
+    hash: "1ac79e7b06a194b1d3b8f94015494f0d0043e225"
+    message: "📝 EYHRQY docs: specify responsive wheel zoom and GPU effects in Extended"
 id_source: "generated"
 ---
 ## Summary
@@ -311,6 +364,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612170952-EYHRQY --result verified-202612170952-EYHRQY --commit 1ac79e7b06a194b1d3b8f94015494f0d0043e225
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-17T09:55:58.297Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612170952-EYHRQY
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T09:55:45.014Z, excerpt_hash=sha256:cb150cbea9da5c8a37741a1b08c378c1c6a97b236c7f1279f56fbfe338ea85eb
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170952-EYHRQY/blueprint/resolved-snapshot.json
+- old_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+- current_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612170952-EYHRQY
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612170952-EYHRQY --result verified-202612170952-EYHRQY --commit 0eac8b40e7c2ca7e2a5ba1aa316d512687acb7b3
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
