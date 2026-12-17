@@ -651,7 +651,6 @@ mod tests {
     fn exterior_impact_during_a_powered_radar_reveal_requests_a_fresh_session() {
         use crate::world::{
             geometry::Position,
-            map::{EdgeImpactRedraw, TerrainDisplayChange},
             scheduler::{MissionSimulation, Progress},
             scripts::{GameRandom, Viewport},
         };
@@ -671,20 +670,13 @@ mod tests {
         let mut random = GameRandom::new([41, 86, 181]);
         let pos = Position { x: 53 * 256 + 128, y: 65 * 256 + 128 };
         let strength = assets.catalog.buildings[14].stats.max_health;
-        world.map.take_terrain_display_changes();
         let alias = Cell { x: 53, y: 1 };
         let tile = world.map.at(alias);
         let previous = (tile.ground, tile.overlay);
         world.impact(&assets, 1, pos, strength, None, &mut random).unwrap();
         assert_eq!(world.radar.interruption_overlay(), None);
-        assert_eq!(
-            world.map.take_terrain_display_changes(),
-            [TerrainDisplayChange::EdgeImpact(EdgeImpactRedraw {
-                cell: alias,
-                previous,
-                replacement: (assets.world_rules.wall_base, 70),
-            })]
-        );
+        let tile = world.map.at(alias);
+        assert_eq!((tile.ground, tile.overlay), previous);
 
         let mut sim = MissionSimulation::new(world, random, 0, u64::MAX);
         let viewport = Viewport { origin: Cell { x: 22, y: 24 } };

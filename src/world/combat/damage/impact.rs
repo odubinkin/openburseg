@@ -156,8 +156,8 @@ impl World {
             let statistics_material = (projected_index == 66 * 64 + 63)
                 .then_some(self.combat_statistics.unit_kills);
             // The northern lookup can read BUILD tallies, restoration
-            // tiles or the map itself. The wall store misses each alias,
-            // but the redraw publishes the material read by the lookup.
+            // tiles or the map itself. The read contributes to impact
+            // classification even at an alias where the wall store misses.
             let northern_material = if projected_index >= 0x4000 {
                 let tile = self.map.at(target_cell);
                 Some(tile.ground | (u16::from(tile.overlay) << 9))
@@ -187,13 +187,9 @@ impl World {
                     if let Some(cell) = cell {
                         self.map.break_wall(cell, &assets.world_rules);
                     }
-                    if let Some(material) = northern_material {
-                        self.map.redraw_edge_impact(target_cell, material & 0x01ff, (material >> 9) as u8);
-                    }
                     if let Some(y) = cursor_material {
                         let base = assets.world_rules.wall_base;
                         self.battlefield_cursor_y = Some((y & 0xfe00) | base);
-                        self.map.redraw_edge_impact(target_cell, base, (y >> 9) as u8);
                     }
                     if grid_pan_material.is_some() {
                         let base = assets.world_rules.wall_base;
@@ -201,42 +197,34 @@ impl World {
                             previous_direction: base as u8,
                             slow_remaining: 0,
                         });
-                        self.map.redraw_edge_impact(target_cell, base, 0);
                     }
                     if let (Some(x), Some((_, position))) = (selection_material, &mut self.selection_marker) {
                         let base = assets.world_rules.wall_base;
                         position.x = i32::from((x & 0xfe00) | base);
-                        self.map.redraw_edge_impact(target_cell, base, (x >> 9) as u8);
                     }
-                    if let Some(overlay) = radar_overlay {
+                    if radar_overlay.is_some() {
                         self.radar.interrupt_reveal();
-                        self.map.redraw_edge_impact(target_cell, assets.world_rules.wall_base, overlay);
                     }
                     if let Some(timer) = market_material {
                         let base = assets.world_rules.wall_base;
                         self.starport.price_timer = (timer & 0xfe00) | base;
-                        self.map.redraw_edge_impact(target_cell, base, (timer >> 9) as u8);
                     }
-                    if let Some(anchor) = shake_material {
+                    if shake_material.is_some() {
                         let base = assets.world_rules.wall_base;
                         self.camera_effects.repaint_shake_anchor(base);
-                        self.map.redraw_edge_impact(target_cell, base, (anchor >> 9) as u8);
                     }
-                    if let Some(countdown) = shake_countdown_material {
+                    if shake_countdown_material.is_some() {
                         let base = assets.world_rules.wall_base;
                         self.camera_effects.repaint_shake_countdown(base);
-                        self.map.redraw_edge_impact(target_cell, base, (countdown >> 9) as u8);
                     }
                     if let Some(ticks) = chooser_material {
                         let base = assets.world_rules.wall_base;
                         self.house_chooser_ticks = (ticks & 0xfe00) | base;
-                        self.map.redraw_edge_impact(target_cell, base, (ticks >> 9) as u8);
                     }
                     if let Some(kills) = statistics_material {
                         let base = assets.world_rules.wall_base;
                         self.combat_statistics.unit_kills = (kills & 0xfe00) | base;
                         self.combat_statistics.building_losses &= 0xc800;
-                        self.map.redraw_edge_impact(target_cell, base, (kills >> 9) as u8);
                     }
                     if let Some((owner, first_kind, tallies)) = tally_block {
                         let base = assets.world_rules.wall_base;
@@ -249,7 +237,6 @@ impl World {
                                 self.adjust_field_type_tally(owner, kind, new.wrapping_sub(old) as i8);
                             }
                         }
-                        self.map.redraw_edge_impact(target_cell, base, high >> 1);
                     }
                     // The source walks the ordinary deployed FIELD iterator.
                     // It clears only exact target words, not cached steps or
@@ -533,8 +520,8 @@ impl World {
     ) -> Result<(), LiveError> {
         if mode == BloomMode::Burst {
             self.release_registered_field(assets, c)?;
-            // Only a successful spice update repaints the restored center.
-            self.map.restore_shadow_cell_without_repaint(c);
+            // The burst and spice propagation see the restored center ground.
+            self.map.restore_shadow_cell(c);
             self.emit_impact(assets, 19, Position::center(c), 0);
         }
         if house == Some(self.mission.house) {

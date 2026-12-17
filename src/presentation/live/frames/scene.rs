@@ -275,7 +275,7 @@ impl TerrainSnapshot {
                 if !pattern.tile_is_painted(i) {
                     continue;
                 }
-                let (base, over) = pattern.metatiles(i);
+                let (base, over) = (pattern.ground, pattern.overlay);
                 let (base, over) = field
                     .cell_patterns(base, over)
                     .ok_or_else(|| bad("unknown cell pattern"))?;

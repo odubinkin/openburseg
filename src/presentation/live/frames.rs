@@ -12,7 +12,6 @@ use super::{
     images::{ImageBank, ImagePublication, HUD_IMAGES},
     navigation::{CursorMode, Navigation},
     projection::{DescriptorId, SpriteTimeline, UiRole},
-    terrain::TerrainCoverage,
     Camera, Point, Raster, TerrainSnapshot, HEIGHT, WIDTH,
 };
 use crate::{
@@ -27,7 +26,6 @@ use crate::{
     presentation::palette::{MissionReturnLoading, RasterFade},
     world::{
         control::{Control, Selection},
-        map::TerrainDisplayChange,
         scheduler::MissionSimulation,
         UnitId, UnitLocation, World,
     },
@@ -159,8 +157,6 @@ pub struct MissionFrames {
     reload_cursor: bool,
     /// Whether panel reveal applies to this mission frames.
     panel_reveal: bool,
-    /// The terrain coverage associated with this mission frames, when present.
-    terrain_coverage: Option<TerrainCoverage>,
 }
 impl MissionFrames {
     /// Request coverage for future observations without republishing old content.
@@ -446,9 +442,6 @@ impl MissionFrames {
     /// - `credits` The current credit amount.
     /// - `observed` Whether observed applies to this operation.
     fn publish_snapshot(&mut self, assets: &GameAssets, world: &World, credits: u32, observed: bool) {
-        if let (Some(coverage), Some(sprites)) = (&mut self.terrain_coverage, &self.prepared) {
-            coverage.observe_map_changes(world, sprites.camera);
-        }
         self.published = self.prepared.as_ref().map(|sprites| {
             let mut sprites = Arc::clone(sprites);
             if sprites.cursor_banks.is_some() && sprites.cursor_banks != Some(self.cursor_state.banks()) {
@@ -530,9 +523,7 @@ impl MissionFrames {
     ///
     /// Returns the terrain.
     fn capture_terrain(&self, assets: &GameAssets, world: &World, camera: Camera) -> TerrainSnapshot {
-        let mut terrain = TerrainSnapshot::capture_view(world, camera, self.terrain_coverage.as_ref(), self.expanded);
-        terrain.capture_marker_radar(assets, world);
-        terrain
+        TerrainSnapshot::capture_view(assets, world, camera, self.expanded)
     }
 
     /// Unlike the stopped ceremony callback, ordinary/grid publication
@@ -627,19 +618,6 @@ impl MissionFrames {
     fn accept_observed_writes(
         &mut self, assets: &GameAssets, world: &mut World, credits: u32, display_blanked: bool,
     ) {
-        let changes = world.map.take_terrain_display_changes();
-        if let (Some(coverage), Some(prepared)) = (&mut self.terrain_coverage, &self.prepared) {
-            for change in changes {
-                match change {
-                    TerrainDisplayChange::EdgeImpact(redraw) => {
-                        coverage.paint_edge_impact(world.hide_shroud, prepared.camera, redraw);
-                    }
-                    TerrainDisplayChange::GroundRestored { cell, previous, restored, overlay } => {
-                        coverage.retain_restored_ground(cell, previous, restored, overlay);
-                    }
-                }
-            }
-        }
         let updates = world.map.take_sprite_images();
         if let Some(images) = &mut self.images {
             images.stage_frame(assets, updates, |value| Self::credit_suffix(&mut self.credit_text, value), credits);
@@ -711,9 +689,6 @@ impl MissionFrames {
     ) {
         if self.history.has_observed(tick) {
             return;
-        }
-        if let Some(coverage) = &mut self.terrain_coverage {
-            coverage.observe_camera(camera);
         }
         // The input tail owns retained HUD writes. Projection before the
         // next input/actor pass only consumes that previous logical state.
@@ -837,11 +812,6 @@ impl MissionFrames {
         if self.published.is_some() {
             return;
         }
-        let mut coverage = TerrainCoverage::new(camera, assets.world_rules.fog[15]);
-        if let Some(anchor) = world.initial_yard_viewport_origin() {
-            coverage.paint_initial_yard_viewport(anchor);
-        }
-        self.terrain_coverage = Some(coverage);
         let request = CursorRequest::mission_entry();
         self.cursor_state = CursorPublication::blanked();
         self.credit_text.fill(0);

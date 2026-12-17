@@ -1,6 +1,31 @@
 use super::*;
 
 #[test]
+fn legacy_terrain_writes_are_consumed_without_reintroducing_paint() {
+    let cell = Cell { x: 9, y: 11 };
+    let legacy = vec![
+        TerrainDisplayChange::EdgeImpact(EdgeImpactRedraw {
+            cell, previous: (23, 7), replacement: (46, 5),
+        }),
+        TerrainDisplayChange::GroundRestored {
+            cell, previous: 42, restored: 31, overlay: 9,
+        },
+    ];
+    let mut saved = Vec::new();
+    legacy.write(&mut saved);
+    let sentinel = 215u16;
+    sentinel.write(&mut saved);
+    let mut remaining = saved.as_slice();
+    let restored = RetiredTerrainWrites::read(&mut remaining).unwrap();
+    assert_eq!(u16::read(&mut remaining), Some(sentinel));
+    assert!(remaining.is_empty());
+    let mut rewritten = Vec::new();
+    restored.write(&mut rewritten);
+    assert!(Vec::<TerrainDisplayChange>::read(&mut rewritten.as_slice()).unwrap().is_empty());
+    assert!(RetiredTerrainWrites::read(&mut &saved[..saved.len() - 3]).is_none());
+}
+
+#[test]
 fn cell_and_tile_distances_preserve_their_separate_rounding() {
     use crate::world::geometry::{cell_distance, Position};
 

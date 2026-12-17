@@ -372,7 +372,7 @@ pub fn terrain_frame(assets: &GameAssets, world: &World, camera: Camera) -> Resu
 ///
 /// Returns the computed value, or an error if the operation cannot complete.
 fn terrain_projection<'a>(assets: &'a GameAssets, world: &World, camera: Camera) -> Result<Painter<'a>> {
-    terrain_snapshot_projection(assets, &TerrainSnapshot::capture(world, camera))
+    terrain_snapshot_projection(assets, &TerrainSnapshot::capture(assets, world, camera))
 }
 
 /// Obtain the terrain snapshot projection for the render.
@@ -444,7 +444,7 @@ pub(super) fn terrain_snapshot_crop<'a>(
             if !pattern.tile_is_painted(i) {
                 continue;
             }
-            let (ground, overlay) = pattern.metatiles(i);
+            let (ground, overlay) = (pattern.ground, pattern.overlay);
             let (ground, over) = b.cell_patterns(ground, overlay)
                 .ok_or_else(|| bad("unknown cell pattern"))?;
             let resolve = |tile: TileRef| {

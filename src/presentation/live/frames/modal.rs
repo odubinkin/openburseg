@@ -28,9 +28,6 @@ impl MissionFrames {
     /// must seed fresh snapshots rather than publish a stale modal-era frame.
     pub fn resume_after_modal(&mut self) {
         self.history.resume_after_modal();
-        if let Some(coverage) = &mut self.terrain_coverage {
-            coverage.clear_direct_paints();
-        }
         self.prepared = None;
         self.published = None;
         self.images = None;

@@ -85,7 +85,7 @@ fn resource_only_bloom_preserves_its_occupant_and_burst_removes_it() {
 #[test]
 fn exterior_wall_impacts_update_retained_state_without_overwriting_the_map() {
     use crate::world::{
-        camera::GridPanState, control::Selection, map::{EdgeImpactRedraw, TerrainDisplayChange},
+        camera::GridPanState, control::Selection,
     };
 
     let assets = crate::test_fixtures::assets();
@@ -103,14 +103,13 @@ fn exterior_wall_impacts_update_retained_state_without_overwriting_the_map() {
     world.house_chooser_ticks = material;
     world.combat_statistics.unit_kills = material;
     world.combat_statistics.building_losses = 0xcc73;
-    world.map.take_terrain_display_changes();
 
     let mut random = GameRandom::new([19, 141, 58]);
     let strength = assets.catalog.buildings[14].stats.max_health;
     // provenance: Authored exterior cell locations exercise impact and overlay cases.
-    for (x, y, overlay) in [
-        (2, 65, 2), (3, 65, 2), (25, 65, 2), (30, 65, 2), (43, 65, 0),
-        (48, 65, 2), (59, 65, 2), (63, 66, 2),
+    for (x, y) in [
+        (2, 65), (3, 65), (25, 65), (30, 65), (43, 65),
+        (48, 65), (59, 65), (63, 66),
     ] {
         let wrapped = Cell::new(x, y % 64).unwrap();
         let tile = world.map.at(wrapped);
@@ -118,14 +117,6 @@ fn exterior_wall_impacts_update_retained_state_without_overwriting_the_map() {
         let position = Position { x: i32::from(x) * 256 + 128, y: i32::from(y) * 256 + 128 };
         assert_eq!(position.impact_cell(), None);
         world.impact(&assets, 1, position, strength, None, &mut random).unwrap();
-        assert_eq!(
-            world.map.take_terrain_display_changes(),
-            [TerrainDisplayChange::EdgeImpact(EdgeImpactRedraw {
-                cell: wrapped,
-                previous,
-                replacement: (assets.world_rules.wall_base, overlay),
-            })]
-        );
         let tile = world.map.at(wrapped);
         assert_eq!((tile.ground, tile.overlay), previous);
     }

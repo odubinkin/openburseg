@@ -3,14 +3,6 @@
 use super::*;
 
 impl World {
-    /// A newly created scenario Yard repaints the initial viewport,
-    /// even where the map is still fully shrouded.
-    ///
-    /// Returns the initial yard viewport origin if it is available.
-    pub(crate) fn initial_yard_viewport_origin(&self) -> Option<(i32, i32)> {
-        self.initial_previous_building.map(|_| self.mission.initial_map_origin())
-    }
-
     /// Construct the mission world from the supplied assets.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.

@@ -412,7 +412,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
     assert_eq!(frames.published_terrain(), Some(&original_surface));
     assert_eq!(frames.raster(&assets).unwrap(), initial_raster);
     assert_ne!(
-        TerrainSnapshot::capture(&world, camera)
+        TerrainSnapshot::capture(&assets, &world, camera)
             .raster(&assets)
             .unwrap(),
         original_background
@@ -496,7 +496,7 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
     assert_eq!(frames.published(), Some(&prepared));
     assert_eq!(
         frames.published_terrain(),
-        Some(&TerrainSnapshot::capture(&world, next_camera))
+        Some(&TerrainSnapshot::capture(&assets, &world, next_camera))
     );
     // Two more callbacks with no raster in between must not skip the
     // old-list publication or consume a pulse on repaint.
@@ -611,7 +611,7 @@ fn frigate_raster_uses_the_image_bank_saved_with_the_sprite_snapshot() {
     let assets = crate::test_fixtures::mission_return_assets();
     let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
     let mut camera = Camera::new(&world);
-    let terrain = TerrainSnapshot::capture(&world, camera);
+    let terrain = TerrainSnapshot::capture(&assets, &world, camera);
     let actor = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
     let (x, y) = (103, 72);
     let mut snapshot = SpriteFrameSnapshot {
@@ -654,7 +654,7 @@ fn frigate_raster_uses_the_image_bank_saved_with_the_sprite_snapshot() {
     }
     camera.displace(32, 0);
     assert!(snapshot
-        .raster(&assets, &TerrainSnapshot::capture(&world, camera))
+        .raster(&assets, &TerrainSnapshot::capture(&assets, &world, camera))
         .unwrap_err()
         .to_string()
         .contains("viewport mismatch"));
@@ -835,7 +835,7 @@ fn panel_reveal_refreshes_primary_cursor_art_without_publishing_the_secondary_ea
 }
 
 #[test]
-fn observing_a_boundary_impact_updates_retained_terrain_without_repainting_the_world_map() {
+fn a_boundary_impact_does_not_leave_a_paint_on_the_aliased_cell() {
     use crate::world::{geometry::Position, scripts::GameRandom};
 
     let assets = crate::test_fixtures::mission_return_assets();
@@ -865,10 +865,11 @@ fn observing_a_boundary_impact_updates_retained_terrain_without_repainting_the_w
     frames.observe_battlefield(&assets, &mut world, 210);
     let terrain = frames.published_terrain().unwrap();
     let pat = terrain.pattern(wrapped).unwrap();
-    assert_eq!(pat.metatiles(0).0, assets.world_rules.wall_base);
-    assert_eq!(pat.metatiles(15).0, assets.world_rules.wall_base);
+    assert_eq!((pat.ground, pat.overlay), (original.ground, original.overlay));
+    assert!(world.impact_cues.iter().any(|cue| cue.effect == 1));
 
     let misaligned = TerrainSnapshot::capture(
+        &assets,
         &world,
         Camera {
             x: camera.x + 1,
@@ -883,7 +884,7 @@ fn observing_a_boundary_impact_updates_retained_terrain_without_repainting_the_w
 }
 
 #[test]
-fn a_bloom_restores_logical_ground_while_the_display_retains_its_previous_tiles() {
+fn the_first_bloom_publication_shows_the_restored_ground() {
     use crate::{
         mission::{MissionDefinition, Setup},
         world::{combat::BloomMode, scripts::GameRandom},
@@ -927,9 +928,10 @@ fn a_bloom_restores_logical_ground_while_the_display_retains_its_previous_tiles(
     frames.observe_ceremony(&assets, &mut world, 210);
 
     let displayed = frames.published_terrain().unwrap().pattern(cell).unwrap();
-    assert!((0..16).all(|tile| displayed.metatiles(tile).0 == previous));
-    let fresh = TerrainSnapshot::capture(&world, camera);
-    assert_eq!(fresh.pattern(cell).unwrap().metatiles(0).0, logical);
+    assert_eq!(displayed.ground, logical);
+    assert!(world.impact_cues.iter().any(|cue| cue.effect == 19));
+    let fresh = TerrainSnapshot::capture(&assets, &world, camera);
+    assert_eq!(fresh.pattern(cell).unwrap(), displayed);
 }
 
 #[test]

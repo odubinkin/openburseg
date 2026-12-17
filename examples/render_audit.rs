@@ -528,7 +528,7 @@ fn terrain_audit(assets: &openburseg::assets::GameAssets) {
             camera = origin;
             world.hide_shroud = true;
         }
-        let mut snapshot = TerrainSnapshot::capture(&world, camera);
+        let mut snapshot = TerrainSnapshot::capture(assets, &world, camera);
         if n == 69 {
             snapshot.audit_partial_cell();
         }

@@ -377,9 +377,7 @@ fn an_armed_defender_keeps_a_nearby_target_but_replaces_a_distant_one() {
 }
 
 #[test]
-fn northern_wrapped_wall_impact_redraws_the_alias_without_breaking_it() {
-    use crate::world::map::{EdgeImpactRedraw, TerrainDisplayChange};
-
+fn northern_wrapped_wall_impact_preserves_the_aliased_wall() {
     let assets = test_fixtures::assets();
     let mut world = World::from_assets(&assets, OWNER, 5).unwrap();
     let position = Position {
@@ -390,7 +388,6 @@ fn northern_wrapped_wall_impact_redraws_the_alias_without_breaking_it() {
     let tile = world.map.at_mut(alias);
     tile.ground = 40;
     tile.overlay = 2;
-    world.map.take_terrain_display_changes();
     assert_eq!(position.impact_cell(), None);
     assert_eq!(position.wrapped_cell(), alias);
     assert_eq!(world.map.spice_class(&assets, alias), 11);
@@ -400,30 +397,19 @@ fn northern_wrapped_wall_impact_redraws_the_alias_without_breaking_it() {
     world
         .impact(&assets, 1, position, strength, None, &mut random)
         .unwrap();
-    assert_eq!(
-        world.map.take_terrain_display_changes(),
-        [TerrainDisplayChange::EdgeImpact(EdgeImpactRedraw {
-            cell: alias,
-            previous: (40, 2),
-            replacement: (40, 2),
-        })],
-    );
     assert_eq!(world.map.at(alias).ground, 40);
     assert_eq!(world.map.at(alias).overlay, 2);
     assert_eq!(world.map.spice_class(&assets, alias), 11);
 }
 
 #[test]
-fn northern_impact_redraw_uses_the_building_tally_without_mutating_it() {
-    use crate::world::map::{EdgeImpactRedraw, TerrainDisplayChange};
-
+fn northern_impact_uses_the_building_tally_without_mutating_it() {
     let mut assets = test_fixtures::assets();
     let mut world = World::from_assets(&assets, OWNER, 5).unwrap();
     let counts = world.building_counts(OWNER);
     assert!(counts[8] > 0);
     let packed = u16::from_be_bytes([counts[8] as u8, counts[9] as u8]);
     let ground = packed & 0x01ff;
-    let overlay = (packed >> 9) as u8;
     assets.battlefield.classes[usize::from(ground)] = 11;
     let column = OWNER.id() as u8 * 8 + 2;
     let alias = Cell { x: column, y: 63 };
@@ -432,7 +418,6 @@ fn northern_impact_redraw_uses_the_building_tally_without_mutating_it() {
         y: -128,
     };
     let resident = *world.map.at(alias);
-    world.map.take_terrain_display_changes();
     world
         .impact(
             &assets,
@@ -445,14 +430,6 @@ fn northern_impact_redraw_uses_the_building_tally_without_mutating_it() {
         .unwrap();
     assert_eq!(world.map.at(alias), &resident);
     assert_eq!(world.building_counts(OWNER), counts);
-    assert_eq!(
-        world.map.take_terrain_display_changes(),
-        [TerrainDisplayChange::EdgeImpact(EdgeImpactRedraw {
-            cell: alias,
-            previous: (resident.ground, resident.overlay),
-            replacement: (ground, overlay),
-        })]
-    );
 }
 
 #[test]

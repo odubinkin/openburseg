@@ -261,7 +261,7 @@ pub fn production_panel_frame_observed(
                     let cell=Cell{x:(wx/32) as u8,y:(wy/32) as u8};
                     let i=(wy%32/8)*4+wx%32/8;
                     let tile=if let Some(pattern)=terrain.pattern(cell).filter(|p|p.tile_is_painted(i)){
-                        battlefield.metatiles.get(pattern.metatiles(i).0 as usize).ok_or_else(||bad("unknown ground pattern"))?[i]
+                        battlefield.metatiles.get(pattern.ground as usize).ok_or_else(||bad("unknown ground pattern"))?[i]
                     }else{TileRef(0)};
                     append((x,y),tile)?;
                 }
@@ -282,7 +282,7 @@ pub fn production_panel_frame_observed(
                 let cell = Cell { x: (wx / 32) as u8, y: (wy / 32) as u8 };
                 let tile_index = (wy % 32 / 8) * 4 + wx % 32 / 8;
                 let tile = if let Some(pattern) = terrain.pattern(cell).filter(|pattern| pattern.tile_is_painted(tile_index)) {
-                    let (ground, _) = pattern.metatiles(tile_index);
+                    let ground = pattern.ground;
                     battlefield.metatiles.get(usize::from(ground))
                         .ok_or_else(|| bad("unknown ground pattern"))?[tile_index]
                 } else {

@@ -59,8 +59,16 @@ The baseline radar draws a pointer-linked sprite in Classic and a viewport
 outline in Extended. The common outline now uses the published view in both
 modes. The authored replay updates the published pieces and pixels for this
 change. Its camera, palette, scheduler, audio and simulation fields still
-match the original expectations. The baseline terrain uses retained paint
-inside Classic and current cells in the extra area.
+match the original expectations.
+
+Terrain now uses the current cell across the full capture. A bloom restoration
+publishes its restored ground immediately. Its burst and subsequent spice
+changes continue on their own clocks. Exterior impact probes still update
+their simulation fields and emit effects. Their former display-only writes
+to wrapped cells no longer persist until a scroll. Ownership markers use the
+active building's owner and the accepted image banks. The authored replay
+matches its existing expectations. Separate boundary fixtures exercise the
+terrain changes.
 
 ## Native Classic
 

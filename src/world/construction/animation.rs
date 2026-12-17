@@ -7,9 +7,29 @@ use super::super::{
     scripts::{GameRandom, Viewport},
     BuildingId, World,
 };
-use crate::assets::GameAssets;
+use crate::{assets::GameAssets, mission::{Cell, House}};
 
 impl World {
+    /// Resolve visible ownership stamps against the current building roster.
+    /// - `assets` Building footprints and fog thresholds.
+    ///
+    /// Returns the current owner of each admitted marker at its map cell.
+    pub(crate) fn visible_owner_markers<'a>(
+        &'a self,
+        assets: &'a GameAssets,
+    ) -> impl Iterator<Item = (Cell, House)> + 'a {
+        self.active_buildings().filter_map(|building| {
+            let shape = usize::from(assets.catalog.buildings[building.kind.id()].footprint_id);
+            let cell = packed_neighbor(building.origin, if shape >= 6 { 128 } else { 64 })?;
+            self.map.owner_marker_stamp(cell)?;
+            let check = packed_neighbor(building.origin, assets.world_rules.building_marker_offsets[shape])?;
+            let visible = building.owner == self.mission.house
+                || self.hide_shroud
+                || self.map.at(check).overlay < assets.world_rules.fog[15];
+            visible.then_some((cell, building.owner))
+        })
+    }
+
     /// Apply the BUILD state changes that precede economy and script work.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -145,4 +165,24 @@ impl World {
         self.buildings[id.0].construction.visual = visual;
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_published_owner_marker_uses_the_current_building_owner() {
+    let assets = crate::test_fixtures::mission_return_assets();
+    let old_owner = House::Atreides;
+    let mut world = World::from_assets(&assets, old_owner, 5).unwrap();
+    let origin = Cell { x: 27, y: 24 };
+    let marker = Cell { x: 27, y: 25 };
+    let building = world.map.building_at(origin).unwrap();
+    let viewport = Viewport { origin: Cell { x: 22, y: 23 } };
+    assert!(!world.visible_owner_markers(&assets).any(|(cell, _)| cell == marker));
+    world.tick_building_visual(&assets, building, 95, viewport, &mut GameRandom::new([11, 93, 15])).unwrap();
+    assert!(world.visible_owner_markers(&assets).any(|entry| entry == (marker, old_owner)));
+    let new_owner = House::Ordos;
+    world.buildings[building.0].owner = new_owner;
+    world.hide_shroud = true;
+    assert!(world.visible_owner_markers(&assets).any(|entry| entry == (marker, new_owner)));
+    assert!(!world.visible_owner_markers(&assets).any(|entry| entry == (marker, old_owner)));
 }
