@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171350-8JVNWD",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T13:56:22.395Z",
+  "verdict": "pass",
+  "summary": "Local main includes the verified Modern controls and OpenBurseg 0.3.0.",
+  "evaluated_sha": "4a642c27bfb177ef6d779e14c9fda15a04f6682b",
+  "blueprint_digest": "0cc3519937f664b89c2272d4912d2f8e5cb62f2ca978a82007fe2902172f6b2e",
+  "findings": [
+    "Version 0.3.0 matches Cargo metadata, the manifest and the lockfile.",
+    "The unchanged CI commands passed locally and main advanced by fast-forward to the verified candidate."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171350-8JVNWD/README.md",
+    "4a642c27bfb177ef6d779e14c9fda15a04f6682b",
+    "target/8JVNWD-public.log",
+    "target/8JVNWD-rustdoc.log",
+    "target/8JVNWD-merge.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Hosted CI has not been run on the local 0.3.0 commit."
+  ]
+}

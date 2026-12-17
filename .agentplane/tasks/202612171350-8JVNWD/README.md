@@ -4,7 +4,7 @@ title: "Integrate controls and set OpenBurseg 0.3.0"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -23,11 +23,31 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-17T13:56:13.872Z"
+  updated_by: "CODER"
+  note: "OpenBurseg 0.3.0 passed the local Source quality checks and local main was fast-forwarded to the verified controls commit."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-17T13:56:22.395Z"
+  updated_by: "EVALUATOR"
+  note: "Local main includes the verified Modern controls and OpenBurseg 0.3.0."
+  evaluated_sha: "4a642c27bfb177ef6d779e14c9fda15a04f6682b"
+  blueprint_digest: "0cc3519937f664b89c2272d4912d2f8e5cb62f2ca978a82007fe2902172f6b2e"
+  evidence_refs:
+    - ".agentplane/tasks/202612171350-8JVNWD/README.md"
+    - ".agentplane/tasks/202612171350-8JVNWD/quality/20261217-135622395-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612171350-8JVNWD/quality/20261217-135622395-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612171350-8JVNWD/quality/20261217-135622395-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612171350-8JVNWD/blueprint/resolved-snapshot.json"
+    - "4a642c27bfb177ef6d779e14c9fda15a04f6682b"
+    - "target/8JVNWD-public.log"
+    - "target/8JVNWD-rustdoc.log"
+    - "target/8JVNWD-merge.log"
+  findings:
+    - "Version 0.3.0 matches Cargo metadata, the manifest and the lockfile."
+    - "The unchanged CI commands passed locally and main advanced by fast-forward to the verified candidate."
 commit: null
 comments:
   -
@@ -41,8 +61,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-17T13:56:13.872Z"
+    author: "CODER"
+    state: "ok"
+    note: "OpenBurseg 0.3.0 passed the local Source quality checks and local main was fast-forwarded to the verified controls commit."
 doc_version: 3
-doc_updated_at: "2026-12-17T13:52:21.297Z"
+doc_updated_at: "2026-12-17T13:56:13.942Z"
 doc_updated_by: "CODER"
 description: "Advance local main to the verified controls branch with the OpenBurseg package version set to 0.3.0."
 sections:
@@ -65,6 +91,51 @@ sections:
     5. Run `git merge-base --is-ancestor controls main && git diff --check`. Confirm the verified controls changes are in local main, the package version is 0.3.0, and the working tree is clean at closure.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-17T13:56:13.872Z — VERIFY — ok
+
+    By: CODER
+
+    Note: OpenBurseg 0.3.0 passed the local Source quality checks and local main was fast-forwarded to the verified controls commit.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T13:52:21.297Z, excerpt_hash=sha256:8c4f58acfab4f087d8cc75f3c06190c1fa55c77dc81b6cb709e77ed5fb4ffa81
+
+    Details:
+
+    Command: cargo metadata --offline --locked --no-deps --format-version 1
+    Result: pass. Evidence: the package, manifest and lockfile each report 0.3.0.
+
+    Command: cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check
+    Result: pass. Evidence: 290 production and 95 test-only Rust files with zero violations.
+
+    Command: CARGO_NET_OFFLINE=true python3 tools/test_coverage.py public --browser
+    Result: pass. Evidence: 781 Rust tests, five Python provenance tests, WebAssembly release packaging, Chromium smoke checks and both coverage summaries. Native line coverage was 86.7253%. Scope: public CI checks on macOS.
+
+    Command: RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --offline --locked --workspace --all-features --no-deps --document-private-items
+    Result: pass. Evidence: workspace documentation generated with strict intra-doc links.
+
+    Command: git merge --ff-only controls
+    Result: pass. Evidence: main advanced from 91bb250 to 4a642c2. Git verified controls ancestry, clean whitespace and an empty working tree after merging. Publication scope: local main only.
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171350-8JVNWD/blueprint/resolved-snapshot.json
+    - old_digest: 0cc3519937f664b89c2272d4912d2f8e5cb62f2ca978a82007fe2902172f6b2e
+    - current_digest: 0cc3519937f664b89c2272d4912d2f8e5cb62f2ca978a82007fe2902172f6b2e
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612171350-8JVNWD
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612171350-8JVNWD
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -101,6 +172,51 @@ Local version plan for OpenBurseg 0.3.0, with no tag or publication. Wait for th
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-17T13:56:13.872Z — VERIFY — ok
+
+By: CODER
+
+Note: OpenBurseg 0.3.0 passed the local Source quality checks and local main was fast-forwarded to the verified controls commit.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T13:52:21.297Z, excerpt_hash=sha256:8c4f58acfab4f087d8cc75f3c06190c1fa55c77dc81b6cb709e77ed5fb4ffa81
+
+Details:
+
+Command: cargo metadata --offline --locked --no-deps --format-version 1
+Result: pass. Evidence: the package, manifest and lockfile each report 0.3.0.
+
+Command: cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check
+Result: pass. Evidence: 290 production and 95 test-only Rust files with zero violations.
+
+Command: CARGO_NET_OFFLINE=true python3 tools/test_coverage.py public --browser
+Result: pass. Evidence: 781 Rust tests, five Python provenance tests, WebAssembly release packaging, Chromium smoke checks and both coverage summaries. Native line coverage was 86.7253%. Scope: public CI checks on macOS.
+
+Command: RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --offline --locked --workspace --all-features --no-deps --document-private-items
+Result: pass. Evidence: workspace documentation generated with strict intra-doc links.
+
+Command: git merge --ff-only controls
+Result: pass. Evidence: main advanced from 91bb250 to 4a642c2. Git verified controls ancestry, clean whitespace and an empty working tree after merging. Publication scope: local main only.
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612171350-8JVNWD/blueprint/resolved-snapshot.json
+- old_digest: 0cc3519937f664b89c2272d4912d2f8e5cb62f2ca978a82007fe2902172f6b2e
+- current_digest: 0cc3519937f664b89c2272d4912d2f8e5cb62f2ca978a82007fe2902172f6b2e
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612171350-8JVNWD
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612171350-8JVNWD
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
