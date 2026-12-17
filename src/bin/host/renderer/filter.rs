@@ -55,6 +55,37 @@ pub fn extent(size: (u32, u32), mode: usize) -> Result<(u32, u32), &'static str>
     Ok(out)
 }
 
+/// Choose a world-pixel grid that leaves room for the requested effect.
+///
+/// - `view` Displayed world rectangle.
+/// - `mode` Selected effect index.
+///
+/// Returns source dimensions covering the same rectangle as the display.
+pub fn world_source(view: openburseg::presentation::live::view::View, mode: usize) -> (u32, u32) {
+    let world_width = view.size.0 / view.scale;
+    let world_height = view.size.1 / view.scale;
+    let size_at = |density: f64| {
+        let pixels = |side: f64| (side * density).round().max(1.) as u32;
+        (pixels(world_width), pixels(world_height))
+    };
+    let size = size_at(1.);
+    if !matches!(mode, 1 | 2) || extent(size, mode).is_ok() {
+        return size;
+    }
+    // Retain the full world rectangle while reducing both axes together.
+    let mut lower = 0.;
+    let mut upper = 1.;
+    for _ in 0..16 {
+        let middle = (lower + upper) * 0.5;
+        if extent(size_at(middle), mode).is_ok() {
+            lower = middle;
+        } else {
+            upper = middle;
+        }
+    }
+    size_at(lower)
+}
+
 impl Chain {
     /// Present a fresh or retained source without feeding back previous output.
     ///

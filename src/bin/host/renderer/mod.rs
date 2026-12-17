@@ -206,7 +206,7 @@ impl Renderer {
                 self.gpu = Some(battle::Battle::new(assets)?);
             }
             let gpu = self.gpu.as_mut().unwrap();
-            gpu.configure(self.view)?;
+            gpu.configure_display(self.view, filter::SETTINGS.get())?;
             if steps == 0 {
                 gpu.render(assets, &scene)
             } else {

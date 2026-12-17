@@ -722,6 +722,40 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
     assert!(first.bytes != hud.target.texture.get_texture_data().bytes);
     assert!(image.bytes == gpu.color.target.texture.get_texture_data().bytes);
     info!("audit Extended overlap, HUD independence and resize passed");
+    let mut effects = filter::Chain::default();
+    for mode in 0..openburseg::pause::EFFECTS.len() {
+        let settings = filter::Settings {
+            mode,
+            linear: mode == 0,
+            ..Default::default()
+        };
+        filter::SETTINGS.set(settings);
+        gpu.configure_display(Some(view), settings).unwrap();
+        let changed = gpu.render(assets, &scene).unwrap() != 0;
+        let source = &gpu.color.target.texture;
+        assert_eq!((source.width(), source.height()), (640., 360.));
+        let output = effects.apply(source, changed);
+        assert!(filter::SETTINGS.get().warning.is_none());
+        hud.pass(None, || {
+            draw_texture_ex(
+                &output,
+                0.,
+                0.,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(vec2(1920., 1080.)),
+                    ..Default::default()
+                },
+            )
+        });
+        let displayed = hud.target.texture.get_texture_data();
+        assert!(
+            displayed.bytes != image.bytes,
+            "Extended filter {mode} had no visible effect"
+        );
+    }
+    filter::SETTINGS.set(Default::default());
+    info!("audit Extended world sampling and effects passed");
 
     // Keep the full rectangular target at the zoom-out limit, including during pause.
     let whole = projection((960., 672.), 0.);
@@ -746,6 +780,23 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
     gpu.render(assets, &visible).unwrap();
     assert!(before.bytes == gpu.color.target.texture.get_texture_data().bytes);
     info!("audit maximum zoom-out pause and resume passed");
+
+    // Scale3x must fit even when the original world-pixel grid is too large.
+    let settings = filter::Settings {
+        mode: 2,
+        ..Default::default()
+    };
+    filter::SETTINGS.set(settings);
+    assert!(filter::extent((1984, 1389), settings.mode).is_err());
+    gpu.configure_display(Some(whole), settings).unwrap();
+    gpu.render(assets, &visible).unwrap();
+    let source = &gpu.color.target.texture;
+    let output = effects.apply(source, true);
+    assert_eq!(output.width(), source.width() * 3.);
+    assert_eq!(output.height(), source.height() * 3.);
+    assert!(filter::SETTINGS.get().warning.is_none());
+    filter::SETTINGS.set(Default::default());
+    info!("audit bounded Extended Scale3x passed");
 }
 
 /// Check the rendered footprint in isolation from HUD glyphs and terrain.

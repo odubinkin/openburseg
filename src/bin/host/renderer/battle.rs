@@ -73,10 +73,44 @@ impl Battle {
     ///
     /// Returns a recovery reason if the requested surfaces exceed device limits.
     pub fn configure(&mut self, view: Option<View>) -> Result<(), &'static str> {
-        if self.view == view {
+        self.configure_targets(
+            view,
+            view.map_or((WIDTH as u32, HEIGHT as u32), View::extent),
+        )
+    }
+
+    /// Select the source grid for the active display preferences.
+    ///
+    /// - `view` World projection shared by rendering and input.
+    /// - `settings` Requested effect and final sampling.
+    ///
+    /// Returns a recovery reason if the targets cannot be allocated.
+    pub fn configure_display(
+        &mut self,
+        view: Option<View>,
+        settings: super::filter::Settings,
+    ) -> Result<(), &'static str> {
+        if let Some(v) = view.filter(|_| settings.linear || settings.mode != 0) {
+            return self.configure_targets(view, super::filter::world_source(v, settings.mode));
+        }
+        self.configure(view)
+    }
+
+    /// Allocate the surfaces for a projection and its sampling grid.
+    ///
+    /// - `view` World bounds and HUD layout.
+    /// - `size` Source raster dimensions in pixels.
+    ///
+    /// Returns a recovery reason if the targets cannot be allocated.
+    fn configure_targets(
+        &mut self,
+        view: Option<View>,
+        size: (u32, u32),
+    ) -> Result<(), &'static str> {
+        if self.view == view && self.size == size {
             return Ok(());
         }
-        let size = view.map_or((WIDTH as u32, HEIGHT as u32), View::extent);
+        let same_size = self.size == size;
         footprint(size, 3, 4096)?;
         if size != self.size {
             self.land = Land::new(size)?;
@@ -86,7 +120,7 @@ impl Battle {
         }
         if let (Some(mut previous), Some(next)) = (self.view, view) {
             previous.ui = next.ui;
-            if previous == next {
+            if same_size && previous == next {
                 self.view = view;
                 return Ok(());
             }

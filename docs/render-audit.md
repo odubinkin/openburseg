@@ -93,7 +93,11 @@ status pieces consume hits before the world. Reset restores Extended with both s
 Fit scales the Classic picture to the limiting window axis, including
 fractional scaling. Sampling selects nearest (default) or linear on the
 final color image. Effects operate once before fit on Classic including HUD,
-or before the separate HUD pass in Extended. No optional CPU library is used.
+or before the separate HUD pass in Extended. Without filters, Extended renders
+directly at drawable size. Linear sampling and effects use the visible world's
+pixel grid so the filter acts on the map detail before presentation. At wide
+coverage, Scale2x and Scale3x can use a smaller source grid to fit the device
+budget while keeping the same visible rectangle. No optional CPU library is used.
 
 The optional pass uses clamped source neighbors, opaque 8-bit RGB and a single
 distinct output. Scale2x and Scale3x select neighbors by exact color equality.
