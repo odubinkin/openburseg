@@ -4,7 +4,7 @@ title: "Specify Extended zoom responsiveness and GPU effects in Refactoring 05"
 status: "DOING"
 priority: "med"
 owner: "DOCS"
-revision: 5
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -20,11 +20,32 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-17T09:55:44.960Z"
+  updated_by: "CODER"
+  note: "verified-202612170952-EYHRQY"
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-17T09:55:39.580Z"
+  updated_by: "EVALUATOR"
+  note: "Refactoring 05 documents the independent wheel fix and GPU composition proposal against the qualified baseline. The documentation is ready to close."
+  evaluated_sha: "1ac79e7b06a194b1d3b8f94015494f0d0043e225"
+  blueprint_digest: "c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645"
+  evidence_refs:
+    - ".agentplane/tasks/202612170952-EYHRQY/README.md"
+    - ".agentplane/tasks/202612170952-EYHRQY/quality/20261217-095539580-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612170952-EYHRQY/quality/20261217-095539580-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612170952-EYHRQY/quality/20261217-095539580-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612170952-EYHRQY/blueprint/resolved-snapshot.json"
+    - "docs/specs/refactoring-05.md"
+    - "docs/render-audit.md"
+    - "git show --check 1ac79e7"
+    - "ap doctor"
+    - "node .agentplane/policy/check-routing.mjs"
+  findings:
+    - "The fixture exposes discarded intermediate publications and explicitly separates the prediction from measured timings. The plan preserves the existing SourceSize uniform, memory cap, settings, recovery and Classic reference."
+    - "All 19 links and seven delivery blocks matched. Only the spec and task records changed. Routing, doctor and whitespace checks passed."
 commit: null
 comments:
   -
@@ -38,8 +59,26 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-17T09:55:22.247Z"
+    author: "DOCS"
+    state: "ok"
+    note: "Compared the proposal with Refactoring 04 and current code. Validated 19 local links, seven delivery blocks, scope and whitespace. Routing and doctor passed. Runtime reproduction is planned."
+  -
+    type: "verify"
+    at: "2026-12-17T09:55:28.025Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612170952-EYHRQY"
+  -
+    type: "verify"
+    at: "2026-12-17T09:55:44.960Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612170952-EYHRQY"
 doc_version: 3
-doc_updated_at: "2026-12-17T09:52:21.703Z"
+doc_updated_at: "2026-12-17T09:55:45.014Z"
 doc_updated_by: "DOCS"
 description: "Write docs/specs/refactoring-05.md against completed Refactoring 04. Specify a reproducible wheel zoom-out fix, GPU composition of filtered HUD and world, compatibility, measurements and rollback. No runtime changes."
 sections:
@@ -60,11 +99,107 @@ sections:
     3. Run `node .agentplane/policy/check-routing.mjs`, `ap doctor` and `git diff --cached --check`. Require successful exits and record any diagnostics.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-17T09:55:22.247Z — VERIFY — ok
+
+    By: DOCS
+
+    Note: Compared the proposal with Refactoring 04 and current code. Validated 19 local links, seven delivery blocks, scope and whitespace. Routing and doctor passed. Runtime reproduction is planned.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T09:55:21.988Z, excerpt_hash=sha256:cb150cbea9da5c8a37741a1b08c378c1c6a97b236c7f1279f56fbfe338ea85eb
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170952-EYHRQY/blueprint/resolved-snapshot.json
+    - old_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+    - current_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612170952-EYHRQY
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612170952-EYHRQY
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-17T09:55:28.025Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612170952-EYHRQY
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T09:55:22.299Z, excerpt_hash=sha256:cb150cbea9da5c8a37741a1b08c378c1c6a97b236c7f1279f56fbfe338ea85eb
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170952-EYHRQY/blueprint/resolved-snapshot.json
+    - old_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+    - current_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612170952-EYHRQY
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612170952-EYHRQY --result verified-202612170952-EYHRQY --commit 1ac79e7b06a194b1d3b8f94015494f0d0043e225
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-17T09:55:44.960Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612170952-EYHRQY
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T09:55:28.079Z, excerpt_hash=sha256:cb150cbea9da5c8a37741a1b08c378c1c6a97b236c7f1279f56fbfe338ea85eb
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170952-EYHRQY/blueprint/resolved-snapshot.json
+    - old_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+    - current_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612170952-EYHRQY
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612170952-EYHRQY --result verified-202612170952-EYHRQY --commit 1ac79e7b06a194b1d3b8f94015494f0d0043e225
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: |-
+    Scope — docs/specs/refactoring-05.md, based on graphics-refactoring at 269c3dd.
+    Links — docs/specs/refactoring-04.md, docs/render-audit.md, LEGAL.md and 16 renderer, gameplay, settings and audit references.
+    Command — `node .agentplane/policy/check-routing.mjs`. Result — pass. Evidence — policy routing OK.
+    Command — `ap doctor`. Result — pass. Evidence — zero errors and warnings, one informational compatibility item.
+    Command — `git diff --cached --check`. Result — pass. Evidence — no whitespace errors. Only the new specification was staged.
+    Review — 19 relative links resolve and all seven delivery blocks match the section order. Checked current projection, publication, target reuse, uniform, device limits and preference handling. Wheel timing and the illustrated hold sequence remain implementation-time checks. No runtime behavior changed.
 id_source: "generated"
 ---
 ## Summary
@@ -93,6 +228,96 @@ Write docs/specs/refactoring-05.md against completed Refactoring 04. Specify a r
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-17T09:55:22.247Z — VERIFY — ok
+
+By: DOCS
+
+Note: Compared the proposal with Refactoring 04 and current code. Validated 19 local links, seven delivery blocks, scope and whitespace. Routing and doctor passed. Runtime reproduction is planned.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T09:55:21.988Z, excerpt_hash=sha256:cb150cbea9da5c8a37741a1b08c378c1c6a97b236c7f1279f56fbfe338ea85eb
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170952-EYHRQY/blueprint/resolved-snapshot.json
+- old_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+- current_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612170952-EYHRQY
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612170952-EYHRQY
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-17T09:55:28.025Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612170952-EYHRQY
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T09:55:22.299Z, excerpt_hash=sha256:cb150cbea9da5c8a37741a1b08c378c1c6a97b236c7f1279f56fbfe338ea85eb
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170952-EYHRQY/blueprint/resolved-snapshot.json
+- old_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+- current_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612170952-EYHRQY
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612170952-EYHRQY --result verified-202612170952-EYHRQY --commit 1ac79e7b06a194b1d3b8f94015494f0d0043e225
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-17T09:55:44.960Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612170952-EYHRQY
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-17T09:55:28.079Z, excerpt_hash=sha256:cb150cbea9da5c8a37741a1b08c378c1c6a97b236c7f1279f56fbfe338ea85eb
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612170952-EYHRQY/blueprint/resolved-snapshot.json
+- old_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+- current_digest: c1f3ebf554ff269b400782b5ed9782d901f424b7761812ab397b1ee7ebf57645
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612170952-EYHRQY
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612170952-EYHRQY --result verified-202612170952-EYHRQY --commit 1ac79e7b06a194b1d3b8f94015494f0d0043e225
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -101,3 +326,10 @@ Write docs/specs/refactoring-05.md against completed Refactoring 04. Specify a r
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+Scope — docs/specs/refactoring-05.md, based on graphics-refactoring at 269c3dd.
+Links — docs/specs/refactoring-04.md, docs/render-audit.md, LEGAL.md and 16 renderer, gameplay, settings and audit references.
+Command — `node .agentplane/policy/check-routing.mjs`. Result — pass. Evidence — policy routing OK.
+Command — `ap doctor`. Result — pass. Evidence — zero errors and warnings, one informational compatibility item.
+Command — `git diff --cached --check`. Result — pass. Evidence — no whitespace errors. Only the new specification was staged.
+Review — 19 relative links resolve and all seven delivery blocks match the section order. Checked current projection, publication, target reuse, uniform, device limits and preference handling. Wheel timing and the illustrated hold sequence remain implementation-time checks. No runtime behavior changed.
