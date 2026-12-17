@@ -333,6 +333,8 @@ const types = {
       process.env.OPENBURSEG_VIEW !== "classic";
     if (extended) {
       assert.ok(await page.evaluate(() => window.worldPasses > 0), "Extended world target absent");
+      await page.keyboard.press("Minus", {delay: 90});
+      await page.keyboard.press("Shift+Equal", {delay: 90});
       await page.mouse.wheel(0, 120);
       await page.waitForTimeout(300);
     }
@@ -348,7 +350,7 @@ const types = {
     const reference = process.env.OPENBURSEG_RENDERER === "software";
     await hoverSettingsRow(56); // View or reference alignment
     await page.keyboard.press("ArrowRight", {delay: 90});
-    await hoverSettingsRow(reference ? 72 : 136); // Sampling or Effect
+    await hoverSettingsRow(reference ? 72 : 120); // Sampling or Effect
     let previous = await observePicture();
     for (let i = 0; i < (reference ? 2 : 7); i++) {
       await page.keyboard.press("ArrowRight", {delay: 90});
@@ -356,7 +358,7 @@ const types = {
       assert.notEqual(current, previous, "graphics did not change");
       previous = current;
     }
-    await hoverSettingsRow(reference ? 88 : 152); // Reset display defaults
+    await hoverSettingsRow(reference ? 88 : 136); // Reset display defaults
     await page.keyboard.press("Enter", {delay: 90});
     await hoverSettingsRow(40); // Back
     await page.keyboard.press("Enter", {delay: 90});

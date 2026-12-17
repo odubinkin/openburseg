@@ -77,8 +77,9 @@ or left click to confirm, and Backspace or right click to cancel.
 Press **P** during a mission and choose **Graphics** above **Exit Game**.
 Use the pause cursor or mouse to select a row, Left and Right to change it,
 and Back or Escape to return. Settings take effect during the session.
-Macroquad starts in Extended at the Classic magnification. The wheel zooms
-out to the entire playable map and back to the Classic fit. Extended can
+Macroquad starts in Extended at the Classic magnification. Use the wheel or
+**+** and **−** to zoom out until the playable map spans the longer window
+axis and back to the Classic fit. Extended can
 show arrivals beyond the logical viewport when shroud allows. UI Scale
 adjusts the battlefield HUD from 50% to 150% of the Classic fit in 5-point
 steps. Reset Defaults restores Extended and both scales to 100%. See the

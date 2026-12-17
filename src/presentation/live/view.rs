@@ -110,7 +110,7 @@ impl View {
         })
     }
 
-    /// Fit every playable cell along the shorter window axis.
+    /// Fit the playable map along the longer window axis.
     ///
     /// - `window` Window size in points.
     /// - `region` Active playable area, excluding the full map border.
@@ -118,7 +118,7 @@ impl View {
     /// Returns window points per world pixel.
     pub fn map_fit(window: Pair, region: Region) -> f64 {
         let (start, end) = Self::playable_bounds(region);
-        window.0.min(window.1) / (end - start)
+        window.0.max(window.1) / (end - start)
     }
 
     /// Derive the displayed rectangle from the untouched logical camera.
@@ -150,7 +150,7 @@ impl View {
         if !zoom.is_finite() || !ui.is_finite() || ui <= 0. {
             return None;
         }
-        let minimum = Self::map_fit(window, region);
+        let minimum = Self::map_fit(window, region).min(classic.scale);
         let scale = (zoom / dpi).clamp(minimum, classic.scale);
         let zoom = scale * dpi;
         let (start, end) = Self::playable_bounds(region);
@@ -328,8 +328,9 @@ mod tests {
             2.,
         )
         .unwrap();
-        assert_eq!(small.origin, (512., 512.));
-        assert!(small.cell((0., 540.)).is_none());
+        assert_eq!(small.origin.0, 512.);
+        assert_eq!(small.extent(), (1920, 1080));
+        assert!(small.cell((0., 540.)).is_some());
     }
 }
 
@@ -450,6 +451,7 @@ fn radar_tracks_visible_world_and_inverts_dots() {
                 let ((left, top), (width, height)) = view.radar_rect();
                 let span = if region == Region::Full { 1984. } else { 1024. };
                 let ratio = 2. / f64::from(step);
+                let zoom = zoom.max(1920. / span);
                 assert!((width - (1920. / zoom).min(span) * ratio).abs() < 1e-8);
                 assert!((height - (1080. / zoom).min(span) * ratio).abs() < 1e-8);
                 assert!(left >= base.0 && left + width <= base.0 + 128. + 1e-8);

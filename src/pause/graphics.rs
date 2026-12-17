@@ -21,7 +21,7 @@ pub struct Graphics {
     pub extended: bool,
     /// World magnification as a percentage of the current Classic fit.
     pub zoom: u8,
-    /// Whole-map endpoint rounded down to a selectable percentage.
+    /// Lower wheel zoom limit relative to the current Classic fit.
     pub minimum_zoom: u8,
     /// HUD size as a percentage of the current Classic fit.
     pub ui: u8,
@@ -56,8 +56,6 @@ impl Default for Graphics {
 pub(crate) enum Row {
     /// World coverage.
     View,
-    /// Camera magnification.
-    Zoom,
     /// Interface magnification.
     Interface,
     /// Integer fit.
@@ -72,10 +70,9 @@ pub(crate) enum Row {
 use Item::Display;
 use Row::*;
 /// Shared focus and display order.
-pub(super) const ITEMS: [Item; 8] = [
+pub(super) const ITEMS: [Item; 7] = [
     Item::Back,
     Display(View),
-    Display(Zoom),
     Display(Interface),
     Display(Alignment),
     Display(Sampling),
@@ -101,8 +98,6 @@ impl Graphics {
                 "VIEW",
                 if self.extended { "EXTENDED" } else { "CLASSIC" }.into(),
             ),
-            Zoom if self.zoom == self.minimum_zoom => ("WORLD ZOOM", "MAP FIT".into()),
-            Zoom => ("WORLD ZOOM", format!("{}%", self.zoom)),
             Interface => ("UI SCALE", format!("{}%", self.ui)),
             Alignment => (
                 "PIXEL ALIGNMENT",
@@ -125,12 +120,6 @@ impl Graphics {
         match row {
             View if self.native => self.extended = !self.extended,
             View => {}
-            Zoom => {
-                self.zoom = self
-                    .zoom
-                    .saturating_add_signed(step * 5)
-                    .clamp(self.minimum_zoom, 100)
-            }
             Interface => self.ui = self.ui.saturating_add_signed(step * 5).clamp(50, 150),
             Alignment => self.integer = !self.integer,
             Sampling => self.linear = !self.linear,

@@ -68,9 +68,7 @@ for every sampled picture, including each Graphics option. Readback is test-only
 
 To start in Classic on desktop or WASM, set `OPENBURSEG_VIEW=classic` at
 build time. Extended starts at the same scale as a fitted 320 × 224 picture.
-The limiting window axis determines the maximum. The minimum fits all 62 × 62
-or 32 × 32 playable cells. Wheel zoom changes coverage around the displayed
-center. Both endpoints follow the current window and pixel alignment.
+The limiting window axis determines the maximum. At minimum zoom, the playable map spans the longer window axis. The wheel and **+** and **−** keys change coverage around the displayed center. Both endpoints follow the current window and pixel alignment.
 The logical camera, including its 11 by 8 script checks, stays unchanged.
 An arrival outside that logical viewport may be visible in the extra area
 when shroud permits. Resize immediately reprojects the retained observation.

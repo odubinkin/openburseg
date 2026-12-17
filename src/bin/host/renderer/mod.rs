@@ -119,7 +119,7 @@ impl Renderer {
     ///
     /// - `camera` Logical camera of the displayed mission.
     /// - `region` Playable world bounds.
-    /// - `delta` Wheel movement, zero during transitions.
+    /// - `delta` Zoom input, zero during transitions.
     #[cfg(not(test))]
     pub(super) fn refit(
         &mut self,
@@ -140,7 +140,7 @@ impl Renderer {
         );
     }
 
-    /// Sample zoom once and map the pointer to a proportional edge-scroll region.
+    /// Sample wheel and keyboard zoom and map the pointer for edge scrolling.
     ///
     /// - `frame` Window sample before gameplay.
     /// - `camera` Displayed logical camera.
@@ -153,7 +153,16 @@ impl Renderer {
         region: openburseg::mission::Region,
     ) {
         use macroquad::prelude::*;
-        self.refit(camera, region, mouse_wheel().1);
+        let zoom_in = is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd);
+        let zoom_out = is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract);
+        let keyboard_step = i8::from(zoom_in) - i8::from(zoom_out);
+        let delta = if keyboard_step != 0 {
+            self.wheel = 0.;
+            f32::from(keyboard_step)
+        } else {
+            mouse_wheel().1
+        };
+        self.refit(camera, region, delta);
         if let Some(view) = self.view {
             frame.mouse = frame.window_mouse.and_then(|p| {
                 view.world((p.x.into(), p.y.into()))?;
@@ -325,9 +334,9 @@ fn projection(
 ) -> Option<openburseg::presentation::live::view::View> {
     use openburseg::presentation::live::view::{Mode, View};
     let classic = View::classic(window, dpi, display.integer)?;
-    let fit = View::map_fit(window, region);
+    let fit = View::map_fit(window, region).min(classic.scale);
     let at_fit = display.zoom == display.minimum_zoom;
-    display.minimum_zoom = (100. * fit / classic.scale).floor() as u8;
+    display.minimum_zoom = ((100. * fit / classic.scale).floor() as u8).min(99);
     display.zoom = if at_fit {
         display.minimum_zoom
     } else {
@@ -383,6 +392,7 @@ fn adaptive_world_and_hud_scales() {
             ((1440., 900.), 2.),
             ((540., 960.), 1.25),
             ((160., 112.), 1.),
+            ((720., 720.), 1.),
         ] {
             let classic = View::classic(window, dpi, false).unwrap();
             let mut project = |d: &mut Graphics, delta| {
@@ -402,8 +412,11 @@ fn adaptive_world_and_hud_scales() {
                 display.ui = ui;
                 let whole = project(&mut display, 0.);
                 assert!((whole.ui - classic.scale * f64::from(ui) / 100.).abs() < 1e-9);
-                assert!((whole.size.0 / whole.scale - side).abs() < 1e-8);
-                assert!((whole.size.1 / whole.scale - side).abs() < 1e-8);
+                let scale = window.0.max(window.1) / side;
+                assert!((whole.scale - scale).abs() < 1e-9);
+                assert!((whole.size.0 - window.0).abs() < 1e-8);
+                assert!((whole.size.1 - window.1).abs() < 1e-8);
+                assert_eq!(project(&mut display, -1.), whole);
                 let ((x, y), (w, h)) = whole.radar_rect();
                 assert!(x >= 0. && y >= 0. && x + w <= window.0 && y + h <= window.1);
                 assert!(whole.radar_world((x + w / 2., y + h / 2.), true).is_some());
