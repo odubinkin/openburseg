@@ -147,6 +147,8 @@ impl BattlefieldPaint {
 /// observed ticks between host paints without re-reading the later world.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct MissionFrames {
+    /// The host draws an arrow instead of the ordinary absolute cursor.
+    pub mouse_arrow: bool,
     /// Window and display choices for the next prepared geometry.
     view_request: Option<super::view::ViewPreferences>,
     /// Mouse hit after filtering the HUD, independent of logical navigation.
@@ -731,6 +733,9 @@ impl MissionFrames {
             descriptors.retain(|d| !matches!(d.id, DescriptorId::Ui(UiRole::Cursor | UiRole::Selection)));
             retained_cursor_descriptors(assets, world, control, camera, cursor, relative_grid,
                 request, self.cursor_state, ceremony.is_some(), &mut descriptors);
+        }
+        if self.mouse_arrow && !relative && relative_grid.is_none() && ceremony.is_none() {
+            descriptors.retain(|d| d.id != DescriptorId::Ui(UiRole::Cursor));
         }
         let mut order = self.history.retained_order();
         prepare_mission_order(&descriptors, &mut order);

@@ -4,6 +4,7 @@ use openburseg::world::control::Selection;
 
 fn mission_with_transparent_square() -> Host {
     let mut host = direct_mission();
+    host.settings = settings::Settings::with_mouse(false, false);
     host.assets.battlefield.sprites.slots[0]
         .graphic
         .as_mut()
@@ -17,6 +18,7 @@ fn mission_with_transparent_square() -> Host {
 #[ignore = "requires locally extracted battlefield graphics and a native audio device"]
 fn the_stock_square_cursor_replaces_the_white_arrow() {
     let mut host = direct_mission();
+    host.settings = settings::Settings::with_mouse(false, false);
     observe(
         &mut host,
         graphics::Frame {
@@ -195,6 +197,7 @@ fn white_arrow_takes_over_only_inside_the_visible_radar() {
 #[test]
 fn production_keeps_the_game_pointer_through_transitions_and_cached_frames() {
     let mut host = authored_mission();
+    host.settings = settings::Settings::with_mouse(false, false);
     let yard = host
         .simulation
         .world()
@@ -345,6 +348,7 @@ fn only_a_right_click_inside_the_picture_queues_selection_restore() {
     use openburseg::world::control::Selection;
 
     let mut host = authored_mission();
+    host.settings = settings::Settings::with_mouse(false, false);
     let world = host.simulation.world();
     let unit = world
         .units()
@@ -402,4 +406,87 @@ fn only_a_right_click_inside_the_picture_queues_selection_restore() {
     observe(&mut host, idle);
     assert_eq!(host.control.selection, after);
     assert!(host.pending_mouse.is_none());
+}
+
+#[test]
+fn modern_mouse_draws_an_arrow_and_selects_by_click_or_drag_in_both_hands() {
+    for left in [false, true] {
+        let mut host = authored_mission();
+        if left {
+            host.settings = settings::Settings::with_mouse(true, true);
+        }
+        let primary: &'static [_] = if left { &[MouseButton::Right] } else { &[MouseButton::Left] };
+        let secondary: &'static [_] = if left { &[MouseButton::Left] } else { &[MouseButton::Right] };
+        let unit = host.simulation.world().units().iter()
+            .find(|u| u.owner == House::Atreides && u.kind.id() != 6 && u.position().is_some())
+            .unwrap();
+        let id = unit.id;
+        let pos = unit.position().unwrap();
+        let (x, y) = host.camera.screen(pos);
+        host.camera.pan(host.simulation.world().map.region, x - 160, y - 112);
+        let (x, y) = host.camera.screen(pos);
+        let center = graphics::Frame {
+            mouse: (x as f32, y as f32),
+            window: (320., 224.),
+            ..Default::default()
+        };
+        for _ in 0..5 { observe(&mut host, center); }
+        assert_eq!(graphics::white_pointer_tip(), Some(center.mouse));
+        observe(&mut host, graphics::Frame { buttons: primary, ..center });
+        observe(&mut host, center);
+        assert_eq!(host.control.selection, Some(Selection::Unit(id)));
+        let start = graphics::Frame { mouse: ((x+10) as f32, (y+10) as f32), buttons: primary, ..center };
+        let end = graphics::Frame { mouse: ((x-10) as f32, (y-10) as f32), ..start };
+        observe(&mut host, start);
+        {
+            let mut task = pin!(host.step_frame());
+            assert!(graphics::step(task.as_mut(), end).0.is_pending());
+            assert_eq!(graphics::outline(), Some([end.mouse.0, end.mouse.1, 20., 20.]));
+            assert!(matches!(graphics::step(task.as_mut(), end).0, Poll::Ready(FrameFlow::Next)));
+        }
+        observe(&mut host, graphics::Frame { buttons: &[], ..end });
+        assert_eq!(host.control.selection, Some(Selection::Unit(id)));
+        for dx in [32, 64] {
+            let target = graphics::Frame { mouse: ((x+dx) as f32, y as f32), buttons: secondary, ..center };
+            observe(&mut host, target);
+            assert_eq!(host.control.selection, Some(Selection::Unit(id)));
+            assert_eq!(host.simulation.world().clicked_cell(), host.camera.cell(x+dx,y).unwrap());
+            observe(&mut host, center);
+        }
+    }
+}
+
+#[test]
+fn classic_left_hand_maps_left_to_cancel_and_right_to_confirm() {
+    let mut host = authored_mission();
+    host.settings = settings::Settings::with_mouse(false, true);
+    host.clock.clear();
+    let idle = graphics::Frame { elapsed: 0., mouse: (450., 275.), ..Default::default() };
+    observe(&mut host, idle);
+    observe(&mut host, graphics::Frame { buttons: &[MouseButton::Left], ..idle });
+    assert_eq!(host.pending_mouse.take(), Some(Input::B));
+    observe(&mut host, idle);
+    observe(&mut host, graphics::Frame { buttons: &[MouseButton::Right], ..idle });
+    assert!(matches!(host.pending_mouse, Some(Input::A(_))));
+}
+
+#[test]
+fn modern_orders_follow_the_displayed_extended_view_after_zoom() {
+    use live::view::{Mode, View};
+    let mut host = authored_mission();
+    let unit = host.simulation.world().units().iter()
+        .find(|u| u.owner == House::Atreides && u.kind.id() != 6 && u.position().is_some())
+        .unwrap();
+    let id = unit.id;
+    host.control.selection = Some(Selection::Unit(id));
+    let idle = graphics::Frame { mouse: (350., 300.), ..Default::default() };
+    for zoom in [2., 1.5] {
+        let view = View::new((960.,672.), 1., host.camera, host.simulation.world().map.region,
+            Mode::Extended(zoom), false, 3.).unwrap();
+        host.renderer.view = Some(view);
+        observe(&mut host, idle);
+        observe(&mut host, graphics::Frame { buttons: &[MouseButton::Right], ..idle });
+        assert_eq!(host.simulation.world().clicked_cell(), view.cell((350.,300.)).unwrap());
+        assert_eq!(host.control.selection, Some(Selection::Unit(id)));
+    }
 }

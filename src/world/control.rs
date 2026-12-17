@@ -1,5 +1,7 @@
 //! Logical gameplay input: ordinary source A/B selection and confirmation.
-//! The host maps mouse buttons to those inputs; no alternate gameplay rules.
+//! Modern mouse selection shares the same unit command resolver.
+mod group;
+pub use group::MouseGroup;
 mod selection;
 mod input;
 

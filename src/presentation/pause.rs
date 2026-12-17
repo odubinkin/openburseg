@@ -505,6 +505,9 @@ pub fn pause(
                         entry=value;
                         (label,entry.as_str())
                     }
+                    Controls => ("CONTROLS", ""),
+                    MouseMode => ("MOUSE MODE", if menu.modern_mouse { "MODERN" } else { "CLASSIC" }),
+                    LeftHand => ("LEFT HAND MODE", toggle(menu.left_hand)),
                     Sound => ("SOUND", ""),
                     Radar => ("RADAR", toggle(simulation.world().radar_enabled)),
                     Save => ("SAVE GAME", ""),

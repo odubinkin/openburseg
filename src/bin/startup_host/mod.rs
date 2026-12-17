@@ -322,6 +322,7 @@ async fn options(
         display(texture, raster).await;
     };
     menu.saves = saves::entries();
+    settings.apply_controls(&mut menu);
     clock.clear();
     edges = 0;
     let mut pointer = MenuPointer::default();
@@ -333,11 +334,11 @@ async fn options(
         }
         pointer.observe(view);
         while clock.take_tick() {
-            let before = Preferences::capture(menu.graphics, simulation);
+            let before = Preferences::capture(&menu, simulation);
             let outcome = menu.step_with_pointer(
                 assets, simulation, held | std::mem::take(&mut edges), pointer.take(),
             )?;
-            settings.record(before, Preferences::capture(menu.graphics, simulation));
+            settings.record(before, Preferences::capture(&menu, simulation));
             for sound in simulation.take_sound_commands() {
                 audio.accept(sound);
             }

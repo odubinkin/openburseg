@@ -59,7 +59,6 @@ pub(super) struct Renderer {
     #[cfg(not(test))]
     display: openburseg::pause::Graphics,
     /// Projection of the last complete battlefield drawn to the window.
-    #[cfg(not(test))]
     pub(super) view: Option<openburseg::presentation::live::view::View>,
     /// Display settings requested for the next complete scene.
     #[cfg(not(test))]
@@ -135,12 +134,12 @@ impl Renderer {
         self.generation = self.generation.wrapping_add(1);
         self.software = BattlefieldPaint::default();
         self.presented = None;
+        self.view = None;
         #[cfg(not(test))]
         {
             self.gpu = None;
             self.drawable.replace(Default::default());
             self.classic_fit = None;
-            self.view = None;
             self.cursor = None;
             self.preferences = None;
             self.wheel = WheelInput::default();

@@ -16,6 +16,8 @@ use std::{
 pub(crate) struct Preferences {
     /// Whether to show the radar.
     radar: Option<bool>,
+    modern_mouse: Option<bool>,
+    left_hand: Option<bool>,
     /// Whether to extend battlefield coverage.
     extended: Option<bool>,
     /// HUD size as a percentage of the Classic fit.
@@ -37,12 +39,15 @@ pub(crate) struct Preferences {
 
 impl Preferences {
     /// Capture settings controlled by the menu before or after input.
-    /// - `graphics` Current display preferences.
+    /// - `menu` Current display and control preferences.
     /// - `simulation` Mission with the current sound and radar settings.
     /// Returns the current values without runtime display state.
-    pub(crate) fn capture(graphics: Graphics, simulation: &MissionSimulation) -> Self {
+    pub(crate) fn capture(menu: &openburseg::pause::PauseMenu, simulation: &MissionSimulation) -> Self {
+        let graphics = menu.graphics;
         let sound = simulation.sound_preferences();
         Self {
+            modern_mouse: Some(menu.modern_mouse),
+            left_hand: Some(menu.left_hand),
             radar: Some(simulation.world().radar_enabled),
             extended: Some(graphics.extended),
             ui_scale: Some(graphics.ui),
@@ -64,6 +69,12 @@ impl Preferences {
         for (key, value) in text.lines().filter_map(|line| line.split_once('=')) {
             let value = value.trim();
             match key.trim() {
+                "mouse_mode" => settings.modern_mouse = match value {
+                    "modern" => Some(true),
+                    "classic" => Some(false),
+                    _ => None,
+                },
+                "left_hand" => settings.left_hand = value.parse().ok(),
                 "radar" => settings.radar = value.parse().ok(),
                 "extended" => settings.extended = value.parse().ok(),
                 "ui_scale" => {
@@ -102,6 +113,8 @@ impl Preferences {
             SoundMode::Warm => "warm",
         });
         let fields = [
+            ("mouse_mode", self.modern_mouse.map(|v| if v { "modern" } else { "classic" }.to_owned())),
+            ("left_hand", self.left_hand.map(|v| v.to_string())),
             ("radar", self.radar.map(|v| v.to_string())),
             ("extended", self.extended.map(|v| v.to_string())),
             ("ui_scale", self.ui_scale.map(|v| v.to_string())),
@@ -126,6 +139,8 @@ impl Preferences {
     /// - `before` Preferences before processing the input.
     /// - `after` Preferences after processing the input.
     fn update(&mut self, before: Self, after: Self) {
+        self.modern_mouse = changed(self.modern_mouse, before.modern_mouse, after.modern_mouse);
+        self.left_hand = changed(self.left_hand, before.left_hand, after.left_hand);
         self.radar = changed(self.radar, before.radar, after.radar);
         self.extended = changed(self.extended, before.extended, after.extended);
         self.ui_scale = changed(self.ui_scale, before.ui_scale, after.ui_scale);
@@ -175,6 +190,27 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
+    #[cfg(test)]
+    pub(super) fn with_mouse(modern: bool, left: bool) -> Self {
+        let mut settings = Self::read(None);
+        settings.preferences.modern_mouse = Some(modern);
+        settings.preferences.left_hand = Some(left);
+        settings
+    }
+
+    pub(crate) fn modern_mouse(&self) -> bool {
+        self.preferences.modern_mouse.unwrap_or(true)
+    }
+
+    pub(crate) fn left_hand(&self) -> bool {
+        self.preferences.left_hand.unwrap_or(false)
+    }
+
+    pub(crate) fn apply_controls(&self, menu: &mut openburseg::pause::PauseMenu) {
+        menu.modern_mouse = self.modern_mouse();
+        menu.left_hand = self.left_hand();
+    }
+
     /// Load the user's preferences from the desktop data directory.
     /// Returns the settings for the graphical session.
     pub(super) fn load() -> Self {

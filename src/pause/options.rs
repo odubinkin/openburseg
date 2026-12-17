@@ -41,13 +41,15 @@ impl PauseMenu {
             } else {
                 (&graphics::RECOVERY, &[])
             }
+        } else if self.controls_menu {
+            (&[Back, MouseMode, LeftHand], &[])
         } else if self.sound_menu {
             (&[Back, Music, Effects, MusicTest, EffectTest, Mix], &[])
         } else if self.startup {
-            (&[Back, Load, Password, Graphics, Sound], &[])
+            (&[Back, Load, Password, Graphics, Sound, Controls], &[])
         } else {
             (
-                &[Back, Save, Load, Password, Restart, House, Exit, Graphics, Sound],
+                &[Back, Save, Load, Password, Restart, House, Graphics, Sound, Controls, Exit],
                 &[],
             )
         };
@@ -61,6 +63,7 @@ impl PauseMenu {
     fn switch_page(&mut self, assets: &GameAssets, sound: bool, load: Option<usize>) {
         self.load_page = load;
         self.sound_menu = sound;
+        self.controls_menu = false;
         self.graphics_menu=false;
         self.option = Self::DEFAULT_OPTION;
         self.highlighted = self.option;
@@ -109,7 +112,7 @@ impl PauseMenu {
     ///
     /// Returns the menu action shared by Back and Escape.
     fn back(&mut self, assets: &GameAssets, simulation: &mut MissionSimulation) -> Outcome {
-        if self.graphics_menu || self.sound_menu || self.load_page.is_some() {
+        if self.controls_menu || self.graphics_menu || self.sound_menu || self.load_page.is_some() {
             self.stop_preview(assets, simulation);
             self.switch_page(assets, false, None);
             Outcome::Active
@@ -182,6 +185,18 @@ impl PauseMenu {
                         self.cursor_y = Self::option_rows(assets)[selected];
                         self.option_motion = 0;
                     }
+                    self.feedback(assets, simulation, 40);
+                }
+                Controls if confirm => {
+                    self.switch_page(assets, false, None);
+                    self.controls_menu = true;
+                }
+                MouseMode if toggle => {
+                    self.modern_mouse = !self.modern_mouse;
+                    self.feedback(assets, simulation, 40);
+                }
+                LeftHand if toggle => {
+                    self.left_hand = !self.left_hand;
                     self.feedback(assets, simulation, 40);
                 }
                 Sound if confirm => self.switch_page(assets, true, None),

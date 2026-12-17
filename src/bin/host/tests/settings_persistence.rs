@@ -40,7 +40,7 @@ fn pause_persists_preferences_across_loads_without_writing_for_actions() {
     press(&mut host, 1, &[KeyCode::Enter]);
     let save = saves::entries()[0];
     assert!(!path.exists());
-    press(&mut host, 8, &[KeyCode::Enter]);
+    press(&mut host, 7, &[KeyCode::Enter]);
     press(&mut host, 3, &[KeyCode::Right]);
     press(&mut host, 3, &[KeyCode::Enter]);
     press(&mut host, 4, &[KeyCode::Enter]);
@@ -50,12 +50,18 @@ fn pause_persists_preferences_across_loads_without_writing_for_actions() {
     press(&mut host, 2, &[KeyCode::Enter]);
     press(&mut host, 5, &[KeyCode::Enter]);
     press(&mut host, 0, &[KeyCode::Enter]);
-    press(&mut host, 7, &[KeyCode::Enter]);
+    press(&mut host, 6, &[KeyCode::Enter]);
     for row in 1..=5 {
         press(&mut host, row, &[KeyCode::Enter]);
     }
 
+    press(&mut host, 0, &[KeyCode::Enter]);
+    press(&mut host, 8, &[KeyCode::Enter]);
+    assert!(host.settings.modern_mouse() && !host.settings.left_hand());
+    press(&mut host, 1, &[KeyCode::Enter]);
+    press(&mut host, 2, &[KeyCode::Right]);
     let reloaded = settings::Settings::read(Some(path.clone()));
+    assert!(!reloaded.modern_mouse() && reloaded.left_hand());
     let graphics = reloaded.graphics(Graphics::default());
     assert!(!graphics.extended);
     assert_eq!(graphics.ui, 105);
@@ -66,7 +72,7 @@ fn pause_persists_preferences_across_loads_without_writing_for_actions() {
     fs::write(&path, &marked).unwrap();
     press(&mut host, 0, &[KeyCode::Enter]);
     press(&mut host, 1, &[KeyCode::Enter]);
-    press(&mut host, 8, &[KeyCode::Enter]);
+    press(&mut host, 7, &[KeyCode::Enter]);
     press(&mut host, 4, &[KeyCode::Enter]);
     assert_eq!(fs::read_to_string(&path).unwrap(), marked);
 
@@ -92,7 +98,7 @@ fn pause_persists_preferences_across_loads_without_writing_for_actions() {
     host.pause_menu = PauseMenu::open(&host.assets, &mut host.simulation, 0);
     let persisted = host.settings.graphics(Graphics::default());
     host.pause_menu.as_mut().unwrap().graphics = persisted;
-    press(&mut host, 7, &[KeyCode::Enter]);
+    press(&mut host, 6, &[KeyCode::Enter]);
     press(&mut host, 1, &[KeyCode::Enter]);
     for (row, times) in [(4, 2), (5, 2)] {
         for _ in 0..times {

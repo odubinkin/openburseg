@@ -31,6 +31,8 @@ impl Host {
         view: FrameView,
         held: u8,
     ) -> FrameFlow {
+        let (primary, secondary) = self.action_buttons();
+        self.sprite_frames.mouse_arrow = self.modern_field();
         #[cfg(not(test))]
         let view = {
             let mut sample = view;
@@ -69,7 +71,7 @@ impl Host {
                     sample.mouse_inside = false;
                     sample.mouse = None;
                 }
-                if let Some(target) = radar.filter(|_| is_mouse_button_pressed(MouseButton::Left)) {
+                if let Some(target) = radar.filter(|_| is_mouse_button_pressed(primary)) {
                     self.pending_radar = Some(target);
                     self.pending_mouse = None;
                 }
@@ -90,8 +92,8 @@ impl Host {
             Err(flow) => return flow,
         };
         let published_panel_entry = if transition == PanelFrameState::Gameplay {
-            let left_click = view.mouse_inside && is_mouse_button_pressed(MouseButton::Left);
-            let right_click = view.mouse_inside && is_mouse_button_pressed(MouseButton::Right);
+            let left_click = view.mouse_inside && is_mouse_button_pressed(primary);
+            let right_click = view.mouse_inside && is_mouse_button_pressed(secondary);
             if let Err(flow) = self.observe_gameplay_frame(view.mouse, left_click, right_click) {
                 return flow;
             }
@@ -193,6 +195,7 @@ impl Host {
             self.selection = 0;
         }
         if !grid.is_empty() {
+            let primary = self.action_buttons().0;
             let modal = self.ordinary_panel.as_mut().unwrap();
             if self
                 .modal_projection
@@ -248,7 +251,7 @@ impl Host {
                 let left = if pressed {
                     left_click
                 } else {
-                    inside && is_mouse_button_down(MouseButton::Left)
+                    inside && is_mouse_button_down(primary)
                 };
                 (modal_buttons(pressed, inside) & 0x8f)
                     | (u8::from(
@@ -372,36 +375,41 @@ impl Host {
     ) -> Result<(), FrameFlow> {
         let inside = view.mouse_inside;
         if !self.halted && self.control.panel.is_none() {
-            let action = if left_click {
-                Some(Button::A)
-            } else if right_click {
-                Some(Button::B)
-            } else {
-                None
-            };
             #[cfg(not(test))]
             let clicked_camera = self.renderer.presented.as_ref().map(|scene| scene.sprites().camera)
                 .or_else(|| self.sprite_frames.published().map(|frame| frame.camera)).unwrap_or(self.camera);
             #[cfg(test)]
             let clicked_camera = self.camera;
-            let input = self.navigation.command(
-                action,
-                clicked_camera,
-                &self.assets,
-                self.simulation.world(),
-                &self.control,
-            );
-            #[cfg(not(test))]
-            let input = if self.renderer.view.is_some() && left_click {
-                self.sprite_frames.pointer_cell().map(Input::A)
+            if self.modern_field() {
+                self.sample_mouse(view, clicked_camera, left_click, right_click);
             } else {
-                input
-            };
-            // Keep the sampled cell stable until a logical
-            // observation can consume the edge. No actor or HUD
-            // mutation occurs on a render-only host frame.
-            if let Some(input) = input {
-                self.pending_mouse = Some(input);
+                self.mouse = Default::default();
+                let action = if left_click {
+                    Some(Button::A)
+                } else if right_click {
+                    Some(Button::B)
+                } else {
+                    None
+                };
+                let input = self.navigation.command(
+                    action,
+                    clicked_camera,
+                    &self.assets,
+                    self.simulation.world(),
+                    &self.control,
+                );
+                #[cfg(not(test))]
+                let input = if self.renderer.view.is_some() && left_click {
+                    self.sprite_frames.pointer_cell().map(Input::A)
+                } else {
+                    input
+                };
+                // Keep the sampled cell stable until a logical
+                // observation can consume the edge. No actor or HUD
+                // mutation occurs on a render-only host frame.
+                if let Some(input) = input {
+                    self.pending_mouse = Some(input);
+                }
             }
         }
         if !self.halted && self.control.panel.is_none() {
@@ -562,6 +570,7 @@ impl Host {
             self.control.reconcile(self.simulation.world());
         }
         if pause_requested {
+            self.mouse.cancel();
             self.settings_fade = Some((
                 RasterFade::battlefield(self.last_palette, FadeDirection::Black, 1),
                 held | 128,
@@ -573,6 +582,13 @@ impl Host {
         }
         // Dispatch the latched button before FIELD.
         if !self.halted {
+            let observed_input = observed_input.or_else(|| {
+                if !callback_free && self.modern_field() {
+                    self.dispatch_mouse()
+                } else {
+                    None
+                }
+            });
             if let Some(input) = observed_input {
                 let placing = matches!(input, Input::A(_))
                     && self
@@ -858,6 +874,7 @@ impl Host {
                 self.panel_fade = Some(PanelFade { phase: PanelFadePhase::Revealing, fade });
                 self.fade_clock.clear();
             }
+            self.draw_mouse_selection(view);
             view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         };

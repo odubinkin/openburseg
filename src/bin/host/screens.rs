@@ -99,7 +99,10 @@ impl Host {
                     .take()
                     .unwrap()
                     .finish(&self.assets, &mut self.simulation);
-                if let Some(menu) = &mut self.pause_menu { menu.saves = saves::entries(); }
+                if let Some(menu) = &mut self.pause_menu {
+                    menu.saves = saves::entries();
+                    self.settings.apply_controls(menu);
+                }
                 self.pause_clock.clear();
             }
             for command in self.simulation.take_sound_commands() {
@@ -140,7 +143,7 @@ impl Host {
                     menu.sync_graphics(&self.assets, self.renderer.graphics());
                     let revealing = menu.revealing_mission();
                     let password_gameplay = menu.password_gameplay_wait();
-                    let before = settings::Preferences::capture(menu.graphics, &self.simulation);
+                    let before = settings::Preferences::capture(menu, &self.simulation);
                     let outcome = self.sprite_frames.step_pause_with_pointer(
                         &self.assets,
                         &mut self.simulation,
@@ -148,7 +151,7 @@ impl Host {
                         buttons,
                         pointer,
                     );
-                    self.settings.record(before, settings::Preferences::capture(menu.graphics, &self.simulation));
+                    self.settings.record(before, settings::Preferences::capture(menu, &self.simulation));
                     #[cfg(not(test))]
                     self.renderer.configure(menu.graphics);
                     if (revealing || password_gameplay) && outcome.is_ok() {
@@ -408,6 +411,7 @@ impl Host {
                     self.sprite_frames.reload_mission()
                 };
                 self.gameplay_edges = 0;
+                self.mouse = Default::default();
                 self.pending_mouse = None;
                 self.pending_radar = None;
                 self.tick = 0;
@@ -468,6 +472,7 @@ impl Host {
                 self.pause_clock.clear();
                 self.pause_edges = 0;
                 self.gameplay_edges = 0;
+                self.mouse = Default::default();
                 self.pending_mouse = None;
                 self.pending_radar = None;
                 self.navigation

@@ -55,6 +55,7 @@ impl Host {
                 self.mission_entry = None;
                 self.entry_clock.clear();
                 self.gameplay_edges = 0;
+                self.mouse = Default::default();
                 self.pending_mouse = None;
                 self.pending_radar = None;
                 self.navigation.reset_buttons(gameplay_actions(false));
@@ -114,6 +115,7 @@ impl Host {
             self.sprite_frames = live::MissionFrames::default();
             self.renderer.invalidate();
             self.gameplay_edges = 0;
+            self.mouse = Default::default();
             self.pending_mouse = None;
             self.pending_radar = None;
             self.selection = 0;

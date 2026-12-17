@@ -234,6 +234,12 @@ pub(crate) enum Item {
     Display(graphics::Row),
     /// Open audio preferences and previews.
     Sound,
+    /// Open mouse settings.
+    Controls,
+    /// Choose modern or classic mouse interaction.
+    MouseMode,
+    /// Reverse the primary and secondary actions.
+    LeftHand,
     /// Toggle the battlefield radar.
     Radar,
     /// Save the paused mission.
@@ -273,6 +279,12 @@ pub(crate) enum Item {
 pub struct PauseMenu {
     /// Whether audio controls are visible.
     pub sound_menu: bool,
+    /// Whether the controls page is open.
+    pub controls_menu: bool,
+    /// Use direct selection and persistent group orders.
+    pub modern_mouse: bool,
+    /// Swap the two mouse actions.
+    pub left_hand: bool,
     /// Whether the Graphics subpage is open.
     pub graphics_menu: bool,
     /// Session preferences supplied by the host.
@@ -530,6 +542,9 @@ impl PauseMenu {
             startup,
             screen: Screen::Options,
             sound_menu: false,
+            controls_menu: false,
+            modern_mouse: true,
+            left_hand: false,
             graphics_menu:false,
             graphics:Graphics::default(),
             load_page: None,

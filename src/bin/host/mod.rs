@@ -40,6 +40,7 @@ pub(super) type ScreenTexture=Texture2D;
 pub(super) mod saves;
 pub(super) mod settings;
 mod gameplay;
+mod mouse;
 use gameplay::GameplayTexture;
 #[cfg(all(target_os = "macos", not(test)))]
 mod macos_pointer;
@@ -133,6 +134,8 @@ struct Host {
     selection: usize,
     /// Mouse command latched until a logical input pass can consume it.
     pending_mouse: Option<Input>,
+    /// In-progress gesture and session-local group selection.
+    mouse: mouse::BattleMouse,
     /// Radar jump latched against the last displayed view until the next tick.
     pending_radar: Option<(i32, i32)>,
     /// Controller action bits queued for the next gameplay observation.
@@ -370,6 +373,7 @@ async fn start(
         sprite_frames,
         gameplay_edges,
         pending_mouse,
+        mouse: Default::default(),
         pending_radar: None,
         selection,
         tick,

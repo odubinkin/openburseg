@@ -96,7 +96,7 @@ fn gameplay_settings_pause_the_actor_pass_and_resume_after_loading() {
     let frozen = host.simulation.tick();
     assert!(host.simulation.sound_preferences().music);
     // The first row is Save. Enter Sound before toggling Music.
-    let sound = graphics::Frame { mouse: (144., 504.), keys: &[KeyCode::Enter], ..idle };
+    let sound = graphics::Frame { mouse: (144., 456.), keys: &[KeyCode::Enter], ..idle };
     observe(&mut host, sound);
     observe(&mut host, idle);
     assert!(host.pause_menu.as_ref().unwrap().sound_menu);
@@ -989,7 +989,7 @@ fn pause_exit_stops_the_frame_loop() {
     let mut task = pin!(host.step_frame());
     let input = graphics::Frame {
         keys: &[KeyCode::Enter],
-        mouse: (90.0, 136.0),
+        mouse: (90.0, 184.0),
         window: (320.0, 224.0),
         ..Default::default()
     };
