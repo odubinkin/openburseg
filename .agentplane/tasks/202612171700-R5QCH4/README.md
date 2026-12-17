@@ -1,10 +1,11 @@
 ---
 id: "202612171700-R5QCH4"
 title: "Cycle friendly buildings and units with gamepad bumpers"
-status: "DOING"
+result_summary: "Added gamepad cycling for friendly buildings and units with smooth camera focus."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -47,11 +48,16 @@ quality_review:
     - "web/gamepad.test.cjs"
   findings:
     - "Host tests exercise edge retention, group selection, wrapping, reverse input and camera travel."
-commit: null
+commit:
+  hash: "0f61f74941c9803d1590424072d73774adbe22a8"
+  message: "🎮 R5QCH4 code: cycle friendly buildings and units with gamepad bumpers"
 comments:
   -
     author: "CODER"
     body: "Start: Implement approved shoulder selection and smooth panning for native and web controllers."
+  -
+    author: "CODER"
+    body: "Verified: Both builds and selection tests passed for gamepad bumpers and smooth camera movement."
 events:
   -
     type: "status"
@@ -66,8 +72,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "All seven checks passed, including 69 Rust tests, 3 browser mapping tests and both builds."
+  -
+    type: "status"
+    at: "2026-12-17T17:03:51.934Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Both builds and selection tests passed for gamepad bumpers and smooth camera movement."
 doc_version: 3
-doc_updated_at: "2026-12-17T17:03:46.774Z"
+doc_updated_at: "2026-12-17T17:03:51.935Z"
 doc_updated_by: "CODER"
 description: "Use LB and RB to select the previous or next owned building by default or a single friendly unit from unit or group focus. Pan smoothly and document the bindings."
 sections:
