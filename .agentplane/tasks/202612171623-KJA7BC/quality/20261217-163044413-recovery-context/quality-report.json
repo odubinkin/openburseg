@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171623-KJA7BC",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T16:30:44.413Z",
+  "verdict": "pass",
+  "summary": "Both builds and declared tests passed. Settings help uses AND and documents the new controls.",
+  "evaluated_sha": "bc0f84136068f1f762d0eaea44747f8ca44dd7ec",
+  "blueprint_digest": "a9cb1f2bf39eb91d3579add7addda24dd3bff556cafc7d8aca9c9a4b352a112d",
+  "findings": [
+    "Test coverage includes both stages of selection, cancellation, zoom repeats at three frame rates, Start and independent camera movement."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171623-KJA7BC/README.md",
+    "src/bin/host/tests/pointer.rs",
+    "src/bin/host/gamepad.rs",
+    "web/gamepad.test.cjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Hold timing was tested with simulated controller input."
+  ]
+}
