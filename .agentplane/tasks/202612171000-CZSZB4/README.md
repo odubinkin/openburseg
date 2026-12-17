@@ -1,10 +1,11 @@
 ---
 id: "202612171000-CZSZB4"
 title: "Refactoring 05.3 — Audit final Extended composition and layer costs"
-status: "DOING"
+result_summary: "Final Extended composition and distinct work counters audited"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on:
@@ -42,11 +43,16 @@ quality_review:
     - "src/bin/host/renderer/battle.rs"
   findings:
     - "Exact HUD bytes and aligned world are compared, with either adjacent source sample allowed only at an exact 2x world midpoint. The display-stripe diagnostic will exercise the actual output shader with the display effects feature."
-commit: null
+commit:
+  hash: "a6a1c93e6aeae85404a623c83ba33d70003cf0ea"
+  message: "✨ CZSZB4 code: audit the final Extended GPU composition"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: the release audit checked both regions through the shared composition and detected role mutations."
 events:
   -
     type: "status"
@@ -61,8 +67,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "All audit unit tests passed. The Apple M1 release audit completed 40 final-picture comparisons, checked ten UI and world overlay roles, and detected ten fault cases. A credits publication changed pixels with zero indexed world or world filter work."
+  -
+    type: "status"
+    at: "2026-12-17T10:16:51.936Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: the release audit checked both regions through the shared composition and detected role mutations."
 doc_version: 3
-doc_updated_at: "2026-12-17T10:16:47.837Z"
+doc_updated_at: "2026-12-17T10:16:51.937Z"
 doc_updated_by: "CODER"
 description: "Drive the actual final composition in a test target. Add independent expected pixels, role coverage and diagnostic fault cases using authored patterns, and distinguish world work from HUD composition counters."
 sections:
