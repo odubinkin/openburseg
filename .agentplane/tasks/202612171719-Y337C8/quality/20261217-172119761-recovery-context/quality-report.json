@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171719-Y337C8",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T17:21:19.761Z",
+  "verdict": "pass",
+  "summary": "OpenBurseg 0.3.2 includes gamepad and passes the integration checks.",
+  "evaluated_sha": "cac1c9055595544a7dfe3854ae144cbf45cbe879",
+  "blueprint_digest": "ac4aad4e5fa373e82fd948e93ee93ecaf71e59df7a608771f1fb0bfedc0bf3dd",
+  "findings": [
+    "Version parity, ancestry and coverage of eight tasks verified. Both platform builds passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171719-Y337C8/README.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "target/v032-1.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "94 Rust tests ignored by default."
+  ]
+}
