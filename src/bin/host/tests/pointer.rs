@@ -131,6 +131,58 @@ fn white_pointer_gives_way_to_the_target_cursor_inside_the_window() {
 }
 
 #[test]
+fn white_arrow_takes_over_only_inside_the_visible_radar() {
+    use live::{
+        projection::UiRole,
+        view::{Mode, View},
+    };
+
+    let mut host = authored_mission();
+    let window = (960.0, 672.0);
+    let project = View::new(
+        window,
+        1.0,
+        host.camera,
+        host.simulation.world().map.region,
+        Mode::Extended(2.0),
+        false,
+        3.0,
+    )
+    .unwrap();
+    let (x, y) = project.hud().place(UiRole::Radar, (240, 144));
+    let inside = ((x + 32.0 * project.ui) as f32, (y + 32.0 * project.ui) as f32);
+    let outside = ((x + 64.0 * project.ui) as f32, inside.1);
+    let sample = |(x, y)| FrameView::from_window(window.0 as f32, window.1 as f32, x, y);
+    let mouse_frame = graphics::Frame {
+        mouse: outside,
+        ..Default::default()
+    };
+
+    host.simulation.set_radar_preference(true);
+    observe(&mut host, mouse_frame);
+    let frame = host.sprite_frames.published().unwrap();
+    assert!(sample(inside).radar_target(project, frame).is_some());
+    let game_cursor = host.extended_cursor(sample(inside), project);
+    assert_eq!(game_cursor, None);
+
+    let mut frame = pin!(sample(inside).finish_frame(game_cursor.is_some()));
+    assert!(graphics::step(frame.as_mut(), mouse_frame).0.is_pending());
+    assert_eq!(graphics::white_pointer_tip(), Some(inside));
+    assert_eq!(
+        host.extended_cursor(sample(outside), project),
+        Some(vec2(outside.0, outside.1))
+    );
+
+    host.simulation.set_radar_preference(false);
+    observe(&mut host, mouse_frame);
+    observe(&mut host, mouse_frame);
+    assert_eq!(
+        host.extended_cursor(sample(inside), project),
+        Some(vec2(inside.0, inside.1))
+    );
+}
+
+#[test]
 fn production_keeps_the_game_pointer_through_transitions_and_cached_frames() {
     let mut host = authored_mission();
     let yard = host

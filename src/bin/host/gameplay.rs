@@ -51,12 +51,8 @@ impl Host {
                     self.sprite_frames.published(),
                 ) {
                     use live::projection::{DescriptorId, UiRole};
-                    let visible = frame
-                        .pieces()
-                        .iter()
-                        .any(|item| item.id == DescriptorId::Ui(UiRole::Radar));
                     let point = (p.x.into(), p.y.into());
-                    let radar = v.radar_world(point, visible);
+                    let radar = sample.radar_target(v, frame);
                     let hit = frame.pieces().iter().any(|item| {
                         let DescriptorId::Ui(role) = item.id else {
                             return false;
@@ -859,28 +855,7 @@ impl Host {
                 {
                     let mut pointer_drawn = true;
                     if let Some(project) = projection {
-                        let cursor = if self.navigation.relative() {
-                            let (x, y) = self.navigation.point();
-                            let (x, y) = project
-                                .project(((x + self.camera.x) as f64, (y + self.camera.y) as f64));
-                            Some(vec2(x as f32, y as f32))
-                        } else if self
-                            .control
-                            .ready_placement(self.simulation.world())
-                            .is_some()
-                        {
-                            self.sprite_frames
-                                .published()
-                                .and_then(|frame| frame.placement)
-                                .filter(|_| view.mouse_inside)
-                                .map(|cell| {
-                                    let (x, y) =
-                                        project.project((cell.x as f64 * 32., cell.y as f64 * 32.));
-                                    vec2(x as f32, y as f32)
-                                })
-                        } else {
-                            view.window_mouse
-                        };
+                        let cursor = self.extended_cursor(view, project);
                         pointer_drawn = cursor.is_some();
                         self.renderer.present_extended(&color, cursor);
                     } else {

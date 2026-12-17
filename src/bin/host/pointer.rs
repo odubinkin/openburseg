@@ -1,12 +1,13 @@
 //! Present the mouse separately from the logical game raster.
 
-use super::FrameView;
+use super::{FrameView, Host};
 use crate::graphics::*;
 use openburseg::{
     assets::GameAssets,
     presentation::live::{
         projection::{DescriptorId, UiRole},
-        MissionFrames,
+        view::View,
+        MissionFrames, SpriteFrameSnapshot,
     },
 };
 
@@ -67,7 +68,49 @@ pub(super) fn battlefield_cursor_visible(assets: &GameAssets, frames: &MissionFr
         })
 }
 
+impl Host {
+    /// Resolve the gameplay cursor hotspot in the Extended view.
+    /// Returns `None` when the HUD should leave room for the window pointer.
+    pub(super) fn extended_cursor(&self, view: FrameView, project: View) -> Option<Vec2> {
+        let frame = self.sprite_frames.published();
+        if frame
+            .and_then(|frame| view.radar_target(project, frame))
+            .is_some()
+        {
+            return None;
+        }
+        if self.navigation.relative() {
+            let (x, y) = self.navigation.point();
+            let (x, y) = project.project(((x + self.camera.x) as f64, (y + self.camera.y) as f64));
+            Some(vec2(x as f32, y as f32))
+        } else if self.control.ready_placement(self.simulation.world()).is_some() {
+            let cell = frame
+                .and_then(|frame| frame.placement)
+                .filter(|_| view.mouse_inside)?;
+            let (x, y) = project.project((cell.x as f64 * 32., cell.y as f64 * 32.));
+            Some(vec2(x as f32, y as f32))
+        } else {
+            view.window_mouse
+        }
+    }
+}
+
 impl FrameView {
+    /// Map the mouse to a world target when it is inside the published radar.
+    pub(super) fn radar_target(
+        self,
+        project: View,
+        frame: &SpriteFrameSnapshot,
+    ) -> Option<(i32, i32)> {
+        let point = self.window_mouse?;
+        let target = project.radar_world((point.x.into(), point.y.into()), true)?;
+        frame
+            .pieces()
+            .iter()
+            .any(|item| item.id == DescriptorId::Ui(UiRole::Radar))
+            .then_some(target)
+    }
+
     /// Present the pointer over the completed frame and wait for the next frame.
     /// - `game_cursor` Whether the picture already contains a battlefield cursor.
     pub(crate) async fn finish_frame(self, game_cursor: bool) {
