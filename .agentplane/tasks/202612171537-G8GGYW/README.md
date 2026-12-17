@@ -1,10 +1,11 @@
 ---
 id: "202612171537-G8GGYW"
 title: "Support modern gamepads in native and web hosts"
-status: "DOING"
+result_summary: "Implemented gamepad controls for desktop and browser with tested cursor, menu and trigger behavior."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 12
+revision: 13
 origin:
   system: "manual"
 depends_on: []
@@ -40,11 +41,16 @@ quality_review:
     - "src/bin/host/gamepad.rs"
   findings:
     - "The host test exercises selection, cancellation and relative motion. Settings remap B to avoid legacy confirmation. No blocking findings."
-commit: null
+commit:
+  hash: "528e6c8b43bf532bc6323feeee9d9b8f17b3a74c"
+  message: "🎮 G8GGYW code: support native and browser gamepads for cursor, menus and zoom"
 comments:
   -
     author: "CODER"
     body: "Start: Implement approved gamepad support on gamepad and verify native and web input."
+  -
+    author: "CODER"
+    body: "Verified: Native and browser gamepad controls passed all planned checks, including relative movement, menu navigation, cancellation and zoom."
 events:
   -
     type: "status"
@@ -71,8 +77,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612171537-G8GGYW"
+  -
+    type: "status"
+    at: "2026-12-17T15:45:58.191Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Native and browser gamepad controls passed all planned checks, including relative movement, menu navigation, cancellation and zoom."
 doc_version: 3
-doc_updated_at: "2026-12-17T15:45:43.598Z"
+doc_updated_at: "2026-12-17T15:45:58.192Z"
 doc_updated_by: "CODER"
 description: "Route stick and D-pad through keyboard cursor and menu navigation, A/B through confirm and cancel, and triggers through map zoom."
 sections:
