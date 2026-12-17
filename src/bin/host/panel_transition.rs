@@ -94,6 +94,13 @@ impl Host {
         )
     }
 
+    /// Request the current window and settings before capturing a modal return.
+    #[cfg(not(test))]
+    pub(super) fn refit_battlefield(&mut self) {
+        self.renderer.refit(self.camera, self.simulation.world().map.region, 0.);
+        self.sprite_frames.request_view(self.renderer.view);
+    }
+
     /// Prepare and publish the restored battlefield within this host frame.
     ///
     /// - `caller` Which menu suspended the battlefield.
@@ -118,6 +125,8 @@ impl Host {
                 );
             }
         }
+        #[cfg(not(test))]
+        self.refit_battlefield();
         let mut loading = self.simulation.return_loading();
         let directions = Some([
             gameplay_directions([KeyCode::W, KeyCode::S, KeyCode::A, KeyCode::D]),
@@ -142,7 +151,7 @@ impl Host {
     /// - `raster` Retained fallback picture with the published palette step.
     /// - `battlefield` Whether this observation still shows the world.
     /// - `updated` Whether a display interrupt has replaced the visible scene.
-    pub(super) fn present_panel_transition(
+    pub(super) fn present_transition(
         &mut self,
         view: FrameView,
         raster: &Raster,
@@ -260,7 +269,7 @@ impl Host {
                     fade.raster()
                 };
                 let battlefield = revealing || (entering && !fade.finished());
-                self.present_panel_transition(
+                self.present_transition(
                     view,
                     &raster,
                     battlefield,

@@ -24,13 +24,27 @@ pub struct Capture {
 }
 
 impl View {
+    /// Compute world limits without the surrounding map border.
+    ///
+    /// - `region` Mission geometry.
+    ///
+    /// Returns the inclusive start and exclusive end in world pixels.
+    fn playable_bounds(region: Region) -> (f64, f64) {
+        match region {
+            Region::Full => (32., 2016.),
+            Region::Centered => (512., 1536.),
+        }
+    }
+
     /// Returns a pixel rectangle containing all visible samples.
     pub fn capture(self) -> Capture {
+        // Division at exact map fit can exceed the border by a fraction of a pixel.
+        let (_, end) = Self::playable_bounds(self.region);
         Capture {
             start: (self.origin.0.floor() as i32, self.origin.1.floor() as i32),
             end: (
-                (self.origin.0 + self.size.0 / self.scale).ceil().min(2048.) as i32,
-                (self.origin.1 + self.size.1 / self.scale).ceil().min(2048.) as i32,
+                (self.origin.0 + self.size.0 / self.scale).ceil().min(end) as i32,
+                (self.origin.1 + self.size.1 / self.scale).ceil().min(end) as i32,
             ),
         }
     }
@@ -96,6 +110,17 @@ impl View {
         })
     }
 
+    /// Fit every playable cell along the shorter window axis.
+    ///
+    /// - `window` Window size in points.
+    /// - `region` Active playable area, excluding the full map border.
+    ///
+    /// Returns window points per world pixel.
+    pub fn map_fit(window: Pair, region: Region) -> f64 {
+        let (start, end) = Self::playable_bounds(region);
+        window.0.min(window.1) / (end - start)
+    }
+
     /// Derive the displayed rectangle from the untouched logical camera.
     ///
     /// - `window` Window point dimensions.
@@ -122,15 +147,13 @@ impl View {
         let Mode::Extended(zoom) = mode else {
             return Some(classic);
         };
-        if !zoom.is_finite() || !ui.is_finite() {
+        if !zoom.is_finite() || !ui.is_finite() || ui <= 0. {
             return None;
         }
-        let zoom = zoom.clamp(1., 8.);
-        let scale = zoom / dpi;
-        let (start, end) = match region {
-            Region::Full => (32., 2016.),
-            Region::Centered => (512., 1536.),
-        };
+        let minimum = Self::map_fit(window, region);
+        let scale = (zoom / dpi).clamp(minimum, classic.scale);
+        let zoom = scale * dpi;
+        let (start, end) = Self::playable_bounds(region);
         let axis = |points: f64, center: f64| {
             let size = points.min((end - start) * scale);
             let edge = (center - size / scale * 0.5).clamp(start, (end - size / scale).max(start));
@@ -150,9 +173,7 @@ impl View {
             origin: (x.2, y.2),
             scale,
             dpi,
-            ui: (ui.clamp(1., 8.) / dpi)
-                .min(window.0 / WIDTH as f64)
-                .min(window.1 / HEIGHT as f64),
+            ui: ui / dpi,
         })
     }
 
@@ -346,6 +367,10 @@ impl Hud {
         let right = self.window.0 - 320. * self.scale;
         let bottom = self.window.1 - 224. * self.scale;
         match role {
+            // Leave the upper-right status stack clear at larger HUD sizes.
+            Radar | RadarCursor if self.window.1 < 208. * self.scale => {
+                (x - 224. * self.scale, bottom + y)
+            }
             Radar | RadarCursor => (right + x, bottom + y),
             Notice => (right * 0.5 + x, bottom * 0.5 + y),
             _ => (right + x, y),
@@ -407,7 +432,7 @@ fn radar_tracks_visible_world_and_inverts_dots() {
     for region in [Region::Full, Region::Centered] {
         let start = i32::from(region.margin()) * 32;
         let step = region.side() as i32 / 2;
-        for zoom in [1., 1.75, 3., 6.] {
+        for zoom in [1., 1.75, 3., 4.] {
             for x in [32, 864, 1696] {
                 let view = View::new(
                     (1280., 720.),

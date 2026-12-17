@@ -61,7 +61,8 @@ impl Host {
                 }
             }
             let raster = fade.raster();
-            let game_cursor = !fade.finished()
+            let visible = !fade.finished();
+            let game_cursor = visible
                 && pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
             if ready {
                 self.settings_opening =
@@ -69,7 +70,7 @@ impl Host {
                 self.settings_fade = None;
                 self.pause_clock.clear();
             }
-            present_live(&self.texture, &raster, left, top, scale);
+            self.present_transition(view, &raster, visible, refresh_picture);
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
@@ -430,6 +431,8 @@ impl Host {
                 self.mission_entry =
                     Some(MissionEntry::after_briefing(&self.assets, self.cold_entry));
                 self.entry_clock.clear();
+                #[cfg(not(test))]
+                self.refit_battlefield();
                 self.sprite_frames.seed_mission_entry(
                     &self.assets,
                     self.simulation.world(),
@@ -442,6 +445,7 @@ impl Host {
                 resumed = true;
             }
             let mut game_cursor = false;
+            let mut battlefield_visible = false;
             let frame = if let Some(menu) = self
                 .pause_menu
                 .as_ref()
@@ -453,6 +457,9 @@ impl Host {
             } else if let Some(flow) = &self.briefing_flow {
                 openburseg::presentation::briefing::briefing(&self.assets, flow)
             } else {
+                battlefield_visible = true;
+                #[cfg(not(test))]
+                self.refit_battlefield();
                 let battlefield = self.sprite_frames.battlefield(
                     &self.assets,
                     self.simulation.world(),
@@ -465,23 +472,26 @@ impl Host {
                 game_cursor = pointer::battlefield_cursor_visible(&self.assets, &self.sprite_frames);
                 battlefield
             };
-            match frame {
+            let raster = match frame {
                 Ok(raster) => {
-                    update_screen(&self.texture,&raster);
+                    if !battlefield_visible {
+                        update_screen(&self.texture,&raster);
+                    }
                     if self.pause_menu.is_none()
                         && self.house_chooser.is_none()
                         && self.briefing_flow.is_none()
                     {
-                        self.last_live = raster;
+                        self.last_live = raster.clone();
                         self.last_palette = self.assets.battlefield.atlas.palette;
                         self.shown_panel = None;
                     }
+                    raster
                 }
                 Err(e) => {
                     eprintln!("OpenBurseg modal presentation: {e}");
                     return FrameFlow::Stop;
                 }
-            }
+            };
             if resumed {
                 self.pause_clock.clear();
                 self.pause_edges = 0;
@@ -499,7 +509,11 @@ impl Host {
                 view.finish_frame(false).await;
                 return FrameFlow::Next;
             }
-            draw_screen(&self.texture,left,top,scale);
+            if battlefield_visible {
+                self.present_transition(view, &raster, true, true);
+            } else {
+                draw_screen(&self.texture,left,top,scale);
+            }
             view.finish_frame(game_cursor).await;
             return FrameFlow::Next;
         }

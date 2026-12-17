@@ -43,7 +43,13 @@ impl Host {
             if loading {
                 clear_background(BLACK);
             } else {
-                present_live(&self.texture, &self.last_live, left, top, scale);
+                #[cfg(not(test))]
+                let extended = self.renderer.transition(&self.assets, Some(&self.sprite_frames), 0);
+                #[cfg(test)]
+                let extended = false;
+                if !extended {
+                    present_live(&self.texture, &self.last_live, left, top, scale);
+                }
             }
             if ready {
                 self.cold_entry = false;

@@ -45,24 +45,18 @@ pub(super) enum Backend {
 /// Host-side presentation adapter for the currently loaded resource set.
 #[derive(Default)]
 pub(super) struct Renderer {
-    /// World zoom in drawable pixels, independent of the simulation camera.
+    /// Coverage and relative scales retained across viewport changes.
     #[cfg(not(test))]
-    zoom: Option<f64>,
+    display: openburseg::pause::Graphics,
     /// Projection shared by picking and the next device presentation.
     #[cfg(not(test))]
     pub(super) view: Option<openburseg::presentation::live::view::View>,
     /// Last visible hotspot while panel input is suspended.
     #[cfg(not(test))]
     cursor: Option<macroquad::prelude::Vec2>,
-    /// Preferred HUD pixel scale.
-    #[cfg(not(test))]
-    ui_scale: f64,
     /// Fractional wheel motion accumulated before the next zoom step.
     #[cfg(not(test))]
     wheel: f32,
-    /// Last selected zoom.
-    #[cfg(not(test))]
-    world_scale: f64,
     /// Postprocess the resolved world before presentation.
     #[cfg(not(test))]
     filter: filter::Chain,
@@ -84,17 +78,14 @@ impl Renderer {
         #[cfg(not(test))]
         {
             filter::SETTINGS.set(Default::default());
-            renderer.ui_scale = 2.;
-            renderer.world_scale = 3.;
         }
         if cfg!(test) || option_env!("OPENBURSEG_RENDERER") == Some("software") {
             renderer.backend = Backend::Software;
         }
         #[cfg(not(test))]
-        if renderer.backend == Backend::Macroquad
-            && option_env!("OPENBURSEG_VIEW") == Some("extended")
         {
-            renderer.zoom = Some(3.);
+            renderer.display.extended = renderer.backend == Backend::Macroquad
+                && option_env!("OPENBURSEG_VIEW") != Some("classic");
         }
         openburseg::presentation::retained::select(renderer.backend == Backend::Macroquad);
         renderer
@@ -106,7 +97,7 @@ impl Renderer {
         if self.backend == Backend::Macroquad && !openburseg::presentation::retained::enabled() {
             self.backend = Backend::Software;
             self.view = None;
-            self.zoom = None;
+            self.display.extended = false;
             self.invalidate();
         }
     }
@@ -124,6 +115,31 @@ impl Renderer {
         }
     }
 
+    /// Recompute coverage without consuming wheel input during modal transitions.
+    ///
+    /// - `camera` Logical camera of the displayed mission.
+    /// - `region` Playable world bounds.
+    /// - `delta` Wheel movement, zero during transitions.
+    #[cfg(not(test))]
+    pub(super) fn refit(
+        &mut self,
+        camera: openburseg::presentation::live::Camera,
+        region: openburseg::mission::Region,
+        delta: f32,
+    ) {
+        use macroquad::prelude::*;
+        self.display.integer = filter::SETTINGS.get().integer;
+        self.view = projection(
+            &mut self.display,
+            &mut self.wheel,
+            delta,
+            (screen_width().into(), screen_height().into()),
+            screen_dpi_scale().into(),
+            camera,
+            region,
+        );
+    }
+
     /// Sample zoom once and map the pointer to a proportional edge-scroll region.
     ///
     /// - `frame` Window sample before gameplay.
@@ -137,21 +153,7 @@ impl Renderer {
         region: openburseg::mission::Region,
     ) {
         use macroquad::prelude::*;
-        use openburseg::presentation::live::view::{Mode, View};
-        let Some(zoom) = self.zoom.as_mut() else {
-            return;
-        };
-        *zoom = wheel_zoom(*zoom, &mut self.wheel, mouse_wheel().1);
-        self.world_scale = *zoom;
-        self.view = View::new(
-            (screen_width().into(), screen_height().into()),
-            screen_dpi_scale().into(),
-            camera,
-            region,
-            Mode::Extended(*zoom),
-            filter::SETTINGS.get().integer,
-            self.ui_scale,
-        );
+        self.refit(camera, region, mouse_wheel().1);
         if let Some(view) = self.view {
             frame.mouse = frame.window_mouse.and_then(|p| {
                 view.world((p.x.into(), p.y.into()))?;
@@ -301,35 +303,116 @@ impl Renderer {
     }
 }
 
-/// Limit coarse wheels to one eighth per sample and accumulate trackpad fractions.
+/// Apply relative preferences without changing the logical camera.
 ///
-/// - `zoom` Current drawable pixels per world pixel.
-/// - `pending` Unconsumed motion from the current scroll direction.
-/// - `delta` Vertical wheel motion for this frame.
+/// - `display` Session settings, including the last map-fit endpoint.
+/// - `pending` Fractional wheel movement.
+/// - `delta` Vertical scroll for this observation.
+/// - `window` Window dimensions in points.
+/// - `dpi` Ratio of drawable pixels to points.
+/// - `camera` Published logical camera.
+/// - `region` Playable map bounds.
 ///
-/// Returns the bounded world scale.
-fn wheel_zoom(zoom: f64, pending: &mut f32, delta: f32) -> f64 {
-    if !delta.is_finite() || delta == 0. {
-        return zoom;
+/// Returns an Extended projection or no override for Classic.
+fn projection(
+    display: &mut openburseg::pause::Graphics,
+    pending: &mut f32,
+    delta: f32,
+    window: (f64, f64),
+    dpi: f64,
+    camera: openburseg::presentation::live::Camera,
+    region: openburseg::mission::Region,
+) -> Option<openburseg::presentation::live::view::View> {
+    use openburseg::presentation::live::view::{Mode, View};
+    let classic = View::classic(window, dpi, display.integer)?;
+    let fit = View::map_fit(window, region);
+    let at_fit = display.zoom == display.minimum_zoom;
+    display.minimum_zoom = (100. * fit / classic.scale).floor() as u8;
+    display.zoom = if at_fit {
+        display.minimum_zoom
+    } else {
+        display.zoom.max(display.minimum_zoom)
+    };
+    if !display.native || !display.extended {
+        return None;
     }
-    if delta.signum() != pending.signum() {
-        *pending = 0.;
+    // A coarse event advances at most four percent of the Classic scale.
+    if delta.is_finite() && delta != 0. {
+        if delta.signum() != pending.signum() {
+            *pending = 0.;
+        }
+        *pending += delta.clamp(-1., 1.);
+        let steps = pending.trunc();
+        *pending -= steps;
+        display.zoom = display
+            .zoom
+            .saturating_add_signed(steps as i8 * 4)
+            .clamp(display.minimum_zoom, 100);
     }
-    *pending += delta.clamp(-1., 1.);
-    let steps = pending.trunc();
-    *pending -= steps;
-    (zoom + f64::from(steps) / 8.).clamp(1., 8.)
+    let reference = classic.scale * dpi;
+    let zoom = if display.zoom == display.minimum_zoom {
+        fit * dpi
+    } else {
+        reference * (f64::from(display.zoom) / 100.)
+    };
+    View::new(
+        window,
+        dpi,
+        camera,
+        region,
+        Mode::Extended(zoom),
+        display.integer,
+        reference * (f64::from(display.ui) / 100.),
+    )
 }
 
-/// Verify small scrolls, reversal, discrete wheel units and both bounds.
+/// Verify default fit, fractional scroll, UI bounds and resize at both zoom limits.
 #[test]
-fn wheel_zoom_accumulates_fractional_motion() {
-    let mut pending = 0.;
-    assert_eq!(wheel_zoom(3., &mut pending, 120.), 3.125);
-    assert_eq!(wheel_zoom(3., &mut pending, 0.75), 3.);
-    assert_eq!(wheel_zoom(3., &mut pending, 0.), 3.);
-    assert_eq!(wheel_zoom(3., &mut pending, -0.5), 3.);
-    assert_eq!(wheel_zoom(3., &mut pending, -0.5), 2.875);
-    assert_eq!(wheel_zoom(1., &mut pending, -1.), 1.);
-    assert_eq!(wheel_zoom(8., &mut pending, 1.), 8.);
+fn adaptive_world_and_hud_scales() {
+    use openburseg::{
+        mission::Region,
+        pause::Graphics,
+        presentation::live::{view::View, Camera},
+    };
+    let camera = Camera { x: 720, y: 832 };
+    for (region, side) in [(Region::Full, 1984.), (Region::Centered, 1024.)] {
+        let mut display = Graphics::default();
+        let mut pending = 0.;
+        for (window, dpi) in [
+            ((960., 672.), 1.),
+            ((1440., 900.), 2.),
+            ((540., 960.), 1.25),
+            ((160., 112.), 1.),
+        ] {
+            let classic = View::classic(window, dpi, false).unwrap();
+            let mut project = |d: &mut Graphics, delta| {
+                projection(d, &mut pending, delta, window, dpi, camera, region).unwrap()
+            };
+            let initial = project(&mut display, 120.);
+            assert!((initial.scale - classic.scale).abs() < 1e-9);
+            assert_eq!(initial.scale, initial.ui);
+            assert_eq!(project(&mut display, -0.5), initial);
+            let zoomed = project(&mut display, -0.5);
+            assert!(zoomed.scale < initial.scale);
+            assert_eq!(zoomed.ui, initial.ui);
+            for _ in 0..30 {
+                project(&mut display, -1.);
+            }
+            for ui in [50, 100, 150] {
+                display.ui = ui;
+                let whole = project(&mut display, 0.);
+                assert!((whole.ui - classic.scale * f64::from(ui) / 100.).abs() < 1e-9);
+                assert!((whole.size.0 / whole.scale - side).abs() < 1e-8);
+                assert!((whole.size.1 / whole.scale - side).abs() < 1e-8);
+                let ((x, y), (w, h)) = whole.radar_rect();
+                assert!(x >= 0. && y >= 0. && x + w <= window.0 && y + h <= window.1);
+                assert!(whole.radar_world((x + w / 2., y + h / 2.), true).is_some());
+            }
+            display.ui = 100;
+            for _ in 0..30 {
+                project(&mut display, 1.);
+            }
+            assert_eq!(project(&mut display, 0.), initial);
+        }
+    }
 }

@@ -10,13 +10,11 @@ impl Renderer {
         let settings = SETTINGS.get();
         Graphics {
             native: self.backend == Backend::Macroquad,
-            extended: self.zoom.is_some(),
-            zoom: (self.world_scale * 8.) as u8,
-            ui: (self.ui_scale * 4.) as u8,
             integer: settings.integer,
             linear: settings.linear,
             effect: settings.mode,
             warning: settings.warning,
+            ..self.display
         }
     }
     /// Apply the graphics page without changing mission or audio state.
@@ -27,11 +25,9 @@ impl Renderer {
             return;
         }
         self.wheel = 0.;
-        self.world_scale = f64::from(next.zoom) / 8.;
-        self.ui_scale = f64::from(next.ui) / 4.;
-        self.zoom =
-            (next.extended && self.backend == Backend::Macroquad).then_some(self.world_scale);
-        if !next.extended {
+        self.display = next;
+        self.display.extended &= self.backend == Backend::Macroquad;
+        if !self.display.extended {
             self.view = None;
         }
         SETTINGS.set(Settings {

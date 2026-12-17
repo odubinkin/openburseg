@@ -692,11 +692,9 @@ impl Host {
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
             }
-            present_live(&self.texture, &fade.raster(), left, top, scale);
-            view.finish_frame(
-                !fade.finished() && battlefield_cursor_visible(&self.assets, &self.sprite_frames),
-            )
-            .await;
+            let visible = !fade.finished();
+            self.present_transition(view, &fade.raster(), visible, false);
+            view.finish_frame(visible && battlefield_cursor_visible(&self.assets, &self.sprite_frames)).await;
             return FrameFlow::Next;
         }
         if self.simulation.outcome() != openburseg::world::economy::MissionOutcome::Running {
@@ -756,7 +754,7 @@ impl Host {
                     FadeDirection::Black,
                 )
             };
-            self.present_panel_transition(view, &fade.raster(), self.shown_panel.is_none(), false);
+            self.present_transition(view, &fade.raster(), self.shown_panel.is_none(), false);
             self.panel_fade = Some(PanelFade { phase, fade });
             self.fade_clock.clear();
             self.clock.clear();
@@ -932,7 +930,7 @@ impl Host {
                 FadeDirection::Reveal,
                 1,
             );
-            self.present_panel_transition(view, &fade.raster(), true, true);
+            self.present_transition(view, &fade.raster(), true, true);
             self.panel_fade = Some(PanelFade {
                 phase: PanelFadePhase::Revealing,
                 fade,

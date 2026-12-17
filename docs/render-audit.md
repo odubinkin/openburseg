@@ -58,7 +58,7 @@ window. Keep only the count and the first failing observation and coordinate.
 target/cargo/release/examples/render_audit --local-pack
 ```
 
-All interactive builds start in Macroquad Classic by default. The device path retains the outgoing
+Interactive builds default to Macroquad Extended. The device path retains the outgoing
 tile and sprite list across fades. The audit compares screen publications
 for the field, production, settings, house choice, logo, title, tutorial,
 briefing, statistics, banners and finale. It steps both fade directions
@@ -66,8 +66,11 @@ for every sampled picture, including each Graphics option. Readback is test-only
 
 ## Extended coverage
 
-For Extended on desktop or WASM, set `OPENBURSEG_VIEW=extended` at build time
-in either profile. Wheel zoom changes coverage around the displayed center.
+To start in Classic on desktop or WASM, set `OPENBURSEG_VIEW=classic` at
+build time. Extended starts at the same scale as a fitted 320 × 224 picture.
+The limiting window axis determines the maximum. The minimum fits all 62 × 62
+or 32 × 32 playable cells. Wheel zoom changes coverage around the displayed
+center. Both endpoints follow the current window and pixel alignment.
 The logical camera, including its 11 by 8 script checks, stays unchanged.
 An arrival outside that logical viewport may be visible in the extra area
 when shroud permits. Resize immediately reprojects the retained observation.
@@ -79,10 +82,13 @@ During a mission, open pause options and choose **Graphics** above
 Exit Game using the usual cursor or pointer. Use Up and Down to focus a row, Left and Right to adjust
 it, Enter to select, and Escape to return. Changes last for the session.
 View switches between Classic and Extended. Both use Macroquad.
-World zoom and HUD size are independent in Extended.
+World zoom and HUD size are independent in Extended. The HUD ranges from
+50% to 150% of Classic in five percentage point steps. The radar moves to
+the lower left if the status stack needs the space. Both building and
+pause transitions keep the battlefield projection until the panel appears.
 The white radar outline tracks the clipped world view. Radar clicks center
 the logical camera on the chosen dot within the existing pan limits. Visible
-status pieces consume hits before the world. Reset restores Classic with the original fit.
+status pieces consume hits before the world. Reset restores Extended with both scales at 100%.
 
 ## Output sampling
 
@@ -114,10 +120,10 @@ nearest sampling. Select Off to avoid the additional target.
 | 09 | The previous harness applied fades to four screen families. All sampled screens now compare every fade step in both directions, including recovery from retained data. These samples do not traverse every gameplay branch. |
 | 10–11 | Synthetic kernels, unsupported effects, device fault injection, explicit software comparison, native default and the two release targets are covered below. Physical device limitations remain. |
 
-## Qualification run
+## Historical qualification run
 
 The tested revision is identified by Git trees `src` at `d756465e8d3a`
-and `examples` at `532232e82b4c` (compare with `git rev-parse HEAD:src HEAD:examples`).
+and `examples` at `532232e82b4c` (compare with `git rev-parse 10fc478:src 10fc478:examples`).
 Only host formatting and fixture documentation changed after timing.
 The build uses locked release dependencies with graphical and test-support
 features. The desktop target is aarch64-apple-darwin. The browser target
@@ -160,12 +166,12 @@ separate set of three 320 × 224 surfaces and one optional output.
 
 ### Default decision
 
-Macroquad Classic is the requested default on both targets. Combining backdrop writes with the
+The original qualification used Macroquad Classic on both targets. Combining backdrop writes with the
 first covered tile and reusing unchanged terrain reduced native Classic
 submissions from 128,646 to 43,178 quads. Desktop submission still costs
 more than the reference. Vsync hides differences and one browser Classic
 run reached 21 ms p99. No GPU timestamps or physical browser GPU measurements
-are available. Extended remains opt-in. Set `OPENBURSEG_RENDERER=software`
+are available. Extended is now the default. Set `OPENBURSEG_RENDERER=software`
 at build time for the explicit reference and `OPENBURSEG_RENDERER=macroquad`
 for a native cold start. The pause menu adjusts coverage and output
 settings only. Software is reserved for diagnostic builds, tests and recovery.

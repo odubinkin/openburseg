@@ -280,6 +280,14 @@ async fn start(
     let mut briefing_flow: Option<BriefingFlow> = None;
     let pause_clock = FrameClock::default();
     let pause_edges = 0u8;
+    let renderer = renderer::Renderer::new();
+    #[cfg(not(test))]
+    let renderer = {
+        let mut renderer = renderer;
+        renderer.refit(camera, simulation.world().map.region, 0.);
+        sprite_frames.request_view(renderer.view);
+        renderer
+    };
     sprite_frames.seed_mission_entry(
         &assets,
         simulation.world(),
@@ -289,7 +297,6 @@ async fn start(
         simulation.credit().glyphs(),
         simulation.display_tick(),
     );
-    let renderer=renderer::Renderer::new();
     let initial = match sprite_frames.raster(&assets) {
         Ok(v) => v,
         Err(e) => {

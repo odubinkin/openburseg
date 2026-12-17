@@ -62,8 +62,16 @@ const types = {
     await page.addInitScript(source => {
       // Observe dimensions only. Ignore storage allocations and the test probe.
       window.frameTransfers = {uploads: 0, reads: 0};
+      window.worldPasses = 0;
       for (const api of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
         if (!api) continue;
+        const viewport = api.prototype.viewport;
+        api.prototype.viewport = function (x, y, width, height) {
+          if (width > 320 && height > 224 && this.getParameter(this.FRAMEBUFFER_BINDING)) {
+            window.worldPasses++;
+          }
+          return viewport.call(this, x, y, width, height);
+        };
         for (const [name, offset] of [["texImage2D", 3], ["texSubImage2D", 4], ["readPixels", 2]]) {
           const invoke = api.prototype[name];
           api.prototype[name] = function (...args) {
@@ -283,7 +291,7 @@ const types = {
     if (process.env.OPENBURSEG_RENDERER !== "software") {
       assert.equal(afterScroll.uploads, 0, "native play uploaded a CPU frame");
       assert.equal(afterScroll.reads, 0, "native play read back a logical frame");
-      console.log("PASS: native Classic starts and scrolls without logical frame transfers");
+      console.log("PASS: native battlefield starts and scrolls without logical frame transfers");
     } else {
       assert.ok(afterScroll.uploads > beforeScroll.uploads, "software reference was not selected");
     }
@@ -321,7 +329,20 @@ const types = {
       }});
       await page.waitForTimeout(150);
     }
+    const extended = process.env.OPENBURSEG_RENDERER !== "software" &&
+      process.env.OPENBURSEG_VIEW !== "classic";
+    if (extended) {
+      assert.ok(await page.evaluate(() => window.worldPasses > 0), "Extended world target absent");
+      await page.mouse.wheel(0, 120);
+      await page.waitForTimeout(300);
+    }
+    const worldPasses = await page.evaluate(() => window.worldPasses);
     await hear("p", "Settings opening");
+    if (extended) {
+      assert.ok(await page.evaluate(() => window.worldPasses) > worldPasses,
+        "pause did not retain the Extended world target");
+      console.log("PASS: Extended world projection during pause");
+    }
     await hoverSettingsRow(168); // Graphics
     await page.keyboard.press("Enter", {delay: 90});
     const reference = process.env.OPENBURSEG_RENDERER === "software";
@@ -335,7 +356,7 @@ const types = {
       assert.notEqual(current, previous, "graphics did not change");
       previous = current;
     }
-    await hoverSettingsRow(reference ? 88 : 152); // Reset to Classic
+    await hoverSettingsRow(reference ? 88 : 152); // Reset display defaults
     await page.keyboard.press("Enter", {delay: 90});
     await hoverSettingsRow(40); // Back
     await page.keyboard.press("Enter", {delay: 90});

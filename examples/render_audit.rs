@@ -722,6 +722,30 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
     assert!(first.bytes != hud.target.texture.get_texture_data().bytes);
     assert!(image.bytes == gpu.color.target.texture.get_texture_data().bytes);
     info!("audit Extended overlap, HUD independence and resize passed");
+
+    // At the whole-map endpoint the projected target is smaller than the window.
+    // Retain that target and its content throughout pause and resume.
+    let whole = projection((960., 672.), 0.);
+    assert_eq!(whole.extent(), (672, 672));
+    assert_eq!(whole.capture().start, (32, 32));
+    assert_eq!(whole.capture().end, (2016, 2016));
+    scenario.request_view(whole);
+    scenario.observe(assets, 4);
+    let visible = scenario.observe(assets, 5).scene(0).unwrap();
+    gpu.configure(Some(whole)).unwrap();
+    gpu.render(assets, &visible).unwrap();
+    let retained = gpu.color.target.texture.clone();
+    let before = retained.get_texture_data();
+    assert!(before.bytes.chunks_exact(4).any(|p| p[..3] != [0; 3]));
+    for step in 0..=7 {
+        gpu.render_faded(assets, &visible, step).unwrap();
+        assert!(gpu.color.target.texture == retained);
+    }
+    let black = retained.get_texture_data();
+    assert!(black.bytes.chunks_exact(4).all(|p| p[..3] == [0; 3]));
+    gpu.render(assets, &visible).unwrap();
+    assert!(before.bytes == gpu.color.target.texture.get_texture_data().bytes);
+    info!("audit whole-map pause and resume passed");
 }
 
 /// Check the rendered footprint in isolation from HUD glyphs and terrain.

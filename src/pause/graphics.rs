@@ -19,9 +19,11 @@ pub struct Graphics {
     pub native: bool,
     /// Increase visible world coverage.
     pub extended: bool,
-    /// World scale in eighths of a drawable pixel.
+    /// World magnification as a percentage of the current Classic fit.
     pub zoom: u8,
-    /// Interface scale in quarter pixels.
+    /// Whole-map endpoint rounded down to a selectable percentage.
+    pub minimum_zoom: u8,
+    /// HUD size as a percentage of the current Classic fit.
     pub ui: u8,
     /// Snap to whole drawable pixels where possible.
     pub integer: bool,
@@ -37,9 +39,10 @@ impl Default for Graphics {
     fn default() -> Self {
         Self {
             native: true,
-            extended: false,
-            zoom: 24,
-            ui: 8,
+            extended: true,
+            zoom: 100,
+            minimum_zoom: 0,
+            ui: 100,
             integer: false,
             linear: false,
             effect: 0,
@@ -93,21 +96,14 @@ impl Graphics {
     ///
     /// Returns a label and a value rendered with the existing settings font.
     pub(crate) fn label(self, row: Row) -> (&'static str, String) {
-        let scale = |q: u8| format!("{}.{:02}X", q / 4, q % 4 * 25);
         match row {
             View => (
                 "VIEW",
                 if self.extended { "EXTENDED" } else { "CLASSIC" }.into(),
             ),
-            Zoom => {
-                let value = if self.zoom % 2 == 0 {
-                    scale(self.zoom / 2)
-                } else {
-                    format!("{}.{:03}X", self.zoom / 8, u16::from(self.zoom % 8) * 125)
-                };
-                ("WORLD ZOOM", value)
-            }
-            Interface => ("UI SCALE", scale(self.ui)),
+            Zoom if self.zoom == self.minimum_zoom => ("WORLD ZOOM", "MAP FIT".into()),
+            Zoom => ("WORLD ZOOM", format!("{}%", self.zoom)),
+            Interface => ("UI SCALE", format!("{}%", self.ui)),
             Alignment => (
                 "PIXEL ALIGNMENT",
                 if self.integer { "INTEGER" } else { "FIT" }.into(),
@@ -117,7 +113,7 @@ impl Graphics {
                 if self.linear { "LINEAR" } else { "NEAREST" }.into(),
             ),
             Effect => ("EFFECT", EFFECTS[self.effect].into()),
-            Reset => ("RESET TO CLASSIC", String::new()),
+            Reset => ("RESET DEFAULTS", String::new()),
         }
     }
     /// Change only the focused setting or its required dependencies.
@@ -129,8 +125,13 @@ impl Graphics {
         match row {
             View if self.native => self.extended = !self.extended,
             View => {}
-            Zoom => self.zoom = self.zoom.saturating_add_signed(step * 2).clamp(8, 64),
-            Interface => self.ui = self.ui.saturating_add_signed(step).clamp(4, 32),
+            Zoom => {
+                self.zoom = self
+                    .zoom
+                    .saturating_add_signed(step * 5)
+                    .clamp(self.minimum_zoom, 100)
+            }
+            Interface => self.ui = self.ui.saturating_add_signed(step * 5).clamp(50, 150),
             Alignment => self.integer = !self.integer,
             Sampling => self.linear = !self.linear,
             Effect => {
@@ -141,6 +142,8 @@ impl Graphics {
             Reset if key == Key::Accept => {
                 *self = Self {
                     native: self.native,
+                    extended: self.native,
+                    minimum_zoom: self.minimum_zoom,
                     ..Self::default()
                 }
             }
@@ -161,6 +164,9 @@ impl super::PauseMenu {
             self.cursor_y = Self::option_rows(assets)[usize::from(self.option)];
             self.option_motion = 0;
         }
-        self.graphics = current;
+        self.graphics = Graphics {
+            extended: current.native && current.extended,
+            ..current
+        };
     }
 }
