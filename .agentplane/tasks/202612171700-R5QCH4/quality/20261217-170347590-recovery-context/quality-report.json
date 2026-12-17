@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612171700-R5QCH4",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-17T17:03:47.590Z",
+  "verdict": "pass",
+  "summary": "Shoulder cycling and camera changes verified for both control modes.",
+  "evaluated_sha": "0f61f74941c9803d1590424072d73774adbe22a8",
+  "blueprint_digest": "6ce6d57d621f66cb5eeb3e51852311f679ccad5eab8cf49b95b6e777e3258816",
+  "findings": [
+    "Host tests exercise edge retention, group selection, wrapping, reverse input and camera travel."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612171700-R5QCH4/README.md",
+    "src/bin/host/tests/pointer.rs",
+    "web/gamepad.test.cjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Controller input was simulated."
+  ]
+}
