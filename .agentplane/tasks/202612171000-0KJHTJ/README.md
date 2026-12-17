@@ -1,10 +1,11 @@
 ---
 id: "202612171000-0KJHTJ"
 title: "Refactoring 05.5 — Split Extended pixel and display effects"
-status: "DOING"
+result_summary: "Independent Extended pixel and drawable effects with migrated preferences"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on:
@@ -44,11 +45,16 @@ quality_review:
     - "docs/render-audit.md"
   findings:
     - "Whole-picture masks are drawable-aligned through pan, zoom, UI relocation and DPI changes. Aim and radar geometry remain separate and the existing fixed-screen Effect retains its selection."
-commit: null
+commit:
+  hash: "ab8abfa2766a6edceacd6f8d11c3f619cc7c3fe1"
+  message: "✨ 0KJHTJ code: decouple Extended pixel filtering and display effects"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: each Extended filter and display pairing passed final composition and settings migration checks."
 events:
   -
     type: "status"
@@ -63,8 +69,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Full graphical tests and release audit passed on Apple M1. All 280 composed pictures and 18 drawable mask tests passed; 204 of 512 multiplicative samples differed from the integer result. Settings tests covered legacy, mixed and session-only values."
+  -
+    type: "status"
+    at: "2026-12-17T10:39:17.103Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: each Extended filter and display pairing passed final composition and settings migration checks."
 doc_version: 3
-doc_updated_at: "2026-12-17T10:39:13.008Z"
+doc_updated_at: "2026-12-17T10:39:17.103Z"
 doc_updated_by: "CODER"
 description: "Apply a stationary whole-picture mask before the cursor. Add independent Extended options and desktop migration, preserve the single fixed-screen effect and browser session values, and document controls."
 sections:
