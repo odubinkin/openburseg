@@ -1,10 +1,11 @@
 ---
 id: "202612180444-ZT80ZN"
 title: "Persist desktop fullscreen mode and bump OpenBurseg to 0.3.4"
-status: "DOING"
+result_summary: "verified-202612180444-ZT80ZN"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -21,7 +22,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-18T04:51:43.025Z"
+  updated_at: "2026-12-18T04:51:55.879Z"
   updated_by: "CODER"
   note: "verified-202612180444-ZT80ZN"
   attempts: 0
@@ -45,11 +46,16 @@ quality_review:
   findings:
     - "The title and pause Graphics menus toggle the desktop window mode. Tests cover both INI values, startup defaults, and a simulated macOS fullscreen transition. The native game links and browser target checks."
     - "The all-target test invocation still fails in baseline render_audit code, whose files are unchanged. The library and game test targets passed independently."
-commit: null
+commit:
+  hash: "7075c6eb9e099e02709b038bedb9c1d0889e4284"
+  message: "✅ ZT80ZN task: record fullscreen verification and quality review"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612180444-ZT80ZN. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -76,8 +82,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612180444-ZT80ZN"
+  -
+    type: "verify"
+    at: "2026-12-18T04:51:55.879Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612180444-ZT80ZN"
+  -
+    type: "status"
+    at: "2026-12-18T04:51:56.013Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612180444-ZT80ZN. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-18T04:51:43.080Z"
+doc_updated_at: "2026-12-18T04:51:56.014Z"
 doc_updated_by: "CODER"
 description: "Add native fullscreen control to Graphics and persist window mode in settings.ini. Bump the game version after implementing and verifying window behavior."
 sections:
@@ -184,6 +203,36 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-18T04:51:55.879Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612180444-ZT80ZN
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T04:51:43.080Z, excerpt_hash=sha256:d041ebbe8f18a9f78118249f7230ecabcefa6159d49c6b780a473a2de1e33190
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612180444-ZT80ZN/blueprint/resolved-snapshot.json
+    - old_digest: 98ae04e755c99715c730992cb47013a7adb5f46ff486edac167abade09b0eb87
+    - current_digest: 98ae04e755c99715c730992cb47013a7adb5f46ff486edac167abade09b0eb87
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612180444-ZT80ZN
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612180444-ZT80ZN --result verified-202612180444-ZT80ZN --commit 7075c6eb9e099e02709b038bedb9c1d0889e4284
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the scoped feature changes and package version bump. Older builds ignore an unknown INI key."
   Findings: |-
@@ -192,6 +241,10 @@ sections:
     - Evidence: `render_audit` has four existing compile errors because its zoom example still passes numeric deltas and omits the fifth argument to `complete_observation`. Both files match the base commit.
     - Scope: the example prevented this invocation from reaching the tests. The game and library targets were verified separately.
     - The actual macOS green window button was not exercised in a live GUI. Automated coverage checks observed native transitions and their persistence, and the desktop binary links successfully.
+extensions:
+  implementation_commit:
+    hash: "81aba065e5e82a99a11c14ce2bb607f78f0a6e70"
+    message: "✨ ZT80ZN code: persist fullscreen mode and bump version to 0.3.4"
 id_source: "generated"
 ---
 ## Summary
@@ -302,6 +355,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612180444-ZT80ZN --result verified-202612180444-ZT80ZN --commit 81aba065e5e82a99a11c14ce2bb607f78f0a6e70
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-18T04:51:55.879Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612180444-ZT80ZN
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T04:51:43.080Z, excerpt_hash=sha256:d041ebbe8f18a9f78118249f7230ecabcefa6159d49c6b780a473a2de1e33190
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612180444-ZT80ZN/blueprint/resolved-snapshot.json
+- old_digest: 98ae04e755c99715c730992cb47013a7adb5f46ff486edac167abade09b0eb87
+- current_digest: 98ae04e755c99715c730992cb47013a7adb5f46ff486edac167abade09b0eb87
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612180444-ZT80ZN
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612180444-ZT80ZN --result verified-202612180444-ZT80ZN --commit 7075c6eb9e099e02709b038bedb9c1d0889e4284
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
