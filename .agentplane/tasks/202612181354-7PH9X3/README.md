@@ -1,10 +1,11 @@
 ---
 id: "202612181354-7PH9X3"
 title: "Fix pointer handoff and friendly group recall for 0.3.5"
-status: "DOING"
+result_summary: "OpenBurseg 0.3.5 centers mission input, gates menu hover on motion, enlarges the arrow, supports gamepad box feedback and friendly-only recall. Updated render audit and passed local public CI."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 14
+revision: 16
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-18T14:12:13.697Z"
+  updated_at: "2026-12-18T14:12:23.553Z"
   updated_by: "CODER"
   note: "OpenBurseg 0.3.5 centers mission input, gates menu hover on motion, enlarges the arrow, supports gamepad box feedback and friendly-only recall. Updated render audit and passed local public CI."
   attempts: 0
@@ -39,7 +40,9 @@ quality_review:
     - "cargo test --offline --locked -p openburseg --all-features --example render_audit"
   findings:
     - "Controller selection uses the displayed box corner. Enemy inspection cannot replace friendly recall. Menu state resets on dialog transitions."
-commit: null
+commit:
+  hash: "23e0f454d197e4c989d6db66e31d0e753cf04cc3"
+  message: "🐛 7PH9X3 code: fix cursor handoff, friendly recall and render audit for 0.3.5"
 comments:
   -
     author: "CODER"
@@ -50,6 +53,9 @@ comments:
   -
     author: "CODER"
     body: "Start: resume after explicit approval to repair render audit wheel calls and rerun local CI."
+  -
+    author: "CODER"
+    body: "Verified: OpenBurseg 0.3.5 centers mission input, gates menu hover on motion, enlarges the arrow, supports gamepad box feedback and friendly-only recall. Updated render audit and passed local public CI.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -84,8 +90,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "OpenBurseg 0.3.5 centers mission input, gates menu hover on motion, enlarges the arrow, supports gamepad box feedback and friendly-only recall. Updated render audit and passed local public CI."
+  -
+    type: "verify"
+    at: "2026-12-18T14:12:23.553Z"
+    author: "CODER"
+    state: "ok"
+    note: "OpenBurseg 0.3.5 centers mission input, gates menu hover on motion, enlarges the arrow, supports gamepad box feedback and friendly-only recall. Updated render audit and passed local public CI."
+  -
+    type: "status"
+    at: "2026-12-18T14:12:23.699Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: OpenBurseg 0.3.5 centers mission input, gates menu hover on motion, enlarges the arrow, supports gamepad box feedback and friendly-only recall. Updated render audit and passed local public CI.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-18T14:12:13.786Z"
+doc_updated_at: "2026-12-18T14:12:23.700Z"
 doc_updated_by: "CODER"
 description: "Hide menu pointer until motion and on gamepad input, enlarge arrow and show during gamepad selection, center initial cursor, restrict recall to friendly units and bump local patch."
 sections:
@@ -150,6 +169,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612181354-7PH9X3 --result verified-202612181354-7PH9X3 --commit 23e0f454d197e4c989d6db66e31d0e753cf04cc3
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-18T14:12:23.553Z — VERIFY — ok
+
+    By: CODER
+
+    Note: OpenBurseg 0.3.5 centers mission input, gates menu hover on motion, enlarges the arrow, supports gamepad box feedback and friendly-only recall. Updated render audit and passed local public CI.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T14:12:13.786Z, excerpt_hash=sha256:4c037f334bd30fc0c9536c1f69d6ea66eb53fe51c12e9e4f7a6878ef9b0bc1c0
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612181354-7PH9X3/blueprint/resolved-snapshot.json
+    - old_digest: 98f5f5498c1f976c6c3b920191500ab68bd77c869e397e2104440d025d16b2b4
+    - current_digest: 98f5f5498c1f976c6c3b920191500ab68bd77c869e397e2104440d025d16b2b4
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612181354-7PH9X3
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612181354-7PH9X3 --result verified-202612181354-7PH9X3 --commit 163b8edc7fbbb02962ecd8609041097b04499d94
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -274,6 +323,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612181354-7PH9X3 --result verified-202612181354-7PH9X3 --commit 23e0f454d197e4c989d6db66e31d0e753cf04cc3
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-18T14:12:23.553Z — VERIFY — ok
+
+By: CODER
+
+Note: OpenBurseg 0.3.5 centers mission input, gates menu hover on motion, enlarges the arrow, supports gamepad box feedback and friendly-only recall. Updated render audit and passed local public CI.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T14:12:13.786Z, excerpt_hash=sha256:4c037f334bd30fc0c9536c1f69d6ea66eb53fe51c12e9e4f7a6878ef9b0bc1c0
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612181354-7PH9X3/blueprint/resolved-snapshot.json
+- old_digest: 98f5f5498c1f976c6c3b920191500ab68bd77c869e397e2104440d025d16b2b4
+- current_digest: 98f5f5498c1f976c6c3b920191500ab68bd77c869e397e2104440d025d16b2b4
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612181354-7PH9X3
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612181354-7PH9X3 --result verified-202612181354-7PH9X3 --commit 163b8edc7fbbb02962ecd8609041097b04499d94
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
