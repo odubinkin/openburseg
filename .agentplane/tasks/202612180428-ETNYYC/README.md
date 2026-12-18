@@ -1,10 +1,11 @@
 ---
 id: "202612180428-ETNYYC"
 title: "Recall the last unit selection and bump game version"
-status: "DOING"
+result_summary: "Added X and R selection recall, updated both control guides, and set version 0.3.3."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-18T04:34:21.152Z"
+  updated_at: "2026-12-18T04:34:32.283Z"
   updated_by: "CODER"
   note: "Added X and R selection recall, updated both control guides, and set version 0.3.3."
   attempts: 0
@@ -40,11 +41,16 @@ quality_review:
     - "ap doctor and node .agentplane/policy/check-routing.mjs (passed)"
   findings:
     - "Reviewed 7186adf and the passing library, host, integration and browser tests. The full Cargo invocation is blocked by an unchanged render_audit example API mismatch documented in task Findings."
-commit: null
+commit:
+  hash: "7186adf8bc8ca9a34fc7b023487765d7ccb049e3"
+  message: "✨ ETNYYC code: recall the last unit selection"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Added X and R selection recall, updated both control guides, and set version 0.3.3.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -65,8 +71,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Added X and R selection recall, updated both control guides, and set version 0.3.3."
+  -
+    type: "verify"
+    at: "2026-12-18T04:34:32.283Z"
+    author: "CODER"
+    state: "ok"
+    note: "Added X and R selection recall, updated both control guides, and set version 0.3.3."
+  -
+    type: "status"
+    at: "2026-12-18T04:34:32.385Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Added X and R selection recall, updated both control guides, and set version 0.3.3.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-18T04:34:21.208Z"
+doc_updated_at: "2026-12-18T04:34:32.386Z"
 doc_updated_by: "CODER"
 description: "Bind recall to gamepad X and keyboard R, restore surviving members of the last unit selection, update both in-game control guides, and set the game version to 0.3.3."
 sections:
@@ -160,6 +179,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612180428-ETNYYC --result verified-202612180428-ETNYYC --commit 7186adf8bc8ca9a34fc7b023487765d7ccb049e3
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-18T04:34:32.283Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Added X and R selection recall, updated both control guides, and set version 0.3.3.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T04:34:21.208Z, excerpt_hash=sha256:1fe98cdfd7eaf4df7345cea63c08e94a7533a4be3156d442160055a08cae1334
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612180428-ETNYYC/blueprint/resolved-snapshot.json
+    - old_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+    - current_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612180428-ETNYYC
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612180428-ETNYYC --result verified-202612180428-ETNYYC --commit 6f6ad4a6f19ecf033bb72ef074d0bd7d8edfc401
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -278,6 +327,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612180428-ETNYYC --result verified-202612180428-ETNYYC --commit 7186adf8bc8ca9a34fc7b023487765d7ccb049e3
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-18T04:34:32.283Z — VERIFY — ok
+
+By: CODER
+
+Note: Added X and R selection recall, updated both control guides, and set version 0.3.3.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T04:34:21.208Z, excerpt_hash=sha256:1fe98cdfd7eaf4df7345cea63c08e94a7533a4be3156d442160055a08cae1334
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612180428-ETNYYC/blueprint/resolved-snapshot.json
+- old_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+- current_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612180428-ETNYYC
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612180428-ETNYYC --result verified-202612180428-ETNYYC --commit 6f6ad4a6f19ecf033bb72ef074d0bd7d8edfc401
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
