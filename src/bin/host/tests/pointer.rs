@@ -871,3 +871,46 @@ fn bumpers_replace_a_group_with_one_unit_and_cycle_only_friendly_units() {
     observe(&mut host, lb);
     assert_eq!(host.mouse.group.members(), &[units[(first + units.len() - 1) % units.len()]]);
 }
+
+#[test]
+fn own_base_click_selects_instead_of_ordering_single_units_and_groups_when_blocked() {
+    for modern in [true, false] {
+        for grouped in [true, false] {
+            for allow in [true, false] {
+                let (mut host, idle) = selected_squad_at_tile_edge();
+                host.settings = settings::Settings::with_mouse(modern, false);
+                if !allow {
+                    let mut menu = PauseMenu::open(&host.assets, &mut host.simulation, 0).unwrap();
+                    let before = settings::Preferences::capture(&menu, &host.simulation);
+                    menu.attack_own_base = false;
+                    host.settings.record(before, settings::Preferences::capture(&menu, &host.simulation));
+                }
+                if !grouped {
+                    host.mouse.group = Default::default();
+                }
+                let world = host.simulation.world();
+                let building = world.buildings().iter()
+                    .find(|b| b.owner == world.mission.house && b.placed()).unwrap();
+                let id = building.id;
+                let cell = building.footprint[0];
+                let x = i32::from(cell.x) * 32 + 16;
+                let y = i32::from(cell.y) * 32 + 16;
+                host.camera.pan(world.map.region, x - host.camera.x - 160, y - host.camera.y - 112);
+                let frame = graphics::Frame {
+                    mouse: ((x - host.camera.x) as f32, (y - host.camera.y) as f32),
+                    ..idle
+                };
+                observe(&mut host, frame);
+                assert!(matches!(host.control.selection, Some(Selection::Unit(_))));
+                observe(&mut host, graphics::Frame { buttons: &[MouseButton::Left], ..frame });
+                observe(&mut host, frame);
+                assert_eq!(host.simulation.world().clicked_cell(), cell);
+                assert_eq!(host.control.selection == Some(Selection::Building(id)), !allow,
+                    "modern={modern} grouped={grouped} allow={allow}");
+                if !allow {
+                    assert!(host.mouse.group.members().is_empty());
+                }
+            }
+        }
+    }
+}

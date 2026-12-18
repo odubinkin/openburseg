@@ -45,7 +45,7 @@ impl PauseMenu {
             if self.guide.is_some() {
                 (&[Back], &[])
             } else {
-                (&[Back, MouseMode, LeftHand, Guide(ControlGuide::KeyboardMouse),
+                (&[Back, MouseMode, LeftHand, AttackOwnBase, Guide(ControlGuide::KeyboardMouse),
                    Guide(ControlGuide::Gamepad)], &[])
             }
         } else if self.sound_menu {
@@ -225,6 +225,10 @@ impl PauseMenu {
                 }
                 LeftHand if toggle => {
                     self.left_hand = !self.left_hand;
+                    self.feedback(assets, simulation, 40);
+                }
+                AttackOwnBase if toggle => {
+                    self.attack_own_base = !self.attack_own_base;
                     self.feedback(assets, simulation, 40);
                 }
                 Sound if confirm => self.switch_page(assets, true, None),

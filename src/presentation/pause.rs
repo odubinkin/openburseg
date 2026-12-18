@@ -567,6 +567,7 @@ pub fn pause(
                     Guide(ControlGuide::Gamepad) => ("GAMEPAD", ""),
                     MouseMode => ("MOUSE MODE", if menu.modern_mouse { "MODERN" } else { "CLASSIC" }),
                     LeftHand => ("LEFT HAND MODE", toggle(menu.left_hand)),
+                    AttackOwnBase => ("ATTACK OWN BASE", if menu.attack_own_base { "ALLOW" } else { "BLOCK" }),
                     Sound => ("SOUND", ""),
                     Radar => ("RADAR", toggle(simulation.world().radar_enabled)),
                     Save => ("SAVE GAME", ""),

@@ -168,6 +168,26 @@ impl MouseGroup {
         control.selection = self.active.first().copied().map(Selection::Unit);
     }
 
+    /// Leave unit command mode so normal building selection handles the click.
+    /// - `world` Mission used to resolve ownership at the time of the click.
+    /// - `control` Current focus, including any retained building.
+    /// - `cell` Primary action target.
+    /// Returns true when the caller should forward the click as a building input.
+    pub fn prepare_own_building_click(&mut self, world: &World, control: &mut Control, cell: Cell) -> bool {
+        if !matches!(control.selection, Some(Selection::Unit(_)))
+            || !world.map.active(cell)
+            || !world.map.at(cell).building
+                .and_then(|id| world.building(id))
+                .is_some_and(|b| b.owner == world.mission.house)
+        {
+            return false;
+        }
+        self.active.clear();
+        control.selection = None;
+        control.retained_building = None;
+        true
+    }
+
     /// Select a different friendly unit, issue a contextual order, or inspect the clicked object.
     ///
     /// - `assets` Game data used for selection rules.

@@ -251,6 +251,8 @@ pub(crate) enum Item {
     MouseMode,
     /// Reverse the primary and secondary actions.
     LeftHand,
+    /// Toggle orders against owned buildings.
+    AttackOwnBase,
     /// Show a control reference.
     Guide(ControlGuide),
     /// Toggle the battlefield radar.
@@ -300,6 +302,8 @@ pub struct PauseMenu {
     pub modern_mouse: bool,
     /// Swap the two mouse actions.
     pub left_hand: bool,
+    /// Whether field units can attack owned buildings.
+    pub attack_own_base: bool,
     /// Whether the Graphics subpage is open.
     pub graphics_menu: bool,
     /// Session preferences supplied by the host.
@@ -563,6 +567,7 @@ impl PauseMenu {
             guide: None,
             modern_mouse: true,
             left_hand: false,
+            attack_own_base: true,
             graphics_menu:false,
             graphics:Graphics::default(),
             fullscreen: None,

@@ -639,6 +639,13 @@ impl Host {
         // Dispatch the latched button before FIELD.
         if !self.halted {
             self.mouse.group.remember(self.simulation.world(), &self.control);
+            if let Some(Input::A(cell)) = observed_input {
+                if !self.settings.attack_own_base() {
+                    self.mouse.group.prepare_own_building_click(
+                        self.simulation.world(), &mut self.control, cell,
+                    );
+                }
+            }
             let observed_input = observed_input.or_else(|| {
                 if !callback_free && std::mem::take(&mut self.camera_mouse.recall) {
                     self.recall_focus();

@@ -60,7 +60,10 @@ fn pause_persists_preferences_across_loads_without_writing_for_actions() {
     assert!(host.settings.modern_mouse() && !host.settings.left_hand());
     press(&mut host, 1, &[KeyCode::Enter]);
     press(&mut host, 2, &[KeyCode::Right]);
+    assert!(host.settings.attack_own_base());
+    press(&mut host, 3, &[KeyCode::Enter]);
     let reloaded = settings::Settings::read(Some(path.clone()));
+    assert!(!reloaded.attack_own_base());
     assert!(!reloaded.modern_mouse() && reloaded.left_hand());
     let graphics = reloaded.graphics(Graphics::default());
     assert!(!graphics.extended);
