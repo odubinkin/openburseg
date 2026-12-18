@@ -35,7 +35,7 @@ fn authored_mission() -> Host {
 
 fn enter_directly(assets: GameAssets, mut simulation: MissionSimulation, audio: HostAudio) -> Host {
     simulation.enable_sound(Preferences::default());
-    let mut startup = pin!(start(assets, simulation, audio, true));
+    let mut startup = pin!(start(assets, simulation, audio, true, settings::Settings::default()));
     let Poll::Ready(host) = graphics::step(startup.as_mut(), graphics::Frame::default()).0 else {
         panic!("direct entry must initialize without waiting for the title"); // coverage-exclude: This diagnostic runs only when the test fails.
     };
@@ -415,7 +415,7 @@ fn campaign_results_route_a_regular_victory_to_briefing_and_the_final_victory_to
             keys: &[KeyCode::Backspace, KeyCode::C],
             ..idle
         };
-        let mut startup = pin!(start(assets, simulation, audio, true));
+        let mut startup = pin!(start(assets, simulation, audio, true, settings::Settings::default()));
         let Poll::Ready(host) = graphics::step(startup.as_mut(), idle).0 else {
             panic!("victory did not initialize the battlefield"); // coverage-exclude: This diagnostic runs only when the test fails.
         };
@@ -929,7 +929,7 @@ fn graphical_host_routes_the_title_selection_and_rejects_a_broken_startup_image(
     let (assets, audio) = stock_graphics_with_silent_audio();
     let sim = openburseg::startup::new_session(&assets, House::Atreides, 1).unwrap();
     let host = {
-        let mut task = pin!(start(assets, sim, audio, false));
+        let mut task = pin!(start(assets, sim, audio, false, settings::Settings::default()));
         (0..1600).find_map(|tick| {
             let input = graphics::Frame {
                 elapsed: 0.08,
@@ -950,7 +950,7 @@ fn graphical_host_routes_the_title_selection_and_rejects_a_broken_startup_image(
     let (mut assets, audio) = stock_graphics_with_silent_audio();
     let sim = openburseg::startup::new_session(&assets, House::Atreides, 1).unwrap();
     assets.screens.logo.tiles.bytes.clear();
-    let mut task = pin!(start(assets, sim, audio, false));
+    let mut task = pin!(start(assets, sim, audio, false, settings::Settings::default()));
     assert!(matches!(
         graphics::step(task.as_mut(), graphics::Frame::default()).0,
         Poll::Ready(None)

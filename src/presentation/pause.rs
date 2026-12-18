@@ -553,6 +553,10 @@ pub fn pause(
                     NextPage => ("NEXT PAGE", ""),
                     PreviousPage => ("PREVIOUS PAGE", ""),
                     Graphics => ("GRAPHICS",""),
+                    WindowMode => (
+                        "WINDOW MODE",
+                        if menu.fullscreen == Some(true) { "FULLSCREEN" } else { "WINDOWED" },
+                    ),
                     Display(row) => {
                         let (label,value)=menu.graphics.label(row);
                         entry=value;

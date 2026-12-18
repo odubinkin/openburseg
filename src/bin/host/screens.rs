@@ -145,6 +145,7 @@ impl Host {
                 if let Some(menu) = self.pause_menu.as_mut() {
                     #[cfg(not(test))]
                     menu.sync_graphics(&self.assets, self.renderer.graphics());
+                    menu.fullscreen = self.settings.window_mode();
                     let revealing = menu.revealing_mission();
                     let password_gameplay = menu.password_gameplay_wait();
                     let before = settings::Preferences::capture(menu, &self.simulation);
@@ -156,6 +157,7 @@ impl Host {
                         pointer,
                     );
                     self.settings.record(before, settings::Preferences::capture(menu, &self.simulation));
+                    self.settings.request_window_mode(menu.fullscreen);
                     #[cfg(not(test))]
                     self.renderer.configure(menu.graphics);
                     if (revealing || password_gameplay) && outcome.is_ok() {

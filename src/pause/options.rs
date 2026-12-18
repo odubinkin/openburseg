@@ -58,7 +58,9 @@ impl PauseMenu {
                 &[],
             )
         };
-        items.iter().chain(controls).copied()
+        items.iter().chain(controls).copied().chain(
+            (self.graphics_menu && self.fullscreen.is_some()).then_some(WindowMode),
+        )
     }
 
     /// Open a settings page and reset the cursor.
@@ -192,6 +194,10 @@ impl PauseMenu {
                 Graphics if confirm => {
                     self.switch_page(assets,false,None);
                     self.graphics_menu=true;
+                }
+                WindowMode if toggle => {
+                    self.fullscreen = self.fullscreen.map(|fullscreen| !fullscreen);
+                    self.feedback(assets, simulation, 40);
                 }
                 Display(row) if toggle => {
                     let was_extended = self.graphics.extended;

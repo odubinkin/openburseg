@@ -105,9 +105,20 @@ fn pause_persists_preferences_across_loads_without_writing_for_actions() {
             press(&mut host, row, &[KeyCode::Right]);
         }
     }
-    let reloaded = settings::Settings::read(Some(path)).graphics(Graphics::default());
+    let reloaded = settings::Settings::read(Some(path.clone())).graphics(Graphics::default());
     assert!(reloaded.extended);
     assert_eq!((reloaded.pixel_filter, reloaded.display_effect, reloaded.effect), (2, 2, 1));
     assert_eq!((reloaded.ui, reloaded.linear, reloaded.zoom), (105, true, 100));
 
+    for (fullscreen, keys, mode) in [
+        (true, &[KeyCode::Enter], "fullscreen"),
+        (false, &[KeyCode::Left], "windowed"),
+    ] {
+        press(&mut host, 8, keys);
+        assert_eq!(host.settings.window_mode(), Some(fullscreen));
+        assert!(fs::read_to_string(&path).unwrap().contains(&format!("window_mode={mode}\n")));
+        let restarted = settings::Settings::read(Some(path.clone()));
+        assert_eq!(crate::window_config(&restarted).fullscreen, fullscreen);
+        assert_eq!(restarted.graphics(Graphics::default()), reloaded);
+    }
 }

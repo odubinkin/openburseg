@@ -679,6 +679,29 @@ fn graphics_uses_the_options_cursor_and_returns_without_resuming() {
 }
 
 #[test]
+fn desktop_window_mode_is_available_from_title_and_pause_graphics() {
+    let assets = crate::test_fixtures::assets();
+    let mut sim = crate::startup::new_session(&assets, House::Atreides, 1).unwrap();
+    for (startup, graphics_row) in [(true, 3), (false, 6)] {
+        let mut menu = PauseMenu::options(&assets, Controller::new(0), startup);
+        menu.fullscreen = Some(false);
+        let rows = PauseMenu::option_rows(&assets);
+        let pointer = |row: usize| Some((42, i32::from(rows[row]) + 5));
+        menu.step(&assets, &mut sim, 0).unwrap();
+        menu.step_with_pointer(&assets, &mut sim, 64, pointer(graphics_row)).unwrap();
+        assert!(menu.graphics_menu);
+        assert_eq!(menu.items().last(), Some(Item::WindowMode));
+        let window_row = menu.items().count() - 1;
+        for fullscreen in [true, false] {
+            menu.step(&assets, &mut sim, 0).unwrap();
+            menu.step_with_pointer(&assets, &mut sim, 64, pointer(window_row)).unwrap();
+            assert_eq!(menu.fullscreen, Some(fullscreen));
+            crate::presentation::pause::pause(&assets, &menu, &sim).unwrap();
+        }
+    }
+}
+
+#[test]
 fn controls_are_shared_by_startup_and_pause_and_exit_is_last() {
     use crate::world::{scripts::GameRandom, World};
     let assets = crate::test_fixtures::assets();

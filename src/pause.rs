@@ -239,6 +239,8 @@ pub(crate) enum ControlGuide {
 pub(crate) enum Item {
     /// Open session display preferences.
     Graphics,
+    /// Switch between the windowed and fullscreen modes.
+    WindowMode,
     /// A row on the graphics page.
     Display(graphics::Row),
     /// Open audio preferences and previews.
@@ -302,6 +304,8 @@ pub struct PauseMenu {
     pub graphics_menu: bool,
     /// Session preferences supplied by the host.
     pub graphics: Graphics,
+    /// Current window mode, when the host supports switching it.
+    pub fullscreen: Option<bool>,
     /// Zero-based page of the open save list.
     pub(crate) load_page: Option<usize>,
     /// Available missions sorted newest first.
@@ -561,6 +565,7 @@ impl PauseMenu {
             left_hand: false,
             graphics_menu:false,
             graphics:Graphics::default(),
+            fullscreen: None,
             load_page: None,
             saves: Vec::new(),
             message: None,

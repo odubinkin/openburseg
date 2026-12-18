@@ -34,17 +34,20 @@ mod startup_host;
 mod web_pack;
 
 use audio_output::HostAudio;
+use host::settings::Settings;
 
 /// Set the initial title, dimensions, and other properties of the graphical window.
+/// - `settings` Preferences loaded before the window is opened.
 ///
 /// Returns the configuration consumed by the graphical host entry point.
-fn config() -> Conf {
+fn window_config(settings: &Settings) -> Conf {
     Conf {
         window_title: "OpenBurseg".into(),
         window_width: 960,
         window_height: 672,
         high_dpi: true,
         window_resizable: true,
+        fullscreen: settings.start_fullscreen(),
         #[cfg(not(target_arch = "wasm32"))]
         icon: app_icon::load(),
         #[cfg(target_os = "linux")]
@@ -97,11 +100,18 @@ fn mission_args(
     Ok((path, house, stage, direct))
 }
 
+/// Configure the browser canvas.
+/// Returns the window defaults used by the browser entry point.
+#[cfg(target_arch = "wasm32")]
+fn browser_config() -> Conf {
+    window_config(&Settings::default())
+}
+
 /// Run the browser entry point.
 #[cfg(target_arch = "wasm32")]
-#[macroquad::main(config)]
+#[macroquad::main(browser_config)]
 async fn main() {
-    launch(load_mission().await, HostAudio::load).await;
+    launch(load_mission().await, Settings::load(), HostAudio::load).await;
 }
 
 /// Resolve native launch arguments before opening the graphical window.
@@ -118,16 +128,22 @@ fn main() -> std::process::ExitCode {
         eprintln!("OpenBurseg: {error}");
         return ExitCode::FAILURE;
     }
-    macroquad::Window::from_config(config(), launch(mission, HostAudio::load));
+    let settings = Settings::load();
+    macroquad::Window::from_config(
+        window_config(&settings),
+        launch(mission, settings, HostAudio::load),
+    );
     ExitCode::SUCCESS
 }
 
 /// Initialize the simulation and run the graphical host after loading the requested mission.
 ///
 /// - `mission` contains the loaded assets and startup options, or the load error.
+/// - `settings` Preferences shared with the graphical host.
 /// - `open_audio` Opens the device for the loaded mission bank.
 async fn launch(
     mission: Result<(GameAssets, House, u8, bool), AssetError>,
+    settings: Settings,
     open_audio: impl AsyncFnOnce(&AudioBank, &Tuning) -> Result<HostAudio, AssetError>,
 ) {
     let (assets, house, stage, direct) = match mission {
@@ -161,7 +177,7 @@ async fn launch(
             return;
         }
     };
-    host::run(assets, simulation, audio, direct).await;
+    host::run(assets, simulation, audio, direct, settings).await;
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -171,7 +187,7 @@ mod tests {
 
     #[test]
     fn native_window_starts_at_three_times_the_logical_resolution() {
-        let window = config();
+        let window = window_config(&Settings::default());
         assert_eq!(window.window_title, "OpenBurseg");
         assert_eq!(window.window_width as usize, WIDTH * 3);
         assert_eq!(window.window_height as usize, HEIGHT * 3);
@@ -180,7 +196,7 @@ mod tests {
 
     #[test]
     fn native_window_uses_the_sand_horizon_icon() {
-        let icon = config().icon.expect("OpenBurseg has an application icon");
+        let icon = window_config(&Settings::default()).icon.expect("OpenBurseg has an application icon");
         for (pixels, side) in [
             (&icon.small[..], 16),
             (&icon.medium[..], 32),
@@ -202,6 +218,7 @@ mod tests {
 
         let mut task = pin!(launch(
             Err(AssetError::invalid("missing generated asset pack")),
+            Settings::default(),
             HostAudio::load,
         ));
         let (flow, draw) = graphics::step(task.as_mut(), graphics::Frame::default());
@@ -221,6 +238,7 @@ mod tests {
             assert!(assets.scenarios.remove(&key).is_some());
             let mut task = pin!(launch(
                 Ok((assets, House::Ordos, 3, direct)),
+                Settings::default(),
                 HostAudio::load,
             ));
             let (flow, draw) = graphics::step(task.as_mut(), graphics::Frame::default());
@@ -244,6 +262,7 @@ mod tests {
         let attempted = Cell::new(false);
         let mut task = pin!(launch(
             Ok((assets, House::Atreides, 1, true)),
+            Settings::default(),
             async |bank: &AudioBank, _: &Tuning| {
                 assert!(bank.sequences.is_empty());
                 attempted.set(true);
@@ -279,6 +298,7 @@ mod tests {
         );
         let mut task = pin!(launch(
             Ok((assets, House::Atreides, 1, true)),
+            Settings::default(),
             HostAudio::load,
         ));
         let mut drew = false;
@@ -422,7 +442,7 @@ mod tests {
                 GameRandom::cold_start(),
             )
             .unwrap();
-            let mut task = pin!(host::run(assets, sim, audio, true));
+            let mut task = pin!(host::run(assets, sim, audio, true, Settings::default()));
             let frame = graphics::Frame {
                 window: (1000.0, 720.0),
                 ..Default::default()
@@ -533,7 +553,7 @@ mod tests {
         use std::{pin::pin, task::Poll};
 
         let (assets, sim, audio) = won_mission(9);
-        let mut task = pin!(host::run(assets, sim, audio, true));
+        let mut task = pin!(host::run(assets, sim, audio, true, Settings::default()));
         let frame = graphics::Frame {
             elapsed: 0.080,
             ..Default::default()

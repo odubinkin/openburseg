@@ -1,4 +1,4 @@
-//! Sample the AppKit pointer even when motion events stop outside the window.
+//! Read the game's AppKit window state.
 
 use std::ffi::{c_char, c_void};
 
@@ -26,13 +26,8 @@ extern "C" {
 /// - `height` The content height in window points.
 /// Returns the position measured from the top left, or a point outside a detached window.
 pub(super) fn position(height: f32) -> (f32, f32) {
-    let view = macroquad::miniquad::window::apple_view();
-    // The frame loop runs on AppKit's main thread and owns this view for
-    // the duration of the call. Both selectors take no arguments.
     unsafe {
-        let window_of: unsafe extern "C" fn(*mut c_void, *const c_void) -> *mut c_void =
-            std::mem::transmute(objc_msgSend as *const ());
-        let window = window_of(view.cast(), sel_registerName(c"window".as_ptr()));
+        let window = game_window();
         if window.is_null() {
             return (-1.0, -1.0);
         }
@@ -44,4 +39,29 @@ pub(super) fn position(height: f32) -> (f32, f32) {
         );
         (point.x as f32, height - point.y as f32)
     }
+}
+
+/// Read the AppKit window style on the main thread.
+/// Returns whether the attached game window is fullscreen, or none if it is detached.
+pub(super) fn fullscreen() -> Option<bool> {
+    /// AppKit's NSWindowStyleMaskFullScreen bit.
+    const FULLSCREEN_STYLE: usize = 1 << 14;
+    unsafe {
+        let window = game_window();
+        if window.is_null() {
+            return None;
+        }
+        let style_mask: unsafe extern "C" fn(*mut c_void, *const c_void) -> usize =
+            std::mem::transmute(objc_msgSend as *const ());
+        Some(style_mask(window, sel_registerName(c"styleMask".as_ptr())) & FULLSCREEN_STYLE != 0)
+    }
+}
+
+/// Obtain the window from the live view on the AppKit main thread.
+/// Returns the window pointer, which can be null if the view is detached.
+unsafe fn game_window() -> *mut c_void {
+    let view = macroquad::miniquad::window::apple_view();
+    let window_of: unsafe extern "C" fn(*mut c_void, *const c_void) -> *mut c_void =
+        std::mem::transmute(objc_msgSend as *const ());
+    window_of(view.cast(), sel_registerName(c"window".as_ptr()))
 }

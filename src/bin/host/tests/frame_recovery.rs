@@ -198,13 +198,13 @@ fn failed_initial_battlefield_projection_closes_before_the_first_host_frame() {
         (assets, simulation, audio)
     };
     let (assets, simulation, audio) = missing_terrain();
-    let mut boot = pin!(start(assets, simulation, audio, true));
+    let mut boot = pin!(start(assets, simulation, audio, true, settings::Settings::default()));
     let (outcome, draw) = graphics::step(boot.as_mut(), graphics::Frame::default());
     assert!(matches!(outcome, Poll::Ready(None)));
     assert!(draw.is_none());
 
     let (assets, simulation, audio) = missing_terrain();
-    let mut launch = pin!(run(assets, simulation, audio, true));
+    let mut launch = pin!(run(assets, simulation, audio, true, settings::Settings::default()));
     let (outcome, draw) = graphics::step(launch.as_mut(), graphics::Frame::default());
     assert!(matches!(outcome, Poll::Ready(())));
     assert!(draw.is_none());
@@ -833,7 +833,7 @@ fn gameplay_stops_if_the_completed_mission_score_has_no_rank() {
     let initial = simulation.tick();
     let frame = graphics::Frame::default();
     let mut host = {
-        let mut task = pin!(start(assets, simulation, audio, true));
+        let mut task = pin!(start(assets, simulation, audio, true, settings::Settings::default()));
         let Poll::Ready(host) = graphics::step(task.as_mut(), frame).0 else {
             panic!("direct entry did not initialize the completed mission"); // coverage-exclude: This diagnostic runs only when the test fails.
         };
@@ -865,7 +865,7 @@ fn results_reject_an_invalid_campaign_handoff_without_loading_another_mission() 
     let (assets, simulation, audio) = won_mission(2);
     let frame = graphics::Frame::default();
     let mut host = {
-        let mut task = pin!(start(assets, simulation, audio, true));
+        let mut task = pin!(start(assets, simulation, audio, true, settings::Settings::default()));
         let Poll::Ready(host) = graphics::step(task.as_mut(), frame).0 else {
             panic!("the finished mission must initialize its host"); // coverage-exclude: This diagnostic runs only when the test fails.
         };

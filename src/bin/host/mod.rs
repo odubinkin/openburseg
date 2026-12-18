@@ -250,6 +250,7 @@ enum FrameFlow {
 /// - `simulation` Initial mission simulation and campaign state.
 /// - `audio` Initialized platform audio output.
 /// - `direct` Whether to skip boot and enter the selected mission directly.
+/// - `settings` Preferences loaded before the graphical window opened.
 ///
 /// Returns the initialized frame state, or no state if startup failed.
 async fn start(
@@ -257,8 +258,8 @@ async fn start(
     mut simulation: MissionSimulation,
     mut audio: HostAudio,
     direct: bool,
+    mut settings: settings::Settings,
 ) -> Option<Host> {
-    let mut settings = settings::Settings::load();
     let old_mode = simulation.sound_preferences().mode;
     settings.apply_mission(&mut simulation);
     let mode = simulation.sound_preferences().mode;
@@ -430,13 +431,15 @@ async fn start(
 /// - `simulation` Initial mission simulation and campaign state.
 /// - `audio` Initialized platform audio output.
 /// - `direct` Whether to skip boot and enter the selected mission directly.
+/// - `settings` Preferences loaded before the graphical window opened.
 pub(super) async fn run(
     assets: GameAssets,
     simulation: MissionSimulation,
     audio: HostAudio,
     direct: bool,
+    settings: settings::Settings,
 ) {
-    if let Some(mut host) = start(assets, simulation, audio, direct).await {
+    if let Some(mut host) = start(assets, simulation, audio, direct, settings).await {
         host.run().await;
     }
 }
@@ -462,6 +465,7 @@ impl Host {
     ///
     /// Returns the decision to continue, advance to the next frame, or leave the loop.
     async fn step_frame(&mut self) -> FrameFlow {
+        self.settings.refresh_window_mode();
         // Audio runs through modal screens and result screens even when
         // the mission simulation is suspended.
         let frame_time = get_frame_time();

@@ -35,7 +35,9 @@ enum OptionsResult {
 ///
 /// - `texture` The texture used by this operation.
 /// - `raster` The destination or source pixel buffer.
-async fn display(texture: &ScreenTexture, raster: Raster) {
+/// - `settings` Preferences used to observe the window mode.
+async fn display(texture: &ScreenTexture, raster: Raster, settings: &mut Settings) {
+    settings.refresh_window_mode();
     let view = FrameView::sample();
     view.present(texture, &raster);
     view.finish_frame(false).await;
@@ -88,6 +90,7 @@ async fn switch(
 /// - `texture` The texture used by this operation.
 /// - `audio` The audio to update.
 /// - `simulation` The simulation to update.
+/// - `settings` Preferences used to observe the window mode.
 ///
 /// Returns the resulting `TitleOpening`, or an error if the operation cannot complete.
 async fn boot(
@@ -95,6 +98,7 @@ async fn boot(
     texture: &ScreenTexture,
     audio: &mut HostAudio,
     simulation: &mut MissionSimulation,
+    settings: &mut Settings,
 ) -> Result<TitleOpening> {
     audio.reset();
     let mut logo = BootLogo::new(&assets.screens);
@@ -111,6 +115,7 @@ async fn boot(
         display(
             texture,
             presentation::startup::logo(&assets.screens, &logo)?,
+            settings,
         )
         .await;
     }
@@ -125,6 +130,7 @@ async fn boot(
 /// - `opening` The opening used by this operation.
 /// - `cold` Whether cold applies to this operation.
 /// - `previous_buttons` The previous buttons for this update.
+/// - `settings` Preferences used to observe the window mode.
 ///
 /// Returns the computed values in the order of the return tuple, or an error if the operation cannot complete.
 async fn title(
@@ -135,6 +141,7 @@ async fn title(
     mut opening: TitleOpening,
     cold: bool,
     previous_buttons: u8,
+    settings: &mut Settings,
 ) -> Result<(Choice, [u16; 64], Raster)> {
     let mut clock = FrameClock::default();
     let mut edges = 0;
@@ -145,7 +152,7 @@ async fn title(
                 break 'opening;
             }
         }
-        display(texture, opening.raster()).await;
+        display(texture, opening.raster(), settings).await;
     }
     switch(assets, audio, Bank::Title, simulation.sound_preferences().mode).await?;
     let mut title = Title::new(
@@ -192,6 +199,7 @@ async fn title(
         display(
             texture,
             presentation::startup::title(&assets.screens, &title)?,
+            settings,
         )
         .await;
     }
@@ -204,6 +212,7 @@ async fn title(
 /// - `audio` The audio to update.
 /// - `simulation` The simulation to update.
 /// - `palette` The color palette used for selection or rendering.
+/// - `settings` Preferences used to observe the window mode.
 ///
 /// Returns the computed values in the order of the return tuple, or an error if the operation cannot complete.
 async fn tutorial(
@@ -212,6 +221,7 @@ async fn tutorial(
     audio: &mut HostAudio,
     simulation: &mut MissionSimulation,
     palette: [u16; 64],
+    settings: &mut Settings,
 ) -> Result<(Wait, u8, TitleOpening)> {
     // The tutorial entry reinitializes the game bank already selected by
     // the title exit, before its first fade and any script sound.
@@ -243,6 +253,7 @@ async fn tutorial(
         display(
             texture,
             presentation::startup::tutorial(&assets.tutorial, &player)?,
+            settings,
         )
         .await;
     }
@@ -289,7 +300,12 @@ async fn options(
         for sound in simulation.take_sound_commands() {
             audio.accept(sound);
         }
-        display(texture, fade.raster().expect("startup fade retains its authored picture")).await;
+        display(
+            texture,
+            fade.raster().expect("startup fade retains its authored picture"),
+            settings,
+        )
+        .await;
         if ready {
             break;
         }
@@ -316,10 +332,10 @@ async fn options(
             for sound in simulation.take_sound_commands() {
                 audio.accept(sound);
             }
-            display(texture, raster).await;
+            display(texture, raster, settings).await;
             break menu;
         }
-        display(texture, raster).await;
+        display(texture, raster, settings).await;
     };
     menu.saves = saves::entries();
     settings.apply_controls(&mut menu);
@@ -334,11 +350,13 @@ async fn options(
         }
         pointer.observe(view);
         while clock.take_tick() {
+            menu.fullscreen = settings.window_mode();
             let before = Preferences::capture(&menu, simulation);
             let outcome = menu.step_with_pointer(
                 assets, simulation, held | std::mem::take(&mut edges), pointer.take(),
             )?;
             settings.record(before, Preferences::capture(&menu, simulation));
+            settings.request_window_mode(menu.fullscreen);
             for sound in simulation.take_sound_commands() {
                 audio.accept(sound);
             }
@@ -364,6 +382,7 @@ async fn options(
         display(
             texture,
             presentation::pause::pause(assets, &menu, simulation)?,
+            settings,
         )
         .await;
     }
@@ -387,10 +406,10 @@ pub(super) async fn run(
 ) -> Result<Destination> {
     let mut cold = true;
     let mut previous_buttons = 0;
-    let mut opening = boot(assets, texture, audio, simulation).await?;
+    let mut opening = boot(assets, texture, audio, simulation, settings).await?;
     loop {
         let (choice, palette, outgoing) = title(
-            assets, texture, audio, simulation, opening, cold, previous_buttons,
+            assets, texture, audio, simulation, opening, cold, previous_buttons, settings,
         ).await?;
         cold = false;
         match choice {
@@ -418,6 +437,7 @@ pub(super) async fn run(
                     audio,
                     simulation,
                     palette,
+                    settings,
                 )
                 .await?;
                 previous_buttons = last_polled_buttons;
@@ -432,7 +452,7 @@ pub(super) async fn run(
                     switch(assets, audio, Bank::Game, simulation.sound_preferences().mode).await?;
                     previous_buttons = 0;
                     cold = true;
-                    opening = boot(assets, texture, audio, simulation).await?;
+                    opening = boot(assets, texture, audio, simulation, settings).await?;
                 } else {
                     opening = return_opening;
                 }
@@ -606,12 +626,14 @@ mod tests {
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
         let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
         let (wait, held, opening) = {
+            let mut settings = Settings::default();
             let mut task = pin!(tutorial(
                 &assets,
                 &texture,
                 &mut audio,
                 &mut simulation,
-                [0; 64]
+                [0; 64],
+                &mut settings,
             ));
             let frame = graphics::Frame {
                 elapsed: 0.080,
@@ -668,6 +690,7 @@ mod tests {
             ..Default::default()
         };
         let choice = {
+            let mut settings = Settings::default();
             let mut task = pin!(title(
                 &assets,
                 &texture,
@@ -676,6 +699,7 @@ mod tests {
                 opening,
                 false,
                 0,
+                &mut settings,
             ));
             let mut saw_menu = false;
             for _ in 0..1600 {

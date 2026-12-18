@@ -22,6 +22,8 @@ pub(crate) struct Preferences {
     left_hand: Option<bool>,
     /// Whether to extend battlefield coverage.
     extended: Option<bool>,
+    /// Last selected desktop window mode.
+    fullscreen: Option<bool>,
     /// HUD size as a percentage of the Classic fit.
     ui_scale: Option<u8>,
     /// Whether to interpolate resolved colors.
@@ -53,6 +55,7 @@ impl Preferences {
             left_hand: Some(menu.left_hand),
             radar: Some(simulation.world().radar_enabled),
             extended: Some(graphics.extended),
+            fullscreen: None,
             ui_scale: Some(graphics.ui),
             linear: Some(graphics.linear),
             effect: Some(graphics.effect),
@@ -80,6 +83,11 @@ impl Preferences {
                 "left_hand" => settings.left_hand = value.parse().ok(),
                 "radar" => settings.radar = value.parse().ok(),
                 "extended" => settings.extended = value.parse().ok(),
+                "window_mode" => settings.fullscreen = match value {
+                    "windowed" => Some(false),
+                    "fullscreen" => Some(true),
+                    _ => None,
+                },
                 "ui_scale" => {
                     settings.ui_scale = value.parse().ok().filter(|n| (50..=150).contains(n))
                 }
@@ -120,6 +128,10 @@ impl Preferences {
             ("left_hand", self.left_hand.map(|v| v.to_string())),
             ("radar", self.radar.map(|v| v.to_string())),
             ("extended", self.extended.map(|v| v.to_string())),
+            (
+                "window_mode",
+                self.fullscreen.map(|v| if v { "fullscreen" } else { "windowed" }.to_owned()),
+            ),
             ("ui_scale", self.ui_scale.map(|v| v.to_string())),
             ("linear", self.linear.map(|v| v.to_string())),
             (
@@ -146,6 +158,7 @@ impl Preferences {
         self.left_hand = changed(self.left_hand, before.left_hand, after.left_hand);
         self.radar = changed(self.radar, before.radar, after.radar);
         self.extended = changed(self.extended, before.extended, after.extended);
+        self.fullscreen = changed(self.fullscreen, before.fullscreen, after.fullscreen);
         self.ui_scale = changed(self.ui_scale, before.ui_scale, after.ui_scale);
         self.linear = changed(self.linear, before.linear, after.linear);
         // A later Classic edit must not re-seed an already loaded Extended pair.
@@ -196,9 +209,72 @@ pub(crate) struct Settings {
     path: Option<PathBuf>,
     /// User preferences available in the current session.
     preferences: Preferences,
+    /// Last mode observed from the macOS window.
+    #[cfg(any(target_os = "macos", test))]
+    observed_fullscreen: Option<bool>,
 }
 
 impl Settings {
+    /// Resolve the initial desktop window mode from the INI file.
+    /// Returns true when fullscreen was saved.
+    pub(crate) fn start_fullscreen(&self) -> bool {
+        self.preferences.fullscreen.unwrap_or(false)
+    }
+
+    /// Resolve the mode to display in the Graphics menu.
+    /// Returns the current desktop fullscreen state, or none in the browser.
+    pub(crate) fn window_mode(&self) -> Option<bool> {
+        #[cfg(target_arch = "wasm32")]
+        return None;
+        #[cfg(any(target_os = "macos", test))]
+        if let Some(fullscreen) = self.observed_fullscreen {
+            return Some(fullscreen);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        Some(self.start_fullscreen())
+    }
+
+    /// Observe native fullscreen changes, including the macOS title bar button.
+    pub(crate) fn refresh_window_mode(&mut self) {
+        #[cfg(all(target_os = "macos", not(test)))]
+        if let Some(fullscreen) = super::macos_pointer::fullscreen() {
+            self.observe_window_mode(fullscreen);
+        }
+    }
+
+    /// Apply a change requested by the Graphics menu.
+    /// - `mode` The newly selected fullscreen state when a window is available.
+    pub(crate) fn request_window_mode(&mut self, mode: Option<bool>) {
+        let Some(fullscreen) = mode else { return };
+        if self.window_mode() == mode {
+            return;
+        }
+        #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+        macroquad::window::set_fullscreen(fullscreen);
+        // AppKit transitions asynchronously and reports the mode via the window.
+        #[cfg(not(all(target_os = "macos", not(test))))]
+        self.save_window_mode(fullscreen);
+    }
+
+    /// Save changes from the native window after the first observation.
+    /// - `fullscreen` The current AppKit fullscreen state.
+    #[cfg(any(target_os = "macos", test))]
+    fn observe_window_mode(&mut self, fullscreen: bool) {
+        // Establish a baseline while the initial fullscreen animation may still be running.
+        if self.observed_fullscreen.replace(fullscreen).is_some_and(|old| old != fullscreen) {
+            self.save_window_mode(fullscreen);
+        }
+    }
+
+    /// Persist the window mode alongside the other preferences.
+    /// - `fullscreen` Whether fullscreen should be restored on the next launch.
+    fn save_window_mode(&mut self, fullscreen: bool) {
+        self.record(
+            Preferences { fullscreen: self.preferences.fullscreen, ..Preferences::default() },
+            Preferences { fullscreen: Some(fullscreen), ..Preferences::default() },
+        );
+    }
+
     #[cfg(test)]
     pub(super) fn with_mouse(modern: bool, left: bool) -> Self {
         let mut settings = Self::read(None);
@@ -231,7 +307,7 @@ impl Settings {
 
     /// Load the user's preferences from the desktop data directory.
     /// Returns the settings for the graphical session.
-    pub(super) fn load() -> Self {
+    pub(crate) fn load() -> Self {
         #[cfg(all(not(test), not(target_arch = "wasm32")))]
         let path =
             openburseg::native_storage::data_directory().map(|root| root.join("settings.ini"));
@@ -256,7 +332,7 @@ impl Settings {
                 }
             })
             .unwrap_or_default();
-        Self { path, preferences }
+        Self { path, preferences, ..Self::default() }
     }
 
     /// Overlay the user's settings on a new or loaded mission.
@@ -341,7 +417,27 @@ mod tests {
     use super::*;
 
     fn loaded(text: &str) -> Settings {
-        Settings { path: None, preferences: Preferences::parse(text) }
+        Settings { preferences: Preferences::parse(text), ..Settings::default() }
+    }
+
+    #[test]
+    fn fullscreen_startup_preserves_the_preference_during_the_native_transition() {
+        assert!(!crate::window_config(&loaded("music=false")).fullscreen);
+        assert!(!crate::window_config(&loaded("window_mode=unknown")).fullscreen);
+        let mut session = loaded("window_mode=fullscreen\nmusic=false");
+        assert!(crate::window_config(&session).fullscreen);
+
+        session.observe_window_mode(false);
+        assert!(session.start_fullscreen());
+        session.observe_window_mode(true);
+        assert_eq!(session.window_mode(), Some(true));
+
+        session.observe_window_mode(false);
+        assert_eq!(session.window_mode(), Some(false));
+        assert!(!crate::window_config(&loaded(&session.preferences.encode())).fullscreen);
+        session.observe_window_mode(true);
+        assert!(crate::window_config(&loaded(&session.preferences.encode())).fullscreen);
+        assert_eq!(session.preferences.music, Some(false));
     }
 
     #[test]
