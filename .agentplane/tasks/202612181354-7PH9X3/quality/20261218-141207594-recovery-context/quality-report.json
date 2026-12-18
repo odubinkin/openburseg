@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612181354-7PH9X3",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-18T14:12:07.594Z",
+  "verdict": "pass",
+  "summary": "Input handoff, selection and zoom audit validated in local public CI.",
+  "evaluated_sha": "23e0f454d197e4c989d6db66e31d0e753cf04cc3",
+  "blueprint_digest": "98f5f5498c1f976c6c3b920191500ab68bd77c869e397e2104440d025d16b2b4",
+  "findings": [
+    "Controller selection uses the displayed box corner. Enemy inspection cannot replace friendly recall. Menu state resets on dialog transitions."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612181354-7PH9X3/README.md",
+    "target/coverage/public/summary.txt",
+    "cargo test --offline --locked -p openburseg --all-features --example render_audit"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No physical gamepad session or hosted Linux run."
+  ]
+}
