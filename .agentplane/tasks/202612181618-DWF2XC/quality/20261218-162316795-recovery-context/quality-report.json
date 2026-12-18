@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612181618-DWF2XC",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-18T16:23:16.795Z",
+  "verdict": "pass",
+  "summary": "Both input paths preserve default orders and forward blocked clicks to normal building selection. Version and menu layout verified.",
+  "evaluated_sha": "0a0d594961495da509c2a8310889ad97a53a41ec",
+  "blueprint_digest": "ea4ae0f37be8c57834c2adcf1cd1cb9971ac8244e1e55e3f271d1dfa5e72eac7",
+  "findings": [
+    "Ownership check limits selection override to player buildings. Group and retained selection clear before dispatch. Old preferences default to Allow."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612181618-DWF2XC/README.md",
+    "src/world/control/group.rs",
+    "src/bin/host/tests/pointer.rs",
+    "cargo test --offline --locked --features graphical --bin openburseg"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
