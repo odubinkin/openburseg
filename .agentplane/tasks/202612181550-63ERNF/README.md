@@ -1,10 +1,11 @@
 ---
 id: "202612181550-63ERNF"
 title: "Use a shared three-second menu pointer timeout in 0.4.0"
-status: "DOING"
+result_summary: "OpenBurseg 0.4.0 keeps the menu arrow visible across transitions until three seconds of inactivity or a controller press. Implementation f86604c passed local public CI."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-18T15:55:28.837Z"
+  updated_at: "2026-12-18T15:55:38.637Z"
   updated_by: "CODER"
-  note: "Local public CI passed with 805 Rust test passes and 86.9560% line coverage, browser smoke tests, 3 gamepad JS tests, 66 host tests, source quality, Rustdoc, 0.4.0 parity and whitespace checks."
+  note: "OpenBurseg 0.4.0 keeps the menu arrow visible across transitions until three seconds of inactivity or a controller press. Implementation f86604c passed local public CI."
   attempts: 0
 quality_review:
   state: "pass"
@@ -39,11 +40,16 @@ quality_review:
     - "target/63ERNF-host.log"
   findings:
     - "Session deadline survives screen transitions and duplicate polls. Gameplay arrow rendering stays independent."
-commit: null
+commit:
+  hash: "f86604c0da29b39a6702aaf1525a4bb6ce0cfb5c"
+  message: "✨ 63ERNF code: share the three-second mouse timeout across menus in 0.4.0"
 comments:
   -
     author: "CODER"
     body: "Start: implement the approved session-wide menu timeout and local 0.4.0 minor bump."
+  -
+    author: "CODER"
+    body: "Verified: OpenBurseg 0.4.0 keeps the menu arrow visible across transitions until three seconds of inactivity or a controller press. Implementation f86604c passed local public CI.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -58,8 +64,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Local public CI passed with 805 Rust test passes and 86.9560% line coverage, browser smoke tests, 3 gamepad JS tests, 66 host tests, source quality, Rustdoc, 0.4.0 parity and whitespace checks."
+  -
+    type: "verify"
+    at: "2026-12-18T15:55:38.637Z"
+    author: "CODER"
+    state: "ok"
+    note: "OpenBurseg 0.4.0 keeps the menu arrow visible across transitions until three seconds of inactivity or a controller press. Implementation f86604c passed local public CI."
+  -
+    type: "status"
+    at: "2026-12-18T15:55:38.799Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: OpenBurseg 0.4.0 keeps the menu arrow visible across transitions until three seconds of inactivity or a controller press. Implementation f86604c passed local public CI.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-18T15:55:28.923Z"
+doc_updated_at: "2026-12-18T15:55:38.800Z"
 doc_updated_by: "CODER"
 description: "Hide arrow until mouse motion, expire after three idle seconds independent of screens and gamepad input, preserve gameplay and hover semantics, bump minor and run local CI."
 sections:
@@ -99,6 +118,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-18T15:55:38.637Z — VERIFY — ok
+
+    By: CODER
+
+    Note: OpenBurseg 0.4.0 keeps the menu arrow visible across transitions until three seconds of inactivity or a controller press. Implementation f86604c passed local public CI.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T15:55:28.923Z, excerpt_hash=sha256:185b21419a6319127fc05991864ef9b57c35571f6533ecab3f9d8ca384cb0fcb
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612181550-63ERNF/blueprint/resolved-snapshot.json
+    - old_digest: f4fea7b4d4e0d91580e00d37ebd690a713f3fdd1830d98c53b0297b13e01411d
+    - current_digest: f4fea7b4d4e0d91580e00d37ebd690a713f3fdd1830d98c53b0297b13e01411d
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612181550-63ERNF
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612181550-63ERNF --result verified-202612181550-63ERNF --commit 299f695d72c30e0206cb99e44567ec1c1b761c05
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -180,6 +229,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-18T15:55:38.637Z — VERIFY — ok
+
+By: CODER
+
+Note: OpenBurseg 0.4.0 keeps the menu arrow visible across transitions until three seconds of inactivity or a controller press. Implementation f86604c passed local public CI.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T15:55:28.923Z, excerpt_hash=sha256:185b21419a6319127fc05991864ef9b57c35571f6533ecab3f9d8ca384cb0fcb
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612181550-63ERNF/blueprint/resolved-snapshot.json
+- old_digest: f4fea7b4d4e0d91580e00d37ebd690a713f3fdd1830d98c53b0297b13e01411d
+- current_digest: f4fea7b4d4e0d91580e00d37ebd690a713f3fdd1830d98c53b0297b13e01411d
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612181550-63ERNF
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612181550-63ERNF --result verified-202612181550-63ERNF --commit 299f695d72c30e0206cb99e44567ec1c1b761c05
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
