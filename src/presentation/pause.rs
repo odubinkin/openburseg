@@ -396,6 +396,7 @@ fn guide_rows(guide: ControlGuide, menu: &PauseMenu) -> Vec<(&'static str, &'sta
             ("RIGHT STICK", "SCROLL MAP"),
             ("A", "ACT / CONFIRM"),
             ("B", "CANCEL / BACK"),
+            ("X", "RECALL LAST SELECTION"),
             ("Y", "RETURN TO BASE"),
             ("START", "PAUSE MENU"),
             ("LB / L1", "PREV BLDG / UNIT"),
@@ -414,6 +415,7 @@ fn guide_rows(guide: ControlGuide, menu: &PauseMenu) -> Vec<(&'static str, &'sta
                 ("WASD / MOUSE", "MOVE CURSOR"),
                 ("ARROW KEYS", "SCROLL MAP / MENU"),
                 ("H", "RETURN TO BASE"),
+                ("R", "RECALL LAST SELECTION"),
                 ("ENTER / SPACE", "ACT / CONFIRM"),
                 ("BACKSPACE", "CANCEL ACTION"),
                 ("P / ESC", "PAUSE / BACK"),
@@ -606,7 +608,7 @@ pub fn pause(
             }
             if let Some(guide) = menu.guide {
                 let rows = guide_rows(guide, menu);
-                let spacing = if rows.len() > 10 { 13 } else { 16 };
+                let spacing = if rows.len() > 12 { 12 } else if rows.len() > 10 { 13 } else { 16 };
                 for (i, (button, action)) in rows.into_iter().enumerate() {
                     let y = 56 + i * spacing;
                     settings_text(&mut image, &art.settings_font, colors, (LABEL_LEFT, y), button, 0x6000)?;

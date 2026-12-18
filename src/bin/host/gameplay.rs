@@ -419,7 +419,7 @@ impl Host {
                 self.sample_mouse(selection_view, clicked_camera, left_click, right_click);
                 self.sample_gamepad_actions(selection_view, clicked_camera, frame_time);
             } else {
-                self.mouse = Default::default();
+                self.mouse.cancel();
                 let action = if left_click {
                     Some(Button::A)
                 } else if right_click {
@@ -452,6 +452,7 @@ impl Host {
             if let Some(forward) = gamepad::cycle_forward() {
                 self.camera_mouse.cycles.push_back(forward);
             }
+            self.camera_mouse.recall |= is_key_pressed(KeyCode::R) || gamepad::recall_selection();
             if is_key_pressed(KeyCode::H) || gamepad::return_to_base() {
                 self.camera_mouse.base_pan = mouse::BasePan::new(self.simulation.world(), self.camera);
             }
@@ -631,8 +632,12 @@ impl Host {
         }
         // Dispatch the latched button before FIELD.
         if !self.halted {
+            self.mouse.group.remember(&self.control);
             let observed_input = observed_input.or_else(|| {
-                if !callback_free && !self.camera_mouse.cycles.is_empty() {
+                if !callback_free && std::mem::take(&mut self.camera_mouse.recall) {
+                    self.recall_focus();
+                    None
+                } else if !callback_free && !self.camera_mouse.cycles.is_empty() {
                     self.cycle_focus();
                     None
                 } else if !callback_free && self.modern_field() {
@@ -701,6 +706,7 @@ impl Host {
                     &self.navigation,
                 );
             }
+            self.mouse.group.remember(&self.control);
             // coverage-exclude-start: Each iteration starts with halted false, and any failure before input dispatch exits the loop or frame.
         }
         // coverage-exclude-end

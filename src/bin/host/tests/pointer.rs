@@ -693,6 +693,27 @@ fn selected_squad_at_tile_edge() -> (Host, graphics::Frame) {
 }
 
 #[test]
+fn x_and_r_recall_selection_at_a_gameplay_tick_in_both_mouse_modes() {
+    for modern in [true, false] {
+        let (mut host, idle) = selected_squad_at_tile_edge();
+        host.settings = settings::Settings::with_mouse(modern, false);
+        let members = host.mouse.group.members().to_vec();
+        let selected = Some(Selection::Unit(members[0]));
+        observe(&mut host, idle);
+        for (gamepad, keys) in [(1 << 16, &[][..]), (0, &[KeyCode::R][..])] {
+            observe(&mut host, graphics::Frame { buttons: &[MouseButton::Right], ..idle });
+            observe(&mut host, idle);
+            assert_eq!(host.control.selection, None);
+            observe(&mut host, graphics::Frame { gamepad, keys, elapsed: 0., ..idle });
+            assert_eq!(host.control.selection, None);
+            observe(&mut host, idle);
+            assert_eq!(host.control.selection, selected);
+            assert_eq!(host.mouse.group.members(), members);
+        }
+    }
+}
+
+#[test]
 fn moving_gamepad_orders_use_the_press_tile_even_if_a_outlasts_stick_drift() {
     for extra_frames in [0, 10] {
         let (mut host, frame) = selected_squad_at_tile_edge();

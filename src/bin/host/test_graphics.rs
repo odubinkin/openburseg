@@ -15,7 +15,7 @@ pub(super) struct Frame {
     pub elapsed: f32,
     pub window: (f32, f32),
     pub mouse: (f32, f32),
-    pub gamepad: u16,
+    pub gamepad: u32,
     pub keys: &'static [KeyCode],
     pub text: &'static str,
     pub buttons: &'static [MouseButton],
@@ -185,7 +185,7 @@ pub(super) fn mouse_position() -> (f32, f32) {
     STATE.with_borrow(|state| state.frame.mouse)
 }
 
-pub(super) fn gamepad() -> u16 {
+pub(super) fn gamepad() -> u32 {
     STATE.with_borrow(|state| state.frame.gamepad)
 }
 

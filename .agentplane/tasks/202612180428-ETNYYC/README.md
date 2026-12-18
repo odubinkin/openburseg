@@ -4,7 +4,7 @@ title: "Recall the last unit selection and bump game version"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -17,10 +17,10 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-18T04:33:47.616Z"
+  updated_by: "CODER"
+  note: "Verified the recall behavior in both mouse modes, web X mapping, guides, and version 0.3.3. The unrelated render_audit example build failure is recorded in Findings."
   attempts: 0
 commit: null
 comments:
@@ -35,8 +35,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-18T04:33:47.616Z"
+    author: "CODER"
+    state: "ok"
+    note: "Verified the recall behavior in both mouse modes, web X mapping, guides, and version 0.3.3. The unrelated render_audit example build failure is recorded in Findings."
 doc_version: 3
-doc_updated_at: "2026-12-18T04:29:30.677Z"
+doc_updated_at: "2026-12-18T04:33:47.667Z"
 doc_updated_by: "CODER"
 description: "Bind recall to gamepad X and keyboard R, restore surviving members of the last unit selection, update both in-game control guides, and set the game version to 0.3.3."
 sections:
@@ -48,9 +54,72 @@ sections:
     2. Run `node --test web/gamepad.test.cjs` for standard browser X mapping and existing buttons.
     3. Run `cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check` and `git diff --check` for source quality.
     4. Inspect both control guide rows and use `cargo metadata --offline --locked --no-deps --format-version 1` to verify game version 0.3.3 and lockfile consistency.
-  Verification: "Pending implementation."
+  Verification: |-
+    Pending implementation.
+
+    <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-18T04:33:47.616Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Verified the recall behavior in both mouse modes, web X mapping, guides, and version 0.3.3. The unrelated render_audit example build failure is recorded in Findings.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T04:33:47.339Z, excerpt_hash=sha256:1fe98cdfd7eaf4df7345cea63c08e94a7533a4be3156d442160055a08cae1334
+
+    Details:
+
+    Command: cargo test --offline --locked --workspace --all-features --lib --bins --tests
+    Result: pass
+    Evidence: 818 passed, including X and R tick latching, both mouse modes, single recall, and partial and total casualties.
+    Scope: Workspace unit, host, and integration tests.
+
+    Command: cargo test --offline --locked --workspace --all-features --doc
+    Result: pass
+    Evidence: All workspace doctest targets completed.
+    Scope: Rust documentation tests.
+
+    Command: node --test web/gamepad.test.cjs
+    Result: pass
+    Evidence: 3 passed, including standard Gamepad API X mapping.
+    Scope: Web gamepad plugin.
+
+    Command: cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check
+    Result: pass
+    Evidence: 1070 project paths checked. git diff --check also passed.
+    Scope: Source layout and Rustdoc contracts.
+
+    Command: cargo metadata --offline --locked --no-deps --format-version 1
+    Result: pass
+    Evidence: OpenBurseg package and lockfile version 0.3.3. Both guide bindings and available raster space were inspected.
+    Scope: Package version and the two in-game control guides.
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612180428-ETNYYC/blueprint/resolved-snapshot.json
+    - old_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+    - current_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612180428-ETNYYC
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612180428-ETNYYC
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the task commit to restore the previous bindings, control guides, and package version."
-  Findings: "No findings at planning."
+  Findings: |-
+    Command: cargo test --offline --locked --workspace --all-features
+    Result: fail
+    Evidence: The pre-existing render_audit example uses outdated ZoomDelta and complete_observation signatures (E0308 and E0061). Both source files are unchanged from the task baseline.
+    Scope: Example compilation. The library, binaries, integration suites, and doc tests were then exercised separately.
 id_source: "generated"
 ---
 ## Summary
@@ -76,10 +145,71 @@ Implement session-local selection recall on X and R, update the two in-game cont
 
 Pending implementation.
 
+<!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-18T04:33:47.616Z — VERIFY — ok
+
+By: CODER
+
+Note: Verified the recall behavior in both mouse modes, web X mapping, guides, and version 0.3.3. The unrelated render_audit example build failure is recorded in Findings.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T04:33:47.339Z, excerpt_hash=sha256:1fe98cdfd7eaf4df7345cea63c08e94a7533a4be3156d442160055a08cae1334
+
+Details:
+
+Command: cargo test --offline --locked --workspace --all-features --lib --bins --tests
+Result: pass
+Evidence: 818 passed, including X and R tick latching, both mouse modes, single recall, and partial and total casualties.
+Scope: Workspace unit, host, and integration tests.
+
+Command: cargo test --offline --locked --workspace --all-features --doc
+Result: pass
+Evidence: All workspace doctest targets completed.
+Scope: Rust documentation tests.
+
+Command: node --test web/gamepad.test.cjs
+Result: pass
+Evidence: 3 passed, including standard Gamepad API X mapping.
+Scope: Web gamepad plugin.
+
+Command: cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check
+Result: pass
+Evidence: 1070 project paths checked. git diff --check also passed.
+Scope: Source layout and Rustdoc contracts.
+
+Command: cargo metadata --offline --locked --no-deps --format-version 1
+Result: pass
+Evidence: OpenBurseg package and lockfile version 0.3.3. Both guide bindings and available raster space were inspected.
+Scope: Package version and the two in-game control guides.
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612180428-ETNYYC/blueprint/resolved-snapshot.json
+- old_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+- current_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612180428-ETNYYC
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612180428-ETNYYC
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+<!-- END VERIFICATION RESULTS -->
+
 ## Rollback Plan
 
 Revert the task commit to restore the previous bindings, control guides, and package version.
 
 ## Findings
 
-No findings at planning.
+Command: cargo test --offline --locked --workspace --all-features
+Result: fail
+Evidence: The pre-existing render_audit example uses outdated ZoomDelta and complete_observation signatures (E0308 and E0061). Both source files are unchanged from the task baseline.
+Scope: Example compilation. The library, binaries, integration suites, and doc tests were then exercised separately.

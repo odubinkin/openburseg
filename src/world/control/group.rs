@@ -3,14 +3,68 @@ use super::*;
 
 /// Player-controlled units selected together for context orders.
 #[derive(Default)]
-pub struct MouseGroup(Vec<UnitId>);
+pub struct MouseGroup {
+    /// Currently selected units that can receive group orders.
+    active: Vec<UnitId>,
+    /// Last nonempty field selection, including units selected for inspection.
+    previous: Vec<UnitId>,
+}
 
 impl MouseGroup {
     /// Current group in stable selection order.
     ///
     /// Returns the selected unit identifiers in stable selection order.
     pub fn members(&self) -> &[UnitId] {
-        &self.0
+        &self.active
+    }
+
+    /// Remember the field selection before another input or actor pass can clear it.
+    /// - `control` Current primary focus used to distinguish a group from a single unit.
+    pub fn remember(&mut self, control: &Control) {
+        let Some(Selection::Unit(id)) = control.selection else { return };
+        let selected = if self.active.first() == Some(&id) {
+            self.active.as_slice()
+        } else {
+            std::slice::from_ref(&id)
+        };
+        if self.previous != selected {
+            self.previous.clear();
+            self.previous.extend_from_slice(selected);
+        }
+    }
+
+    /// Restore the last field selection and its group orders for surviving units.
+    /// - `assets` Game data used when leaving command targeting.
+    /// - `world` Current mission containing the surviving members.
+    /// - `control` Active selection and HUD focus.
+    /// Returns success or an error when leaving the current control mode.
+    pub fn recall(
+        &mut self,
+        assets: &GameAssets,
+        world: &mut World,
+        control: &mut Control,
+    ) -> Result<(), LiveError> {
+        if self.previous.is_empty() {
+            return Ok(());
+        }
+        self.active.clear();
+        self.active.extend(
+            self.previous.iter().copied().filter(|&id| Self::eligible(world, id)),
+        );
+        let focus = self.active.first().copied().or_else(|| match self.previous.as_slice() {
+            &[id] if Control::unit_selection_is_live(world, id)
+                && world.unit(id).is_some_and(|unit| unit.health > 0) => Some(id),
+            _ => None,
+        });
+        let selection = focus.map(Selection::Unit);
+        if selection != control.selection && world.control_mode() == ControlMode::CommandTarget {
+            control.change_mode(assets, world, ControlMode::Normal)?;
+        }
+        control.selection = selection;
+        control.retained_building = None;
+        control.reselected_destroying_building = None;
+        control.sync_indicator_selection(world);
+        Ok(())
     }
 
     /// Check whether a unit can receive orders through the mouse group.
@@ -31,18 +85,18 @@ impl MouseGroup {
     /// - `world` Current world used to remove units no longer eligible.
     /// - `control` Selection state whose primary focus may change.
     pub fn reconcile(&mut self, world: &World, control: &mut Control) {
-        if self.0.is_empty() {
+        if self.active.is_empty() {
             return;
         }
-        let primary = self.0[0];
+        let primary = self.active[0];
         if control.selection != Some(Selection::Unit(primary))
             && (control.selection.is_some() || Self::eligible(world, primary))
         {
-            self.0.clear();
+            self.active.clear();
             return;
         }
-        self.0.retain(|&id| Self::eligible(world, id));
-        control.selection = self.0.first().copied().map(Selection::Unit);
+        self.active.retain(|&id| Self::eligible(world, id));
+        control.selection = self.active.first().copied().map(Selection::Unit);
     }
 
     /// Step through friendly actors in allocation order without issuing an order.
@@ -71,7 +125,7 @@ impl MouseGroup {
             (None, false) => n - 1,
         };
         let selected = choices[next];
-        self.0.clear();
+        self.active.clear();
         control.reselected_destroying_building = None;
         control.retained_building = match selected {
             Selection::Building(id) => {
@@ -79,7 +133,7 @@ impl MouseGroup {
                 Some(id)
             }
             Selection::Unit(id) => {
-                self.0.push(id);
+                self.active.push(id);
                 None
             }
         };
@@ -101,8 +155,8 @@ impl MouseGroup {
         a: (i32, i32),
         b: (i32, i32),
     ) {
-        self.0.clear();
-        self.0
+        self.active.clear();
+        self.active
             .extend(world.field_active_order().iter().copied().filter(|&id| {
                 Self::eligible(world, id)
                     && world.unit(id).and_then(|u| u.position()).is_some_and(|p| {
@@ -111,7 +165,7 @@ impl MouseGroup {
                     })
             }));
         control.retained_building = None;
-        control.selection = self.0.first().copied().map(Selection::Unit);
+        control.selection = self.active.first().copied().map(Selection::Unit);
     }
 
     /// Select a different friendly unit, issue a contextual order, or inspect the clicked object.
@@ -145,7 +199,7 @@ impl MouseGroup {
             }
         }
 
-        self.0.clear();
+        self.active.clear();
         if unit.is_none() && tile.building.is_some() {
             if matches!(control.selection, Some(Selection::Unit(_))) {
                 control.selection = None;
@@ -154,7 +208,7 @@ impl MouseGroup {
         }
         control.retained_building = None;
         control.selection = unit.map(Selection::Unit);
-        self.0.extend(unit.filter(|&id| Self::eligible(world, id)));
+        self.active.extend(unit.filter(|&id| Self::eligible(world, id)));
         control.sync_indicator_selection(world);
         Ok(None)
     }
@@ -171,7 +225,7 @@ impl MouseGroup {
                 return Some(Input::B);
             }
         }
-        self.0.clear();
+        self.active.clear();
         control.selection = None;
         control.retained_building = None;
         control.reselected_destroying_building = None;
@@ -194,15 +248,15 @@ impl MouseGroup {
         control: &mut Control,
         cell: Cell,
     ) -> Result<(), LiveError> {
-        if self.0.is_empty() {
+        if self.active.is_empty() {
             if let Some(Selection::Unit(id)) = control.selection {
                 if Self::eligible(world, id) {
-                    self.0.push(id);
+                    self.active.push(id);
                 }
             }
         }
         let focus = control.selection;
-        for &id in &self.0 {
+        for &id in &self.active {
             world.control_cells.clicked = cell;
             world.control_cells.selected = cell;
             control.selection = Some(Selection::Unit(id));
@@ -251,6 +305,7 @@ mod tests {
         let mut group = MouseGroup::default();
         group.rectangle(&world, &mut control, (40 * 32, 36 * 32), (34 * 32, 35 * 32));
         assert_eq!(group.members(), &[a, b]);
+        group.remember(&control);
         let focus = control.selection;
         for x in [37, 38] {
             world.map.at_mut(site(x)).ground = 5;
@@ -278,6 +333,16 @@ mod tests {
         assert_eq!(group.cancel(&mut world, &mut control), None);
         assert_eq!(control.selection, None);
         assert!(group.members().is_empty());
+        group.recall(&assets, &mut world, &mut control).unwrap();
+        assert_eq!(control.selection, Some(Selection::Unit(b)));
+        assert_eq!(group.members(), &[b]);
+        group.cancel(&mut world, &mut control);
+        let health = world.unit(b).unwrap().health;
+        world.unit_mut(b).unwrap().health = 0;
+        group.recall(&assets, &mut world, &mut control).unwrap();
+        assert_eq!(control.selection, None);
+        assert!(group.members().is_empty());
+        world.unit_mut(b).unwrap().health = health;
         group.click(&assets, &mut world, &mut control, site(39)).unwrap();
         assert_eq!(control.selection, Some(Selection::Unit(enemy)));
         assert!(group.members().is_empty());
@@ -290,5 +355,10 @@ mod tests {
             world.unit(b).unwrap().attack_target,
             Some(Target::Unit(enemy))
         );
+        group.remember(&control);
+        group.cancel(&mut world, &mut control);
+        group.recall(&assets, &mut world, &mut control).unwrap();
+        assert_eq!(control.selection, Some(Selection::Unit(other)));
+        assert_eq!(group.members(), &[other]);
     }
 }

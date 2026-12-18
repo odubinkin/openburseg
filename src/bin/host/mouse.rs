@@ -211,6 +211,8 @@ impl BasePan {
 pub(super) struct CameraMouse {
     /// Shoulder presses waiting for a gameplay tick in either mouse mode.
     pub(super) cycles: VecDeque<bool>,
+    /// X or R waiting for a gameplay tick.
+    pub(super) recall: bool,
     /// An active return to base or focus change.
     pub(super) base_pan: Option<BasePan>,
     /// Primary press captured by the radar rectangle until release.
@@ -421,6 +423,19 @@ impl Host {
             self.camera_mouse.base_pan = BasePan::focus(world, self.camera, target);
             self.sprite_frames.observe_cursor_action(previous, self.control.selection);
         }
+    }
+
+    /// Restore field selection without consuming a placement or palace target.
+    pub(super) fn recall_focus(&mut self) {
+        let Some(world) = self.simulation.world_mut() else { return };
+        if self.control.ready_placement(world).is_some() || world.palace.targeting.is_some() {
+            return;
+        }
+        let previous = self.control.selection;
+        if let Err(error) = self.mouse.group.recall(&self.assets, world, &mut self.control) {
+            eprintln!("OpenBurseg selection recall: {error}");
+        }
+        self.sprite_frames.observe_cursor_action(previous, self.control.selection);
     }
 
     /// Consume the next Modern gesture at a gameplay tick.

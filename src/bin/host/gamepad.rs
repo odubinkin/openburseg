@@ -3,13 +3,13 @@
 use std::cell::Cell;
 
 /// Directions and B/A share the game's layout. Bits 5 and 7 control zoom.
-/// Bits 8 and 9 hold Y and Start. Bits 10 through 13 carry the right stick. Bits 14 and 15 are LB and RB.
+/// Bits 8 and 9 hold Y and Start. Bits 10 through 13 carry the right stick. Bits 14 and 15 are LB and RB. Bit 16 holds X.
 #[derive(Clone, Copy, Default)]
 struct Sample {
     /// Current physical buttons.
-    held: u16,
+    held: u32,
     /// Rising edges for menus and actions between simulation ticks.
-    pressed: u16,
+    pressed: u32,
     /// Signed change in percentage points this frame.
     zoom_delta: f64,
     /// Unfinished portion of the minimum four-point tap.
@@ -28,9 +28,9 @@ pub(super) fn poll() {
 /// Keep one rising edge for each new button.
 /// - `held` Current physical button mask.
 /// - `elapsed` Seconds since the last frame.
-fn update(held: u16, elapsed: f32) {
+fn update(held: u32, elapsed: f32) {
     let last = FRAME.get();
-    let direction = |mask: u16| f64::from(mask & 128 != 0) - f64::from(mask & 32 != 0);
+    let direction = |mask: u32| f64::from(mask & 128 != 0) - f64::from(mask & 32 != 0);
     let zoom = direction(held);
     // A tap covers four percentage points in 80 ms. Continuing to hold
     // maintains that speed, without a delay or a second discrete step.
@@ -67,7 +67,7 @@ pub(super) fn pan() -> u8 {
 
 /// Returns the direction of a new shoulder press, ignoring simultaneous edges.
 pub(super) fn cycle_forward() -> Option<bool> {
-    match FRAME.get().pressed >> 14 {
+    match (FRAME.get().pressed >> 14) & 3 {
         1 => Some(false),
         2 => Some(true),
         _ => None,
@@ -77,6 +77,11 @@ pub(super) fn cycle_forward() -> Option<bool> {
 /// Returns whether Y was pressed on this frame.
 pub(super) fn return_to_base() -> bool {
     FRAME.get().pressed & 0x100 != 0
+}
+
+/// Returns whether X was pressed on this frame.
+pub(super) fn recall_selection() -> bool {
+    FRAME.get().pressed & (1 << 16) != 0
 }
 
 /// Returns the fractional change in zoom for this frame in percentage points.
@@ -131,7 +136,7 @@ fn dualshock_zoom(pad: &gilrs::Gamepad<'_>) -> u16 {
     not(test),
     any(target_os = "macos", target_os = "linux", target_os = "windows")
 ))]
-fn read() -> u16 {
+fn read() -> u32 {
     use gilrs::{Axis, Button, Gilrs};
     use std::cell::RefCell;
     thread_local! {
@@ -145,11 +150,12 @@ fn read() -> u16 {
         input.gamepads().fold(0, |mask, (_, pad)| {
             let directions = stick(pad.value(Axis::LeftStickX), pad.value(Axis::LeftStickY));
             let pan = stick(pad.value(Axis::RightStickX), pad.value(Axis::RightStickY));
-            let mask = mask | (u16::from(pan) << 10)
-                | (u16::from(pad.is_pressed(Button::LeftTrigger)) << 14)
-                | (u16::from(pad.is_pressed(Button::RightTrigger)) << 15);
+            let mask = mask | (u32::from(pan) << 10)
+                | (u32::from(pad.is_pressed(Button::LeftTrigger)) << 14)
+                | (u32::from(pad.is_pressed(Button::RightTrigger)) << 15)
+                | (u32::from(pad.is_pressed(Button::West)) << 16);
             #[cfg(target_os = "macos")]
-            let mask = mask | dualshock_zoom(&pad);
+            let mask = mask | u32::from(dualshock_zoom(&pad));
             let keys = [
                 Button::DPadUp,
                 Button::DPadDown,
@@ -164,12 +170,12 @@ fn read() -> u16 {
             ];
             keys.into_iter()
                 .enumerate()
-                .fold(mask | u16::from(directions), |bits, (i, key)| {
+                .fold(mask | u32::from(directions), |bits, (i, key)| {
                     let analog = matches!(key, Button::LeftTrigger2 | Button::RightTrigger2)
                         && pad
                             .button_data(key)
                             .is_some_and(|data| data.value() >= 0.35);
-                    bits | (u16::from(analog || pad.is_pressed(key)) << i)
+                    bits | (u32::from(analog || pad.is_pressed(key)) << i)
                 })
         })
     })
@@ -177,13 +183,13 @@ fn read() -> u16 {
 
 /// Returns the standard gamepad mask supplied by the browser plugin.
 #[cfg(all(not(test), target_arch = "wasm32"))]
-fn read() -> u16 {
+fn read() -> u32 {
     extern "C" {
         /// Returns the current browser controller mask.
         fn openburseg_gamepad() -> u32;
     }
     // SAFETY: The bundled plugin takes no pointers and returns an integer mask.
-    unsafe { openburseg_gamepad() as u16 }
+    unsafe { openburseg_gamepad() }
 }
 
 /// Returns simulated input in host tests and neutral input on other targets.
@@ -196,7 +202,7 @@ fn read() -> u16 {
         target_arch = "wasm32"
     ))
 ))]
-fn read() -> u16 {
+fn read() -> u32 {
     #[cfg(test)]
     return crate::graphics::gamepad();
     #[cfg(not(test))]
@@ -214,11 +220,11 @@ mod tests {
         assert_eq!(stick(-0.8, -0.7), 6);
         let pan = [KeyCode::Up, KeyCode::Down, KeyCode::Left, KeyCode::Right];
         for mask in [stick(0.8, 0.8), 1, 2, 4, 8] {
-            update(u16::from(mask), 0.02);
+            update(u32::from(mask), 0.02);
             assert_eq!(super::super::cursor_directions(), mask);
             assert_eq!(gameplay_directions(pan), 0);
             assert_eq!(modal_buttons(true, false), mask);
-            update(u16::from(mask), 0.02);
+            update(u32::from(mask), 0.02);
             assert_eq!(modal_buttons(true, false), 0);
             assert_eq!(modal_buttons(false, false), mask);
             poll();
@@ -229,14 +235,14 @@ mod tests {
     #[test]
     fn actions_work_outside_window_and_triggers_never_press_start() {
         for (trigger, action, step) in [(128, 64, 1), (32, 16, -1), (160, 0, 0)] {
-            update(u16::from(trigger | action), 0.02);
+            update(u32::from(trigger | action), 0.02);
             assert!((zoom() - f64::from(step)).abs() < 1e-6);
             assert_eq!(modal_buttons(true, false), action & 64);
             let options = Some(openburseg::pause::Screen::Options);
             let menu = super::super::menu_buttons(true, false, options);
             assert_eq!(menu, if action == 16 { 128 } else { action });
             assert_eq!(gameplay_actions(true), action);
-            update(u16::from(trigger | action), 0.02);
+            update(u32::from(trigger | action), 0.02);
             assert!((zoom() - f64::from(step)).abs() < 1e-6);
             assert_eq!(gameplay_actions(true), 0);
             assert_eq!(gameplay_actions(false), action);
@@ -252,7 +258,7 @@ mod tests {
         let mut display = Graphics::default();
         let mut wheel = WheelInput::default();
         move |mask, dt| {
-            update(mask, dt);
+            update(u32::from(mask), dt);
             let view = projection(
                 &mut display,
                 &mut wheel,

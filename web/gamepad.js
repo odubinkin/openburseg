@@ -23,6 +23,7 @@
             if (rx > 0.4) mask |= 8 << 10;
             if (pad.buttons[4]?.pressed) mask |= 1 << 14;
             if (pad.buttons[5]?.pressed) mask |= 1 << 15;
+            if (pad.buttons[2]?.pressed) mask |= 1 << 16;
             // Up, down, left, right, B, LT, A, RT, Y, Start.
             [12, 13, 14, 15, 1, 6, 0, 7, 3, 9].forEach((index, bit) => {
                 const button = pad.buttons[index];
