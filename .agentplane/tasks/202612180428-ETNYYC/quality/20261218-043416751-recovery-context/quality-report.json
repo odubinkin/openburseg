@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612180428-ETNYYC",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-18T04:34:16.751Z",
+  "verdict": "pass",
+  "summary": "Selection recall, input bindings, both guides, and version 0.3.3 satisfy the approved feature scope.",
+  "evaluated_sha": "7186adf8bc8ca9a34fc7b023487765d7ccb049e3",
+  "blueprint_digest": "92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628",
+  "findings": [
+    "Reviewed 7186adf and the passing library, host, integration and browser tests. The full Cargo invocation is blocked by an unchanged render_audit example API mismatch documented in task Findings."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612180428-ETNYYC/README.md",
+    "cargo test --offline --locked --workspace --all-features --lib --bins --tests (818 passed)",
+    "node --test web/gamepad.test.cjs (3 passed)",
+    "ap doctor and node .agentplane/policy/check-routing.mjs (passed)"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "The full workspace invocation still includes an example that does not compile on the baseline."
+  ]
+}

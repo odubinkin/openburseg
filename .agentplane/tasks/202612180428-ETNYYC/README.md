@@ -4,7 +4,7 @@ title: "Recall the last unit selection and bump game version"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -18,10 +18,28 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-18T04:33:47.616Z"
+  updated_at: "2026-12-18T04:34:21.152Z"
   updated_by: "CODER"
-  note: "Verified the recall behavior in both mouse modes, web X mapping, guides, and version 0.3.3. The unrelated render_audit example build failure is recorded in Findings."
+  note: "Added X and R selection recall, updated both control guides, and set version 0.3.3."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-18T04:34:16.751Z"
+  updated_by: "EVALUATOR"
+  note: "Selection recall, input bindings, both guides, and version 0.3.3 satisfy the approved feature scope."
+  evaluated_sha: "7186adf8bc8ca9a34fc7b023487765d7ccb049e3"
+  blueprint_digest: "92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628"
+  evidence_refs:
+    - ".agentplane/tasks/202612180428-ETNYYC/README.md"
+    - ".agentplane/tasks/202612180428-ETNYYC/quality/20261218-043416751-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612180428-ETNYYC/quality/20261218-043416751-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612180428-ETNYYC/quality/20261218-043416751-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612180428-ETNYYC/blueprint/resolved-snapshot.json"
+    - "cargo test --offline --locked --workspace --all-features --lib --bins --tests (818 passed)"
+    - "node --test web/gamepad.test.cjs (3 passed)"
+    - "ap doctor and node .agentplane/policy/check-routing.mjs (passed)"
+  findings:
+    - "Reviewed 7186adf and the passing library, host, integration and browser tests. The full Cargo invocation is blocked by an unchanged render_audit example API mismatch documented in task Findings."
 commit: null
 comments:
   -
@@ -41,8 +59,14 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified the recall behavior in both mouse modes, web X mapping, guides, and version 0.3.3. The unrelated render_audit example build failure is recorded in Findings."
+  -
+    type: "verify"
+    at: "2026-12-18T04:34:21.152Z"
+    author: "CODER"
+    state: "ok"
+    note: "Added X and R selection recall, updated both control guides, and set version 0.3.3."
 doc_version: 3
-doc_updated_at: "2026-12-18T04:33:47.667Z"
+doc_updated_at: "2026-12-18T04:34:21.208Z"
 doc_updated_by: "CODER"
 description: "Bind recall to gamepad X and keyboard R, restore surviving members of the last unit selection, update both in-game control guides, and set the game version to 0.3.3."
 sections:
@@ -111,6 +135,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-18T04:34:21.152Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Added X and R selection recall, updated both control guides, and set version 0.3.3.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T04:33:47.667Z, excerpt_hash=sha256:1fe98cdfd7eaf4df7345cea63c08e94a7533a4be3156d442160055a08cae1334
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612180428-ETNYYC/blueprint/resolved-snapshot.json
+    - old_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+    - current_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612180428-ETNYYC
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612180428-ETNYYC --result verified-202612180428-ETNYYC --commit 7186adf8bc8ca9a34fc7b023487765d7ccb049e3
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -199,6 +253,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-18T04:34:21.152Z — VERIFY — ok
+
+By: CODER
+
+Note: Added X and R selection recall, updated both control guides, and set version 0.3.3.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-18T04:33:47.667Z, excerpt_hash=sha256:1fe98cdfd7eaf4df7345cea63c08e94a7533a4be3156d442160055a08cae1334
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612180428-ETNYYC/blueprint/resolved-snapshot.json
+- old_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+- current_digest: 92f2df95cb85910ff5369b7e467e490c5e035249b88593022b0175ef70335628
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612180428-ETNYYC
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612180428-ETNYYC --result verified-202612180428-ETNYYC --commit 7186adf8bc8ca9a34fc7b023487765d7ccb049e3
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
