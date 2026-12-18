@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612181550-63ERNF",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-18T15:55:29.311Z",
+  "verdict": "pass",
+  "summary": "Menu timeout and immediate gamepad dismissal validated.",
+  "evaluated_sha": "f86604c0da29b39a6702aaf1525a4bb6ce0cfb5c",
+  "blueprint_digest": "f4fea7b4d4e0d91580e00d37ebd690a713f3fdd1830d98c53b0297b13e01411d",
+  "findings": [
+    "Session deadline survives screen transitions and duplicate polls. Gameplay arrow rendering stays independent."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612181550-63ERNF/README.md",
+    "target/coverage/public/summary.txt",
+    "target/63ERNF-host.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Local macOS tests with simulated gamepad input. No hosted Linux run."
+  ]
+}
