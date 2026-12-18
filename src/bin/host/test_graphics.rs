@@ -44,6 +44,7 @@ pub(super) struct Draw {
 
 #[derive(Default)]
 struct State {
+    time: f64,
     frame: Frame,
     previous: Frame,
     draw: Option<Draw>,
@@ -154,11 +155,16 @@ pub(super) async fn next_frame() {
         if std::mem::replace(&mut yielded, true) {
             Poll::Ready(())
         } else {
+            STATE.with_borrow_mut(|state| state.time += f64::from(state.frame.elapsed));
             cx.waker().wake_by_ref();
             Poll::Pending
         }
     })
     .await;
+}
+
+pub(super) fn get_time() -> f64 {
+    STATE.with_borrow(|state| state.time)
 }
 
 pub(super) fn get_frame_time() -> f32 {

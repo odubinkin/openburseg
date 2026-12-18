@@ -89,7 +89,6 @@ impl Host {
                     match openburseg::startup::route_destination(&self.assets, &mut self.simulation, destination) {
                         Ok((chooser, flow)) => {
                             self.menu_pointer = MenuPointer::default();
-                            MenuPointer::hide();
                             self.house_chooser = chooser;
                             self.briefing_flow = flow;
                         }

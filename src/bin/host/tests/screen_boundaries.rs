@@ -3,6 +3,31 @@
 use super::*;
 
 #[test]
+fn menu_arrow_expires_three_seconds_after_motion_even_with_two_polls_per_frame() {
+    let show = |mouse, elapsed, gamepad| {
+        let input = graphics::Frame { mouse, elapsed, gamepad, ..Default::default() };
+        let mut frame = pin!(async {
+            FrameView::sample();
+            FrameView::sample().finish_frame(false).await;
+        });
+        assert!(graphics::step(frame.as_mut(), input).0.is_pending());
+        graphics::white_pointer_tip()
+    };
+    let first = (120., 100.);
+    let second = (121., 100.);
+    assert_eq!(show(first, 1., 0), None);
+    assert_eq!(show(first, 1., 0), None);
+    assert_eq!(show(second, 2., 0), Some(second));
+    assert_eq!(show(first, 2.75, 0), Some(first));
+    assert_eq!(show(first, 0.25, 0), Some(first));
+    assert_eq!(show(first, 0., 0), None);
+    assert_eq!(show(second, 0., 0), Some(second));
+    assert_eq!(show(second, 0., 1 << 16), None);
+    assert_eq!(show(second, 0., 0), None);
+    assert_eq!(show(first, 0., 0), Some(first));
+}
+
+#[test]
 fn host_routes_menu_hover_without_overriding_keyboard_when_the_pointer_stops() {
     use openburseg::pause::{Confirmation, Screen};
 
@@ -11,12 +36,11 @@ fn host_routes_menu_hover_without_overriding_keyboard_when_the_pointer_stops() {
     host.pause_menu = Some(menu);
     let frame = graphics::Frame { window: (400.0, 224.0), ..Default::default() };
     let restart = graphics::Frame { mouse: (120.0, 100.0), ..frame };
+    // The first menu frame keeps the physical mouse position from mission entry.
+    observe(&mut host, graphics::Frame { elapsed: 0., mouse: (917., 29.), ..Default::default() });
+    assert_eq!(graphics::white_pointer_tip(), None);
     observe(&mut host, graphics::Frame { elapsed: 0.0, ..restart });
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 1);
-    observe(&mut host, restart);
-    assert_eq!(host.pause_menu.as_ref().unwrap().option, 1);
-    assert_eq!(graphics::white_pointer_tip(), None);
-    let restart = graphics::Frame { mouse: (121., 100.), ..restart };
     observe(&mut host, restart);
     assert_eq!(graphics::white_pointer_tip(), Some(restart.mouse));
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 4);
@@ -33,9 +57,9 @@ fn host_routes_menu_hover_without_overriding_keyboard_when_the_pointer_stops() {
     assert_eq!(graphics::white_pointer_tip(), Some(restart.mouse));
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 4);
     observe(&mut host, graphics::Frame { keys: &[KeyCode::Enter], ..restart });
-    observe(&mut host, frame);
+    observe(&mut host, restart);
     assert_eq!(host.pause_menu.as_ref().unwrap().screen, Screen::Confirmation(Confirmation::Restart));
-    assert_eq!(graphics::white_pointer_tip(), None);
+    assert_eq!(graphics::white_pointer_tip(), Some(restart.mouse));
     let decline = graphics::Frame { mouse: (230.0, 135.0), ..frame };
     observe(&mut host, decline);
     assert_eq!(host.pause_menu.as_ref().unwrap().confirmation_x, 180);

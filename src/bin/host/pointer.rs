@@ -14,10 +14,10 @@ use openburseg::{
 /// Shared by the startup loop and mission screens, which may poll twice per frame.
 #[derive(Default)]
 struct MenuArrow {
-    /// Last window sample, uninitialized until the first poll of a screen.
+    /// Last window sample, uninitialized until the first poll of the session.
     position: Option<Option<Vec2>>,
-    /// Whether mouse motion has enabled the arrow since the last controller press.
-    visible: bool,
+    /// Time in seconds when the arrow expires. Zero hides it until the next movement.
+    visible_until: f64,
 }
 
 thread_local! {
@@ -34,33 +34,23 @@ pub(crate) struct MenuPointer {
 }
 
 impl MenuPointer {
-    /// Start each new screen with keyboard and controller focus.
-    pub(crate) fn hide() {
-        ARROW.with_borrow_mut(|arrow| *arrow = MenuArrow::default());
-    }
-
-    /// Keep the transition frame as the baseline for the next dialog.
-    /// - `view` Last sampled view of the outgoing dialog.
-    pub(crate) fn enter(&mut self, view: FrameView) {
-        self.pending = None;
-        self.position = Some(view.window_mouse);
-        Self::hide();
-        Self::sample(view.window_mouse);
-    }
-
     /// Track physical motion independently of menu ticks and layout changes.
     /// - `position` Current pointer inside the window, if present.
     pub(super) fn sample(position: Option<Vec2>) {
         ARROW.with_borrow_mut(|arrow| {
             let moved = arrow.position.replace(position).is_some_and(|old| old != position);
-            arrow.visible = position.is_some() && !super::gamepad::any_pressed()
-                && (arrow.visible || moved);
+            if super::gamepad::any_pressed() {
+                arrow.visible_until = 0.;
+            } else if moved && position.is_some() {
+                // Startup may poll input twice in a single display frame.
+                arrow.visible_until = get_time() + 3.;
+            }
         });
     }
 
     /// Returns whether the menu should show a mouse pointer.
     fn visible() -> bool {
-        ARROW.with_borrow(|arrow| arrow.visible)
+        ARROW.with_borrow(|arrow| get_time() < arrow.visible_until)
     }
 
     /// Queue pointer movement or a primary press at the current menu position.

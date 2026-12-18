@@ -940,7 +940,6 @@ impl Host {
             }
             let arrow = self.draw_mouse_selection(view)
                 .or_else(|| view.window_mouse.filter(|_| !game_cursor && self.mouse.active));
-            MenuPointer::hide();
             view.finish_with_arrow(arrow).await;
             return FrameFlow::Next;
         };

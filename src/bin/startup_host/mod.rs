@@ -102,7 +102,6 @@ async fn boot(
 ) -> Result<TitleOpening> {
     audio.reset();
     let mut logo = BootLogo::new(&assets.screens);
-    MenuPointer::hide();
     let mut clock = FrameClock::default();
     let mut edges = 0;
     loop {
@@ -144,7 +143,6 @@ async fn title(
     previous_buttons: u8,
     settings: &mut Settings,
 ) -> Result<(Choice, [u16; 64], Raster)> {
-    MenuPointer::hide();
     let mut clock = FrameClock::default();
     let mut edges = 0;
     'opening: loop {
@@ -229,7 +227,6 @@ async fn tutorial(
     // the title exit, before its first fade and any script sound.
     audio.reset();
     let mut player = Player::with_preferences(&assets.tutorial, simulation.sound_preferences(), palette)?;
-    MenuPointer::hide();
     let mut clock = FrameClock::default();
     let mut edges = 0;
     loop {
@@ -284,7 +281,6 @@ async fn options(
     palette: Palette,
     settings: &mut Settings,
 ) -> Result<OptionsResult> {
-    MenuPointer::hide();
     let mut clock = FrameClock::default();
     let mut edges = 0;
     let mut fade = RasterFade::with_delay(outgoing, palette, FadeDirection::Black, 1);
@@ -356,13 +352,9 @@ async fn options(
         while clock.take_tick() {
             menu.fullscreen = settings.window_mode();
             let before = Preferences::capture(&menu, simulation);
-            let previous_page = menu.pointer_page();
             let outcome = menu.step_with_pointer(
                 assets, simulation, held | std::mem::take(&mut edges), pointer.take(),
             )?;
-            if previous_page != menu.pointer_page() {
-                pointer.enter(view);
-            }
             settings.record(before, Preferences::capture(&menu, simulation));
             settings.request_window_mode(menu.fullscreen);
             for sound in simulation.take_sound_commands() {

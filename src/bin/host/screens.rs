@@ -117,9 +117,7 @@ impl Host {
             // Pause and campaign selection own display ticks, not mission ticks.
             self.clock.clear();
             self.pause_clock.add_frame(frame_time);
-            let briefing = self.briefing_flow.as_ref().map(|flow| std::mem::discriminant(&flow.phase));
             self.menu_pointer.observe(view);
-            let page = self.pause_menu.as_ref().map(PauseMenu::pointer_page);
             let screen = self.pause_menu.as_ref().map(|menu| menu.screen);
             let password = screen == Some(openburseg::pause::Screen::Password);
             let held = if screen.is_some() {
@@ -380,12 +378,6 @@ impl Host {
             }
             for command in self.simulation.take_sound_commands() {
                 self.audio.accept(command);
-            }
-            if briefing != self.briefing_flow.as_ref().map(|flow| std::mem::discriminant(&flow.phase))
-                || page != self.pause_menu.as_ref().map(PauseMenu::pointer_page)
-                || self.finale.is_some()
-            {
-                self.menu_pointer.enter(view);
             }
             if self.finale.is_some() {
                 self.finale_clock.clear();

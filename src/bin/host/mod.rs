@@ -369,7 +369,6 @@ async fn start(
             }
         }
     }
-    MenuPointer::hide();
     let mut host = Host {
         assets,
         simulation,
