@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "task_id": "202612180444-ZT80ZN",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-18T04:51:39.495Z",
+  "verdict": "pass",
+  "summary": "Desktop mode switching, INI persistence, and version 0.3.4 are verified for the game targets.",
+  "evaluated_sha": "81aba065e5e82a99a11c14ce2bb607f78f0a6e70",
+  "blueprint_digest": "98ae04e755c99715c730992cb47013a7adb5f46ff486edac167abade09b0eb87",
+  "findings": [
+    "The title and pause Graphics menus toggle the desktop window mode. Tests cover both INI values, startup defaults, and a simulated macOS fullscreen transition. The native game links and browser target checks.",
+    "The all-target test invocation still fails in baseline render_audit code, whose files are unchanged. The library and game test targets passed independently."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612180444-ZT80ZN/README.md",
+    "target/window-mode-bins-final.log",
+    "target/window-mode-all-final.log",
+    "target/window-mode-build-final.log",
+    "target/window-mode-web-final.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Native macOS title bar transitions were simulated in tests and were not exercised through a live GUI."
+  ]
+}
