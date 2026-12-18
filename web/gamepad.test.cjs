@@ -17,7 +17,7 @@ test("standard layout maps each button including bumpers", () => {
     const pad = { connected: true, mapping: "standard", buttons: [], axes: [0.3, -0.3] };
     const read = reader(() => [null, pad]);
     for (const [index, mask] of [[0,64], [1,16], [2,65536], [3,256], [6,32], [7,128], [12,1], [13,2],
-                                [14,4], [15,8], [4,16384], [5,32768]]) {
+                                [14,4], [15,8], [4,16384], [5,32768], [8,1 << 17], [10,1 << 18], [11,1 << 19], [16,1 << 20]]) {
         pad.buttons[index] = { pressed: true };
         assert.equal(read(), mask);
         pad.buttons[index].pressed = false;

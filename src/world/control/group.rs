@@ -6,7 +6,7 @@ use super::*;
 pub struct MouseGroup {
     /// Currently selected units that can receive group orders.
     active: Vec<UnitId>,
-    /// Last nonempty field selection, including units selected for inspection.
+    /// Last nonempty friendly field selection.
     previous: Vec<UnitId>,
 }
 
@@ -20,8 +20,12 @@ impl MouseGroup {
 
     /// Remember the field selection before another input or actor pass can clear it.
     /// - `control` Current primary focus used to distinguish a group from a single unit.
-    pub fn remember(&mut self, control: &Control) {
+    /// - `world` Current ownership and field status.
+    pub fn remember(&mut self, world: &World, control: &Control) {
         let Some(Selection::Unit(id)) = control.selection else { return };
+        if !Self::eligible(world, id) {
+            return;
+        }
         let selected = if self.active.first() == Some(&id) {
             self.active.as_slice()
         } else {
@@ -29,7 +33,7 @@ impl MouseGroup {
         };
         if self.previous != selected {
             self.previous.clear();
-            self.previous.extend_from_slice(selected);
+            self.previous.extend(selected.iter().copied().filter(|&id| Self::eligible(world, id)));
         }
     }
 
@@ -51,11 +55,7 @@ impl MouseGroup {
         self.active.extend(
             self.previous.iter().copied().filter(|&id| Self::eligible(world, id)),
         );
-        let focus = self.active.first().copied().or_else(|| match self.previous.as_slice() {
-            &[id] if Control::unit_selection_is_live(world, id)
-                && world.unit(id).is_some_and(|unit| unit.health > 0) => Some(id),
-            _ => None,
-        });
+        let focus = self.active.first().copied();
         let selection = focus.map(Selection::Unit);
         if selection != control.selection && world.control_mode() == ControlMode::CommandTarget {
             control.change_mode(assets, world, ControlMode::Normal)?;
@@ -305,7 +305,12 @@ mod tests {
         let mut group = MouseGroup::default();
         group.rectangle(&world, &mut control, (40 * 32, 36 * 32), (34 * 32, 35 * 32));
         assert_eq!(group.members(), &[a, b]);
-        group.remember(&control);
+        group.remember(&world, &control);
+        control.selection = Some(Selection::Unit(enemy));
+        group.remember(&world, &control);
+        group.recall(&assets, &mut world, &mut control).unwrap();
+        assert_eq!(group.members(), &[a, b]);
+        assert_eq!(control.selection, Some(Selection::Unit(a)));
         let focus = control.selection;
         for x in [37, 38] {
             world.map.at_mut(site(x)).ground = 5;
@@ -355,10 +360,14 @@ mod tests {
             world.unit(b).unwrap().attack_target,
             Some(Target::Unit(enemy))
         );
-        group.remember(&control);
+        group.remember(&world, &control);
         group.cancel(&mut world, &mut control);
         group.recall(&assets, &mut world, &mut control).unwrap();
         assert_eq!(control.selection, Some(Selection::Unit(other)));
         assert_eq!(group.members(), &[other]);
+        world.unit_mut(other).unwrap().owner = House::Harkonnen;
+        group.recall(&assets, &mut world, &mut control).unwrap();
+        assert_eq!(control.selection, None);
+        assert!(group.members().is_empty());
     }
 }

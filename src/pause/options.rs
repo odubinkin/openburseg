@@ -2,6 +2,12 @@
 use super::*;
 
 impl PauseMenu {
+    /// Returns the active dialog identity independently of its highlighted row.
+    pub fn pointer_page(&self) -> impl Copy + Eq {
+        (self.screen, self.sound_menu, self.controls_menu, self.guide,
+            self.graphics_menu, self.load_page)
+    }
+
     /// Default settings item, skipping Back.
     pub(super) const DEFAULT_OPTION: u8 = 1;
 

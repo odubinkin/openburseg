@@ -41,8 +41,10 @@ fn enter_directly(assets: GameAssets, mut simulation: MissionSimulation, audio: 
     };
     let mut host = host.unwrap();
     for _ in 0..12 {
-        observe(&mut host, graphics::Frame::default());
+        observe(&mut host, graphics::Frame { mouse: (917., 29.), ..Default::default() });
     }
+    assert_eq!(host.navigation.point(), (160, 112));
+    assert!(host.navigation.relative());
     assert!(host.mission_entry.is_none());
     assert!(host.simulation.tick() > 0);
     host
@@ -986,6 +988,7 @@ fn save_and_restore_a_running_battlefield() {
 fn pause_exit_stops_the_frame_loop() {
     let mut host = authored_mission();
     host.pause_menu = PauseMenu::open(&host.assets, &mut host.simulation, 0);
+    observe(&mut host, graphics::Frame::default());
     let mut task = pin!(host.step_frame());
     let input = graphics::Frame {
         keys: &[KeyCode::Enter],

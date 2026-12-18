@@ -175,7 +175,7 @@ fn white_arrow_takes_over_only_inside_the_visible_radar() {
     let game_cursor = host.extended_cursor(sample(inside), project);
     assert_eq!(game_cursor, None);
 
-    let mut frame = pin!(sample(inside).finish_frame(game_cursor.is_some()));
+    let mut frame = pin!(sample(inside).finish_with_arrow(sample(inside).window_mouse));
     assert!(graphics::step(frame.as_mut(), mouse_frame).0.is_pending());
     assert_eq!(graphics::white_pointer_tip(), Some(inside));
     // The mouse moved before the published cursor switched to absolute mode.
@@ -649,9 +649,16 @@ fn gamepad_drag_releases_a_group_and_b_aborts_the_next_rectangle() {
         let mut task = pin!(host.step_frame());
         assert!(graphics::step(task.as_mut(), held).0.is_pending());
         assert!(!graphics::outline().is_empty());
+        let tip = graphics::white_pointer_tip().unwrap();
+        assert_ne!(tip, idle.mouse);
         assert!(matches!(graphics::step(task.as_mut(), held).0, Poll::Ready(FrameFlow::Next)));
     }
+    let displayed = host.renderer.presented.as_ref().unwrap().sprites();
+    let (x, y) = displayed.relative_cursor.unwrap();
+    assert_eq!(graphics::white_pointer_tip(), Some(((x - displayed.camera.x) as f32, (y - displayed.camera.y) as f32)));
+    assert!(!crate::host::pointer::snapshot_cursor_visible(&host.assets, displayed));
     observe(&mut host, idle);
+    assert_eq!(graphics::white_pointer_tip(), None);
     let members = host.mouse.group.members().to_vec();
     assert!(members.len() >= 2);
     observe(&mut host, held);

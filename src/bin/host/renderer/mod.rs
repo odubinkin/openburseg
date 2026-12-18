@@ -312,13 +312,14 @@ impl super::Host {
     ) -> Result<bool> {
         // Classic draws its cursor into the picture. Apply the current gesture
         // even on render-only frames that reuse the same simulation snapshot.
-        let selecting = source == BattlefieldSource::Playing && self.mouse_rectangle(frame).is_some();
+        let playing = source == BattlefieldSource::Playing;
+        let selecting = playing && self.mouse_rectangle(frame).is_some();
+        let radar_pointer = |scene: &Scene| self.mouse.active
+            && frame.classic_radar_target(scene.sprites()).is_some();
         let classic_cursor = |scene: Scene| {
-            if selecting || (source == BattlefieldSource::Playing
-                && scene.sprites().relative_cursor.is_none()
-                && !scene.sprites().placement_mode
-                && frame.classic_radar_target(scene.sprites()).is_some())
-            {
+            let pad_box = playing && self.mouse.pad_rectangle(scene.sprites()).is_some();
+            let radar = playing && !scene.sprites().placement_mode && radar_pointer(&scene);
+            if selecting || pad_box || radar {
                 scene.without_cursor()
             } else {
                 scene
@@ -374,7 +375,7 @@ impl super::Host {
                     } else {
                         super::draw_live(&color, frame.left, frame.top, frame.scale);
                         self.renderer.classic_fit = Some(frame);
-                        frame.classic_radar_target(sprites).is_none()
+                        !radar_pointer(&scene)
                     };
                     self.last_palette = self.assets.battlefield.atlas.palette;
                     if source == BattlefieldSource::Playing {
@@ -412,7 +413,7 @@ impl super::Host {
         if source == BattlefieldSource::Playing {
             self.gameplay_texture = super::gameplay::GameplayTexture::Battlefield;
         }
-        let cursor = steps < 7 && frame.classic_radar_target(scene.sprites()).is_none()
+        let cursor = steps < 7 && !radar_pointer(&scene)
             && super::pointer::snapshot_cursor_visible(&self.assets, scene.sprites());
         self.renderer.presented = Some(scene);
         Ok(cursor)

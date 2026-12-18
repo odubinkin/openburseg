@@ -1,5 +1,5 @@
 //! Drive the host's wheel and presentation decisions with authored observations.
-use super::zoom::{complete_observation, projection, WheelInput};
+use super::zoom::{complete_observation, projection, WheelInput, ZoomDelta};
 use openburseg::{
     assets::GameAssets,
     mission::{House, Region},
@@ -125,7 +125,7 @@ impl Wheel {
             ..Default::default()
         };
         let mut input = WheelInput::default();
-        let prefs = projection(&mut graphics, &mut input, 0., WINDOW, DPI, region, None).unwrap();
+        let prefs = projection(&mut graphics, &mut input, ZoomDelta::Wheel(0.), WINDOW, DPI, region, None).unwrap();
         let coverage = coverage(prefs, graphics, region, lookahead);
         let mut frames = MissionFrames::default();
         frames.request_view(Some(coverage));
@@ -194,7 +194,7 @@ impl Wheel {
         let request = projection(
             &mut self.graphics,
             &mut self.input,
-            input,
+            ZoomDelta::Wheel(input),
             WINDOW,
             DPI,
             region,
@@ -236,6 +236,7 @@ impl Wheel {
             request,
             Some((&self.shown.0, Some(self.shown.1))),
             self.input.direction,
+            false, // The trial uses a fixed camera with no pending mouse anchor.
         )
         .unwrap();
         let view = view.unwrap();
@@ -297,7 +298,7 @@ fn coverage(
         projection(
             &mut graphics,
             &mut WheelInput::default(),
-            -1.,
+            ZoomDelta::Wheel(-1.),
             WINDOW,
             DPI,
             region,

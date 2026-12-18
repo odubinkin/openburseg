@@ -88,6 +88,8 @@ impl Host {
                 Ok(destination) => {
                     match openburseg::startup::route_destination(&self.assets, &mut self.simulation, destination) {
                         Ok((chooser, flow)) => {
+                            self.menu_pointer = MenuPointer::default();
+                            MenuPointer::hide();
                             self.house_chooser = chooser;
                             self.briefing_flow = flow;
                         }
@@ -111,7 +113,7 @@ impl Host {
             self.settings_opening = None;
             self.control = Control::for_mission(self.simulation.world());
             self.camera = Camera::new(self.simulation.world());
-            self.navigation = Navigation::new(self.camera.initial_cursor(self.simulation.world()));
+            self.navigation = Navigation::new(FIELD_CENTER);
             self.sprite_frames = live::MissionFrames::default();
             self.renderer.invalidate();
             self.gameplay_edges = 0;

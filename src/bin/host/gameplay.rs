@@ -71,7 +71,7 @@ impl Host {
         let published_panel_entry = if transition == PanelFrameState::Gameplay {
             let left_click = view.mouse_inside && is_mouse_button_pressed(primary);
             let right_click = view.mouse_inside && is_mouse_button_pressed(secondary);
-            if let Err(flow) = self.observe_gameplay_frame(view.mouse, left_click, right_click) {
+            if let Err(flow) = self.observe_gameplay_frame(view, left_click, right_click) {
                 return flow;
             }
             if let Some(id) = self.control.panel {
@@ -154,19 +154,23 @@ impl Host {
 
     /// Reconcile controls and remember opening and closing input boundaries.
     ///
-    /// - `mouse` The pointer position in the logical view.
+    /// - `view` The logical and physical pointer sample.
     /// - `left_click` Whether the primary pointer button was pressed inside the view.
     /// - `right_click` Whether the secondary pointer button was pressed inside the view.
     ///
     /// Returns an exit instruction when Escape stops a halted mission.
     fn observe_gameplay_frame(
         &mut self,
-        mouse: Option<(i32, i32)>,
+        view: FrameView,
         left_click: bool,
         right_click: bool,
     ) -> Result<(), FrameFlow> {
+        let mouse = view.mouse;
         if self.control.panel.is_none() {
-            self.navigation.mouse(mouse, left_click || right_click);
+            let clicked = left_click || right_click;
+            if self.mouse.observe_position(view.window_mouse, clicked) {
+                self.navigation.mouse(mouse, clicked);
+            }
         }
         self.control.reconcile(self.simulation.world());
         if is_key_pressed(KeyCode::Escape) && self.halted && self.control.panel.is_none() {
@@ -177,7 +181,7 @@ impl Host {
             self.panel_clock.clear();
             self.ordinary_edges = 0;
             self.ordinary_pointer = None;
-            self.ordinary_mouse = mouse;
+            self.ordinary_mouse = view.window_mouse;
         }
         if self.control.panel.is_none() && self.modal_projection.take().is_some() {
             self.sprite_frames.resume_after_panel();
@@ -265,10 +269,12 @@ impl Host {
             // The native absolute pointer is an explicit adapter, not a
             // manufactured controller direction. A stationary pointer
             // must not undo keyboard navigation.
-            if !modal.moving() && (mouse != self.ordinary_mouse || left_click) {
+            if gamepad::any_pressed() {
+                self.ordinary_pointer = None;
+            } else if !modal.moving() && (view.window_mouse != self.ordinary_mouse || left_click) {
                 self.ordinary_pointer = hit;
             }
-            self.ordinary_mouse = mouse;
+            self.ordinary_mouse = view.window_mouse;
             if right_click || gamepad::buttons(true) & 16 != 0 || is_key_pressed(KeyCode::Escape) {
                 modal.request_exit();
             }
@@ -632,7 +638,7 @@ impl Host {
         }
         // Dispatch the latched button before FIELD.
         if !self.halted {
-            self.mouse.group.remember(&self.control);
+            self.mouse.group.remember(self.simulation.world(), &self.control);
             let observed_input = observed_input.or_else(|| {
                 if !callback_free && std::mem::take(&mut self.camera_mouse.recall) {
                     self.recall_focus();
@@ -706,7 +712,7 @@ impl Host {
                     &self.navigation,
                 );
             }
-            self.mouse.group.remember(&self.control);
+            self.mouse.group.remember(self.simulation.world(), &self.control);
             // coverage-exclude-start: Each iteration starts with halted false, and any failure before input dispatch exits the loop or frame.
         }
         // coverage-exclude-end
@@ -932,8 +938,10 @@ impl Host {
                 self.panel_fade = Some(PanelFade { phase: PanelFadePhase::Revealing, fade });
                 self.fade_clock.clear();
             }
-            self.draw_mouse_selection(view);
-            view.finish_frame(game_cursor).await;
+            let arrow = self.draw_mouse_selection(view)
+                .or_else(|| view.window_mouse.filter(|_| !game_cursor && self.mouse.active));
+            MenuPointer::hide();
+            view.finish_with_arrow(arrow).await;
             return FrameFlow::Next;
         };
         let (raster, palette) = match frame {

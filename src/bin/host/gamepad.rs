@@ -52,6 +52,11 @@ fn update(held: u32, elapsed: f32) {
     });
 }
 
+/// Returns whether a new controller input occurred, including unbound buttons.
+pub(super) fn any_pressed() -> bool {
+    FRAME.get().pressed != 0
+}
+
 /// Returns directions and actions without exposing triggers as menu buttons.
 /// - `pressed` Select new presses instead of held buttons.
 pub(super) fn buttons(pressed: bool) -> u8 {
@@ -154,6 +159,9 @@ fn read() -> u32 {
                 | (u32::from(pad.is_pressed(Button::LeftTrigger)) << 14)
                 | (u32::from(pad.is_pressed(Button::RightTrigger)) << 15)
                 | (u32::from(pad.is_pressed(Button::West)) << 16);
+            let mask = [Button::Select, Button::LeftThumb, Button::RightThumb, Button::Mode,
+                        Button::C, Button::Z].into_iter().enumerate()
+                .fold(mask, |bits, (i, key)| bits | (u32::from(pad.is_pressed(key)) << (17 + i)));
             #[cfg(target_os = "macos")]
             let mask = mask | u32::from(dualshock_zoom(&pad));
             let keys = [

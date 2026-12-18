@@ -11,24 +11,70 @@ use openburseg::{
     },
 };
 
+/// Shared by the startup loop and mission screens, which may poll twice per frame.
+#[derive(Default)]
+struct MenuArrow {
+    /// Last window sample, uninitialized until the first poll of a screen.
+    position: Option<Option<Vec2>>,
+    /// Whether mouse motion has enabled the arrow since the last controller press.
+    visible: bool,
+}
+
+thread_local! {
+    static ARROW: std::cell::RefCell<MenuArrow> = Default::default();
+}
+
 /// Tracks movement independently from the repeat rate of menu display ticks.
 #[derive(Default)]
 pub(crate) struct MenuPointer {
-    /// The last reported position inside the game picture.
-    position: Option<(i32, i32)>,
+    /// Window coordinates before any scaling or letterboxing.
+    position: Option<Option<Vec2>>,
     /// The newest position to apply on a logical menu tick.
     pending: Option<(i32, i32)>,
 }
 
 impl MenuPointer {
+    /// Start each new screen with keyboard and controller focus.
+    pub(crate) fn hide() {
+        ARROW.with_borrow_mut(|arrow| *arrow = MenuArrow::default());
+    }
+
+    /// Keep the transition frame as the baseline for the next dialog.
+    /// - `view` Last sampled view of the outgoing dialog.
+    pub(crate) fn enter(&mut self, view: FrameView) {
+        self.pending = None;
+        self.position = Some(view.window_mouse);
+        Self::hide();
+        Self::sample(view.window_mouse);
+    }
+
+    /// Track physical motion independently of menu ticks and layout changes.
+    /// - `position` Current pointer inside the window, if present.
+    pub(super) fn sample(position: Option<Vec2>) {
+        ARROW.with_borrow_mut(|arrow| {
+            let moved = arrow.position.replace(position).is_some_and(|old| old != position);
+            arrow.visible = position.is_some() && !super::gamepad::any_pressed()
+                && (arrow.visible || moved);
+        });
+    }
+
+    /// Returns whether the menu should show a mouse pointer.
+    fn visible() -> bool {
+        ARROW.with_borrow(|arrow| arrow.visible)
+    }
+
     /// Queue pointer movement or a primary press at the current menu position.
     /// - `view` The frame projection, which may retain an out-of-bounds battlefield position.
     pub(crate) fn observe(&mut self, view: FrameView) {
         let point = view.mouse.filter(|_| view.mouse_inside);
-        if point != self.position || is_mouse_button_pressed(MouseButton::Left) {
+        let moved = self.position.replace(view.window_mouse).is_some_and(|old| old != view.window_mouse);
+        if is_mouse_button_pressed(MouseButton::Left) {
+            self.pending = point;
+        } else if !Self::visible() {
+            self.pending = None;
+        } else if moved {
             self.pending = point;
         }
-        self.position = point;
     }
 
     /// Take the latest position, leaving a stationary pointer idle.
@@ -78,7 +124,9 @@ impl Host {
         #[cfg(test)]
         let frame = self.sprite_frames.published();
         let frame = frame?;
-        if self.mouse_rectangle(view).is_some() || view.radar_target(project, frame).is_some() {
+        if self.mouse_rectangle(view).is_some() || self.mouse.pad_rectangle(frame).is_some()
+            || (self.mouse.active && view.radar_target(project, frame).is_some())
+        {
             return None;
         }
         if let Some((x, y)) = frame.relative_cursor {
@@ -174,8 +222,15 @@ impl FrameView {
     /// Present the pointer over the completed frame and wait for the next frame.
     /// - `game_cursor` Whether the picture already contains a battlefield cursor.
     pub(crate) async fn finish_frame(self, game_cursor: bool) {
+        let arrow = self.window_mouse.filter(|_| !game_cursor && MenuPointer::visible());
+        self.finish_with_arrow(arrow).await;
+    }
+
+    /// Draw the chosen hotspot, which can belong to either input device.
+    /// - `arrow` Window position of the arrow tip, or none to hide it.
+    pub(super) async fn finish_with_arrow(self, arrow: Option<Vec2>) {
         show_mouse(self.window_mouse.is_none());
-        if let Some(point) = self.window_mouse.filter(|_| !game_cursor) {
+        if let Some(point) = arrow {
             draw_arrow(point);
         }
         next_frame().await;
@@ -185,7 +240,7 @@ impl FrameView {
 /// Draw a white desktop-style arrow with a black outline at a window position.
 /// - `point` The arrow tip and mouse hotspot in window coordinates.
 fn draw_arrow(point: Vec2) {
-    let at = |x, y| point + vec2(x, y);
+    let at = |x, y| point + vec2(x, y) * 1.5;
     // The outline and fill each join a head and a stem.
     draw_triangle(point, at(0.0, 18.0), at(7.0, 11.0), BLACK);
     draw_triangle(point, at(7.0, 11.0), at(15.0, 11.0), BLACK);

@@ -256,7 +256,7 @@ impl Host {
             self.camera_mouse = Default::default();
             self.ordinary_edges = 0;
             self.ordinary_pointer = None;
-            self.ordinary_mouse = view.mouse;
+            self.ordinary_mouse = view.window_mouse;
             self.navigation.reset_buttons(gameplay_actions(false));
             if switch_ready && self.control.panel.is_none() {
                 self.restore_battlefield(MenuReturn::Production);

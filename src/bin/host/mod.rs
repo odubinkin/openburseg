@@ -47,6 +47,8 @@ use gameplay::GameplayTexture;
 mod macos_pointer;
 mod panel_transition;
 mod pointer;
+/// Logical center of the visible battlefield at mission entry.
+const FIELD_CENTER: (i32, i32) = (WIDTH as i32 / 2, HEIGHT as i32 / 2);
 pub(super) use pointer::MenuPointer;
 mod results;
 mod screens;
@@ -100,7 +102,7 @@ struct Host {
     /// Retained modal sprite projection for the current producer.
     modal_projection: Option<live::ModalProjection>,
     /// Most recent pointer position observed by the structure panel.
-    ordinary_mouse: Option<(i32, i32)>,
+    ordinary_mouse: Option<Vec2>,
     /// Product slot selected by a pending pointer action.
     ordinary_pointer: Option<usize>,
     /// Queued action bits for the open structure panel.
@@ -187,7 +189,9 @@ impl FrameView {
         let (mx, my) = macos_pointer::position(height);
         #[cfg(not(all(target_os = "macos", not(test))))]
         let (mx, my) = mouse_position();
-        Self::from_window(width, height, mx, my)
+        let view = Self::from_window(width, height, mx, my);
+        MenuPointer::sample(view.window_mouse);
+        view
     }
 
     /// Fit the logical viewport and map a host pointer into it.
@@ -268,7 +272,7 @@ async fn start(
     }
     let control = Control::for_mission(simulation.world());
     let camera = Camera::new(simulation.world());
-    let navigation = Navigation::new(camera.initial_cursor(simulation.world()));
+    let navigation = Navigation::new(FIELD_CENTER);
     let mut sprite_frames = live::MissionFrames::default();
     let gameplay_edges = 0u8;
     let pending_mouse = None;
@@ -365,6 +369,7 @@ async fn start(
             }
         }
     }
+    MenuPointer::hide();
     let mut host = Host {
         assets,
         simulation,

@@ -24,6 +24,10 @@
             if (pad.buttons[4]?.pressed) mask |= 1 << 14;
             if (pad.buttons[5]?.pressed) mask |= 1 << 15;
             if (pad.buttons[2]?.pressed) mask |= 1 << 16;
+            // Unbound buttons also dismiss the menu pointer.
+            [8, 10, 11, 16, 17].forEach((index, bit) => {
+                if (pad.buttons[index]?.pressed) mask |= 1 << (17 + bit);
+            });
             // Up, down, left, right, B, LT, A, RT, Y, Start.
             [12, 13, 14, 15, 1, 6, 0, 7, 3, 9].forEach((index, bit) => {
                 const button = pad.buttons[index];

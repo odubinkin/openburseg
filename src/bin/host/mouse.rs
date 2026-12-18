@@ -70,6 +70,10 @@ impl PadPress {
 /// Host-side mouse input for Modern battlefield controls.
 #[derive(Default)]
 pub(super) struct BattleMouse {
+    /// Initial window sample establishes a baseline without moving the game cursor.
+    position: Option<Option<Vec2>>,
+    /// The radar uses the physical pointer even before the next sprite publication.
+    pub(super) active: bool,
     /// Press origin in battlefield pixels and window coordinates.
     drag: Option<MousePress>,
     /// Gamepad press position in battlefield pixels, independent of the OS pointer.
@@ -81,6 +85,30 @@ pub(super) struct BattleMouse {
 }
 
 impl BattleMouse {
+    /// Track mouse ownership separately from logical coordinates masked by the HUD.
+    /// - `position` Physical pointer within the window, if present.
+    /// - `click` Whether a mouse action was pressed on the field.
+    /// Returns whether navigation should consume the absolute sample.
+    pub(super) fn observe_position(&mut self, position: Option<Vec2>, click: bool) -> bool {
+        let previous = self.position.replace(position);
+        let moved = position.is_some() && previous.is_some_and(|last| last != position);
+        if moved || click {
+            self.active = true;
+        } else if cursor_directions() != 0 {
+            self.active = false;
+        }
+        moved || click
+    }
+
+    /// Use the displayed game cursor for both the box and its arrow.
+    /// - `frame` Battlefield snapshot being drawn.
+    /// Returns the anchor and moving corner in world pixels for a visible drag.
+    pub(super) fn pad_rectangle(&self, frame: &live::SpriteFrameSnapshot) -> Option<(Point, Point)> {
+        let press = self.pad_press?;
+        let end = frame.relative_cursor?;
+        Some((press.rectangle(end)?, end))
+    }
+
     /// Returns whether a primary press already belongs to the battlefield.
     pub(super) fn selecting(&self) -> bool {
         self.drag.is_some()
@@ -474,16 +502,15 @@ impl Host {
         (self.modern_field() && press.rectangle(end)).then_some((press.start, end))
     }
 
-    /// Paint the selection box for an active gesture.
+    /// Paint the selection box.
+    /// Returns the arrow tip in window coordinates for a visible box.
     ///
     /// - `view` Current pointer and Classic picture mapping.
-    pub(super) fn draw_mouse_selection(&self, view: FrameView) {
+    pub(super) fn draw_mouse_selection(&self, view: FrameView) -> Option<Vec2> {
         if !self.modern_field() {
-            return;
+            return None;
         }
-        let Some(scene) = self.renderer.presented.as_ref() else {
-            return;
-        };
+        let scene = self.renderer.presented.as_ref()?;
         let camera = scene.sprites().camera;
         let project = |point: Point| -> Pair {
             if let Some(v) = self.renderer.view {
@@ -494,14 +521,12 @@ impl Host {
                 (x.into(), y.into())
             }
         };
-        let (anchor, end) = if let Some(press) = self.mouse.pad_press {
-            let end = self.gamepad_point(view, camera);
-            let Some(start) = press.rectangle(end) else { return };
+        let (anchor, end) = if let Some((start, end)) = self.mouse.pad_rectangle(scene.sprites()) {
             (project(start), project(end))
         } else if let Some((start, p)) = self.mouse_rectangle(view) {
             (project(start), (p.x.into(), p.y.into()))
         } else {
-            return;
+            return None;
         };
         let (ui, dpi) = if let Some(v) = self.renderer.view {
             (v.ui, v.dpi)
@@ -523,5 +548,6 @@ impl Host {
                 Color::from_rgba(ink, ink, ink, 255),
             );
         }
+        Some(vec2(end.0 as f32, end.1 as f32))
     }
 }

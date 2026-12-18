@@ -14,7 +14,14 @@ fn host_routes_menu_hover_without_overriding_keyboard_when_the_pointer_stops() {
     observe(&mut host, graphics::Frame { elapsed: 0.0, ..restart });
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 1);
     observe(&mut host, restart);
+    assert_eq!(host.pause_menu.as_ref().unwrap().option, 1);
+    assert_eq!(graphics::white_pointer_tip(), None);
+    let restart = graphics::Frame { mouse: (121., 100.), ..restart };
+    observe(&mut host, restart);
+    assert_eq!(graphics::white_pointer_tip(), Some(restart.mouse));
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 4);
+    observe(&mut host, graphics::Frame { gamepad: 1 << 16, ..restart });
+    assert_eq!(graphics::white_pointer_tip(), None);
     observe(&mut host, graphics::Frame { keys: &[KeyCode::Down], ..restart });
     for _ in 0..8 {
         observe(&mut host, restart);
@@ -23,10 +30,12 @@ fn host_routes_menu_hover_without_overriding_keyboard_when_the_pointer_stops() {
     observe(&mut host, graphics::Frame { mouse: (20.0, 100.0), ..frame });
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 5);
     observe(&mut host, restart);
+    assert_eq!(graphics::white_pointer_tip(), Some(restart.mouse));
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 4);
     observe(&mut host, graphics::Frame { keys: &[KeyCode::Enter], ..restart });
     observe(&mut host, frame);
     assert_eq!(host.pause_menu.as_ref().unwrap().screen, Screen::Confirmation(Confirmation::Restart));
+    assert_eq!(graphics::white_pointer_tip(), None);
     let decline = graphics::Frame { mouse: (230.0, 135.0), ..frame };
     observe(&mut host, decline);
     assert_eq!(host.pause_menu.as_ref().unwrap().confirmation_x, 180);
@@ -41,6 +50,8 @@ fn host_hover_moves_directly_between_houses_before_confirming() {
     host.house_chooser = Some(HouseChooser::new(0));
     let frame = graphics::Frame { window: (320.0, 224.0), ..Default::default() };
     observe(&mut host, graphics::Frame { mouse: (245.0, 104.0), ..frame });
+    assert_eq!(host.house_chooser.as_ref().unwrap().x, HouseChooser::FIRST_X);
+    observe(&mut host, graphics::Frame { mouse: (246.0, 104.0), ..frame });
     assert_eq!(host.house_chooser.as_ref().unwrap().x, 208);
     assert!(host.briefing_flow.is_none());
     let ordos = graphics::Frame { mouse: (160.0, 104.0), ..frame };
