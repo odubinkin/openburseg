@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612210521-6A4F2K",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-21T05:23:17.059Z",
+  "verdict": "pass",
+  "summary": "Windows-only runtime changes preserve 48 kHz stereo and queue ownership.",
+  "evaluated_sha": "b60174392f04737af1f77246b8f785cb36ffeac7",
+  "blueprint_digest": "6403aae5b0089f27690d6c031ea9a6dbb6648a3f83d652a0b121b5d3703a8bd7",
+  "findings": [
+    "Playback starts once after six writes. The simulated device retains two blocks after a 40 ms delay and refills without overwriting live buffers."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612210521-6A4F2K/README.md",
+    "src/bin/audio_output/desktop/waveout_test.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Windows hardware playback and latency require native confirmation."
+  ]
+}
