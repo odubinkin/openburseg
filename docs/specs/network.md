@@ -4,7 +4,7 @@
 
 The design uses deterministic lockstep. Each client runs the complete match from the same initial state and confirmed commands. A lightweight coordinator fixes the order of those commands. It can run without a graphics device, an asset directory or a copy of the simulation. The first release targets private matches between trusted players. A modified client can inspect hidden units or falsify its report. A ranked service would need a separate authority model.
 
-**Project-wide gameplay change.** Give every UNIT script a maximum of **49 EMC instructions per scheduled pass**, including in the campaign. Remove the camera-dependent 17-instruction path. Keep the existing cadence, cooperative waits and suspension semantics. This changes potential decision timing in existing missions. Ship and measure this change independently before introducing network play.
+**Preserve single-player balance.** Only network matches use a fixed maximum of **49 EMC instructions per UNIT pass**. Single-player retains its current camera-dependent 17/49 policy and all existing exceptions. This limit affects how much script work can complete in a scheduled pass. It does not directly set movement speed or reload time. The actual effect on combat balance is unmeasured.
 
 ## 1. What players can do
 
@@ -65,15 +65,20 @@ Follow [the project's distribution boundary](../../LEGAL.md). The coordinator re
 
 ## 3. Make simulation independent of the observer
 
-### 3.1 Universal UNIT limit
+### 3.1 Choose the UNIT limit from the match rules
 
-The [current policy](../../src/world/scripts.rs#L132) checks an 11 × 8 logical viewport and a catalog bit. The [host](../../src/world/host.rs#L581) constructs that policy per actor. Remove the visibility test, the `long_budget` selector and the `0x800` exception **from budget selection only**. Use one named UNIT limit. Remove obsolete parameters where unused. Preserve the selected-house register until the player-context change below. Keep BUILD at 3 and TEAM at 1.
+Bind the rules to the session before constructing the world. Keep the existing [pass policy](../../src/world/scripts.rs#L132) as the single-player path. At [UNIT dispatch](../../src/world/host.rs#L581), select the budget independently of the selected-house script register. The network path must not inspect a camera, fog, ownership or the catalog bit to choose the limit. Keep BUILD at 3 and TEAM at 1 in both modes.
 
-- Retain the [FIELD deadlines](../../src/world/live.rs#L210), including the five-tick script period. Movement, turns and reload keep their existing clocks. A script may wait, halt or return early.
-- Preserve remaining instructions across a suspended callback. Completing a callback consumes its instruction once. Resuming cannot grant another 49. A new scheduled pass starts with a fresh limit.
-- The [active scheduler frame](../../src/world/scheduler.rs#L417) is transient. Resume suspended calls in memory. Test existing campaign saves at supported boundaries, including a unit waiting on a delay. Loaded units use the new limit on their next pass. If persistent fields change, provide a versioned decoder for the old layout. Keep network recovery separate from campaign saves.
-- Characterize the first changed native replay tick with an authored script that runs beyond instruction 17. Review changes to combat, RNG and outcomes before updating any reference. Keep the old result as a comparison in the change report. Never refresh expectations solely to pass a test.
-- Record the old and new instruction counts, fraction of 17- and 49-limit exits and tick-time percentiles on an idle map and a crowded battle. Test both inside and outside the former viewport, both flag values, delay, halt and callbacks at instructions 17 and 49. The new results must be identical across camera positions.
+| Session rules | Inside the logical 11 × 8 viewport | Outside, flag `0x800` clear | Outside, flag set |
+| --- | --- | --- | --- |
+| Single-player, including direct mission start and restored campaigns | 49 | 17 | 49 |
+| Network match, including LAN host and guest, Internet and cross-play | 49 | 49 | 49 |
+
+- A local single-player skirmish uses single-player rules. A headless replica of a network match, a network replay and a reconnect use the original network rules even when running offline. Include the rules ID in Prepare, setup hash, checkpoints and replay header. Reject a mismatch before stepping. Disconnecting, opening a menu or returning to the campaign cannot change another session's policy. Avoid process-wide flags and socket-presence tests.
+- Retain the [FIELD deadlines](../../src/world/live.rs#L210), including the five-tick script period. Movement, turns and reload keep their existing clocks. A script may wait, halt or return early. Preserve the remaining allowance across suspended callbacks. Completing a callback consumes its instruction once. A resumed pass never receives a fresh budget.
+- The [active scheduler frame](../../src/world/scheduler.rs#L417) is transient. Test in-memory resumption separately from save loading. Existing campaign saves require no new mode field. Test loading a delayed unit, playing a network match and returning to the same save. The next pass must still honor the original viewport and flag.
+- Pin a synthetic UNIT program with 40 executable instructions before a wait. In single-player, verify a normal off-camera unit stops at instruction 17 and resumes at 18, while a visible or flagged unit reaches the wait in one pass. Under network rules, both replicas reach the wait in one pass with opposite cameras. Exercise callbacks at instructions 17 and 49. Keep the existing [native reference](../../tests/fixtures/mission-replay-v1.tsv) unchanged. Treat any single-player replay drift as a regression.
+- Measure network tick costs and combat outcomes for a fixed battle with cameras over and away from the action. Compare orders, shots, losses, RNG draws and state hashes across network replicas. Only compare single-player to its own baseline at the same camera schedule. Cross-mode equality is not a goal.
 
 ### 3.2 Remove the single-player authority assumption
 
@@ -82,20 +87,20 @@ A [mission definition](../../src/mission.rs#L544) names one selected house. The 
 | Current coupling | Skirmish requirement |
 | --- | --- |
 | [Control](../../src/world/control.rs) and [group dispatch](../../src/world/control/group.rs#L264) | Extract transactions taking an explicit issuer, subjects and target. Separate validation from selection. Neither a retained building nor a locally selected unit may supply an implicit command argument. |
-| [EMC context](../../src/world/scripts.rs#L98), [relations](../../src/world/rules.rs#L569) and [allegiance](../../src/world/allegiance.rs) | Resolve the actor's effective controller at the start of its pass. Use its controlling house for UNIT register 3 in skirmish. Define neutral behavior explicitly. Audit callbacks for human-only branches. Captures and temporary control changes must update order rights and hostility identically for both peers. |
+| [EMC context](../../src/world/scripts.rs#L98), [relations](../../src/world/rules.rs#L569) and [allegiance](../../src/world/allegiance.rs) | Resolve the actor's effective controller at the start of its pass. Use its controlling house for UNIT register 3 under network rules. Define neutral behavior explicitly. Audit callbacks for human-only branches. Captures and temporary control changes must update order rights and hostility identically for both peers. |
 | [Visibility](../../src/world/visibility.rs) and [map overlays](../../src/world/map.rs) | Split shared terrain and occupancy from each house's fog and contacts. Existing observer flags alone cannot stand in for per-seat discovery. Filter rendering, selection, minimap, sound cues and HUD queries by the local seat. |
 | [Economy](../../src/world/economy.rs), [starport](../../src/world/starport.rs) and [palace](../../src/world/palace.rs) | Account independently for credits, storage, power, income, queues, delivery links, ability cooldowns and statistics. Use a common stock and price schedule, with per-house carts and deliveries. Derive quotes on a simulation deadline. Browsing a menu cannot consume RNG or reserve stock. |
 | [Suspended panels](../../src/world/scheduler/panel.rs) and [mission ending](../../src/world/scheduler/frame.rs#L12) | Return read-only price and construction previews. Recheck affordability and placement at execution. No global wait for a panel. Use the skirmish defeat rule and actual balances. Skip the campaign result ceremony and progression. |
 
 ### 3.3 Remaining sources of divergence
 
-Removing the UNIT budget check alone cannot make the world deterministic. Apply the following rules to skirmish. Preserve campaign behavior outside the universal limit change.
+A fixed UNIT limit addresses only one source of divergence. Apply the following changes exclusively under network rules. Preserve all single-player paths, including their camera and random draw behavior.
 
 | Source to audit | Required change and regression case |
 | --- | --- |
 | [Fremen origins and transport](../../src/world/transport/spawn.rs#L201) | Drop camera exclusion for group origins, edge rerolls and idle carrier selection. Keep the scenario domain, bounded attempts and stable fallback order. Choose the first eligible carrier in canonical admission order. Verify identical origins, links and RNG with cameras on opposite edges. |
 | [Facility animation](../../src/world/construction/animation.rs#L127) | Compute discovery from per-house sight rules. An animation repaint must never reveal an extra cell because it crosses a viewport. Test a working facility on the fog boundary. |
-| [Impact handling](../../src/world/combat/damage/impact.rs#L130) | In skirmish, treat probes beyond physical map bounds as empty and ignore writes there. Never read cursor Y, grid pan, selection, radar overlay or shake state as terrain. Test corner and southern-edge detonations during different UI activity. |
+| [Impact handling](../../src/world/combat/damage/impact.rs#L130) | Under network rules, treat probes beyond physical map bounds as empty and ignore writes there. Never read cursor Y, grid pan, selection, radar overlay or shake state as terrain. Test corner and southern-edge detonations during different UI activity. |
 | [Music](../../src/world/scheduler/session.rs#L478) and [camera effects](../../src/world/scheduler.rs#L493) | Give gameplay its own versioned RNG. Run music and cosmetic draws on independent local streams. Audio availability, shake, muted playback, render rate and skipped pictures must leave gameplay draws unchanged. |
 | [Frame interruptions](../../src/world/scheduler/frame.rs#L227) and [host clock](../../src/bin/frame_clock/mod.rs) | Feed input only at a completed boundary. Disable asynchronous local input interruption in network passes. Drive logical clocks from committed ticks. A stalled tab may skip drawing and catch up, but cannot discard simulation ticks or invent elapsed time. |
 
@@ -241,12 +246,34 @@ Separate protocol checks from in-game legality. The coordinator enforces message
 
 ## 8. Delivery plan and acceptance
 
+### Implementation blockers and decision tests
+
+There is enough information to start an in-memory lockstep prototype now. Passing a packet exchange test does not establish that two houses are independently playable. Close each gate before accepting its milestone. The linked behavior is present in the baseline. The failure scenarios are tests to run during implementation.
+
+| Gate | Failure to prevent | Required proof |
+| --- | --- | --- |
+| First playable map · step 03 | The [mission decoder](../../src/mission.rs#L720) accepts campaign selectors 1–27. [WorldMap construction](../../src/world/map.rs#L634) looks up the selected template. A new numeric map ID alone cannot load an independent preset. | Add a network construction path taking validated [template cells and side](../../src/battlefield.rs#L67) plus explicit starts. Keep the campaign parser unchanged. Construct both worlds from the same local recipe, verify terrain and spawn digests at tick zero, then build and harvest on both sides. |
+| Equal starts · step 03 | [House initialization](../../src/world/economy.rs#L229) fills a missing quota for the selected house and derives activity from the unit roster. [Construction and discovery](../../src/world/initialization.rs#L243) also privilege one owner. | Supply equal positive quotas, activate both human houses, derive each house's tech and initial sight independently and validate the initial harvester count and pending deliveries. Swap starting positions and house assignments for all three pairings. Compare equivalent opportunities while retaining intended house differences. |
+| Production and income · step 03 | [Repair and factory logic](../../src/world/construction/production.rs#L563) adds up to 14 repair points for the selected owner versus 6 or 8 for others, caps production speed for other owners and can route a completed structure through AI rebuilding. [Credit caps](../../src/world/economy.rs#L170) and [refining](../../src/world/refinery.rs#L167) use the shared credit floor differently. Two replicas could agree perfectly on an unfair game. | Use the same human rules on both sides for equal inputs, including manual placement and credit-blocked queues. Test identical damaged facilities, build times, debits, refunds, capacity changes and simultaneous refining. Depleting one house's credits must leave the other's cap unchanged. |
+| Orders and observation · steps 03–04 | [Queued-order protection](../../src/world/host/callbacks.rs#L68) checks a single house. [Cursor checks](../../src/presentation/live/cursor.rs#L481), [HUD](../../src/presentation/live/hud.rs#L327) and [radar](../../src/presentation/live/descriptors/radar.rs#L62) still consult that same identity. A second human flag alone cannot fix these paths. | Command either seat through real UI input. Test queue replacement during a script callback, capture, temporary control, loss of sight and return from a panel. Both clients must share a digest while reporting different selections, credits and radar contacts. |
+| First LAN game · steps 04–05 | Correct command ordering cannot compensate for local camera, input or RNG reads in gameplay. | Run the observer-independence matrix below and stop on the first differing tick. Prove full replay from setup and commands alone before debugging sockets. |
+| Online release · steps 06–07 | Hash barriers, log size and replay time can interrupt an otherwise correct game. | Measure the scheduling and storage cases below. Expose remaining recovery time and abort unscored on expiry. A resource or timing failure blocks the relevant release profile. |
+| Cross-play · step 08 | Native tests alone cannot establish WASM equivalence, browser packaging or behavior during tab suspension. | Verify a clean browser release build, pack selection, protocol byte fixtures, the shared replay and suspension recovery. Keep these checks separate from the native LAN prototype. |
+
+### Online capacity tests
+
+- **Barrier latency.** At 1× a 100-tick barrier occurs every two seconds of game time. A synchronous 180 ms wait each time would add roughly 162 seconds to 30 minutes without catch-up. Preserve pacing debt through short hash waits and drain it only with confirmed ticks. Measure achieved game speed, p95 frame gaps and backlog on a clean 180 ms link. Require 30 minutes of logical time within 1% of the configured duration, excluding loading and explicit recovery. If the gate fails, revise and version the barrier protocol before release.
+- **Journal size.** At 1×, 30 minutes produce 45,000 turns. A 64 MiB journal allows about 1,491 bytes per turn on average, including both seats and record overhead. Two 16 KiB batches every turn can exhaust that budget in roughly 82 seconds before overhead. The per-message cap alone cannot guarantee a 30-minute match. Test realistic group orders and sustained maximum batches separately. Record the playable duration and verify the explicit overflow abort. Before promising a minimum duration, enforce a compatible sustained input budget or revise storage capacity.
+- **Recovery time.** Without a checkpoint, replaying 30 minutes at 1× within the full 60-second grace period requires at least 1,500 ticks/s before download and validation overhead. Measure cold replay and warm recovery on the slowest qualified target. Include elapsed detection, reconnect, journal transfer and digest comparison in the report. Do not promise recovery from a browser reload without a surviving seat token and sufficient time.
+
+### Milestones
+
 Each row is an independently reviewable implementation milestone. The protocol and server harness can use authored toy orders while simulation work proceeds. Integrate them only after the deterministic two-seat gate.
 
 | Step | Requires | Deliverable and exit test |
 | --- | --- | --- |
-| 01 | Baseline | Capture the existing replay, script cost and camera divergence fixture. Land the universal UNIT limit. Prove 49/49 behavior, unchanged BUILD/TEAM and callback accounting, documented campaign differences and legacy save loading. |
-| 02 | 01 | Implement the semantic order API and canonical state digest. Two independent headless replicas run 100,000 ticks with equal per-tick hashes. Detect a deliberately omitted order and one extra RNG draw at their first differing tick. |
+| 01 | Baseline | Introduce session-scoped rules. Prove unchanged single-player 17/49 behavior, fixed network 49/49, unchanged BUILD/TEAM, callback accounting, legacy save loading and return from multiplayer. Require the original campaign replay to pass unchanged. |
+| 02 | 01 | Implement the semantic order API and canonical state digest. Two independent headless replicas run 100,000 ticks on a nonterminal synthetic fixture under network rules with equal per-tick hashes and identical observer inputs. Detect a deliberately omitted order and one extra RNG draw at their first differing tick. |
 | 03 | 02 | Complete the player-context audit, skirmish loader, per-seat visibility, economy, victory and independent views. Play both seats locally through scripted fixtures. Capture, simultaneous placement, lost vision, starport competition, MCV survival and draw cases pass. |
 | 04 | 03 | Connect two independent local sessions over an in-memory coordinator. Repeat the 100,000-tick test with opposing cameras and different frame schedules. Assert identical state to the single-process replay and exact command counts. |
 | 05 | 04 | Run two desktop processes on loopback and two machines on an offline LAN. Host, join, reject a mismatched pack, start, fight, surrender, rematch and terminate cleanly. Repeat with seats reversed. |
@@ -275,4 +302,4 @@ Add automated protocol, server, two-process and WASM replay tests as those targe
 | Divergence | Perturb one replica's RNG, entity order or rule data. Tamper with a replay or use an incompatible map. | Reject incompatible setup before Go. Stop runtime disagreement at the next barrier or terminal tick. Preserve enough local evidence to identify the first changed subsystem. |
 | Performance | Record host hardware, build mode, fixture and release-build tick costs for a crowded battle. Exercise all configured rooms for 30 minutes with normal traffic and periodic recovery. | At 1× target p95 simulation time below 20 ms on the declared minimum target, at 1.25× below 16 ms. No growing tick backlog on a clean link, unbounded memory use or cross-room stalls. Publish measurements before enabling fast mode. |
 
-**Rollback.** Allow the multiplayer menu and the server to be disabled independently during rollout. Offline campaign startup, saves and options must work without a network connection. If the global UNIT change fails its campaign gate, revert that isolated change and its reviewed baseline together before progressing. Never change a running room's rules or replay compatibility in place. Keep affected versions separate and tell players when a matching build is required.
+**Rollback.** Allow the multiplayer menu and the server to be disabled independently during rollout. Offline campaign startup, saves and options must work without a network connection. If single-player changes, block the release and restore the original single-player path. Do not regenerate the campaign baseline to accommodate a multiplayer change. Never change a running room's rules or replay compatibility in place. Keep affected versions separate and tell players when a matching build is required.
