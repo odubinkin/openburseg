@@ -21,9 +21,8 @@ pub(super) fn exchange(
     }
     panic!("unbounded response loop")
 }
-#[test]
-fn session_lifecycle_independent_refresh_resume_and_replay() {
-    let mut assets = crate::test_fixtures::assets();
+fn ready_room() -> (crate::assets::GameAssets, Server, Client, Client) {
+    let assets = crate::test_fixtures::assets();
     let compat = Compatibility::local(&assets).unwrap();
     let mut server = Server::new(compat).unwrap();
     let mut a = Client::new(&assets, "Alpha".into(), 0).unwrap();
@@ -44,6 +43,11 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
     exchange(&mut server, None, &mut b, 2, 0);
     server.configure(Action::Ready(true), 0).unwrap();
     server.configure(Action::Start, 0).unwrap();
+    (assets, server, a, b)
+}
+#[test]
+fn session_lifecycle_independent_refresh_resume_and_replay() {
+    let (mut assets, mut server, mut a, mut b) = ready_room();
     let mut game = server.prepare(&mut assets, 0).unwrap();
     for now in (0..=4000).step_by(20) {
         server.poll(now, Some(&mut game)).unwrap();
@@ -77,7 +81,15 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
     let old = a.pop().unwrap();
     server.receive(3, &old, 4080, Some(&mut game)).unwrap();
     exchange(&mut server, Some(&mut game), &mut a, 3, 4080);
+    assert!(!a.can_order());
+    for now in [4081, 4082, 4083] {
+        server.poll(now, Some(&mut game)).unwrap();
+        exchange(&mut server, Some(&mut game), &mut a, 3, now);
+    }
     assert!(a.can_order());
+    assert_eq!(a.diagnostics.requests[0], 1);
+    assert!(a.diagnostics.up.payload > 0 && a.diagnostics.down.payload > 0);
+    assert!(a.diagnostics.reconnect_ms <= 3);
     server.connect(4, 4090).unwrap();
     assert!(server.receive(4, &old, 4090, Some(&mut game)).is_err());
     server.disconnect(4, 4090);
@@ -97,7 +109,20 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
     assert!(Replay::parse(&bytes[..bytes.len() - 1]).is_err());
     let replay = Replay::parse(&bytes).unwrap();
     assert_eq!(replay.result(), Some(1));
+    let mut player = replay.player().unwrap();
+    assert!(player.view().status.winner.is_none());
+    player.advance(replay.end()).unwrap();
+    assert_eq!(Some(player.view()), a.replica.view());
+    player.seek(0).unwrap();
+    assert!(player.view().status.winner.is_none());
+    assert!(player.advance(replay.end() + 1).is_err());
     assert_eq!(replay.seek(game.tick()).unwrap().view(), a.replica.view());
+    // B has not drained the terminal batch yet.
+    server.configure(Action::Rematch, 6030).unwrap();
+    exchange(&mut server, None, &mut b, 2, 6030);
+    assert_eq!(b.phase(), OPEN);
+    assert_eq!(b.state.as_ref(), Some(server.state()));
+    assert!(b.replica.view().is_none());
 }
 
 fn socket_match(endpoint: Option<&str>, bot: bool, browser: bool) {
@@ -280,4 +305,267 @@ fn chromium_crossplay() {
         false,
         true,
     )
+}
+
+#[test]
+fn disconnects_before_and_after_commit_and_during_terminal_transfer() {
+    let (mut assets, mut server, mut a, mut b) = ready_room();
+    let mut game = server.prepare(&mut assets, 0).unwrap();
+    for t in (0..=4000).step_by(20) {
+        server.poll(t, Some(&mut game)).unwrap();
+        exchange(&mut server, Some(&mut game), &mut a, 1, t);
+        exchange(&mut server, Some(&mut game), &mut b, 2, t);
+    }
+    let h = *a
+        .replica
+        .view()
+        .unwrap()
+        .entities
+        .keys()
+        .find(|h| h.kind == UNIT)
+        .unwrap();
+    let mut route = 1;
+    for (n, now) in [(1, 4000), (2, 4100)] {
+        assert_eq!(a.order(vec![h], Intent::Move(101)).unwrap(), n);
+        server
+            .receive(route, &a.pop().unwrap(), now, Some(&mut game))
+            .unwrap();
+        if n == 2 {
+            server.poll(now + 20, Some(&mut game)).unwrap();
+        }
+        server.disconnect(route, now + 21);
+        server.poll(now + 40, Some(&mut game)).unwrap();
+        route = n + 2;
+        server.connect(route, now + 41).unwrap();
+        a.resume(now + 41).unwrap();
+        exchange(&mut server, Some(&mut game), &mut a, route, now + 41);
+        assert!(a.can_order() && a.pending.is_empty());
+        assert_eq!(game.next_id(1).unwrap(), n + 1);
+        assert_eq!(game.view(1).unwrap().economy.finalized, n);
+    }
+    a.request(0).unwrap();
+    exchange(&mut server, Some(&mut game), &mut a, route, 4160);
+    server.poll(4180, Some(&mut game)).unwrap();
+    exchange(&mut server, Some(&mut game), &mut a, route, 4180);
+    assert!(!a.can_order());
+    server.disconnect(route, 4181);
+    game.forfeit(0);
+    game.forfeit(2);
+    server.poll(4200, Some(&mut game)).unwrap();
+    server.connect(5, 4201).unwrap();
+    a.resume(4201).unwrap();
+    exchange(&mut server, Some(&mut game), &mut a, 5, 4201);
+    assert_eq!(
+        server.configure(Action::Rematch, 4202),
+        Err(Rejection::NotReady)
+    );
+    for now in [4220, 4240, 4260] {
+        server.poll(now, Some(&mut game)).unwrap();
+        exchange(&mut server, Some(&mut game), &mut a, 5, now);
+    }
+    assert_eq!(a.phase(), RESULTS);
+    assert_eq!(a.replica.view(), Some(game.view(1).unwrap()));
+    assert!(!a.can_order());
+    assert_eq!(a.replay.as_ref().unwrap().result(), Some(1));
+}
+
+#[test]
+fn expired_seat_cannot_rejoin_or_stop_the_other_two() {
+    let (mut assets, mut server, mut a, mut b) = ready_room();
+    let mut game = server.prepare(&mut assets, 0).unwrap();
+    for now in (0..=4000).step_by(20) {
+        server.poll(now, Some(&mut game)).unwrap();
+        exchange(&mut server, Some(&mut game), &mut a, 1, now);
+        exchange(&mut server, Some(&mut game), &mut b, 2, now);
+    }
+    server.disconnect(1, 4000);
+    for now in (4020..=64000).step_by(20) {
+        server.poll(now, Some(&mut game)).unwrap();
+        exchange(&mut server, Some(&mut game), &mut b, 2, now);
+    }
+    assert_eq!(game.status().eliminated, 2);
+    assert_eq!(b.phase(), PLAY);
+    assert_eq!(b.replica.view().unwrap().status, game.status().clone());
+    server.connect(3, 64001).unwrap();
+    a.resume(64001).unwrap();
+    assert!(server
+        .receive(3, &a.pop().unwrap(), 64001, Some(&mut game))
+        .is_err());
+    assert!(b.can_order());
+    assert_eq!(server.state().bot, EMPTY);
+}
+
+/// Run in three separate containers. Only the invitation crosses the
+/// read-only handoff volume. Gameplay and recovery must use the relay.
+#[test]
+#[ignore = "started by tools/network-compose/run.sh"]
+fn isolated_wss() {
+    use super::native::{GuestSocket, HostIo};
+    use std::{
+        fs,
+        net::ToSocketAddrs,
+        time::{Duration, Instant},
+    };
+    let role = std::env::var("PLAYER").unwrap();
+    let endpoint = std::env::var("BURSEG_TEST_RELAY").unwrap();
+    assert_eq!(endpoint, "wss://edge");
+    for other in ["creator", "first", "second", "relay"] {
+        if other != role {
+            assert!(
+                (other, 443).to_socket_addrs().is_err(),
+                "unexpected route to {other}"
+            );
+        }
+    }
+    let mut assets = crate::test_fixtures::assets();
+    for bot in [false, true] {
+        if bot && role == "second" {
+            break;
+        }
+        let clock = Instant::now();
+        let poll = || {
+            std::thread::sleep(Duration::from_millis(5));
+            let ms = clock.elapsed().as_millis() as u64;
+            assert!(ms < 35000, "{role} timed out, bot={bot}");
+            ms
+        };
+        let invitation = format!("/invite/round-{}", u8::from(bot));
+        let winner = Some(u8::from(bot));
+        if role == "creator" {
+            let mut server = Server::new(Compatibility::local(&assets).unwrap()).unwrap();
+            let mut io = HostIo::online(&endpoint).unwrap();
+            server.configure(Action::Choose(0), 0).unwrap();
+            if bot {
+                server.configure(Action::AddBot(1), 0).unwrap();
+            }
+            while io.address().is_none() {
+                io.pump(&mut server, None, poll()).unwrap();
+            }
+            fs::write("/invite/tmp", io.address().unwrap()).unwrap();
+            fs::rename("/invite/tmp", &invitation).unwrap();
+            loop {
+                let now = poll();
+                io.pump(&mut server, None, now).unwrap();
+                let pending: Vec<_> = server.pending().map(|(id, _)| id).collect();
+                for id in pending {
+                    server.confirm(id, true).unwrap();
+                }
+                if server.state().houses == [0, 1, 2] {
+                    server.configure(Action::Ready(true), now).unwrap();
+                    if server.state().ready == server.state().humans() {
+                        server.configure(Action::Start, now).unwrap();
+                        break;
+                    }
+                }
+            }
+            let mut game = server.prepare(&mut assets, poll()).unwrap();
+            while server.state().phase != RESULTS {
+                io.pump(&mut server, Some(&mut game), poll()).unwrap();
+                if bot && game.tick() >= 15 && game.status().eliminated & 1 == 0 {
+                    game.forfeit(0);
+                }
+            }
+            assert_eq!(game.status().winner, winner);
+            let end = poll() + 1200;
+            while poll() < end {
+                io.pump(&mut server, Some(&mut game), poll()).unwrap();
+            }
+        } else {
+            let code = loop {
+                if let Ok(s) = fs::read_to_string(&invitation) {
+                    break s;
+                }
+                poll();
+            };
+            let mut guest = Client::new(&assets, role.clone(), poll()).unwrap();
+            let mut socket = GuestSocket::online(&endpoint, &code, false).unwrap();
+            let mut revision = None;
+            let mut stage = 0;
+            loop {
+                let now = poll();
+                socket.pump(&mut guest, now).unwrap();
+                let Some(s) = &guest.state else { continue };
+                if guest.seat == EMPTY {
+                    continue;
+                }
+                if s.phase == OPEN && revision != Some(s.revision) {
+                    revision = Some(s.revision);
+                    if s.houses[guest.seat as usize] == EMPTY {
+                        guest.choose(guest.seat).unwrap();
+                    } else if s.houses == [0, 1, 2] {
+                        guest.ready(true).unwrap();
+                    }
+                } else if guest.can_order() && guest.pending.is_empty() {
+                    match stage {
+                        0 => {
+                            let unit = *guest
+                                .replica
+                                .view()
+                                .unwrap()
+                                .entities
+                                .keys()
+                                .find(|h| h.kind == UNIT)
+                                .unwrap();
+                            guest.order(vec![unit], Intent::Move(130)).unwrap();
+                            stage += 1;
+                        }
+                        1 => {
+                            guest.request(0).unwrap();
+                            stage += 1;
+                        }
+                        2 if guest.observed_tick >= 3 => {
+                            guest.order(vec![], Intent::Surrender).unwrap();
+                            stage += 1;
+                        }
+                        _ => (),
+                    }
+                } else if guest.phase() == RESULTS {
+                    assert_eq!(stage, 3);
+                    assert_eq!(guest.replay.as_ref().unwrap().result(), winner);
+                    assert_eq!(guest.diagnostics.installations, 2);
+                    assert_eq!(guest.diagnostics.rejected, 0);
+                    break;
+                }
+            }
+        }
+        println!("verified isolated WSS role={role} bot={bot}");
+    }
+}
+
+#[test]
+fn admission_review_and_compatibility_diagnostics() {
+    let assets = crate::test_fixtures::assets();
+    for code in [0, 4, 10, 11] {
+        let mut server = Server::new(Compatibility::local(&assets).unwrap()).unwrap();
+        let mut guest = Client::new(&assets, "Guest".into(), 0).unwrap();
+        let mut hello =
+            protocol::Packet::parse(&guest.pop().unwrap(), protocol::Sender::Guest).unwrap();
+        let protocol::Message::Hello {
+            compat: expected, ..
+        } = &mut hello.message
+        else {
+            unreachable!()
+        };
+        match code {
+            4 => expected.rules += 1,
+            10 => expected.catalog[0] ^= 1,
+            11 => expected.layouts[0] ^= 1,
+            _ => (),
+        }
+        server.connect(1, 0).unwrap();
+        server
+            .receive(1, &hello.encode().unwrap(), 0, None)
+            .unwrap();
+        exchange(&mut server, None, &mut guest, 1, 0);
+        if code != 0 {
+            assert_eq!(guest.error, Some((code, 0)));
+            assert!(server.pending().next().is_none());
+        } else {
+            assert!(server.poll(15000, None).unwrap().is_empty());
+            assert!(!guest.timed_out(15000));
+            server.confirm(1, true).unwrap();
+            exchange(&mut server, None, &mut guest, 1, 15000);
+            assert_eq!(guest.seat, 1);
+        }
+    }
 }

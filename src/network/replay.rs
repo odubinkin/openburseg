@@ -151,3 +151,73 @@ impl Replay {
         Ok(replay)
     }
 }
+
+/// Sequential playback applies each batch once. A seek resets the cursor
+/// from the closest cut and suppresses every cue up to the requested tick.
+pub struct Player<'a> {
+    recording: &'a Replay,
+    replica: WorldReplica,
+    next: usize,
+    tick: u64,
+    pub gap: Option<u64>,
+}
+impl Replay {
+    pub fn start(&self) -> u64 {
+        self.checkpoints[0].0
+    }
+    pub fn player(&self) -> Result<Player<'_>> {
+        let mut p = Player {
+            recording: self,
+            replica: Default::default(),
+            next: 0,
+            tick: 0,
+            gap: None,
+        };
+        p.seek(self.start())?;
+        Ok(p)
+    }
+}
+impl Player<'_> {
+    pub fn view(&self) -> &PlayerWorldView {
+        self.replica.view().expect("player always starts on a cut")
+    }
+    pub fn seek(&mut self, tick: u64) -> Result<()> {
+        let index = self
+            .recording
+            .checkpoints
+            .partition_point(|&(t, _)| t <= tick)
+            .checked_sub(1)
+            .ok_or(Error::Gap)?;
+        (self.tick, self.next) = self.recording.checkpoints[index];
+        self.replica = Default::default();
+        self.gap = self.recording.gaps().take_while(|&t| t <= tick).last();
+        self.advance(tick)?;
+        Ok(())
+    }
+    pub fn advance(&mut self, tick: u64) -> Result<Vec<Cue>> {
+        if tick < self.tick || tick > self.recording.end() {
+            return Err(Error::Gap);
+        }
+        self.tick = tick;
+        let mut cues = vec![];
+        for entry in &self.recording.entries[self.next..] {
+            match entry {
+                Entry::Cut(s, gap) if s.view.tick <= tick => {
+                    self.replica.install(*s.clone())?;
+                    self.replica
+                        .caught_up(s.view.identity.stream, s.seq, s.view.tick)?;
+                    if *gap {
+                        self.gap = Some(s.view.tick);
+                        cues.clear()
+                    }
+                }
+                Entry::Events(batch) if batch.tick <= tick => {
+                    cues.extend(self.replica.apply(batch)?)
+                }
+                _ => break,
+            }
+            self.next += 1;
+        }
+        Ok(cues)
+    }
+}

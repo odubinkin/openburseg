@@ -241,7 +241,7 @@ impl World {
         let owner = u.owner;
         let history = u.motion.history;
         let secondary = u.motion.secondary;
-        let order = if owner == self.mission.house && !matches!(kind, 6 | 16) {
+        let order = if self.manual_owner(owner) && !matches!(kind, 6 | 16) {
             assets.world_rules.fields[kind].player_order
         } else {
             assets.world_rules.fields[kind].ai_order
@@ -337,7 +337,7 @@ impl World {
                     .map(Target::Cell);
                 if next.is_none()
                     && q.kind.id() == 16
-                    && q.owner != self.mission.house
+                    && !self.manual_owner(q.owner)
                     && !p.spice.search_failed
                 {
                     next = self
@@ -378,6 +378,7 @@ impl World {
                 let mut distance = 0;
                 for b in self
                     .related_buildings(&assets.world_rules, group)
+                    .filter(|b| self.skirmish.is_none() || b.owner == p.owner)
                     .filter(|b| {
                         b.kind.id() == kind
                             && b.cargo_status == CargoStatus::Empty

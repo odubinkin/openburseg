@@ -200,7 +200,10 @@ async fn title(
         view.present(texture, &presentation::startup::title(&assets.screens, &title)?);
         #[cfg(not(test))]
         if super::multiplayer::title_button() {
-            super::multiplayer::menu(assets).await;
+            let prefs = simulation.sound_preferences();
+            switch(assets, audio, Bank::Game, prefs.mode).await?;
+            super::multiplayer::menu(assets, audio, prefs.effects).await;
+            switch(assets, audio, Bank::Title, prefs.mode).await?;
             clock.clear();
             edges = 0;
             pointer = MenuPointer::default();

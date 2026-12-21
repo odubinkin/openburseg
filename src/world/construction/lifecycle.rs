@@ -493,7 +493,7 @@ impl World {
             let factor = u16::from(rng.next_byte() | 3);
             self.unit_mut(u)?.health = HealthRatio::from_raw(factor)
                 .initial_health(assets.catalog.fields[4].stats.max_health);
-            if owner == self.mission.house {
+            if self.manual_owner(owner) {
                 self.request_combat_order(assets, u, Order::Retreat as u16)?;
                 let p = Position::center(c);
                 let a = assets.geometry.random_motion(p, 32, true, rng);

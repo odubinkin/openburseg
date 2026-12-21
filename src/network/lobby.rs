@@ -60,6 +60,8 @@ impl RoomState {
             schema: SCHEMA,
             rules: RULES,
             preset: self.preset(),
+            credits: self.credits,
+            rotation: self.rotation,
             houses: self.houses,
             bot: self.bot,
             fast: self.fast,
@@ -68,8 +70,7 @@ impl RoomState {
     pub fn setup_digest(&self, compat: &Compatibility) -> [u8; 32] {
         let mut bytes = compat.bytes();
         self.settings().put(&mut bytes);
-        self.rotation.put(&mut bytes);
-        self.credits.put(&mut bytes);
+
         *blake3::hash(&bytes).as_bytes()
     }
     pub fn validate(&self) -> Result<()> {
@@ -99,6 +100,11 @@ impl RoomState {
             } else if self.occupied & (1 << i) == 0 || h >= 3 || self.houses[..i].contains(&h) {
                 return Err(Error::Invalid);
             }
+        }
+        if matches!(self.phase, LOADING | COUNTDOWN | PLAY)
+            && (self.humans().count_ones() < 2 || self.ready != self.humans())
+        {
+            return Err(Error::Invalid);
         }
         Ok(())
     }

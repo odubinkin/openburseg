@@ -46,6 +46,7 @@ struct Grant {
 pub struct Server {
     pub room: u64,
     pub replay: Option<replay::Replay>,
+    pub cues: Vec<Cue>,
     pub recording: bool,
     pub last_receipt: Option<Receipt>,
     lobby: Lobby,
@@ -78,6 +79,7 @@ impl Server {
         Ok(Self {
             room: random_id()?,
             replay: None,
+            cues: Vec::new(),
             recording: true,
             last_receipt: None,
             lobby: Lobby::new(random_id()?, compat.clone())?,
@@ -175,6 +177,9 @@ impl Server {
         Ok(())
     }
     pub fn configure(&mut self, action: Action, now: u64) -> std::result::Result<(), Rejection> {
+        if action == Action::Rematch && self.peers.values().any(|p| p.transfer.is_some()) {
+            return Err(Rejection::NotReady);
+        }
         let revision = self.state().revision;
         self.lobby.action(HOST, revision, action, now)?;
         if action == Action::Rematch {
@@ -192,7 +197,8 @@ impl Server {
                     let p = self.peers.get_mut(&id).unwrap();
                     p.transfer = None;
                     p.manual = None;
-                    p.out = Buffer::default();
+                    // Keep the queued terminal batch and roster ahead of Rematch.
+                    p.retries = 0;
                     self.send(
                         id,
                         Message::Rematch {
@@ -250,7 +256,11 @@ impl Server {
         now: u64,
     ) -> Result<()> {
         self.snapshot = self.snapshot.checked_add(1).ok_or(Error::Limit)?;
-        let (manifest, bytes) = game.stream(seat)?.cut(self.snapshot, now)?.encode()?;
+        let mut snapshot = game.stream(seat)?.cut(self.snapshot, now)?;
+        if snapshot.view.status.winner.is_none() {
+            snapshot.phase = self.state().phase;
+        }
+        let (manifest, bytes) = snapshot.encode()?;
         let p = self.peers.get_mut(&id).ok_or(Error::Identity)?;
         let old = p.transfer.replace(Sending {
             manifest: manifest.clone(),
@@ -362,7 +372,15 @@ impl Server {
                 return Err(Error::Identity);
             }
             if compat != self.compat {
-                self.send(id, rejection(Rejection::Incompatible));
+                let code = if compat.catalog != self.compat.catalog {
+                    10
+                } else if compat.layouts != self.compat.layouts {
+                    11
+                } else {
+                    4
+                };
+                self.send(id, Message::Reject { code, detail: 0 });
+                self.peers.get_mut(&id).unwrap().failed = true;
                 return Ok(());
             }
             peer.name = Some(name);
@@ -383,6 +401,7 @@ impl Server {
             stream,
             seq,
             retained,
+            first_pending,
         } = p.message
         {
             if seat.is_some()
@@ -400,6 +419,10 @@ impl Server {
                         .is_some_and(|g| g.token == token && now < g.expires)
                 })
                 .ok_or(Error::Identity)? as u8;
+            let next = game.next_id(seat)?;
+            if first_pending.is_some_and(|first| first == 0 || first > next || next - first > 128) {
+                return Err(Error::Invalid);
+            }
             if let Some(old) = self.route(seat) {
                 self.peers.remove(&old);
             }
@@ -419,6 +442,15 @@ impl Server {
                     state: self.state().clone(),
                 },
             );
+            // A single resume may cover a full input window. Deliver cached results
+            // before the cut, without generating a burst of up to 128 queries.
+            if let Some(first) = first_pending {
+                for cmd in first..next {
+                    if let Some(receipt) = game.receipt(seat, cmd)? {
+                        self.send(id, Message::Result { receipt });
+                    }
+                }
+            }
             if !retained
                 || stream != game.view(seat)?.identity.stream
                 || self.catch_up(id, seat, seq, game, now).is_err()
@@ -608,6 +640,7 @@ impl Server {
         self.broadcast(Message::Abort { reason: 1 })
     }
     pub fn poll(&mut self, now: u64, mut game: Option<&mut Authority>) -> Result<Vec<u64>> {
+        self.cues.clear();
         if let Some(at) = self.outage {
             if now.saturating_sub(at) >= 60000 {
                 self.abort()
@@ -617,7 +650,9 @@ impl Server {
         let mut closed = Vec::new();
         for id in self.peers.keys().copied().collect::<Vec<_>>() {
             let p = self.peers.get_mut(&id).unwrap();
-            if (p.failed && p.out.size() == 0) || now.saturating_sub(p.seen) >= 6000 {
+            // Allow time for a human to review a compatible admission request.
+            let timeout = if p.name.is_some() { 60000 } else { 6000 };
+            if (p.failed && p.out.size() == 0) || now.saturating_sub(p.seen) >= timeout {
                 self.disconnect(id, now);
                 closed.push(id);
                 continue;
@@ -705,6 +740,7 @@ impl Server {
             while self.debt >= step {
                 self.debt -= step;
                 let outputs = game.step(now)?;
+                self.cues.extend_from_slice(&outputs[0].cues);
                 if let Some(r) = outputs[0].receipts.last() {
                     self.last_receipt = Some(r.clone())
                 }

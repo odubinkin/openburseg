@@ -322,7 +322,7 @@ impl World {
         }
         self.register_field_at(assets, id, position)?;
         let rule = &assets.world_rules.fields[kind.id()];
-        let command = if owner == self.mission.house { rule.player_order } else { rule.ai_order };
+        let command = if self.manual_owner(owner) { rule.player_order } else { rule.ai_order };
         self.request_combat_order(assets, id, command)?;
         self.map.admit_field_sprites(&assets.battlefield, &self.units, &self.units[id.0], true);
         Ok(Some(id))
@@ -354,7 +354,7 @@ impl World {
         }
         let air = meta.movement_class == 4;
         let command = (matches!(location, UnitLocation::Deployed(_)) && air).then(|| {
-            if owner == self.mission.house {
+            if self.manual_owner(owner) {
                 assets.world_rules.fields[k].player_order
             } else {
                 assets.world_rules.fields[k].ai_order
@@ -638,7 +638,7 @@ impl World {
         let payload = trial
             .unit(b.access.occupant.unwrap())
             .ok_or(LiveError::MissingUnit)?;
-        if b.owner == trial.mission.house
+        if trial.manual_owner(b.owner)
             && payload.kind.id() == 16
             && payload.motion.history[0].is_none()
             && exit.is_some()

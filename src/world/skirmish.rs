@@ -15,6 +15,8 @@ use std::collections::{BTreeSet, VecDeque};
 pub(super) struct MatchRules {
     pub floors: [u32; 6],
     pub income: [u64; 6],
+    pub unit_losses: [u32; 6],
+    pub structure_losses: [u32; 6],
     pub cosmetic: GameRandom,
     pub market: crate::network::Market,
     pub sight: Box<[u8; 4096]>,
@@ -82,9 +84,15 @@ impl World {
             }
         }
     }
+    pub(crate) fn owner_totals(&self, owner: House) -> (u64, u32, u32) {
+        let i = owner.id();
+        self.skirmish.as_ref().map_or((0, 0, 0), |s| {
+            (s.income[i], s.unit_losses[i], s.structure_losses[i])
+        })
+    }
     fn refresh_sight(&mut self, assets: &GameAssets) {
         let mut sight = [0u8; 4096];
-        for h in self.active_houses() {
+        for h in House::ALL {
             self.observe_sight(assets, h, |c| sight[c.index()] |= 1 << h.id());
         }
         *self.skirmish.as_mut().unwrap().sight = sight;
@@ -354,6 +362,8 @@ impl Preset {
         let rules = MatchRules {
             floors: [room.credits.into(); 6],
             income: [0; 6],
+            unit_losses: [0; 6],
+            structure_losses: [0; 6],
             sight: Box::new([0; 4096]),
             market: Default::default(),
             cosmetic: GameRandom::new([2, 3, 4]),
@@ -396,8 +406,19 @@ impl<'a> Host<'a> {
         }
         let preset = Preset::authored(assets, room.preset())?;
         let relations = assets.world_rules.relations;
-        assets.world_rules.relations =
-            std::array::from_fn(|_| std::array::from_fn(|a| std::array::from_fn(|b| a == b)));
+        assets.world_rules.relations = std::array::from_fn(|_| {
+            std::array::from_fn(|a| {
+                std::array::from_fn(|b| {
+                    // Palace auxiliaries fight for Atreides. Other non-seat owners
+                    // have no controller or shared team with a playable house.
+                    a == b
+                        || matches!(
+                            (House::ALL[a], House::ALL[b]),
+                            (House::Fremen, House::Atreides) | (House::Atreides, House::Fremen)
+                        )
+                })
+            })
+        });
         let mut random = GameRandom::new(seed);
         let mut world = match preset.construct(assets, &room, &mut random) {
             Ok(world) => world,

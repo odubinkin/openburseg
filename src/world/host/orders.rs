@@ -90,6 +90,13 @@ impl World {
         cell: Cell,
     ) -> Option<Target> {
         use super::super::map::FieldMarker;
+        // Blind cell orders must never turn into tracking references through fog.
+        if let Some(rules) = &self.skirmish {
+            let owner = self.unit(actor)?.owner;
+            if rules.sight[cell.index()] & (1 << owner.id()) == 0 {
+                return Some(target);
+            }
+        }
         match self.map.at(cell).field_marker() {
             Some(FieldMarker::Issued(id)) if movement && id == actor => Some(target),
             Some(FieldMarker::Issued(id)) => {

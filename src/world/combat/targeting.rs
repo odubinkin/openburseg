@@ -302,7 +302,7 @@ impl World {
         // The source field score's boolean-as-cell check yields one in
         // both stock active rectangles. Preserve first eligible head.
         let field = self.field_relation_order.iter().rev().filter_map(|&id| self.unit(id))
-            .filter(|q| if self.skirmish.is_some() { q.owner != u.owner } else {
+            .filter(|q| if self.skirmish.is_some() { !assets.world_rules.related(self.mission.house, q.owner, u.owner) } else {
                 assets.world_rules.related(self.mission.house, q.owner, self.mission.house) != group
             })
             .filter(|q| {
@@ -345,7 +345,7 @@ impl World {
         let mut score = 0;
         for b in self.building_relation_order.iter().rev().filter_map(|&id| self.allocated_building(id)) {
             if self.skirmish.is_some() {
-                if b.owner == u.owner || !b.placed() { continue; }
+                if assets.world_rules.related(self.mission.house, b.owner, u.owner) || !b.placed() { continue; }
             } else if assets.world_rules.related(self.mission.house, b.owner, self.mission.house) == group {
                 continue;
             }

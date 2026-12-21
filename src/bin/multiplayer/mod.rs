@@ -3,12 +3,7 @@ use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
     network::{
-        self as net,
-        client::Client,
-        lobby::*,
-        orders::Intent,
-        replay::Replay,
-        Error, EMPTY,
+        self as net, client::Client, lobby::*, orders::Intent, replay::Replay, Error, EMPTY,
     },
     world::skirmish::Preset,
 };
@@ -19,10 +14,34 @@ use browser::GuestSocket;
 #[cfg(not(target_arch = "wasm32"))]
 use net::{
     native::{GuestSocket, HostIo},
-    server::Server,
     orders::Order,
+    server::Server,
 };
 mod field;
+mod playback;
+use super::HostAudio;
+
+struct Sound<'a> {
+    output: &'a mut HostAudio,
+    dispatch: openburseg::audio::dispatch::Dispatcher,
+}
+impl Sound<'_> {
+    fn play(&mut self, assets: &GameAssets, cues: &[net::Cue]) {
+        use openburseg::{audio::dispatch::Cue, world::combat::ImpactCue};
+        self.output.advance(std::time::Duration::from_secs_f32(
+            get_frame_time().clamp(0., 0.1),
+        ));
+        for cue in cues {
+            if let Some(id) = ImpactCue::sound_event(cue.effect) {
+                self.dispatch.cue(&assets.audio.maps, Cue::Effect(id));
+            }
+        }
+        self.dispatch.interrupt();
+        for command in self.dispatch.take_commands() {
+            self.output.accept(command);
+        }
+    }
+}
 use field::{Battlefield, Event};
 const BG: Color = Color::from_hex(0x13161a);
 const PANEL: Color = Color::from_hex(0x272e34);
@@ -109,7 +128,12 @@ fn edit(value: &mut String, max: usize) {
         }
     }
 }
-pub(super) async fn menu(assets: &mut GameAssets) {
+pub(super) async fn menu(assets: &mut GameAssets, audio: &mut HostAudio, effects: bool) {
+    let mut sound = Sound {
+        output: audio,
+        dispatch: Default::default(),
+    };
+    sound.dispatch.preferences.effects = effects;
     show_mouse(true);
     next_frame().await;
     let mut lan = String::from("127.0.0.1:8788");
@@ -185,6 +209,13 @@ pub(super) async fn menu(assets: &mut GameAssets) {
         ) {
             record = !record
         }
+        if ui.button(321., 411., 238., "Watch replay") {
+            message = match playback::open(assets, &mut sound).await {
+                Ok(()) => String::new(),
+                Err(e) => format!("Cannot open replay ({e:?})"),
+            };
+            focus = 0;
+        }
         ui.text(58., 494., 20., &message, GOLD);
         match focus {
             1 => {
@@ -206,7 +237,14 @@ pub(super) async fn menu(assets: &mut GameAssets) {
             let result = if host {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    host_room(assets, if online { &url } else { &lan }, online, record).await
+                    host_room(
+                        assets,
+                        if online { &url } else { &lan },
+                        online,
+                        record,
+                        &mut sound,
+                    )
+                    .await
                 }
                 #[cfg(target_arch = "wasm32")]
                 {
@@ -218,11 +256,15 @@ pub(super) async fn menu(assets: &mut GameAssets) {
                     if online { &url } else { &lan },
                     online.then_some(code.as_str()),
                     record,
+                    &mut sound,
                 )
                 .await
             };
-            message = result.err().map_or(String::new(), |e| {
-                format!("Connection ended ({e:?}). Check the local pack, endpoint and room.")
+            message = result.err().map_or(String::new(), |e| match e {
+                Error::Timeout => "Connection timed out. Check the host and relay.".into(),
+                Error::Limit => "Room full or queue limit reached.".into(),
+                Error::Version => error(4).into(),
+                _ => format!("Connection ended ({e:?}). Check the local pack, endpoint and room."),
             });
             focus = 0;
         }
@@ -298,7 +340,18 @@ fn lobby(
                 118. + 3. * c.y as f32,
                 10.,
                 10.,
-                COLORS[i],
+                state
+                    .houses
+                    .iter()
+                    .enumerate()
+                    .filter(|(n, _)| state.occupied & (1 << n) != 0)
+                    .nth(
+                        (i + map.starts.len() - state.rotation as usize % map.starts.len())
+                            % map.starts.len(),
+                    )
+                    .and_then(|(_, h)| COLORS.get(*h as usize))
+                    .copied()
+                    .unwrap_or(GRAY),
             )
         }
     }
@@ -394,7 +447,9 @@ fn error(code: u8) -> &'static str {
         1 => "Room full or admission closed",
         2 => "House already taken",
         3 => "Lobby changed. Check settings again.",
-        4 => "Incompatible pack, rules, map or protocol",
+        4 => "Incompatible rules or protocol. Use the same game version.",
+        10 => "Different data catalog. Check the local game pack.",
+        11 => "Different map presets. Check the local installation.",
         5 => "Waiting for ready players",
         7 => "Refresh rate limited",
         8 => "Order rejected",
@@ -407,6 +462,7 @@ async fn guest_room(
     address: &str,
     code: Option<&str>,
     record: bool,
+    sound: &mut Sound<'_>,
 ) -> net::Result<()> {
     let mut client = Client::new(assets, "Guest".into(), now())?;
     client.recording = record;
@@ -418,13 +474,17 @@ async fn guest_room(
         let time = now();
         if let Some(link) = socket.as_mut() {
             if let Err(e) = link.pump(&mut client, time) {
-                if !matches!(client.phase(), PLAY | RESULTS) {
+                if !matches!(client.phase(), PLAY | RESULTS) && client.error.is_none() {
                     return Err(e);
                 }
                 client.disconnect();
                 socket = None;
                 deadline.get_or_insert(time + 60000);
-                retry = time + 1000;
+                retry = if client.seat == EMPTY {
+                    u64::MAX
+                } else {
+                    time + 1000
+                };
             } else if client.connected {
                 deadline = None
             }
@@ -436,8 +496,16 @@ async fn guest_room(
             socket = Some(connect(address, code, true)?)
         }
         let ui = Ui::new();
-        if let Some((code, _)) = client.error.take() {
-            field.notice = error(code).into()
+        if let Some((code, detail)) = client.error.take() {
+            if client.seat == EMPTY && matches!(code, 1 | 4 | 10 | 11) {
+                socket = None;
+                retry = u64::MAX;
+            }
+            field.notice = if code == 7 {
+                format!("Refresh available in {} ms", detail)
+            } else {
+                error(code).into()
+            }
         }
         let phase = client.phase();
         if phase == ABORTED {
@@ -454,6 +522,9 @@ async fn guest_room(
                 client.pending.len(),
                 client.observed_tick,
             );
+            if !client.connected || client.refreshing || !matches!(phase, PLAY | RESULTS) {
+                ui.rect(0., 0., 740., 48., BG);
+            }
             if !client.connected {
                 ui.text(20., 36., 24., "Disconnected - reconnecting", GOLD)
             } else if client.refreshing {
@@ -480,6 +551,7 @@ async fn guest_room(
                 Event::Save => field.save(client.replay.as_ref()),
                 _ => (),
             }
+            sound.play(assets, &client.cues);
             client.cues.clear();
         } else {
             ui.page("Guest");
@@ -494,7 +566,17 @@ async fn guest_room(
                     _ => (),
                 }
             } else {
-                ui.text(58., 170., 23., "Waiting for the host...", PALE)
+                ui.text(
+                    58.,
+                    170.,
+                    23.,
+                    if socket.is_none() {
+                        "Cannot join room"
+                    } else {
+                        "Waiting for the host..."
+                    },
+                    PALE,
+                )
             }
             ui.text(58., 485., 20., &field.notice, GOLD);
             if ui.button(58., 532., 144., "Leave") || is_key_pressed(KeyCode::Escape) {
@@ -510,6 +592,7 @@ async fn host_room(
     address: &str,
     online: bool,
     record: bool,
+    sound: &mut Sound<'_>,
 ) -> net::Result<()> {
     let mut io = if online {
         HostIo::online(address)?
@@ -566,6 +649,7 @@ async fn host_room(
         let mut field = Battlefield::default();
         loop {
             io.pump(&mut server, Some(&mut game), now())?;
+            sound.play(game.assets(), &server.cues);
             let phase = server.state().phase;
             if phase == OPEN {
                 break;
@@ -583,6 +667,7 @@ async fn host_room(
             let enabled = phase == PLAY && !view.defeated();
             let event = field.draw(&ui, game.assets(), view, true, enabled, 0, game.tick());
             if matches!(phase, LOADING | COUNTDOWN) {
+                ui.rect(0., 0., 740., 48., BG);
                 ui.text(
                     22.,
                     36.,
@@ -618,12 +703,11 @@ async fn host_room(
                     return Ok(());
                 }
                 Event::Save => field.save(server.replay.as_ref()),
-                Event::Rematch => {
-                    server
-                        .configure(Action::Rematch, now())
-                        .map_err(|_| Error::Invalid)?;
-                    break;
-                }
+                Event::Rematch => match server.configure(Action::Rematch, now()) {
+                    Ok(()) => break,
+                    Err(Rejection::NotReady) => field.notice = "Waiting for state transfer".into(),
+                    Err(_) => return Err(Error::Invalid),
+                },
                 _ => (),
             }
             next_frame().await

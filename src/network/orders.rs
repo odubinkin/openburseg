@@ -319,3 +319,50 @@ impl Queue {
         receipts
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn order(id: u64) -> Order {
+        Order {
+            match_id: 9,
+            id,
+            subjects: vec![Handle {
+                kind: UNIT,
+                serial: 1,
+            }],
+            intent: Intent::Guard,
+        }
+    }
+    #[test]
+    fn bounded_fifo_and_finalized_window() {
+        let mut q = Queue::default();
+        for round in 0..3 {
+            for i in 1..=128 {
+                let cmd = order(round * 128 + i);
+                assert_eq!(q.submit(cmd.clone()), Ok(Admission::Queued));
+                assert_eq!(q.submit(cmd), Ok(Admission::Pending));
+            }
+            assert_eq!(q.submit(order(q.next())), Ok(Admission::Overloaded));
+            for _ in 0..4 {
+                let ids = q.take().map(|o| o.id).collect::<Vec<_>>();
+                assert_eq!(ids.len(), 32);
+                for id in ids {
+                    assert_eq!(id, q.window().0 + 1);
+                    q.finalize(Receipt {
+                        id,
+                        tick: id.div_ceil(32),
+                        accepted: true,
+                        applied: vec![true],
+                    });
+                }
+            }
+        }
+        assert_eq!(q.submit(order(128)), Ok(Admission::AlreadyFinalized));
+        assert!(matches!(q.submit(order(129)), Ok(Admission::Cached(_))));
+        let mut conflict = order(384);
+        conflict.intent = Intent::Stop;
+        assert_eq!(q.submit(conflict), Err(Error::Conflict));
+        assert_eq!(q.window(), (384, 0));
+    }
+}

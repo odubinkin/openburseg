@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const { chromium } = require("../target/web-smoke/node_modules/playwright");
 (async () => {
   const invitation = fs.readFileSync(0, "utf8");
-  const browser = await chromium.launch({headless: true});
+  const browser = await chromium.launch({headless: true, args: ["--no-proxy-server"]});
   const server = require("node:http").createServer((req, res) => {
     if (req.url === "/driver.wasm") {
       res.setHeader("Content-Type", "application/wasm");

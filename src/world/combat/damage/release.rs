@@ -361,7 +361,10 @@ impl World {
         w.unit_mut(id)?.combat.body_hidden = true;
         if assets.catalog.fields[u.kind.id()].movement_class != 4 {
             let score = (assets.catalog.fields[u.kind.id()].stats.cost / 100).max(1);
-            if u.owner == w.mission.house {
+            if let Some(net) = w.skirmish.as_mut() {
+                let losses = &mut net.unit_losses[u.owner.id()];
+                *losses = losses.saturating_add(1);
+            } else if u.owner == w.mission.house {
                 w.combat_statistics.unit_losses = w.combat_statistics.unit_losses.wrapping_add(1);
                 w.combat_statistics.deduct_loss(score);
             } else {

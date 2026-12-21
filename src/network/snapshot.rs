@@ -15,6 +15,7 @@ record!(Manifest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
     pub id: u64,
+    pub phase: u8,
     pub seq: u64,
     pub view: PlayerWorldView,
 }
@@ -34,6 +35,7 @@ impl Wire for Snapshot {
     fn put(&self, out: &mut Vec<u8>) {
         SCHEMA.put(out);
         self.id.put(out);
+        self.phase.put(out);
         self.seq.put(out);
         let v = &self.view;
         v.identity.put(out);
@@ -58,8 +60,9 @@ impl Wire for Snapshot {
             return Err(Error::Version);
         }
         let id = u64::read(input)?;
+        let phase = u8::read(input)?;
         let seq = u64::read(input)?;
-        Self::new(
+        let mut snapshot = Self::new(
             id,
             seq,
             PlayerWorldView {
@@ -72,18 +75,42 @@ impl Wire for Snapshot {
                 cells: table(input, 4096)?,
                 entities: table(input, 8192)?,
             },
-        )
+        )?;
+        snapshot.phase = phase;
+        snapshot.check_phase()?;
+        Ok(snapshot)
     }
 }
 impl Snapshot {
+    fn check_phase(&self) -> Result<()> {
+        match (self.phase, self.view.status.winner) {
+            (lobby::LOADING | lobby::COUNTDOWN, None) if self.view.tick == 0 => Ok(()),
+            (lobby::PLAY, None) | (lobby::RESULTS, Some(_)) => Ok(()),
+            _ => Err(Error::Invalid),
+        }
+    }
+
     pub fn new(id: u64, seq: u64, view: PlayerWorldView) -> Result<Self> {
         if id == 0 || view.entities.len() > 8192 {
             return Err(Error::Limit);
         }
         view.validate()?;
-        Ok(Self { id, seq, view })
+        let phase = if view.status.winner.is_some() {
+            lobby::RESULTS
+        } else if view.tick == 0 {
+            lobby::LOADING
+        } else {
+            lobby::PLAY
+        };
+        Ok(Self {
+            id,
+            phase,
+            seq,
+            view,
+        })
     }
     pub fn encode(&self) -> Result<(Manifest, Vec<u8>)> {
+        self.check_phase()?;
         let bytes = self.bytes();
         if bytes.len() > MAX_STATE {
             return Err(Error::Limit);

@@ -104,14 +104,22 @@ impl World {
             Attack(h) => {
                 let t = match projection.resolve(*h) {
                     Some(Actor::Unit(q))
-                        if self.unit(q).is_some_and(|u| u.owner != owner && u.alive()) =>
+                        if self.unit(q).is_some_and(|u| {
+                            !assets
+                                .world_rules
+                                .related(self.mission.house, owner, u.owner)
+                                && u.alive()
+                        }) =>
                     {
                         Target::Unit(q)
                     }
                     Some(Actor::Building(q))
-                        if self
-                            .building(q)
-                            .is_some_and(|b| b.owner != owner && !b.destroying) =>
+                        if self.building(q).is_some_and(|b| {
+                            !assets
+                                .world_rules
+                                .related(self.mission.house, owner, b.owner)
+                                && !b.destroying
+                        }) =>
                     {
                         Target::Building(q)
                     }
@@ -169,7 +177,8 @@ impl World {
         match intent {
             Produce(k) => {
                 require(
-                    job.is_none()
+                    kind != 11
+                        && job.is_none()
                         && b.construction.upgrade.is_none()
                         && *k < 27
                         && self
@@ -241,7 +250,7 @@ impl World {
                     *ability == weapon
                         && self.usable_palace_charge(id).is_some()
                         && target.is_none_or(|c| self.map.active(cell(c)))
-                        && (weapon != 1 || target.is_some()),
+                        && target.is_some(),
                 )?;
                 require(self.palace_action(
                     assets,

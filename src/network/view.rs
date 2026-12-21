@@ -13,6 +13,8 @@ record!(Settings {
     schema: u16,
     rules: u16,
     preset: u16,
+    credits: u16,
+    rotation: u8,
     houses: [u8; 3],
     bot: u8,
     fast: bool
@@ -54,6 +56,9 @@ impl Wire for Market {
     }
 }
 record!(Economy {
+    income: u64,
+    unit_losses: u32,
+    structure_losses: u32,
     delivery: u16,
     pending_delivery: u16,
     finalized: u64,
@@ -188,7 +193,11 @@ impl PlayerWorldView {
         if self.status.winner != expected || self.cells.keys().any(|&c| c >= 4096) {
             return Err(Error::Invalid);
         }
-        if s.preset != occupied.count_ones() as u16 || self.economy.pending > 128 {
+        if !matches!(s.credits, 1000 | 2000 | 5000)
+            || s.rotation >= 6
+            || s.preset != occupied.count_ones() as u16
+            || self.economy.pending > 128
+        {
             return Err(Error::Invalid);
         }
         for (id, e) in &self.entities {

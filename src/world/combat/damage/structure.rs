@@ -112,7 +112,10 @@ impl World {
     /// - `kind` The entity, resource, or operation type.
     pub(super) fn score_building_loss(&mut self, assets: &GameAssets, owner: House, kind: BuildingKind) {
         let score = (assets.catalog.buildings[kind.id()].stats.cost / 100).max(1);
-        if assets.world_rules.related(self.mission.house, owner, self.mission.house) {
+        if let Some(net) = self.skirmish.as_mut() {
+            let losses = &mut net.structure_losses[owner.id()];
+            *losses = losses.saturating_add(1);
+        } else if assets.world_rules.related(self.mission.house, owner, self.mission.house) {
             self.combat_statistics.building_losses =
                 self.combat_statistics.building_losses.wrapping_add(1);
             self.combat_statistics.deduct_loss(score);
@@ -139,7 +142,7 @@ impl World {
         h.credits = h
             .credits
             .saturating_sub(i32::from(loss).min(h.credits.max(0)));
-        if owner != self.mission.house {
+        if self.skirmish.is_none() && owner != self.mission.house {
             let cost = assets.catalog.buildings[kind.id()].stats.cost;
             let refund = cost + if self.mission.stage > 8 { cost / 2 } else { 0 };
             h.credits = h.credits.wrapping_add(i32::from(refund));

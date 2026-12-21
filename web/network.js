@@ -1,12 +1,13 @@
 // WebSocket messages remain byte arrays, including all 64-bit protocol fields.
 (() => {
     let generation = 0;
-    let socket, queue, size, resumed = false;
+    let socket, queue, size, resumed = false, retrying = false;
     const limit = 1024 * 1024;
     const memory = (ptr, length) => new Uint8Array(wasm_exports.memory.buffer, ptr, length);
     const close = () => {
         const old = socket;
         socket = null;
+        retrying = false;
         if (old) old.close();
         queue = [];
         size = 0;
@@ -27,20 +28,36 @@
                     if (url.protocol !== "wss:" && !(url.protocol === "ws:" &&
                         ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) return 0;
                     if (url.username || url.password || url.search || url.hash) return 0;
-                    const ws = new WebSocket(url);
-                    socket = ws;
-                    ws.binaryType = "arraybuffer";
-                    ws.onmessage = ({ data }) => {
-                        if (socket !== ws) return;
-                        if (!(data instanceof ArrayBuffer) || !data.byteLength ||
-                            data.byteLength > 65536 || queue.length >= 512 ||
-                            data.byteLength + size > limit) {
-                            close();
-                            return;
-                        }
-                        queue.push(new Uint8Array(data));
-                        size += data.byteLength;
+                    // Retry only failed handshakes. Once open, the Rust session
+                    // owns reconnection and must authenticate the new route.
+                    const connect = attempts => {
+                        retrying = false;
+                        const ws = new WebSocket(url);
+                        socket = ws;
+                        ws.binaryType = "arraybuffer";
+                        ws.onmessage = ({ data }) => {
+                            if (socket !== ws) return;
+                            if (!(data instanceof ArrayBuffer) || !data.byteLength ||
+                                data.byteLength > 65536 || queue.length >= 512 ||
+                                data.byteLength + size > limit) {
+                                close();
+                                return;
+                            }
+                            queue.push(new Uint8Array(data));
+                            size += data.byteLength;
+                        };
+                        let opened = false;
+                        ws.onopen = () => { opened = true; };
+                        ws.onclose = () => {
+                            if (socket !== ws || opened || !attempts) return;
+                            retrying = true;
+                            setTimeout(() => {
+                                if (socket !== ws) return;
+                                try { connect(attempts - 1); } catch { close(); }
+                            }, 500);
+                        };
                     };
+                    connect(2);
                     generation = (generation % 2147483647) + 1;
                     return generation;
                 } catch {
@@ -49,7 +66,8 @@
                 }
             };
             api.obs_ws_close = id => { if (id === generation) close(); };
-            api.obs_ws_status = () => socket?.readyState ?? 3;
+            // Deliver a final rejection or match result before reporting closure.
+            api.obs_ws_status = () => queue?.length ? 1 : retrying ? 0 : (socket?.readyState ?? 3);
             api.obs_ws_resumed = () => {
                 const answer = resumed;
                 resumed = false;
@@ -68,6 +86,41 @@
                 if (bytes.length > capacity) return -1;
                 memory(ptr, bytes.length).set(bytes);
                 return bytes.length;
+            };
+            let pick = 0, selected, state = 0;
+            api.obs_pick_replay = () => {
+                const id = ++pick;
+                selected = undefined;
+                state = 0;
+                const input = document.createElement("input");
+                input.type = "file";
+                input.accept = ".obsr";
+                input.oncancel = () => { if (id === pick) state = -1; };
+                input.onchange = async () => {
+                    if (id !== pick) return;
+                    const file = input.files[0];
+                    if (!file?.size || file.size > 256 * 1024 * 1024) {
+                        state = -2;
+                        return;
+                    }
+                    try {
+                        const data = await file.arrayBuffer();
+                        if (id !== pick) return;
+                        selected = new Uint8Array(data);
+                        state = selected.length;
+                    } catch {
+                        if (id === pick) state = -2;
+                    }
+                };
+                input.click();
+            };
+            api.obs_replay_size = () => state;
+            api.obs_read_replay = (ptr, length) => {
+                if (selected?.length !== length) return 0;
+                memory(ptr, length).set(selected);
+                selected = undefined;
+                state = 0;
+                return 1;
             };
             api.obs_replay = (ptr, length) => {
                 const link = document.createElement("a");

@@ -29,7 +29,9 @@ impl World {
             y: i32::from(b.origin.y) * 256,
         };
         if let Some(Target::Unit(q)) = old {
-            if let Some(u) = self.unit(q).filter(|u| !u.combat.target_disabled) {
+            if let Some(u) = self.unit(q).filter(|u| !u.combat.target_disabled
+                && (self.skirmish.is_none() || (!assets.world_rules.related(self.mission.house, b.owner, u.owner)
+                    && self.combat_visible(b.owner, Target::Unit(q))))) {
                 if let Some(p) = self.script_target_position(assets, Target::Unit(q)) {
                     let range = i32::from(limit)
                         * if assets.catalog.fields[u.kind.id()].movement_class == 4 {
@@ -51,7 +53,12 @@ impl World {
             .world_rules
             .related(self.mission.house, b.owner, self.mission.house);
         for u in self
-            .related_fields(&assets.world_rules, !group)
+            .field_relation_order.iter().rev().filter_map(|&id| self.unit(id))
+            .filter(|u| if self.skirmish.is_some() {
+                !assets.world_rules.related(self.mission.house, b.owner, u.owner)
+            } else {
+                assets.world_rules.related(self.mission.house, u.owner, self.mission.house) != group
+            })
             .filter(|u| !u.combat.target_disabled)
         {
             let Some(p) = self.script_target_position(assets, Target::Unit(u.id)) else { continue };
@@ -64,7 +71,7 @@ impl World {
                     best = Some(Target::Unit(u.id));
                     best_distance = d;
                 }
-            } else if u.kind.id() == 1 && d < best_distance && d < i32::from(limit) * 3 {
+            } else if self.skirmish.is_none() && u.kind.id() == 1 && d < best_distance && d < i32::from(limit) * 3 {
                 best = Some(Target::Unit(u.id));
                 break;
             }

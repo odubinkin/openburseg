@@ -247,7 +247,7 @@ impl World {
         }
         self.palace.missile = None;
         self.palace.missile_countdown = 0;
-        if owner == self.mission.house {
+        if self.skirmish.is_none() && owner == self.mission.house {
             self.palace.targeting = None;
             self.change_control_mode(assets, super::control::ControlMode::Normal, None)?;
         }
@@ -317,6 +317,10 @@ impl World {
                     return Ok(false);
                 };
                 self.arm_cooldown(assets, id, weapon);
+                if self.skirmish.is_some() {
+                    // The validated order carries its own target. No modal aiming.
+                    return Ok(true);
+                }
                 if house.human {
                     self.palace.missile_countdown = 7;
                     self.change_control_mode(assets, super::control::ControlMode::CommandTarget, None)?;
@@ -390,6 +394,10 @@ impl World {
                         .wrapping_mul(2);
                     if let Some(c) = target.filter(|c| c.index() != 0) {
                         self.request_combat_order(assets, q, Order::Move as u16)?;
+                        if self.skirmish.is_some() {
+                            self.assign_combat_target(assets, q, Some(Target::Cell(c)))?;
+                            continue;
+                        }
                         let tile = self.map.at(c);
                         // 022F34 chooses FIELD if its flag is set; otherwise
                         // it reads the index as BUILD even with no class flags.

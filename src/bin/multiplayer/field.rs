@@ -118,7 +118,14 @@ impl Battlefield {
             x: left + ((0.5 + (uv.x - 0.5) / zoom) * 10.).floor() as u8,
             y: top + ((0.5 + (uv.y - 0.5) / zoom) * 7.).floor() as u8,
         });
-        self.local.selection.retain(|h| v.entities.contains_key(h));
+        self.local.selection.retain(|h| {
+            v.entities
+                .get(h)
+                .is_some_and(|e| e.owner == v.house() && e.pose.is_some())
+        });
+        if self.local.selection.is_empty() {
+            self.target = 0
+        }
         let focus = self.local.selection.first().and_then(|h| v.entities.get(h));
         self.local.placement = focus
             .and_then(|e| e.facility.as_ref()?.production.as_ref())
@@ -235,6 +242,27 @@ impl Battlefield {
             return Event::None;
         }
         if v.status.winner.is_some() {
+            ui.text(
+                746.,
+                442.,
+                18.,
+                &format!("Income  {}", v.economy.income),
+                PALE,
+            );
+            ui.text(
+                746.,
+                469.,
+                18.,
+                &format!("Units lost  {}", v.economy.unit_losses),
+                PALE,
+            );
+            ui.text(
+                746.,
+                496.,
+                18.,
+                &format!("Buildings lost  {}", v.economy.structure_losses),
+                PALE,
+            );
             if ui.button(746., 257., 198., "Save replay") {
                 return Event::Save;
             }
@@ -364,7 +392,32 @@ impl Battlefield {
             let button = |n: u8, text: &str| ui.button(746., 276. + f32::from(n) * 36., 198., text);
             if let Some(f) = frame.facility {
                 if let Some(p) = f.production {
-                    ui.text(746., 297., 19., &format!("{} remaining", p.remaining), GOLD);
+                    let product = if p.structure {
+                        &assets.catalog.buildings[p.product as usize].stats
+                    } else {
+                        &assets.catalog.fields[p.product as usize].stats
+                    };
+                    let total = f32::from(product.build_duration.max(1)) * 256.;
+                    let done = (1. - f32::from(p.remaining) / total).clamp(0., 1.);
+                    ui.text(
+                        746.,
+                        296.,
+                        18.,
+                        if p.remaining == 0 && p.structure {
+                            "Place on map"
+                        } else {
+                            &product.name
+                        },
+                        GOLD,
+                    );
+                    ui.rect(746., 302., 198., 5., PANEL);
+                    ui.rect(
+                        746.,
+                        302.,
+                        198. * done,
+                        5.,
+                        if f.blocked || p.paused { GOLD } else { LIME },
+                    );
                     if button(1, if p.paused { "Resume" } else { "Hold" }) {
                         return Event::Issue(
                             ids,
@@ -402,7 +455,12 @@ impl Battlefield {
                     }
                 } else if e.model == 2 && f.ready {
                     if button(0, "Target ability") {
-                        self.target = 3 + house as u8
+                        use openburseg::world::palace::Weapon;
+                        self.target = match assets.world_rules.palace_weapon[house] {
+                            Weapon::Missile => 3,
+                            Weapon::Fremen => 4,
+                            Weapon::Saboteur => 5,
+                        }
                     }
                 } else {
                     let products = (0u8..27)

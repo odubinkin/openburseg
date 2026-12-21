@@ -22,6 +22,22 @@ use crate::{
     mission::{BuildingKind, Cell, FieldKind, Heading, HealthRatio, House, Order},
 };
 
+impl ImpactCue {
+    /// Resolve a visible impact through the same local sound table in live and replica play.
+    pub fn sound_event(effect: u16) -> Option<u16> {
+        match effect {
+            1 => Some(41),
+            2 => Some(50),
+            3 => Some(49),
+            4 => Some(56),
+            8 | 19 => Some(57),
+            13 => Some(63),
+            14 | 18 => Some(51),
+            _ => None,
+        }
+    }
+}
+
 impl World {
     /// Select one of four impact displacements in logical subcell units.
     ///
@@ -69,16 +85,7 @@ impl World {
                 duration: (effect == 6).then_some(amount),
             },
         );
-        if let Some(code) = match effect {
-            1 => Some(41),
-            2 => Some(50),
-            3 => Some(49),
-            4 => Some(56),
-            8 | 19 => Some(57),
-            13 => Some(63),
-            14 | 18 => Some(51),
-            _ => None,
-        } {
+        if let Some(code) = ImpactCue::sound_event(effect) {
             self.sound_cues
                 .push(crate::audio::dispatch::Cue::Effect(code))
         }
@@ -381,7 +388,7 @@ impl World {
             // independent removal by terrain aftermath.
             return Ok(false);
         }
-        if u.owner != self.mission.house && u.order == Order::Sabotage && k != 16 {
+        if !self.manual_owner(u.owner) && u.order == Order::Sabotage && k != 16 {
             self.request_combat_order(assets, id, 0)?;
         }
         if (meta.stats.max_health as i16 >> 1) > hp as i16 {
@@ -440,7 +447,7 @@ impl World {
         id: UnitId,
     ) -> Result<(), LiveError> {
         let unit = self.unit(id).ok_or(LiveError::MissingUnit)?;
-        if unit.owner == self.mission.house && !unit.combat.target_disabled {
+        if self.manual_owner(unit.owner) && !unit.combat.target_disabled {
             self.unit_mut(id)?.combat.target_disabled = true;
             self.detach_team(id);
             self.cancel_dead_unit_command(assets, id)?;

@@ -1,0 +1,63 @@
+x-player: &player
+  image: openburseg-isolated:local
+  depends_on:
+    edge: {condition: service_healthy}
+  volumes: [public:/public:ro, invite:/invite:ro]
+  read_only: true
+
+services:
+  certificate:
+    image: openburseg-isolated:local
+    network_mode: none
+    volumes: [public:/public, private:/private]
+    working_dir: /private
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj /CN=TestCA -keyout ca.key -out ca.pem
+        openssl x509 -in ca.pem -outform DER -out /public/ca.der
+        openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=edge -keyout edge.key -out edge.csr
+        printf 'subjectAltName=DNS:edge\nextendedKeyUsage=serverAuth\n' > extensions
+        openssl x509 -req -in edge.csr -CA ca.pem -CAkey ca.key -days 1 -extfile extensions -out edge.pem
+        rm ca.key
+  relay:
+    image: openburseg-isolated:local
+    command: ["/relay"]
+    environment: {BURSEG_BIND: "0.0.0.0:8787"}
+    networks: [backend]
+  edge:
+    image: nginx:alpine
+    depends_on:
+      certificate: {condition: service_completed_successfully}
+      relay: {condition: service_started}
+    volumes: [private:/private:ro, "./nginx.conf:/etc/nginx/nginx.conf:ro"]
+    networks: [backend, a, b, c]
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 1s
+      retries: 10
+  creator:
+    <<: *player
+    networks: [a]
+    environment: {PLAYER: creator}
+    volumes: [public:/public:ro, invite:/invite]
+  first:
+    <<: *player
+    networks: [b]
+    environment: {PLAYER: first}
+  second:
+    <<: *player
+    networks: [c]
+    environment: {PLAYER: second}
+
+networks:
+  backend: {internal: true}
+  a: {internal: true}
+  b: {internal: true}
+  c: {internal: true}
+volumes:
+  private: {}
+  public: {}
+  invite: {}

@@ -147,7 +147,7 @@ impl World {
             return Ok(false);
         }
         let mut probability = assets.world_rules.infantry_guard_threshold[u.owner.id()];
-        if u.owner != self.mission.house {
+        if !self.manual_owner(u.owner) {
             probability = probability.wrapping_sub(probability >> 3);
         }
         if u16::from(rng.next_byte()) >= probability {
@@ -158,7 +158,7 @@ impl World {
         self.refresh_control_visibility(assets, id)?;
         // Acquisition tests selected house==Ordos, not the new owner.
         let rule = assets.world_rules.fields[u.kind.id()];
-        let command = if self.mission.house == House::Ordos {
+        let command = if self.skirmish.as_ref().map_or(self.mission.house == House::Ordos, |_| self.manual_owner(owner)) {
             rule.player_order
         } else {
             rule.ai_order
@@ -202,7 +202,7 @@ impl World {
         w.refresh_field_visibility(assets, id)?;
         w.reset_field_visibility(id);
         let rule = assets.world_rules.fields[u.kind.id()];
-        let command = if u.permanent_owner == w.mission.house {
+        let command = if w.manual_owner(u.permanent_owner) {
             rule.player_order
         } else {
             rule.ai_order
@@ -238,7 +238,12 @@ impl World {
             .world_rules
             .related(w.mission.house, owner, w.mission.house);
         let ids = w
-            .related_fields(&assets.world_rules, !group)
+            .field_relation_order.iter().rev().filter_map(|&id| w.unit(id))
+            .filter(|u| if w.skirmish.is_some() {
+                !assets.world_rules.related(w.mission.house, owner, u.owner)
+            } else {
+                assets.world_rules.related(w.mission.house, u.owner, w.mission.house) != group
+            })
             .filter(|u| {
                 ((pos.source_word_distance(u.script_position()) as i16) >> 4) < 32
             })

@@ -127,7 +127,7 @@ messages! {
  15 Guest Progress{stream:u64,seq:u64,tick:u64},
  16 Host Ping{time:u64,tick:u64,seq:u64,digest:Option<[u8;32]>},
  17 Guest Pong{time:u64,seq:u64},
- 18 Guest Resume{token:Token,stream:u64,seq:u64,retained:bool},
+ 18 Guest Resume{token:Token,stream:u64,seq:u64,retained:bool,first_pending:Option<u64>},
  19 Host Resumed{seat:u8,token:Token,next:u64},
  20 Guest Request{request:u64,reason:u8,stream:u64,seq:u64},
  21 Host Begin{request:u64,manifest:Manifest},

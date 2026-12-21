@@ -4,6 +4,8 @@ use crate::{assets::GameAssets, world::skirmish::Preset};
 use std::collections::BTreeSet;
 
 pub struct Client {
+    pub diagnostics: transport::Diagnostics,
+    reconnecting_since: Option<u64>,
     compat: Compatibility,
     presets: [[u8; 32]; 2],
     room: u64,
@@ -38,6 +40,8 @@ impl Client {
                 .digest()
         }
         let mut client = Self {
+            diagnostics: Default::default(),
+            reconnecting_since: None,
             compat: compat.clone(),
             presets,
             room: 0,
@@ -71,10 +75,14 @@ impl Client {
             match_id: self.state.as_ref().map_or(0, |s| s.match_id),
             message,
         };
-        self.out.push(packet.encode()?)
+        self.out.push(packet.encode()?)?;
+        self.diagnostics.up.peak = self.diagnostics.up.peak.max(self.out.size());
+        Ok(())
     }
     pub fn pop(&mut self) -> Option<Vec<u8>> {
-        self.out.pop()
+        let bytes = self.out.pop()?;
+        self.diagnostics.up.sent(bytes.len(), true);
+        Some(bytes)
     }
     pub fn phase(&self) -> u8 {
         self.state.as_ref().map_or(OPEN, |s| s.phase)
@@ -116,6 +124,11 @@ impl Client {
             return Ok(());
         }
         let stream = self.identity.as_ref().ok_or(Error::Unavailable)?.stream;
+        *self
+            .diagnostics
+            .requests
+            .get_mut(reason as usize)
+            .ok_or(Error::Invalid)? += 1;
         self.request += 1;
         self.refreshing = true;
         self.send(Message::Request {
@@ -132,6 +145,8 @@ impl Client {
     }
     pub fn resume(&mut self, now: u64) -> Result<()> {
         let token = self.token.ok_or(Error::Identity)?;
+        let retained = self.replica.view().is_some() && !self.refreshing;
+        self.reconnecting_since.get_or_insert(now);
         self.disconnect();
         self.last_seen = now;
         self.refreshing = true;
@@ -140,11 +155,12 @@ impl Client {
             token,
             stream: self.identity.as_ref().map_or(0, |i| i.stream),
             seq: self.replica.sequence(),
-            retained: self.replica.view().is_some(),
+            retained,
+            first_pending: self.pending.first().copied(),
         })
     }
     pub fn timed_out(&self, now: u64) -> bool {
-        now.saturating_sub(self.last_seen) >= 6000
+        now.saturating_sub(self.last_seen) >= if self.seat == EMPTY { 60000 } else { 6000 }
     }
     fn reset(&mut self) {
         self.replica = Default::default();
@@ -161,6 +177,7 @@ impl Client {
     pub fn receive(&mut self, bytes: &[u8], now: u64) -> Result<()> {
         use Message::*;
         let p = Packet::parse(bytes, Sender::Host)?;
+        self.diagnostics.down.sent(bytes.len(), false);
         if self.room != 0 && self.room != p.room {
             return Err(Error::Identity);
         }
@@ -272,11 +289,7 @@ impl Client {
                 self.connected = true;
                 self.token = Some(token);
                 self.next = next;
-                let queries: Vec<_> = self.pending.range(..next).copied().collect();
                 self.pending.retain(|&id| id < next);
-                for id in queries {
-                    self.send(Query { id })?
-                }
             }
             Begin { manifest, .. } => {
                 if manifest.id <= self.latest {
@@ -314,10 +327,16 @@ impl Client {
                 let Ok(s) = t.finish(id, now) else {
                     return self.request(2);
                 };
-                if s.view.settings != self.state.as_ref().ok_or(Error::Identity)?.settings() {
+                // A terminal room announcement may overtake a transfer cut in play.
+                if !(s.phase == self.phase()
+                    || (matches!(s.phase, PLAY | RESULTS)
+                        && matches!(self.phase(), PLAY | RESULTS)))
+                    || s.view.settings != self.state.as_ref().ok_or(Error::Identity)?.settings()
+                {
                     return Err(Error::Identity);
                 }
                 self.replica.install(s.clone())?;
+                self.diagnostics.installations += 1;
                 self.pending.retain(|&id| id > s.view.economy.finalized);
                 self.observed_tick = s.view.tick;
                 let seq = s.seq;
@@ -335,6 +354,9 @@ impl Client {
                     return self.request(2);
                 }
                 self.observed_tick = tick;
+                if let Some(start) = self.reconnecting_since.take() {
+                    self.diagnostics.reconnect_ms = now.saturating_sub(start);
+                }
                 self.refreshing = false;
                 self.connected = true;
             }
@@ -367,10 +389,12 @@ impl Client {
             Result { receipt } => {
                 self.pending.remove(&receipt.id);
                 if !receipt.accepted {
+                    self.diagnostics.rejected += 1;
                     self.error = Some((8, receipt.id))
                 }
             }
             Acknowledged { id, code, next } => {
+                self.diagnostics.rejected += 1;
                 self.pending.remove(&id);
                 self.next = next;
                 self.pending.retain(|&n| n < next);

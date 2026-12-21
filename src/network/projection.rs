@@ -36,7 +36,11 @@ fn cell_of(pose: &Pose, tick: u64) -> Option<u16> {
 }
 fn economy(world: &World, house: House) -> Economy {
     let h = &world.houses[house.id()];
+    let (income, unit_losses, structure_losses) = world.owner_totals(house);
     Economy {
+        income,
+        unit_losses,
+        structure_losses,
         delivery: world.starport.delivery_timer[house.id()],
         pending_delivery: world.starport.pending[house.id()].len() as u16,
         finalized: 0,
@@ -246,7 +250,11 @@ impl Projection {
             let id = self.contact(Actor::Building(b.id))?;
             let state = &b.construction;
             let facility = own.then(|| Facility {
-                products: world.production_mask(assets, b.id).unwrap_or_default(),
+                products: if b.kind.id() == 11 {
+                    0
+                } else {
+                    world.production_mask(assets, b.id).unwrap_or_default()
+                },
                 upgradable: world.can_upgrade_building(assets, b.id),
                 production: state.production.map(|q| Production {
                     product: q.product.kind() as u8,

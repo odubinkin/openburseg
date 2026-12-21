@@ -5,6 +5,7 @@ use crate::{assets::GameAssets, world::skirmish::Host};
 #[derive(Default)]
 pub struct Output {
     pub receipts: Vec<Receipt>,
+    pub cues: Vec<Cue>,
     pub batch: Option<Batch>,
     pub refresh: bool,
 }
@@ -169,6 +170,9 @@ impl<'a> Authority<'a> {
                     seat.commands.submit(order)?;
                 }
                 out.receipts.clear()
+            }
+            if i == 0 {
+                out.cues = cues.clone()
             }
             if let Some(stream) = &mut seat.stream {
                 match stream.observe(view, &cues, now_ms) {

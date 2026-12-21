@@ -7,6 +7,15 @@ use std::{
     sync::Arc,
 };
 
+fn dial(url: String) -> Socket {
+    #[cfg(test)]
+    if url.starts_with("wss://") {
+        if let Some(path) = std::env::var_os("BURSEG_TEST_CA") {
+            return Socket::with_ca(url, std::fs::read(path).expect("test CA"));
+        }
+    }
+    Socket::connect(url)
+}
 fn trusted(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => v.is_loopback() || v.is_private() || v.is_link_local(),
@@ -35,14 +44,14 @@ impl GuestSocket {
             return Err(Error::Invalid);
         }
         Ok(Self {
-            socket: Socket::connect(format!("ws://{address}")),
+            socket: dial(format!("ws://{address}")),
             joining: false,
         })
     }
     pub fn online(url: &str, code: &str, resume: bool) -> Result<Self> {
         endpoint(url)?;
         let join = invitation(code, resume).ok_or(Error::Invalid)?;
-        let socket = Socket::connect(url.into());
+        let socket = dial(url.into());
         if !socket.send(join) {
             return Err(Error::Unavailable);
         }
@@ -114,7 +123,7 @@ impl HostIo {
     }
     pub fn online(url: &str) -> Result<Self> {
         endpoint(url)?;
-        let socket = Socket::connect(url.to_owned());
+        let socket = dial(url.to_owned());
         if !socket.send(vec![CREATE]) {
             return Err(Error::Unavailable);
         }
@@ -193,7 +202,7 @@ impl HostIo {
                         return Ok(());
                     }
                     let code = r.code.as_ref().ok_or(Error::Unavailable)?;
-                    r.socket = Socket::connect(r.url.clone());
+                    r.socket = dial(r.url.clone());
                     let mut msg = vec![REBIND];
                     msg.extend(code.bytes());
                     msg.extend(r.token);

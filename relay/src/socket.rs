@@ -147,10 +147,54 @@ impl Socket {
             Some(ws)
         })
     }
+    #[cfg(feature = "tls")]
     pub fn connect(url: String) -> Self {
+        Self::dial(url, None)
+    }
+    /// Explicit trust store for isolated private deployments and test networks.
+    #[cfg(feature = "tls")]
+    pub fn with_ca(url: String, certificate: Vec<u8>) -> Self {
+        Self::dial(url, Some(certificate))
+    }
+    #[cfg(feature = "tls")]
+    fn dial(url: String, ca: Option<Vec<u8>>) -> Self {
         Self::worker(move || {
+            use std::net::ToSocketAddrs;
+            use tungstenite::{client::IntoClientRequest, Connector};
+            let request = url.into_client_request().ok()?;
+            let uri = request.uri();
+            let port = uri
+                .port_u16()
+                .unwrap_or(if uri.scheme_str() == Some("wss") {
+                    443
+                } else {
+                    80
+                });
+            let host = uri.host()?.trim_matches(&['[', ']'][..]);
+            let timeout = Duration::from_secs(5);
+            let tcp = (host, port)
+                .to_socket_addrs()
+                .ok()?
+                .take(4)
+                .find_map(|addr| TcpStream::connect_timeout(&addr, timeout).ok())?;
+            tcp.set_read_timeout(Some(timeout)).ok()?;
+            tcp.set_write_timeout(Some(timeout)).ok()?;
+            let connector = if let Some(cert) = ca {
+                let mut roots = rustls::RootCertStore::empty();
+                roots.add(cert.into()).ok()?;
+                let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
+                    rustls::crypto::ring::default_provider(),
+                ))
+                .with_safe_default_protocol_versions()
+                .ok()?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+                Some(Connector::Rustls(Arc::new(cfg)))
+            } else {
+                None
+            };
             let (ws, _) =
-                tungstenite::client::connect_with_config(url.as_str(), Some(config(65545)), 0)
+                tungstenite::client_tls_with_config(request, tcp, Some(config(65545)), connector)
                     .ok()?;
             match ws.get_ref() {
                 tungstenite::stream::MaybeTlsStream::Plain(tcp) => setup(tcp).ok()?,

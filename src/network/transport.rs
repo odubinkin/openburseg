@@ -7,8 +7,16 @@ pub struct Metrics {
     pub payload: u64,
     pub transport: u64,
     pub peak: usize,
+}
+/// Session totals at the guest protocol boundary. No identifiers or payloads.
+#[derive(Default, Debug, Clone)]
+pub struct Diagnostics {
+    pub up: Metrics,
+    pub down: Metrics,
     pub rejected: u64,
-    pub refreshes: u64,
+    /// Manual, missing sequence, integrity failure and forced recovery.
+    pub requests: [u64; 4],
+    pub installations: u64,
     pub reconnect_ms: u64,
 }
 impl Metrics {
@@ -115,5 +123,33 @@ impl Link {
         let (_, bytes) = self.incoming.pop_front().unwrap();
         self.bytes -= bytes.len();
         Packet::parse(&bytes, sender).map(Some)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saturated_route_never_reserves_another_routes_budget() {
+        let mut blocked = Buffer::default();
+        let mut healthy = Buffer::default();
+        for _ in 0..MAX_OUTPUT / MAX_HOST {
+            blocked.push(vec![1; MAX_HOST]).unwrap();
+            healthy.push(vec![2; MAX_HOST]).unwrap();
+            assert_eq!(healthy.pop().unwrap().len(), MAX_HOST);
+        }
+        assert_eq!(blocked.push(vec![1]), Err(Error::Limit));
+        assert_eq!(blocked.metrics.peak, MAX_OUTPUT);
+        assert_eq!(healthy.metrics.peak, MAX_HOST);
+        let mut rate = Rate::default();
+        for _ in 0..128 {
+            assert!(rate.allow(10));
+        }
+        assert!(!rate.allow(10));
+        for _ in 0..64 {
+            assert!(rate.allow(1010));
+        }
+        assert!(!rate.allow(1010));
     }
 }

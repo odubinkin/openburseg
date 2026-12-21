@@ -46,13 +46,10 @@ impl Bot {
             }
         };
         let mut soldiers = Vec::new();
-        let mut enemy = None;
+
         let mut home = 0;
         for (&h, e) in &v.entities {
             if !own(e) {
-                if e.health != 0 && (h.kind == BUILDING || (h.kind == UNIT && e.model < 18)) {
-                    enemy.get_or_insert(h);
-                }
                 continue;
             }
             if h.kind == UNIT && e.pose.is_some() && (2..16).contains(&e.model) {
@@ -60,6 +57,29 @@ impl Bot {
             }
             if h.kind == BUILDING && e.model == 8 {
                 home = cell(e).unwrap_or_default()
+            }
+        }
+        let enemy = v
+            .entities
+            .iter()
+            .filter_map(|(&h, e)| {
+                if own(e)
+                    || (v.house() == crate::mission::House::Atreides as u8
+                        && e.owner == crate::mission::House::Fremen as u8)
+                    || e.health == 0
+                    || !(h.kind == BUILDING || (h.kind == UNIT && e.model < 18))
+                {
+                    return None;
+                }
+                Some((distance(home, cell(e)?), h))
+            })
+            .min()
+            .map(|(_, h)| h);
+        // Reserve one slot for defence even when every factory is idle.
+        soldiers.truncate(128);
+        if !soldiers.is_empty() {
+            if let Some(target) = enemy {
+                issue(soldiers.clone(), Intent::Attack(target));
             }
         }
         let spice = v
@@ -76,11 +96,18 @@ impl Bot {
                 if e.cargo == Some(100) {
                     issue(vec![h], Intent::Return)
                 } else if let Some(c) = spice {
-                    if cell(e) != Some(c) && v.tick % 150 == 25 {
+                    if v.tick % 150 == 25 {
                         issue(vec![h], Intent::Harvest(c))
                     }
                 } else if v.tick % 250 == 25 {
-                    issue(vec![h], Intent::Harvest(cell(e).unwrap()))
+                    // Explore the nearest unseen patch beyond the base.
+                    let here = cell(e).unwrap();
+                    if let Some(c) = (65u16..4031)
+                        .filter(|c| (1..63).contains(&(c % 64)) && !v.cells.contains_key(c))
+                        .min_by_key(|&c| distance(c, here) + distance(c, home))
+                    {
+                        issue(vec![h], Intent::Move(c))
+                    }
                 }
             }
             let Some(f) = &e.facility else { continue };
@@ -113,7 +140,8 @@ impl Bot {
                 8 if v.economy.power < v.economy.usage || !has(BUILDING, 9) => &[9],
                 8 if !has(BUILDING, 12) => &[12],
                 8 if !has(BUILDING, 3) && !has(BUILDING, 4) => &[3, 7, 10],
-                8 if !has(BUILDING, 4) => &[4, 18, 6],
+                8 if !has(BUILDING, 4) && !has(BUILDING, 18) => &[4, 18],
+                8 if !has(BUILDING, 4) => &[4],
                 4 if !has(UNIT, 16) => &[16],
                 3 | 4 | 7 | 10 => &[9, 13, 14, 15, 2, 3, 5],
                 _ => &[],
@@ -124,11 +152,8 @@ impl Bot {
                 issue(vec![h], Intent::Upgrade)
             }
         }
-        soldiers.truncate(128);
-        if !soldiers.is_empty() {
-            if let Some(target) = enemy {
-                issue(soldiers, Intent::Attack(target))
-            } else if v.tick % 250 == 25 || self.scout == 0 {
+        if !soldiers.is_empty() && enemy.is_none() {
+            if v.tick % 250 == 25 || self.scout == 0 {
                 self.scout =
                     u16::from(self.random.range(3, 60)) + 64 * u16::from(self.random.range(3, 60));
                 issue(soldiers, Intent::Move(self.scout))
@@ -139,4 +164,71 @@ impl Bot {
 }
 fn distance(a: u16, b: u16) -> u16 {
     (a % 64).abs_diff(b % 64) + (a / 64).abs_diff(b / 64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::network::lobby::*;
+    #[test]
+    fn only_detected_contacts_affect_orders() {
+        let mut assets = crate::test_fixtures::assets();
+        let state = RoomState {
+            revision: 1,
+            match_id: 9,
+            phase: LOADING,
+            occupied: 7,
+            houses: [0, 1, 2],
+            bot: 2,
+            ready: 3,
+            credits: 2000,
+            fast: false,
+            rotation: 0,
+        };
+        let game = Authority::prepare(&mut assets, 9, state, [1; 32], [1, 2, 3]).unwrap();
+        let mut view = game.view(2).unwrap().clone();
+        let harvester = *view.entities.keys().find(|h| h.kind == UNIT).unwrap();
+        let mut soldier = view.entities[&harvester].clone();
+        soldier.model = 9;
+        soldier.cargo = None;
+        view.entities.insert(
+            Handle {
+                kind: UNIT,
+                serial: 100,
+            },
+            soldier.clone(),
+        );
+        let mut bot = Bot::new([1, 2, 3]);
+        view.tick = 24;
+        assert!(bot.decide(&view, 1).is_empty());
+        view.tick = 25;
+        let explore = Bot::new([1, 2, 3]).decide(&view, 1);
+        assert!(explore
+            .iter()
+            .any(|o| o.subjects == [harvester] && matches!(o.intent, Intent::Move(_))));
+        view.cells.values_mut().next().unwrap().spice = true;
+        let first = bot.decide(&view, 1);
+        assert!(first.len() <= 4);
+        assert!(first.iter().any(|c| matches!(c.intent, Intent::Harvest(_))));
+        assert!(first.iter().any(|c| matches!(c.intent, Intent::Move(_))));
+        assert!(first.iter().any(|c| matches!(c.intent, Intent::Produce(9))));
+        let target = Handle {
+            kind: UNIT,
+            serial: 101,
+        };
+        soldier.owner = 0;
+        view.entities.insert(target, soldier);
+        view.tick = 50;
+        let next = bot.decide(&view, 4);
+        assert!(next.iter().any(|c| c.intent == Intent::Attack(target)));
+        view.entities.remove(&target);
+        view.tick = 75;
+        assert!(!bot
+            .decide(&view, 8)
+            .iter()
+            .any(|c| matches!(c.intent, Intent::Attack(_))));
+        view.status.eliminated = 4;
+        view.tick = 100;
+        assert!(bot.decide(&view, 9).is_empty());
+    }
 }

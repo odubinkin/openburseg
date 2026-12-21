@@ -6,14 +6,14 @@ const fs = require("node:fs");
 test("browser isolation, byte order, replacement and pressure", () => {
     const env = {};
     const memory = new Uint8Array(131072);
-    const sockets = [];
+    const sockets = [], timers = [];
     class Socket {
         constructor() { sockets.push(this); this.readyState = 1; this.bufferedAmount = 0; }
         send(bytes) { this.data = bytes; }
         close() { this.readyState = 3; }
     }
     vm.runInNewContext(fs.readFileSync(__dirname + "/network.js", "utf8"), {
-        WebSocket: Socket, Uint8Array, ArrayBuffer, URL, TextDecoder,
+        WebSocket: Socket, setTimeout: fn => timers.push(fn), Uint8Array, ArrayBuffer, URL, TextDecoder,
         wasm_exports: {memory}, document: {addEventListener() {}},
         miniquad_add_plugin(plugin) { plugin.register_plugin({env}); },
     });
@@ -40,4 +40,42 @@ test("browser isolation, byte order, replacement and pressure", () => {
     assert.equal(env.obs_ws_send(0, packet.length),0);
     sockets[1].onmessage({data:new ArrayBuffer(65537)});
     assert.equal(env.obs_ws_status(),3);
+    assert.equal(open("wss://relay.invalid"), 3);
+    sockets[2].close();
+    sockets[2].onclose();
+    assert.equal(env.obs_ws_status(), 0);
+    timers.shift()();
+    sockets[3].onopen();
+    sockets[3].close();
+    sockets[3].onclose();
+    assert.equal(timers.length, 0);
+    assert.equal(env.obs_ws_status(), 3);
+});
+
+test("replay picker rejects oversized files and stale completions", async () => {
+    const env = {}, memory = new Uint8Array(64);
+    let picker;
+    vm.runInNewContext(fs.readFileSync(__dirname + "/network.js", "utf8"), {
+        Uint8Array, wasm_exports: {memory},
+        document: {addEventListener() {}, createElement() { return picker = {click() {}}; }},
+        miniquad_add_plugin(plugin) { plugin.register_plugin({env}); },
+    });
+    env.obs_pick_replay();
+    picker.files = [{size: (256 << 20) + 1}];
+    await picker.onchange();
+    assert.equal(env.obs_replay_size(), -2);
+    env.obs_pick_replay();
+    const data = Uint8Array.of(7, 9, 12);
+    picker.files = [{size: 3, arrayBuffer: async () => data.buffer}];
+    const stale = picker.onchange();
+    env.obs_pick_replay();
+    await stale;
+    assert.equal(env.obs_replay_size(), 0);
+    picker.files = [{size: 3, arrayBuffer: async () => data.buffer}];
+    await picker.onchange();
+    assert.equal(env.obs_replay_size(), 3);
+    assert.equal(env.obs_read_replay(8, 2), 0);
+    assert.equal(env.obs_read_replay(8, 3), 1);
+    assert.deepEqual(memory.slice(8, 11), data);
+    assert.equal(env.obs_read_replay(8, 3), 0);
 });

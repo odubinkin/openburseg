@@ -53,6 +53,8 @@ fn projection(assets: &GameAssets, world: &World, seat: u8) -> Projection {
             schema: SCHEMA,
             rules: RULES,
             preset: 3,
+            credits: 2000,
+            rotation: 0,
             houses: [1, 0, 2],
             bot: EMPTY,
             fast: false,
@@ -615,4 +617,252 @@ fn two_guest_queues_have_private_receipts_and_independent_cuts() {
     assert_eq!(host.status().eliminated, 1);
     host.step(3120).unwrap();
     assert_eq!(host.view(0).unwrap().entities, frozen);
+}
+
+#[test]
+fn bot_builds_from_an_ordinary_yard() {
+    let mut assets = crate::test_fixtures::assets();
+    for b in &mut assets.catalog.buildings {
+        b.stats.build_duration = 1
+    }
+    for u in &mut assets.catalog.fields {
+        u.stats.build_duration = 1
+    }
+    // The generic fixture's BUILD program immediately returns. Give factories
+    // a synthetic delivery loop so completed orders reach the battlefield.
+    let mut entries = vec![0; 19];
+    entries[3] = 1;
+    entries[4] = 1;
+    assets.programs.insert(
+        Module::Build,
+        Program::decode(
+            Module::Build,
+            &crate::resources::EmcScript {
+                order: entries,
+                bytecode: [0x4801u16, 0x4e07, 0x8001]
+                    .into_iter()
+                    .flat_map(u16::to_be_bytes)
+                    .collect(),
+            },
+        )
+        .unwrap(),
+    );
+    let mut game = Authority::prepare(&mut assets, 1, room([0, 1, 2], 2), [1; 32], [7; 3]).unwrap();
+    game.go();
+    for t in 1..=12000 {
+        game.step(t * 20).unwrap();
+        let v = game.view(2).unwrap();
+        if v.entities
+            .iter()
+            .any(|(h, e)| h.kind == UNIT && e.model < 16 && e.pose.is_some())
+        {
+            assert!(v.economy.power >= v.economy.usage);
+            return;
+        }
+    }
+    panic!("no fielded force");
+}
+
+#[test]
+fn simultaneous_structure_losses_and_recoverable_mcv() {
+    let mut assets = crate::test_fixtures::assets();
+    for mcv in [false, true] {
+        let mut host = Host::new(&mut assets, room([0, 1, 2], EMPTY), [2, 3, 4]).unwrap();
+        let world = host.simulation.world_mut().unwrap();
+        for i in 0..world.buildings.len() {
+            let b = &mut world.buildings[i];
+            b.health = 0;
+            b.destroying = true;
+        }
+        if mcv {
+            let vehicle = &mut world.units[2];
+            vehicle.kind = FieldKind::from_id(17).unwrap();
+        }
+        assert!(host.step().unwrap());
+        assert_eq!(host.status().winner, Some(if mcv { 2 } else { DRAW }));
+        assert!(!host.step().unwrap());
+    }
+}
+
+#[test]
+fn hidden_occupancy_never_turns_cell_orders_into_tracking() {
+    let mut assets = crate::test_fixtures::assets();
+    let host = Host::new(&mut assets, room([0, 1, 2], EMPTY), [2, 3, 4]).unwrap();
+    let w = host.world();
+    let actor = w.units[0].id;
+    for c in [w.units[1].cell().unwrap(), w.buildings[2].origin] {
+        let target = traversal::Target::Cell(c);
+        for movement in [false, true] {
+            assert_eq!(
+                w.inline_assignment_target(actor, target, movement, c),
+                Some(target)
+            );
+        }
+    }
+}
+
+#[test]
+fn last_market_item_commits_once_without_a_loser_debit() {
+    use crate::network::orders::{Intent, Order as Cmd};
+    let mut assets = crate::test_fixtures::assets();
+    let mut host = Host::new(&mut assets, room([0, 1, 2], EMPTY), [2, 3, 4]).unwrap();
+    let w = host.simulation.world_mut().unwrap();
+    for i in 0..w.buildings.len() {
+        let b = &mut w.buildings[i];
+        if b.kind.id() == 8 {
+            b.kind = BuildingKind::from_id(11).unwrap()
+        }
+    }
+    w.starport_stock[9] = Some(1);
+    let market = &mut w.skirmish.as_mut().unwrap().market;
+    let q = market.quotes.iter_mut().find(|q| q.product == 9).unwrap();
+    q.stock = 1;
+    let price = q.price;
+    let revision = market.revision;
+    let views = [0, 1, 2].map(|seat| {
+        Projection::new(
+            Identity {
+                room: 1,
+                match_id: 8,
+                seat,
+                stream: seat as u64 + 1,
+                setup: [1; 32],
+            },
+            host.room().settings(),
+            host.world(),
+            host.assets(),
+        )
+        .unwrap()
+    });
+    for seat in [1, 0] {
+        let view = &views[seat];
+        let id = *view
+            .view()
+            .entities
+            .iter()
+            .find(|(h, e)| h.kind == BUILDING && e.model == 11)
+            .unwrap()
+            .0;
+        let receipt = host.execute(
+            view,
+            &Cmd {
+                match_id: 8,
+                id: 1,
+                subjects: vec![id],
+                intent: Intent::Purchase {
+                    revision,
+                    items: vec![(9, 1)],
+                },
+            },
+        );
+        assert_eq!(receipt.accepted, seat == 1);
+    }
+    let w = host.world();
+    assert_eq!(w.houses[1].credits, 2000 - i32::from(price));
+    assert_eq!(w.houses[0].credits, 2000);
+    assert_eq!(w.starport.pending[1].len(), 1);
+    assert_eq!(w.starport.pending[0].len(), 0);
+    assert_eq!(
+        w.current_market()
+            .quotes
+            .iter()
+            .find(|q| q.product == 9)
+            .unwrap()
+            .stock,
+        0
+    );
+}
+
+#[test]
+fn control_and_damage_are_projected_per_house() {
+    let mut assets = crate::test_fixtures::assets();
+    assets.catalog.fields[16].movement_flags = 0x8000;
+    assets.world_rules.infantry_guard_threshold[1] = 256;
+    // Damage shortens control according to the *current* owner.
+    assets.world_rules.infantry_guard_threshold[2] = 1;
+    let host = Host::new(&mut assets, room([1, 0, 2], EMPTY), [7; 3]).unwrap();
+    let mut world = host.world().clone();
+    let assets = host.assets();
+    let id = world
+        .units
+        .iter()
+        .find(|u| u.owner == House::Atreides)
+        .unwrap()
+        .id;
+    let mut random = scripts::GameRandom::new([1, 2, 3]);
+    let mut projections = [0, 1, 2].map(|seat| projection(assets, &world, seat));
+    let mut streams = projections
+        .each_ref()
+        .map(|p| Stream::new(p.view()).unwrap());
+    let mut replicas = streams.each_mut().map(|stream| {
+        let mut replica = WorldReplica::default();
+        replica
+            .install(deliver(&stream.cut(1, 0).unwrap()))
+            .unwrap();
+        replica
+    });
+    for tick in 1..=6 {
+        match tick {
+            1 => assert!(world
+                .acquire_control(assets, id, House::Ordos, &mut random)
+                .unwrap()),
+            3 => {
+                let pos = Position::center(world.unit(id).unwrap().cell().unwrap());
+                world.impact(assets, 2, pos, 1, None, &mut random).unwrap();
+            }
+            5 => assert!(world.expire_control(assets, id, 120).unwrap()),
+            _ => {}
+        }
+        for (i, p) in projections.iter_mut().enumerate() {
+            let cues = p.observe(&world, assets, tick, running()).unwrap();
+            let contact = p
+                .view()
+                .entities
+                .keys()
+                .find(|&&h| p.resolve(h) == Some(Actor::Unit(id)));
+            if i == 1 {
+                assert!(contact.is_none() && cues.is_empty());
+            } else if (i == 2) == (tick < 5) {
+                assert_eq!(
+                    p.view().entities[contact.unwrap_or_else(|| panic!("seat {i} tick {tick}"))]
+                        .owner,
+                    p.view().house()
+                );
+            }
+            if let Some(batch) = streams[i].observe(p.view(), &cues, tick * 20).unwrap() {
+                replicas[i].apply(&batch).unwrap();
+                assert_eq!(replicas[i].view(), Some(p.view()));
+            }
+        }
+    }
+}
+
+#[test]
+fn off_map_impacts_ignore_local_camera_material() {
+    let mut assets = crate::test_fixtures::assets();
+    let host = Host::new(&mut assets, room([0, 1, 2], EMPTY), [7; 3]).unwrap();
+    let run = |cursor| {
+        let mut w = host.world().clone();
+        w.battlefield_cursor_y = cursor;
+        let mut random = scripts::GameRandom::new([1, 2, 3]);
+        for y in [-256, 64 * 256, 65 * 256] {
+            for x in 0..64 {
+                w.impact(
+                    host.assets(),
+                    2,
+                    Position { x: x * 256, y },
+                    1,
+                    None,
+                    &mut random,
+                )
+                .unwrap();
+            }
+        }
+        assert_eq!(w.battlefield_cursor_y, cursor);
+        (
+            random,
+            [0, 1, 2].map(|seat| projection(host.assets(), &w, seat).view().clone()),
+        )
+    };
+    assert_eq!(run(None), run(Some(host.assets().world_rules.wall_base)));
 }
