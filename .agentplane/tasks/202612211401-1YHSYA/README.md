@@ -1,10 +1,11 @@
 ---
 id: "202612211401-1YHSYA"
 title: "Publish OpenBurseg 0.4.2 desktop builds"
-status: "DOING"
+result_summary: "OpenBurseg 0.4.2 published at https://github.com/odubinkin/openburseg/releases/tag/v0.4.2"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "https://github.com/odubinkin/openburseg/releases/tag/v0.4.2"
   findings:
     - "Nested Intel signing fixed and validated on both macOS targets."
-commit: null
+commit:
+  hash: "32efc04cdf5f81994113dd56ccf3f660eb2c7919"
+  message: "🍎 1YHSYA ops: sign nested macOS binaries before sealing the app"
 comments:
   -
     author: "CODER"
     body: "Start: Configure and validate six desktop release packages on GitHub Actions."
+  -
+    author: "CODER"
+    body: "Verified: GitHub Actions published six desktop builds for v0.4.2 with verified machine types and notices."
 events:
   -
     type: "status"
@@ -58,8 +64,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Release checks: git diff --check, Cargo manifest/lock/notes parity at 0.4.2, source quality and both Actions runs passed. Verified six published architectures and notices at v0.4.2."
+  -
+    type: "status"
+    at: "2026-12-21T14:26:15.491Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: GitHub Actions published six desktop builds for v0.4.2 with verified machine types and notices."
 doc_version: 3
-doc_updated_at: "2026-12-21T14:25:57.031Z"
+doc_updated_at: "2026-12-21T14:26:15.491Z"
 doc_updated_by: "CODER"
 description: "Build six desktop packages with GitHub Actions and publish the current version from main."
 sections:
