@@ -1,10 +1,11 @@
 ---
 id: "202612210543-PHRWAR"
 title: "Fix Rust source documentation CI violations"
-status: "DOING"
+result_summary: "verified-202612210543-PHRWAR"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -20,7 +21,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-21T05:44:59.543Z"
+  updated_at: "2026-12-21T05:45:12.445Z"
   updated_by: "CODER"
   note: "verified-202612210543-PHRWAR"
   attempts: 0
@@ -42,11 +43,16 @@ quality_review:
     - "ap doctor and node .agentplane/policy/check-routing.mjs; exit 0"
   findings:
     - "The Rust patch only documents the device handles, multimedia return codes, and saved setting default; application behavior is unchanged."
-commit: null
+commit:
+  hash: "67710a424fc307f3414a0af9c604f52d89018104"
+  message: "🧪 PHRWAR task: record source-check verification"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612210543-PHRWAR. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -73,8 +79,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612210543-PHRWAR"
+  -
+    type: "verify"
+    at: "2026-12-21T05:45:12.445Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612210543-PHRWAR"
+  -
+    type: "status"
+    at: "2026-12-21T05:45:12.573Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612210543-PHRWAR. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-21T05:44:59.595Z"
+doc_updated_at: "2026-12-21T05:45:12.573Z"
 doc_updated_by: "CODER"
 description: "Document WaveOut pause and restart parameters and results and the own-base attack preference result."
 sections:
@@ -185,9 +204,43 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-21T05:45:12.445Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612210543-PHRWAR
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T05:44:59.595Z, excerpt_hash=sha256:ea2aa1cbaa4818174ad83d0e37711d11d9dade943bcd3d6890e661d381db8ca5
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612210543-PHRWAR/blueprint/resolved-snapshot.json
+    - old_digest: 24a9cc2c9989f22778f91b7665eebc1dfe97b7f72b8f15b42706659b55e5845e
+    - current_digest: 24a9cc2c9989f22778f91b7665eebc1dfe97b7f72b8f15b42706659b55e5845e
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612210543-PHRWAR
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612210543-PHRWAR --result verified-202612210543-PHRWAR --commit 67710a424fc307f3414a0af9c604f52d89018104
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the task's documentation comment changes."
   Findings: "The source checker reports two missing parameter descriptions and three missing return descriptions."
+extensions:
+  implementation_commit:
+    hash: "857bf5f3f42e5ebd430b1f5134a62e93608c0129"
+    message: "📝 PHRWAR code: document source-check requirements"
 id_source: "generated"
 ---
 ## Summary
@@ -302,6 +355,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612210543-PHRWAR --result verified-202612210543-PHRWAR --commit 857bf5f3f42e5ebd430b1f5134a62e93608c0129
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-21T05:45:12.445Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612210543-PHRWAR
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T05:44:59.595Z, excerpt_hash=sha256:ea2aa1cbaa4818174ad83d0e37711d11d9dade943bcd3d6890e661d381db8ca5
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612210543-PHRWAR/blueprint/resolved-snapshot.json
+- old_digest: 24a9cc2c9989f22778f91b7665eebc1dfe97b7f72b8f15b42706659b55e5845e
+- current_digest: 24a9cc2c9989f22778f91b7665eebc1dfe97b7f72b8f15b42706659b55e5845e
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612210543-PHRWAR
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612210543-PHRWAR --result verified-202612210543-PHRWAR --commit 67710a424fc307f3414a0af9c604f52d89018104
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
