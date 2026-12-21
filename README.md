@@ -311,6 +311,13 @@ and non-unit outputs in a `Returns` sentence or section. For example, use this f
 Test-only declarations are identified from Rust configuration and standard Cargo
 test targets. Platform-specific production code is checked in the same run.
 
+## Private network play
+
+Open **Multiplayer** from the title screen for two or three houses. Desktop
+players can host a LAN or relay room. Browser players can join a relay room.
+See [player and relay instructions](docs/network.md) and
+[qualification results](docs/network-testing.md).
+
 ## Browser build
 
 On a Unix host with Python 3, the Rust WebAssembly target, and the locked

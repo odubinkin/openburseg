@@ -1,0 +1,52 @@
+# Private skirmishes
+
+Open **Multiplayer** on the title screen or press **M**. Every player needs a compatible build and their own local game data. The browser prompts for a local pack at startup. No game data is supplied by the relay. Keep the host and relay trusted. The host controls the simulation and the relay can read the messages it forwards.
+
+## Join or create a match
+
+* On a trusted LAN, enter the host's private IP address and port on both desktops, for example `192.168.1.12:8788`. Choose **Host** on that machine, **Join** on the other and accept the guest on the host. The default loopback address works on one machine. LAN traffic uses plain WebSockets. Keep the listener off public networks.
+* For Internet play, enter the same WSS endpoint on every machine. A desktop player selects **Create room** and privately shares the eight-character invitation. Guests enter the code and select **Join by code**. A browser can join an Internet room. The host needs only an outgoing connection.
+* Each player chooses a different house. The default duel needs two humans. Add another guest or let the host use **Add bot** and confirm its house. A bot takes one of the three seats. Removing it frees that seat. A disconnected human keeps their seat during recovery.
+* The host chooses 1,000, 2,000 or 5,000 credits and normal or fast speed. Check the map preview and latency. A lobby change clears readiness. If a house was taken, select another from the updated roster. If compatibility fails, verify the local pack and use matching builds.
+* Everyone selects **Ready**. The host selects **Start**. Play starts after the guests install their initial views and the countdown finishes.
+
+## Play and recovery
+
+Use the arrow keys to pan and Z or the wheel to zoom. Click a unit or facility. Shift-click adds units to the selection. Right-click a destination or detected enemy to give an order. Choose production, placement and special actions from the side panel. Balances change after the host processes orders. The starting base includes a yard, refinery and harvester. Build power and protect the refinery.
+
+Esc opens local options while simulation continues. **Request full state** refreshes your seat, including explored areas outside the camera. Wait five seconds between manual requests. Orders are disabled during recovery. Leave the process or browser tab open during a connection interruption. The client uses an in-memory credential to reconnect. Reloading the page loses that credential. The host keeps a disconnected seat for 60 seconds, then forfeits it. A host relay outage pauses the online match for up to 60 seconds. Losing the host ends an unfinished match without a score.
+
+Confirm **Surrender** to give up your seat. Losing all qualifying structures and recoverable construction vehicles also eliminates a house. Walls and paving do not count. A defeated player sees the last permitted view and public results. A defeated host should keep the game open until the remaining players finish. **Close hosted match** aborts play for everyone. A rematch rotates starts, removes the bot and requires a fresh ready check.
+
+Enable **Record replay** before joining. At results, select **Save replay** before leaving or starting a rematch. The browser downloads an `.obsr` file. Desktop recordings live under `replays` in the [application data directory](../README.md). Choose **Watch replay** to view a local recording. Space pauses, **Earlier** and **Later** seek by 1,000 ticks. The viewer marks gaps after replacement snapshots. Each recording contains only one seat's observations. Keep recordings private if they reveal your strategy.
+
+## Operate a relay
+
+Build the standalone binary with `cargo build --locked --release -p openburseg-relay`. It needs no assets or ROM. A typical deployment runs it behind a TLS reverse proxy.
+
+```sh
+BURSEG_BIND=127.0.0.1:8787 BURSEG_ROOMS=128 \
+BURSEG_ORIGINS=https://play.example.org BURSEG_CONTROL=stdin \
+target/cargo/release/openburseg-relay
+```
+
+| Setting | Behavior |
+| --- | --- |
+| BURSEG_BIND | Listener address. Defaults to 127.0.0.1 on port 8787. Keep the plain listener private. |
+| BURSEG_ROOMS | Maximum simultaneous rooms, from 1 through 4,096. Default 128. Size for three connections per room plus pending handshakes. |
+| BURSEG_ORIGINS | Comma-separated exact browser origins, including scheme and nondefault port. Empty denies browsers. Native clients omit Origin. |
+| BURSEG_CONTROL | Set to `stdin` for a private supervisor input pipe. Send a line reading `drain` to refuse new rooms and exit after existing rooms expire, or `shutdown` to stop immediately. EOF alone does nothing. |
+
+For example, a Caddy site with a publicly trusted certificate can forward WebSocket upgrades.
+
+```caddyfile
+relay.example.org {
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+Set the client endpoint to `wss://relay.example.org`. Preserve Origin and binary frames and allow idle intervals longer than the heartbeat timeout. Keep all connections to a room on the same process. The service stores its rooms in memory. A restart discards them. Limit connections at the proxy per client IP. The relay limits accepts per immediate source address, including a shared proxy, to 32 per 10 seconds. Disable payload tracing, invitation logging and URL credentials. Plan uplink for the sum of both filtered guest streams. One bot uses no guest connection.
+
+Idle lobbies expire after ten minutes, results after two minutes. A disconnected creator has 60 seconds to rebind. Start draining before maintenance. Stop the relay independently of desktop LAN play. To prefill the endpoint, set `BURSEG_RELAY` at client build time. To hide multiplayer, set `BURSEG_DISABLE_NETWORK=1` at build time. Offline startup opens no network connection.
+
+See [qualification and test commands](network-testing.md) and the [wire and game rules](specs/network.md).
