@@ -4,7 +4,7 @@ title: "Explain why to play OpenBurseg in the README"
 status: "DOING"
 priority: "med"
 owner: "DOCS"
-revision: 13
+revision: 15
 origin:
   system: "manual"
 depends_on: []
@@ -18,10 +18,27 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-21T12:01:25.249Z"
+  updated_at: "2026-12-21T12:01:46.374Z"
   updated_by: "DOCS"
   note: "Documented five gameplay benefits in the README before the license section. Reviewed controls, pause settings and all five bullets in b598568. Routing, doctor and whitespace checks passed."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-21T12:01:46.920Z"
+  updated_by: "EVALUATOR"
+  note: "Documented five gameplay benefits in the README before the license section."
+  evaluated_sha: "09b6b156c891ca6f27a8fc8afdf4f90cef38a54d"
+  blueprint_digest: "3ee103df32586fe122f55783af3a56e7b0faf0dc67b39c82a5aa16e9864e50c5"
+  evidence_refs:
+    - ".agentplane/tasks/202612211001-7D092A/README.md"
+    - ".agentplane/tasks/202612211001-7D092A/quality/20261221-120146920-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612211001-7D092A/quality/20261221-120146920-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612211001-7D092A/quality/20261221-120146920-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612211001-7D092A/blueprint/resolved-snapshot.json"
+    - "README.md"
+    - "git diff --check"
+  findings:
+    - "Reviewed controls, pause settings and all five bullets in b598568. Routing, doctor and whitespace checks passed."
 commit: null
 comments:
   -
@@ -73,8 +90,14 @@ events:
     author: "DOCS"
     state: "ok"
     note: "Documented five gameplay benefits in the README before the license section. Reviewed controls, pause settings and all five bullets in b598568. Routing, doctor and whitespace checks passed."
+  -
+    type: "verify"
+    at: "2026-12-21T12:01:46.374Z"
+    author: "DOCS"
+    state: "ok"
+    note: "Documented five gameplay benefits in the README before the license section. Reviewed controls, pause settings and all five bullets in b598568. Routing, doctor and whitespace checks passed."
 doc_version: 3
-doc_updated_at: "2026-12-21T12:01:25.323Z"
+doc_updated_at: "2026-12-21T12:01:46.467Z"
 doc_updated_by: "DOCS"
 description: "Introduce five player benefits in English before the license section of README.md."
 sections:
@@ -174,6 +197,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612211001-7D092A --result verified-202612211001-7D092A --commit d56a0adfbc789cd1a845eac9d0feab0b0a46960b
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-21T12:01:46.374Z — VERIFY — ok
+
+    By: DOCS
+
+    Note: Documented five gameplay benefits in the README before the license section. Reviewed controls, pause settings and all five bullets in b598568. Routing, doctor and whitespace checks passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T12:01:25.323Z, excerpt_hash=sha256:5a44caff320d340fc692f658546c39b0f56f2b72471fbba17e284b43c8aa56d6
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612211001-7D092A/blueprint/resolved-snapshot.json
+    - old_digest: 3ee103df32586fe122f55783af3a56e7b0faf0dc67b39c82a5aa16e9864e50c5
+    - current_digest: 3ee103df32586fe122f55783af3a56e7b0faf0dc67b39c82a5aa16e9864e50c5
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612211001-7D092A
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612211001-7D092A --result verified-202612211001-7D092A --commit 09b6b156c891ca6f27a8fc8afdf4f90cef38a54d
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -308,6 +361,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612211001-7D092A --result verified-202612211001-7D092A --commit d56a0adfbc789cd1a845eac9d0feab0b0a46960b
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-21T12:01:46.374Z — VERIFY — ok
+
+By: DOCS
+
+Note: Documented five gameplay benefits in the README before the license section. Reviewed controls, pause settings and all five bullets in b598568. Routing, doctor and whitespace checks passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T12:01:25.323Z, excerpt_hash=sha256:5a44caff320d340fc692f658546c39b0f56f2b72471fbba17e284b43c8aa56d6
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612211001-7D092A/blueprint/resolved-snapshot.json
+- old_digest: 3ee103df32586fe122f55783af3a56e7b0faf0dc67b39c82a5aa16e9864e50c5
+- current_digest: 3ee103df32586fe122f55783af3a56e7b0faf0dc67b39c82a5aa16e9864e50c5
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612211001-7D092A
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612211001-7D092A --result verified-202612211001-7D092A --commit 09b6b156c891ca6f27a8fc8afdf4f90cef38a54d
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped

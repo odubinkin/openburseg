@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612211001-7D092A",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-21T12:01:46.920Z",
+  "verdict": "pass",
+  "summary": "Documented five gameplay benefits in the README before the license section.",
+  "evaluated_sha": "09b6b156c891ca6f27a8fc8afdf4f90cef38a54d",
+  "blueprint_digest": "3ee103df32586fe122f55783af3a56e7b0faf0dc67b39c82a5aa16e9864e50c5",
+  "findings": [
+    "Reviewed controls, pause settings and all five bullets in b598568. Routing, doctor and whitespace checks passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612211001-7D092A/README.md",
+    "README.md",
+    "git diff --check"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
