@@ -4,7 +4,7 @@ title: "Fix browser gamepad WASM linking"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -19,11 +19,28 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-21T12:01:00.143Z"
+  updated_by: "CODER"
+  note: "Linked the browser gamepad function through the WASM env module and packaged the release build. Packaged openburseg.wasm imports env.openburseg_gamepad exactly once as a function. Three JS tests, source-check and whitespace checks passed."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-21T12:01:00.597Z"
+  updated_by: "EVALUATOR"
+  note: "Linked the browser gamepad function through the WASM env module and packaged the release build."
+  evaluated_sha: "a83ac2fc8a11d7d9e427e9f857da26bf3711cf56"
+  blueprint_digest: "027ea6348e2a857840b62267f7359c79ec1eaa2f500a754cb866294f4dbd8e0e"
+  evidence_refs:
+    - ".agentplane/tasks/202612210556-JP5XBV/README.md"
+    - ".agentplane/tasks/202612210556-JP5XBV/quality/20261221-120100597-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612210556-JP5XBV/quality/20261221-120100597-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612210556-JP5XBV/quality/20261221-120100597-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612210556-JP5XBV/blueprint/resolved-snapshot.json"
+    - "src/bin/host/gamepad.rs"
+    - "git diff --check"
+  findings:
+    - "Packaged openburseg.wasm imports env.openburseg_gamepad exactly once as a function. Three JS tests, source-check and whitespace checks passed."
 commit: null
 comments:
   -
@@ -57,8 +74,14 @@ events:
     from: "BLOCKED"
     to: "DOING"
     note: "Start: resume approved WASM packaging checks with network access for locked Cargo dependencies."
+  -
+    type: "verify"
+    at: "2026-12-21T12:01:00.143Z"
+    author: "CODER"
+    state: "ok"
+    note: "Linked the browser gamepad function through the WASM env module and packaged the release build. Packaged openburseg.wasm imports env.openburseg_gamepad exactly once as a function. Three JS tests, source-check and whitespace checks passed."
 doc_version: 3
-doc_updated_at: "2026-12-21T12:00:44.643Z"
+doc_updated_at: "2026-12-21T12:01:00.197Z"
 doc_updated_by: "CODER"
 description: "Declare the existing browser gamepad function as a WASM import and verify the packaged release distribution."
 sections:
@@ -70,7 +93,41 @@ sections:
     2. Inspect the packaged module with Node's WebAssembly.Module.imports API and require a function import named env.openburseg_gamepad.
     3. Run `node --test web/gamepad.test.cjs` to verify the existing JavaScript provider.
     4. Run `cargo run --offline --locked --target-dir target/source-check -p openburseg-source-check` and `git diff --check`.
-  Verification: "Pending implementation."
+  Verification: |-
+    Pending implementation.
+
+    <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-21T12:01:00.143Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Linked the browser gamepad function through the WASM env module and packaged the release build. Packaged openburseg.wasm imports env.openburseg_gamepad exactly once as a function. Three JS tests, source-check and whitespace checks passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T12:00:44.643Z, excerpt_hash=sha256:3996c18f2fcb1469a086118570bd6868ab071453e732f9036f8cb881ba6a3194
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612210556-JP5XBV/blueprint/resolved-snapshot.json
+    - old_digest: 027ea6348e2a857840b62267f7359c79ec1eaa2f500a754cb866294f4dbd8e0e
+    - current_digest: 027ea6348e2a857840b62267f7359c79ec1eaa2f500a754cb866294f4dbd8e0e
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612210556-JP5XBV
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612210556-JP5XBV
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the gamepad WebAssembly import declaration change."
   Findings: |-
     Scope: src/bin/host/gamepad.rs and the release WASM import.
@@ -116,6 +173,39 @@ Use the existing env WebAssembly import pattern for the browser gamepad bridge. 
 ## Verification
 
 Pending implementation.
+
+<!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-21T12:01:00.143Z — VERIFY — ok
+
+By: CODER
+
+Note: Linked the browser gamepad function through the WASM env module and packaged the release build. Packaged openburseg.wasm imports env.openburseg_gamepad exactly once as a function. Three JS tests, source-check and whitespace checks passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T12:00:44.643Z, excerpt_hash=sha256:3996c18f2fcb1469a086118570bd6868ab071453e732f9036f8cb881ba6a3194
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612210556-JP5XBV/blueprint/resolved-snapshot.json
+- old_digest: 027ea6348e2a857840b62267f7359c79ec1eaa2f500a754cb866294f4dbd8e0e
+- current_digest: 027ea6348e2a857840b62267f7359c79ec1eaa2f500a754cb866294f4dbd8e0e
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612210556-JP5XBV
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612210556-JP5XBV
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+<!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
 

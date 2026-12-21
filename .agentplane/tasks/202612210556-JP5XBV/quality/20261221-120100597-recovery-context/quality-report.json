@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612210556-JP5XBV",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-21T12:01:00.597Z",
+  "verdict": "pass",
+  "summary": "Linked the browser gamepad function through the WASM env module and packaged the release build.",
+  "evaluated_sha": "a83ac2fc8a11d7d9e427e9f857da26bf3711cf56",
+  "blueprint_digest": "027ea6348e2a857840b62267f7359c79ec1eaa2f500a754cb866294f4dbd8e0e",
+  "findings": [
+    "Packaged openburseg.wasm imports env.openburseg_gamepad exactly once as a function. Three JS tests, source-check and whitespace checks passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612210556-JP5XBV/README.md",
+    "src/bin/host/gamepad.rs",
+    "git diff --check"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
