@@ -303,7 +303,9 @@ impl Settings {
         self.preferences.left_hand.unwrap_or(false)
     }
 
-    /// Allow attacks by default, including for settings saved before 0.4.1.
+    /// Resolve whether attacks on the player's own base are allowed.
+    ///
+    /// Returns the saved preference, defaulting to true when the setting is absent.
     pub(crate) fn attack_own_base(&self) -> bool {
         self.preferences.attack_own_base.unwrap_or(true)
     }

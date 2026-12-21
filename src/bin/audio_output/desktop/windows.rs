@@ -73,8 +73,16 @@ extern "system" {
         flags: u32,
     ) -> u32;
     /// Hold playback until the initial queue is full.
+    ///
+    /// - `device` Handle of the open waveform output device.
+    ///
+    /// Returns zero on success or a multimedia error code on failure.
     fn waveOutPause(device: Handle) -> u32;
     /// Start playback of the primed queue.
+    ///
+    /// - `device` Handle of the open waveform output device.
+    ///
+    /// Returns zero on success or a multimedia error code on failure.
     fn waveOutRestart(device: Handle) -> u32;
     /// Obtain the wave out prepare header for the extern.
     ///
