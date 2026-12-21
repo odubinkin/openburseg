@@ -2,7 +2,7 @@
 //! The output thread owns the device and closes it before a bank switch.
 use super::*;
 use openburseg::audio::synth::AudioEngine;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(any(test, target_os = "linux", target_os = "windows"))]
 use openburseg::audio::synth::SAMPLE_RATE;
 use std::{
     sync::{
@@ -15,7 +15,7 @@ use std::{
 
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "windows")]
+#[cfg(any(test, target_os = "windows"))]
 mod windows;
 
 /// Frames used by mod.

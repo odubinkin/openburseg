@@ -45,7 +45,14 @@ struct WaveHeader {
     reserved: usize,
 }
 
-#[cfg_attr(target_os = "windows", link(name = "winmm"))]
+#[cfg(all(test, not(target_os = "windows")))]
+#[path = "waveout_test.rs"]
+mod simulated;
+#[cfg(all(test, not(target_os = "windows")))]
+use simulated::*;
+
+#[cfg(target_os = "windows")]
+#[link(name = "winmm")]
 extern "system" {
     /// Obtain the wave out open for the extern.
     ///
@@ -65,6 +72,10 @@ extern "system" {
         instance: usize,
         flags: u32,
     ) -> u32;
+    /// Hold playback until the initial queue is full.
+    fn waveOutPause(device: Handle) -> u32;
+    /// Start playback of the primed queue.
+    fn waveOutRestart(device: Handle) -> u32;
     /// Obtain the wave out prepare header for the extern.
     ///
     /// - `device` Handle or identifier of the selected hardware endpoint.
@@ -103,7 +114,8 @@ extern "system" {
     fn waveOutClose(device: Handle) -> u32;
 }
 
-#[cfg_attr(target_os = "windows", link(name = "kernel32"))]
+#[cfg(target_os = "windows")]
+#[link(name = "kernel32")]
 extern "system" {
     /// Create the event w.
     ///
@@ -134,8 +146,10 @@ extern "system" {
     fn CloseHandle(handle: Handle) -> i32;
 }
 
-/// Buffers used by windows.
-const BUFFERS: usize = 3;
+/// Six 10 ms blocks leave room for delayed worker wakeups.
+const BUFFERS: usize = 6;
+/// Recheck ownership after one block if a notification is delayed.
+const RETRY_MS: u32 = FRAMES as u32 * 1000 / SAMPLE_RATE;
 /// Header size used to bound this operation.
 const HEADER_SIZE: u32 = size_of::<WaveHeader>() as u32;
 /// Callback event used by windows.
@@ -245,6 +259,7 @@ impl Output {
                 ),
                 "open",
             )?;
+            check(waveOutPause(output.device), "pause")?;
         }
         Ok(output)
     }
@@ -258,6 +273,9 @@ impl Device for Output {
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
     fn write(&mut self, samples: &[i16; SAMPLES], running: &AtomicBool) -> Result<(), AssetError> {
+        // Prepared slots stay marked until their next write, so only the
+        // first pass through the ring can finish priming.
+        let start = self.next == BUFFERS - 1 && !self.prepared[self.next];
         let slot = &self.slots.as_ref().unwrap()[self.next];
         let header = slot.header.get();
         // SAFETY: The boxed slots remain valid until their headers are
@@ -270,7 +288,7 @@ impl Device for Output {
                 }
                 let result = waveOutUnprepareHeader(self.device, header, HEADER_SIZE);
                 if result == STILL_PLAYING {
-                    match WaitForSingleObject(self.event, 40) {
+                    match WaitForSingleObject(self.event, RETRY_MS) {
                         0 | WAIT_TIMEOUT => continue,
                         status => {
                             return Err(AssetError::invalid(format!(
@@ -290,6 +308,9 @@ impl Device for Output {
             )?;
             self.prepared[self.next] = true;
             check(waveOutWrite(self.device, header, HEADER_SIZE), "write")?;
+            if start {
+                check(waveOutRestart(self.device), "restart")?;
+            }
         }
         self.next = (self.next + 1) % BUFFERS;
         Ok(())
