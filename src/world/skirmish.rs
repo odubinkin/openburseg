@@ -1,6 +1,7 @@
 //! Independent authored layouts and session-scoped authority. Campaign resources
 //! are borrowed exclusively and their relation matrix is restored on exit.
 use super::*;
+mod execute;
 use crate::{
     battlefield::MapTemplate,
     mission::{HealthRatio, MissionConditions, Region, StructureSpawn, UnitSpawn},
@@ -15,6 +16,7 @@ pub(super) struct MatchRules {
     pub floors: [u32; 6],
     pub income: [u64; 6],
     pub cosmetic: GameRandom,
+    pub market: crate::network::Market,
     pub sight: Box<[u8; 4096]>,
 }
 impl World {
@@ -353,6 +355,7 @@ impl Preset {
             floors: [room.credits.into(); 6],
             income: [0; 6],
             sight: Box::new([0; 4096]),
+            market: Default::default(),
             cosmetic: GameRandom::new([2, 3, 4]),
         };
         let world = World::initialize_map(
@@ -403,6 +406,7 @@ impl<'a> Host<'a> {
                 return Err(error);
             }
         };
+        world.reprice(assets, &mut random);
         world.refresh_sight(assets);
         let simulation = MissionSimulation::new(world, random, 0, u64::MAX);
         Ok(Self {
@@ -442,6 +446,14 @@ impl<'a> Host<'a> {
             return Ok(false);
         }
         let next = self.tick() + 1;
+        if next.is_multiple_of(1500) {
+            self.simulation
+                .transaction(|world, rng| {
+                    world.reprice(self.assets, rng);
+                    Ok(())
+                })
+                .map_err(|_| invalid("market"))?;
+        }
         let viewport = Viewport {
             origin: Cell { x: 1, y: 1 },
         };

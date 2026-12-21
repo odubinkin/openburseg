@@ -508,3 +508,110 @@ fn network_unit_pass_ignores_camera_and_binds_actor_controller() {
         expected
     );
 }
+
+#[test]
+fn two_guest_queues_have_private_receipts_and_independent_cuts() {
+    use crate::network::orders::{Admission, Intent, Order as Cmd};
+    let mut assets = crate::test_fixtures::assets();
+    let mut host =
+        Authority::prepare(&mut assets, 4, room([0, 1, 2], EMPTY), [1; 32], [2; 3]).unwrap();
+    let mut replicas: [WorldReplica; 2] = Default::default();
+    for (i, guest) in replicas.iter_mut().enumerate() {
+        let seat = i as u8 + 1;
+        let s = host.stream(seat).unwrap().cut(1, 0).unwrap();
+        let stream = s.view.identity.stream;
+        guest.install(deliver(&s)).unwrap();
+        guest.caught_up(stream, 0, 0).unwrap();
+    }
+    let handle = *host
+        .view(1)
+        .unwrap()
+        .entities
+        .keys()
+        .find(|h| h.kind == UNIT)
+        .unwrap();
+    let command = Cmd {
+        match_id: 8,
+        id: 1,
+        subjects: vec![handle],
+        intent: Intent::Move(20 * 64 + 20),
+    };
+    assert!(host.submit(1, command.clone()).is_err());
+    host.go();
+    assert_eq!(
+        host.submit(
+            1,
+            Cmd {
+                id: 3,
+                ..command.clone()
+            }
+        ),
+        Ok(Admission::Expected(1))
+    );
+    assert_eq!(host.submit(1, command.clone()), Ok(Admission::Queued));
+    assert_eq!(host.submit(1, command.clone()), Ok(Admission::Pending));
+    assert!(host
+        .submit(
+            1,
+            Cmd {
+                intent: Intent::Stop,
+                ..command.clone()
+            }
+        )
+        .is_err());
+    assert_eq!(
+        host.submit(
+            2,
+            Cmd {
+                subjects: vec![Handle {
+                    kind: UNIT,
+                    serial: 400
+                }],
+                ..command.clone()
+            }
+        ),
+        Ok(Admission::Queued)
+    );
+    for t in 1..=150 {
+        let outputs = host.step(t * 20).unwrap();
+        if t == 1 {
+            let result = outputs[1].receipts[0].clone();
+            assert!(result.accepted);
+            assert_eq!(
+                host.submit(1, command.clone()),
+                Ok(Admission::Cached(result))
+            );
+            assert!(!outputs[2].receipts[0].accepted);
+            assert!(outputs[0].receipts.is_empty());
+        }
+        for (i, guest) in replicas.iter_mut().enumerate() {
+            let seat = i as u8 + 1;
+            if let Some(batch) = &outputs[seat as usize].batch {
+                guest
+                    .apply(&Batch::parse(&batch.encode()).unwrap())
+                    .unwrap();
+                assert_eq!(guest.view(), Some(host.view(seat).unwrap()));
+            }
+            if i == 0 || t % 15 == 0 {
+                let cut = host.stream(seat).unwrap().cut(t + 1, t * 20).unwrap();
+                guest.install(deliver(&cut)).unwrap();
+                guest
+                    .caught_up(cut.view.identity.stream, cut.seq, t)
+                    .unwrap();
+                assert_eq!(guest.view(), Some(host.view(seat).unwrap()));
+            }
+        }
+    }
+    let surrender = Cmd {
+        match_id: 8,
+        id: 1,
+        subjects: vec![],
+        intent: Intent::Surrender,
+    };
+    host.submit(0, surrender).unwrap();
+    host.step(3100).unwrap();
+    let frozen = host.view(0).unwrap().entities.clone();
+    assert_eq!(host.status().eliminated, 1);
+    host.step(3120).unwrap();
+    assert_eq!(host.view(0).unwrap().entities, frozen);
+}

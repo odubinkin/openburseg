@@ -1,0 +1,373 @@
+//! Shared desktop/browser guest. Host observations are the only game state.
+use super::{lobby::*, orders::*, protocol::*, replay::Replay, transport::Buffer, *};
+use crate::{assets::GameAssets, world::skirmish::Preset};
+use std::collections::BTreeSet;
+
+pub struct Client {
+    compat: Compatibility,
+    presets: [[u8; 32]; 2],
+    room: u64,
+    token: Option<Token>,
+    pub state: Option<RoomState>,
+    pub seat: u8,
+    identity: Option<Identity>,
+    pub replica: WorldReplica,
+    transfer: Option<(u64, Transfer)>,
+    latest: u64,
+    request: u64,
+    pub replay: Option<Replay>,
+    pub recording: bool,
+    pub pending: BTreeSet<u64>,
+    pub latency: [u16; 3],
+    pub error: Option<(u8, u64)>,
+    pub cues: Vec<Cue>,
+    pub refreshing: bool,
+    pub connected: bool,
+    pub observed_tick: u64,
+    next: u64,
+    out: Buffer,
+    last_seen: u64,
+}
+impl Client {
+    pub fn new(assets: &GameAssets, name: String, now: u64) -> Result<Self> {
+        let compat = Compatibility::local(assets)?;
+        let mut presets = [[0; 32]; 2];
+        for i in 2..=3 {
+            presets[i - 2] = Preset::authored(assets, i as u16)
+                .map_err(|_| Error::Invalid)?
+                .digest()
+        }
+        let mut client = Self {
+            compat: compat.clone(),
+            presets,
+            room: 0,
+            token: None,
+            state: None,
+            seat: EMPTY,
+            identity: None,
+            replica: WorldReplica::default(),
+            transfer: None,
+            latest: 0,
+            request: 0,
+            replay: None,
+            recording: true,
+            pending: Default::default(),
+            latency: [0; 3],
+            error: None,
+            cues: Vec::new(),
+            refreshing: false,
+            connected: true,
+            observed_tick: 0,
+            next: 1,
+            out: Default::default(),
+            last_seen: now,
+        };
+        client.send(Message::Hello { compat, name })?;
+        Ok(client)
+    }
+    fn send(&mut self, message: Message) -> Result<()> {
+        let packet = Packet {
+            room: self.room,
+            match_id: self.state.as_ref().map_or(0, |s| s.match_id),
+            message,
+        };
+        self.out.push(packet.encode()?)
+    }
+    pub fn pop(&mut self) -> Option<Vec<u8>> {
+        self.out.pop()
+    }
+    pub fn phase(&self) -> u8 {
+        self.state.as_ref().map_or(OPEN, |s| s.phase)
+    }
+    pub fn choose(&mut self, house: u8) -> Result<()> {
+        self.send(Message::Choose {
+            revision: self.state.as_ref().ok_or(Error::Unavailable)?.revision,
+            house,
+        })
+    }
+    pub fn ready(&mut self, on: bool) -> Result<()> {
+        self.send(Message::Ready {
+            revision: self.state.as_ref().ok_or(Error::Unavailable)?.revision,
+            on,
+        })
+    }
+    pub fn can_order(&self) -> bool {
+        self.connected && self.phase() == PLAY && !self.refreshing && self.replica.can_order()
+    }
+    pub fn order(&mut self, subjects: Vec<Handle>, intent: Intent) -> Result<u64> {
+        if !self.can_order() || self.pending.len() >= 128 {
+            return Err(Error::Unavailable);
+        }
+        let id = self.next;
+        let order = Order {
+            match_id: self.state.as_ref().unwrap().match_id,
+            id,
+            subjects,
+            intent,
+        };
+        order.validate()?;
+        self.send(Message::Submit { order })?;
+        self.pending.insert(id);
+        self.next += 1;
+        Ok(id)
+    }
+    pub fn request(&mut self, reason: u8) -> Result<()> {
+        if self.refreshing && reason != 2 {
+            return Ok(());
+        }
+        let stream = self.identity.as_ref().ok_or(Error::Unavailable)?.stream;
+        self.request += 1;
+        self.refreshing = true;
+        self.send(Message::Request {
+            request: self.request,
+            reason,
+            stream,
+            seq: self.replica.sequence(),
+        })
+    }
+    pub fn disconnect(&mut self) {
+        self.connected = false;
+        self.out = Default::default();
+        self.transfer = None;
+    }
+    pub fn resume(&mut self, now: u64) -> Result<()> {
+        let token = self.token.ok_or(Error::Identity)?;
+        self.disconnect();
+        self.last_seen = now;
+        self.refreshing = true;
+        self.replica.refresh();
+        self.send(Message::Resume {
+            token,
+            stream: self.identity.as_ref().map_or(0, |i| i.stream),
+            seq: self.replica.sequence(),
+            retained: self.replica.view().is_some(),
+        })
+    }
+    pub fn timed_out(&self, now: u64) -> bool {
+        now.saturating_sub(self.last_seen) >= 6000
+    }
+    fn reset(&mut self) {
+        self.replica = Default::default();
+        self.transfer = None;
+        self.identity = None;
+        self.pending.clear();
+        self.refreshing = false;
+        self.observed_tick = 0;
+        self.next = 1;
+        self.latest = 0;
+        self.replay = None;
+        self.cues.clear()
+    }
+    pub fn receive(&mut self, bytes: &[u8], now: u64) -> Result<()> {
+        use Message::*;
+        let p = Packet::parse(bytes, Sender::Host)?;
+        if self.room != 0 && self.room != p.room {
+            return Err(Error::Identity);
+        }
+        if let Some(state) = &self.state {
+            if state.match_id != p.match_id
+                && !(state.match_id.checked_add(1) == Some(p.match_id)
+                    && matches!(p.message, Rematch { .. } | Room { .. }))
+            {
+                return Err(Error::Identity);
+            }
+        }
+        self.last_seen = now;
+        match p.message {
+            Offer { state } if self.seat == EMPTY => {
+                self.room = p.room;
+                let revision = state.revision;
+                self.state = Some(state);
+                self.send(Join { revision })?
+            }
+            Granted { seat, token } if self.seat == EMPTY && seat != 0 => {
+                self.seat = seat;
+                self.token = Some(token)
+            }
+            Room { state } if self.seat < 3 => {
+                if state.phase == OPEN && self.phase() != OPEN {
+                    self.reset()
+                }
+                self.state = Some(state)
+            }
+            Rematch { state, token } if self.phase() == RESULTS => {
+                self.reset();
+                self.token = Some(token);
+                self.state = Some(state)
+            }
+            Reject { code, detail } => {
+                self.error = Some((code, detail));
+                if code == 7 {
+                    self.refreshing = false
+                }
+            }
+            Prepare {
+                state,
+                setup,
+                preset,
+                stream,
+            } if self.seat < 3 => {
+                if state.phase != LOADING
+                    || state.humans() & (1 << self.seat) == 0
+                    || state.setup_digest(&self.compat) != setup
+                    || !matches!(state.preset(), 2 | 3)
+                    || self.presets[state.preset() as usize - 2] != preset
+                {
+                    return Err(Error::Identity);
+                }
+                self.reset();
+                self.identity = Some(Identity {
+                    room: self.room,
+                    match_id: p.match_id,
+                    seat: self.seat,
+                    stream,
+                    setup,
+                });
+                self.state = Some(state);
+                self.refreshing = true
+            }
+            Countdown { .. } if self.phase() == LOADING => {
+                self.state.as_mut().unwrap().phase = COUNTDOWN
+            }
+            Go {} if self.phase() == COUNTDOWN => self.state.as_mut().unwrap().phase = PLAY,
+            Ping { time, tick, seq } => {
+                self.observed_tick = self.observed_tick.max(tick);
+                self.send(Pong {
+                    time,
+                    seq: self.replica.sequence(),
+                })?;
+                if seq > self.replica.sequence() && !self.refreshing {
+                    self.request(1)?
+                }
+                if let Some(replay) = self
+                    .replay
+                    .as_mut()
+                    .filter(|_| !self.refreshing && seq == self.replica.sequence())
+                {
+                    replay.checkpoint(tick)?
+                }
+            }
+            Latency { seat, ms } => self.latency[seat as usize] = ms,
+            Resumed { seat, token, next } if seat == self.seat => {
+                self.connected = true;
+                self.token = Some(token);
+                self.next = next;
+                let queries: Vec<_> = self.pending.range(..next).copied().collect();
+                self.pending.retain(|&id| id < next);
+                for id in queries {
+                    self.send(Query { id })?
+                }
+            }
+            Begin { manifest, .. } => {
+                if manifest.id <= self.latest {
+                    return Ok(());
+                }
+                let id = manifest.id;
+                let transfer = Transfer::begin(
+                    manifest,
+                    self.identity.as_ref().ok_or(Error::Identity)?,
+                    now,
+                )?;
+                self.transfer = Some((id, transfer));
+                self.latest = id;
+                self.refreshing = true;
+                self.replica.refresh();
+            }
+            Chunk { id, index, bytes } => {
+                if let Some((active, t)) = &mut self.transfer {
+                    if *active == id && t.chunk(id, index, &bytes, now).is_err() {
+                        self.transfer = None;
+                        self.request(2)?
+                    }
+                }
+            }
+            Cancelled { id } => {
+                if self.transfer.as_ref().is_some_and(|(n, _)| *n == id) {
+                    self.transfer = None
+                }
+            }
+            End { id } => {
+                if !self.transfer.as_ref().is_some_and(|(n, _)| *n == id) {
+                    return Ok(());
+                }
+                let (_, t) = self.transfer.take().unwrap();
+                let Ok(s) = t.finish(id, now) else {
+                    return self.request(2);
+                };
+                if s.view.settings != self.state.as_ref().ok_or(Error::Identity)?.settings() {
+                    return Err(Error::Identity);
+                }
+                self.replica.install(s.clone())?;
+                self.pending.retain(|&id| id > s.view.economy.finalized);
+                self.observed_tick = s.view.tick;
+                let seq = s.seq;
+                if self.recording {
+                    if let Some(replay) = &mut self.replay {
+                        replay.replacement(s)?
+                    } else {
+                        self.replay = Some(Replay::new(s)?)
+                    }
+                }
+                self.send(Installed { id, seq })?
+            }
+            CaughtUp { stream, seq, tick } => {
+                if self.replica.caught_up(stream, seq, tick).is_err() {
+                    return self.request(2);
+                }
+                self.observed_tick = tick;
+                self.refreshing = false;
+                self.connected = true;
+            }
+            Events { batch } => {
+                let before = self.replica.sequence();
+                match self.replica.apply(&batch) {
+                    Ok(cues) => {
+                        self.observed_tick = self.observed_tick.max(batch.tick);
+                        if !self.refreshing {
+                            self.cues.extend(cues)
+                        }
+                        if before != self.replica.sequence() {
+                            if self.recording {
+                                if let Some(r) = &mut self.replay {
+                                    r.append(batch.clone())?
+                                }
+                            }
+                            if !self.refreshing {
+                                self.send(Progress {
+                                    stream: batch.identity.stream,
+                                    seq: batch.seq,
+                                    tick: batch.tick,
+                                })?
+                            }
+                        }
+                    }
+                    Err(_) => self.request(2)?,
+                }
+            }
+            Result { receipt } => {
+                self.pending.remove(&receipt.id);
+                if !receipt.accepted {
+                    self.error = Some((8, receipt.id))
+                }
+            }
+            Acknowledged { id, code, next } => {
+                self.pending.remove(&id);
+                self.next = next;
+                self.pending.retain(|&n| n < next);
+                self.error = Some((8, id));
+                if code == 1 {
+                    self.request(1)?
+                }
+            }
+            Abort { reason } => {
+                self.disconnect();
+                self.error = Some((9, u64::from(reason)));
+                if let Some(s) = &mut self.state {
+                    s.phase = ABORTED
+                }
+            }
+            _ => return Err(Error::Invalid),
+        }
+        Ok(())
+    }
+}

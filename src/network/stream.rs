@@ -29,6 +29,7 @@ const REMOVED: u8 = 5;
 const ECONOMY: u8 = 6;
 const STATUS: u8 = 7;
 const CUE: u8 = 8;
+const MARKET: u8 = 9;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Batch {
     pub identity: Identity,
@@ -162,6 +163,10 @@ impl Stream {
                     }
                 }
             }
+        }
+        if view.market != old.market {
+            emit(bytes, MARKET);
+            view.market.put(bytes)
         }
         if view.economy != old.economy {
             emit(bytes, ECONOMY);
@@ -362,6 +367,7 @@ impl WorldReplica {
                         .remove(&Handle::read(&mut input)?)
                         .ok_or(Error::Invalid)?;
                 }
+                MARKET => view.market = Market::read(&mut input)?,
                 ECONOMY => view.economy = Economy::read(&mut input)?,
                 STATUS => view.status = Status::read(&mut input)?,
                 CUE => {

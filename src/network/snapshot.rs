@@ -41,6 +41,7 @@ impl Wire for Snapshot {
         v.tick.put(out);
         v.status.put(out);
         v.economy.put(out);
+        v.market.put(out);
         (v.cells.len() as u16).put(out);
         for (id, t) in &v.cells {
             id.put(out);
@@ -67,6 +68,7 @@ impl Wire for Snapshot {
                 tick: u64::read(input)?,
                 status: Status::read(input)?,
                 economy: Economy::read(input)?,
+                market: Market::read(input)?,
                 cells: table(input, 4096)?,
                 entities: table(input, 8192)?,
             },

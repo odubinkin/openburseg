@@ -1,0 +1,308 @@
+//! Resolve opaque references against the issuing view, then recheck the current
+//! record. Each member commits independently, including its random draws.
+use super::*;
+use crate::network::{
+    orders::{Intent, Order as Command, Receipt},
+    Actor, Handle, Market, Projection, Quote,
+};
+use construction::{PlacementResult, Product};
+use live::LiveError;
+use traversal::Target;
+
+fn cell(index: u16) -> Cell {
+    Cell {
+        x: (index % 64) as u8,
+        y: (index / 64) as u8,
+    }
+}
+fn require(ok: bool) -> std::result::Result<(), LiveError> {
+    ok.then_some(()).ok_or(LiveError::InvalidPosition)
+}
+impl World {
+    pub(crate) fn current_market(&self) -> Market {
+        self.skirmish
+            .as_ref()
+            .map(|net| net.market.clone())
+            .unwrap_or_default()
+    }
+    pub(super) fn reprice(&mut self, assets: &GameAssets, rng: &mut GameRandom) {
+        let market = &mut self.skirmish.as_mut().unwrap().market;
+        market.revision += 1;
+        market.quotes.clear();
+        for product in [2, 3, 7, 9, 10, 13, 14, 15, 16] {
+            let k = usize::from(product);
+            let stock = *self.starport_stock[k].get_or_insert(5);
+            let price = starport::price(assets.catalog.fields[k].stats.cost, rng).max(1);
+            market.quotes.push(Quote {
+                product,
+                price,
+                stock,
+            });
+        }
+    }
+    fn purchase(
+        &mut self,
+        assets: &GameAssets,
+        id: BuildingId,
+        owner: House,
+        revision: u64,
+        items: &[(u8, u8)],
+        rng: &mut GameRandom,
+    ) -> std::result::Result<(), LiveError> {
+        let market = self.current_market();
+        require(revision == market.revision)?;
+        let mut orders = Vec::new();
+        let mut cost = 0i32;
+        let mut total = 0;
+        for &(product, n) in items {
+            let quote = market
+                .quotes
+                .iter()
+                .find(|q| q.product == product)
+                .ok_or(LiveError::InvalidPosition)?;
+            require(quote.stock >= u16::from(n))?;
+            let kind =
+                FieldKind::from_id(product.into()).map_err(|_| LiveError::InvalidPosition)?;
+            orders.push((kind, n, quote.price));
+            cost += i32::from(n) * i32::from(quote.price);
+            total += usize::from(n)
+        }
+        let h = &mut self.houses[owner.id()];
+        require(
+            h.credits >= cost && usize::from(h.quota_used) + total <= usize::from(h.unit_limit),
+        )?;
+        h.credits -= cost;
+        require(self.starport_order_batch(assets, id, &orders, rng)? == total)?;
+        let market = &mut self.skirmish.as_mut().unwrap().market;
+        for quote in &mut market.quotes {
+            quote.stock = self.starport_stock[quote.product as usize].unwrap_or_default()
+        }
+        market.revision += 1;
+        Ok(())
+    }
+    fn issue_unit(
+        &mut self,
+        assets: &GameAssets,
+        owner: House,
+        id: UnitId,
+        intent: &Intent,
+        projection: &Projection,
+    ) -> std::result::Result<(), LiveError> {
+        use Intent::*;
+        let unit = self.unit(id).ok_or(LiveError::MissingUnit)?;
+        let kind = unit.kind.id();
+        require(
+            unit.owner == owner
+                && unit.alive()
+                && unit.cell().is_some()
+                && kind <= 17
+                && !matches!(unit.order, Order::Hunt | Order::ScriptOnly | Order::Die),
+        )?;
+        let (command, target) = match intent {
+            Move(c) => (1, Some(Target::Cell(cell(*c)))),
+            AttackGround(c) => (0, Some(Target::Cell(cell(*c)))),
+            Attack(h) => {
+                let t = match projection.resolve(*h) {
+                    Some(Actor::Unit(q))
+                        if self.unit(q).is_some_and(|u| u.owner != owner && u.alive()) =>
+                    {
+                        Target::Unit(q)
+                    }
+                    Some(Actor::Building(q))
+                        if self
+                            .building(q)
+                            .is_some_and(|b| b.owner != owner && !b.destroying) =>
+                    {
+                        Target::Building(q)
+                    }
+                    _ => return Err(LiveError::InvalidPosition),
+                };
+                require(self.combat_visible(owner, t))?;
+                (0, Some(t))
+            }
+            Guard => (3, None),
+            Stop => (7, None),
+            Return if kind == 16 => (6, None),
+            Harvest(c) if kind == 16 => (5, Some(Target::Cell(cell(*c)))),
+            Deploy if kind == 17 => return require(self.deploy_mcv(assets, id)?.is_some()),
+            _ => return Err(LiveError::InvalidPosition),
+        };
+        if let Some(Target::Cell(c)) = target {
+            require(self.map.active(c))?
+        }
+        if command == 0 {
+            require(!matches!(kind, 16 | 17) && assets.catalog.fields[kind].attack_strength > 0)?
+        }
+        let u = self.unit_mut(id)?;
+        u.movement_target = None;
+        u.attack_target = None;
+        u.motion.route.clear();
+        self.request_combat_order(assets, id, command)?;
+        match command {
+            0 => {
+                self.assign_combat_target(assets, id, target)?;
+                require(self.unit(id).is_some_and(|u| u.attack_target.is_some()))?
+            }
+            1 => self.request_unit_destination(assets, id, target)?,
+            5 => {
+                let u = self.unit_mut(id)?;
+                u.spice.search_failed = false;
+                u.movement_target = target;
+            }
+            _ => (),
+        }
+        Ok(())
+    }
+    fn issue_facility(
+        &mut self,
+        assets: &GameAssets,
+        owner: House,
+        id: BuildingId,
+        intent: &Intent,
+        rng: &mut GameRandom,
+    ) -> std::result::Result<(), LiveError> {
+        use Intent::*;
+        let b = self.building(id).ok_or(LiveError::InvalidPosition)?;
+        require(b.owner == owner && !b.destroying && b.health > 0)?;
+        let kind = b.kind.id();
+        let job = b.construction.production;
+        match intent {
+            Produce(k) => {
+                require(
+                    job.is_none()
+                        && b.construction.upgrade.is_none()
+                        && *k < 27
+                        && self
+                            .production_mask(assets, id)
+                            .is_some_and(|mask| mask & (1u32 << k) != 0),
+                )?;
+                let (product, cost) = if kind == 8 {
+                    let t = BuildingKind::from_id((*k).into())
+                        .map_err(|_| LiveError::InvalidPosition)?;
+                    (
+                        Product::Structure(t),
+                        assets.catalog.buildings[t.id()].stats.cost,
+                    )
+                } else {
+                    let t =
+                        FieldKind::from_id((*k).into()).map_err(|_| LiveError::InvalidPosition)?;
+                    (Product::Field(t), assets.catalog.fields[t.id()].stats.cost)
+                };
+                require(self.houses[owner.id()].credits >= i32::from(cost))?;
+                require(self.request_production(assets, id, product, rng)?)
+            }
+            Hold | Resume => {
+                let pause = matches!(intent, Hold);
+                require(job.is_some_and(|q| q.paused != pause && q.remaining > 0))?;
+                self.set_production_paused(id, pause)
+            }
+            Cancel => {
+                require(job.is_some() || b.construction.upgrade.is_some())?;
+                self.cancel_production(assets, id)?;
+                Ok(())
+            }
+            Upgrade => {
+                require(self.can_upgrade_building(assets, id))?;
+                require(self.start_upgrade(assets, id)?)
+            }
+            Place(c) => {
+                require(
+                    kind == 8 && job.is_some_and(|q| q.remaining == 0) && self.map.active(cell(*c)),
+                )?;
+                require(self.place_produced(assets, id, cell(*c))? != PlacementResult::Rejected)
+            }
+            Repair(on) => {
+                require(
+                    !on || (b.health < assets.catalog.buildings[kind].stats.max_health
+                        && self.houses[owner.id()].credits > 0),
+                )?;
+                self.set_building_repair(assets, id, *on)
+            }
+            Sell => {
+                let refund = i32::from(assets.catalog.buildings[kind].stats.cost / 2);
+                if job.is_some() {
+                    self.cancel_production(assets, id)?;
+                }
+                self.demolish_building(assets, id)?;
+                self.houses[owner.id()].credits =
+                    self.houses[owner.id()].credits.saturating_add(refund);
+                Ok(())
+            }
+            Purchase { revision, items } if kind == 11 => {
+                self.purchase(assets, id, owner, *revision, items, rng)
+            }
+            Palace { ability, target } => {
+                let weapon = match assets.world_rules.palace_weapon[owner.id()] {
+                    palace::Weapon::Missile => 1,
+                    palace::Weapon::Fremen => 2,
+                    palace::Weapon::Saboteur => 3,
+                };
+                require(
+                    *ability == weapon
+                        && self.usable_palace_charge(id).is_some()
+                        && target.is_none_or(|c| self.map.active(cell(c)))
+                        && (weapon != 1 || target.is_some()),
+                )?;
+                require(self.palace_action(
+                    assets,
+                    id,
+                    target.map(cell),
+                    Viewport {
+                        origin: Cell { x: 1, y: 1 },
+                    },
+                    rng,
+                )?)?;
+                if weapon == 1 {
+                    require(
+                        self.palace_launch(assets, cell(target.unwrap()), rng)?
+                            .is_some(),
+                    )?
+                }
+                Ok(())
+            }
+            _ => Err(LiveError::InvalidPosition),
+        }
+    }
+}
+impl Host<'_> {
+    pub(crate) fn clear_transients(&mut self) {
+        if let Some(w) = self.simulation.world_mut() {
+            w.impact_cues.clear();
+            w.sound_cues.clear();
+        }
+    }
+    pub(crate) fn execute(&mut self, projection: &Projection, order: &Command) -> Receipt {
+        let seat = projection.view().identity.seat;
+        let owner = House::ALL[self.room.houses[seat as usize] as usize];
+        let surrender = order.intent == Intent::Surrender;
+        if surrender {
+            self.surrender(seat)
+        }
+        let applied: Vec<_> = order
+            .subjects
+            .iter()
+            .map(|&id: &Handle| {
+                self.simulation
+                    .transaction(|w, rng| {
+                        match projection.resolve(id) {
+                            Some(Actor::Unit(u)) => {
+                                w.issue_unit(self.assets, owner, u, &order.intent, projection)?
+                            }
+                            Some(Actor::Building(b)) => {
+                                w.issue_facility(self.assets, owner, b, &order.intent, rng)?
+                            }
+                            None => return Err(LiveError::InvalidPosition.into()),
+                        }
+                        Ok(())
+                    })
+                    .is_ok()
+            })
+            .collect();
+        Receipt {
+            id: order.id,
+            tick: self.tick() + 1,
+            accepted: surrender || applied.contains(&true),
+            applied,
+        }
+    }
+}

@@ -20,7 +20,44 @@ record!(Settings {
 pub const EMPTY: u8 = 255;
 pub const DRAW: u8 = 3;
 record!(Status{eliminated:u8,winner:Option<u8>});
+record!(Quote {
+    product: u8,
+    price: u16,
+    stock: u16
+});
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Market {
+    pub revision: u64,
+    pub quotes: Vec<Quote>,
+}
+impl Wire for Market {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.revision.put(out);
+        (self.quotes.len() as u16).put(out);
+        for q in &self.quotes {
+            q.put(out)
+        }
+    }
+    fn read(input: &mut &[u8]) -> Result<Self> {
+        let revision = u64::read(input)?;
+        let quotes = (0..count(input, FIELD_COUNT)?)
+            .map(|_| Quote::read(input))
+            .collect::<Result<Vec<_>>>()?;
+        if quotes
+            .iter()
+            .any(|q| q.product as usize >= FIELD_COUNT || q.price == 0)
+            || !quotes.windows(2).all(|p| p[0].product < p[1].product)
+        {
+            return Err(Error::Invalid);
+        }
+        Ok(Self { revision, quotes })
+    }
+}
 record!(Economy {
+    delivery: u16,
+    pending_delivery: u16,
+    finalized: u64,
+    pending: u8,
     credits: i32,
     storage: u32,
     power: u32,
@@ -78,7 +115,7 @@ record!(Production {
     fraction: u8,
     paused: bool
 });
-record!(Facility{production:Option<Production>,blocked:bool,repairing:bool,upgrade:u8,cooldown:u16,ready:bool});
+record!(Facility{products:u32,upgradable:bool,production:Option<Production>,blocked:bool,repairing:bool,upgrade:u8,cooldown:u16,ready:bool});
 record!(Entity{model:u16,owner:u8,health:u16,pose:Option<Pose>,transported:bool,animation:u8,cargo:Option<u8>,facility:Option<Facility>,expires:Option<u64>});
 record!(Cue {
     effect: u16,
@@ -91,6 +128,7 @@ pub struct PlayerWorldView {
     pub status: Status,
     pub tick: u64,
     pub economy: Economy,
+    pub market: Market,
     // Undiscovered cells are absent, even when the preset is available locally.
     pub cells: BTreeMap<u16, Terrain>,
     pub entities: BTreeMap<Handle, Entity>,
@@ -163,7 +201,12 @@ impl PlayerWorldView {
                 {
                     ()
                 }
-                EFFECT if e.expires.is_some_and(|t| self.defeated() || t > self.tick) && e.pose.is_some() => (),
+                EFFECT
+                    if e.expires.is_some_and(|t| self.defeated() || t > self.tick)
+                        && e.pose.is_some() =>
+                {
+                    ()
+                }
                 _ => return Err(Error::Invalid),
             }
         }

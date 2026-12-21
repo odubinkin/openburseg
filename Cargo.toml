@@ -25,6 +25,7 @@ graphical = ["dep:macroquad", "dep:gilrs"]
 test-support = []
 
 [dependencies]
+openburseg-relay = { path = "relay", features = ["tls"] }
 save-derive = { path = "tools/save-derive" }
 flate2 = "1"
 crc32fast = "1"
@@ -42,8 +43,11 @@ macroquad = { version = "=0.4.16", default-features = false, optional = true }
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
 gilrs = { version = "0.11.2", optional = true }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+getrandom = "0.3"
+
 [workspace]
-members = ["extractor", "tools/source-check"]
+members = ["relay", "extractor", "tools/source-check"]
 default-members = [".", "extractor"]
 resolver = "2"
 

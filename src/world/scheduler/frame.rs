@@ -166,7 +166,7 @@ impl MissionSimulation {
     /// - `f` The actor operation applied to the trial world and RNG.
     ///
     /// Returns the computed value, or an error if the operation cannot complete.
-    pub(super) fn transaction<T>(
+    pub(in crate::world) fn transaction<T>(
         &mut self,
         f: impl FnOnce(&mut World, &mut GameRandom) -> Result<T, BlockReason>,
     ) -> Result<T, BlockReason> {

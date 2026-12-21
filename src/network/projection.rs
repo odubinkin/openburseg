@@ -37,6 +37,10 @@ fn cell_of(pose: &Pose, tick: u64) -> Option<u16> {
 fn economy(world: &World, house: House) -> Economy {
     let h = &world.houses[house.id()];
     Economy {
+        delivery: world.starport.delivery_timer[house.id()],
+        pending_delivery: world.starport.pending[house.id()].len() as u16,
+        finalized: 0,
+        pending: 0,
         credits: h.credits,
         storage: h.storage,
         power: h.power_produced,
@@ -66,6 +70,7 @@ impl Projection {
             },
             tick: 0,
             economy: economy(world, *house),
+            market: world.current_market(),
             cells: BTreeMap::new(),
             entities: BTreeMap::new(),
         };
@@ -81,6 +86,10 @@ impl Projection {
     }
     pub fn view(&self) -> &PlayerWorldView {
         &self.view
+    }
+    pub(super) fn commands(&mut self, finalized: u64, pending: u8) {
+        self.view.economy.finalized = finalized;
+        self.view.economy.pending = pending;
     }
     pub fn resolve(&self, id: Handle) -> Option<Actor> {
         self.contacts
@@ -159,6 +168,7 @@ impl Projection {
         self.view.tick = tick;
         self.view.status = status;
         self.view.economy = economy(world, house);
+        self.view.market = world.current_market();
         for terrain in self.view.cells.values_mut() {
             terrain.visible = false
         }
@@ -235,6 +245,8 @@ impl Projection {
             let id = self.contact(Actor::Building(b.id))?;
             let state = &b.construction;
             let facility = own.then(|| Facility {
+                products: world.production_mask(assets, b.id).unwrap_or_default(),
+                upgradable: world.can_upgrade_building(assets, b.id),
                 production: state.production.map(|q| Production {
                     product: q.product.kind() as u8,
                     structure: matches!(q.product, Product::Structure(_)),
