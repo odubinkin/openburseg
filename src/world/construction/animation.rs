@@ -124,7 +124,7 @@ impl World {
                             self.map.at_mut(c).ground = assets.world_rules.facility_animation_tiles
                                 [row][usize::from(visual.facility_frame)];
                             let overlay = self.map.at(c).overlay;
-                            if viewport.contains(c)
+                            if self.skirmish.is_none() && viewport.contains(c)
                                 && overlay > 0
                                 && overlay < assets.world_rules.fog[15]
                             {
@@ -148,7 +148,7 @@ impl World {
                     .ok_or(LiveError::InvalidPosition)?;
             let overlay = self.map.at(check).overlay;
             let mark = b.owner == self.mission.house || overlay < assets.world_rules.fog[15];
-            if b.owner != self.mission.house && overlay > 0 && overlay < assets.world_rules.fog[15]
+            if self.skirmish.is_none() && b.owner != self.mission.house && overlay > 0 && overlay < assets.world_rules.fog[15]
             {
                 self.reveal_radius(assets, check, 1)?;
             }

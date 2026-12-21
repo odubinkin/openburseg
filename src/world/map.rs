@@ -639,6 +639,17 @@ impl WorldMap {
         let template = battlefield
             .map(usize::from(mission.map_id))
             .ok_or_else(|| invalid("missing map template"))?;
+        Self::from_cells(mission, rules, template)
+    }
+
+    pub(super) fn from_cells(
+        mission: &MissionDefinition,
+        rules: &WorldRules,
+        template: &crate::battlefield::MapTemplate,
+    ) -> Result<Self> {
+        if !matches!(template.side, 32 | 64) || template.cells.len() != template.side * template.side {
+            return Err(invalid("map template bounds"));
+        }
         let mut ground = [0u8; CELL_COUNT];
         template.apply(&mut ground);
         Ok(Self {

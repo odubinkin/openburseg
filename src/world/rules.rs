@@ -125,7 +125,7 @@ pub struct WorldRules {
     /// The fremen counts stored for this world rules.
     pub fremen_counts: [u8; 16],
     /// The relations stored for this world rules.
-    relations: [[[bool; 6]; 6]; 6],
+    pub(super) relations: [[[bool; 6]; 6]; 6],
 }
 
 /// Obtain the invalid for the rules.

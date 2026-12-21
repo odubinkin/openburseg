@@ -168,7 +168,13 @@ impl super::World {
     ///
     /// - `owner` The house that owns or controls the entity.
     pub fn cap_house_credits(&mut self, owner: House) {
-        let floor = if owner == self.mission.house {
+        let floor = if let Some(net) = self.skirmish.as_mut() {
+            let house = &self.houses[owner.id()];
+            let cap = &mut net.floors[owner.id()];
+            if house.credits < 1000 { *cap = 1000; }
+            if house.storage > *cap { *cap = 0; }
+            *cap
+        } else if owner == self.mission.house {
             self.credit_floor
         } else {
             0

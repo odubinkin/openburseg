@@ -498,9 +498,8 @@ impl MissionSimulation {
         if self.frame.is_some() || self.result != MissionOutcome::Running {
             return None;
         }
-        self.world
-            .camera_effects
-            .step_gameplay(origin, pan_request, &mut self.random)
+        let rng = self.world.skirmish.as_mut().map_or(&mut self.random, |net| &mut net.cosmetic);
+        self.world.camera_effects.step_gameplay(origin, pan_request, rng)
     }
 
     /// Read the random recorded in the mission simulation.

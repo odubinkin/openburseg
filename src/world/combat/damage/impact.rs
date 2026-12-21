@@ -70,7 +70,7 @@ impl World {
         // 00A934 evaluates radial damage even when the projected map
         // index is outside the playable world. The map-object lookup then
         // returns null. Raw adjacent RAM is not native terrain storage.
-        let cell = pos.impact_cell();
+        let cell = if self.skirmish.is_some() { pos.cell() } else { pos.impact_cell() };
         let strength = if effect == 6
             && source
                 .and_then(|t| self.impact_origin(t))
@@ -112,6 +112,10 @@ impl World {
             }
             if let Some(cell) = cell {
                 self.impact_building(assets, cell, &mut effect, strength)?;
+            }
+            if self.skirmish.is_some() && cell.is_none() {
+                self.emit_impact(assets, effect, pos, amount);
+                return Ok(());
             }
             let projected_index = pos.source_cell_index();
             let target_cell = pos.wrapped_cell();

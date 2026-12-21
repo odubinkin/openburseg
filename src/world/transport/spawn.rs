@@ -206,7 +206,7 @@ impl World {
             let Ok(x) = region.probe(&self.map, &mut rng) else { break };
             let Ok(y) = region.probe(&self.map, &mut rng) else { break };
             let cell = Cell { x: x.x, y: y.y };
-            if !viewport.contains(cell) {
+            if self.skirmish.is_some() || !viewport.contains(cell) {
                 *random = rng;
                 return Ok(Position::center(cell));
             }
@@ -217,7 +217,7 @@ impl World {
         let mut eligible = false;
         let cell = region.scan(&self.map, None, |cell| {
             eligible = true;
-            !viewport.contains(cell)
+            self.skirmish.is_some() || !viewport.contains(cell)
         }).ok_or_else(|| LiveError::Pending(if eligible {
             PendingEffect::Palace
         } else {
@@ -484,7 +484,7 @@ impl World {
     ) -> Result<Option<UnitId>, LiveError> {
         let mode = u16::from(rng.next_byte() & 3);
         let mut pos = self.edge_position(assets, mode, viewport, rng)?;
-        if pos.cell().is_some_and(|c| viewport.contains(c)) {
+        if self.skirmish.is_none() && pos.cell().is_some_and(|c| viewport.contains(c)) {
             pos = self.edge_position(assets, mode ^ 3, viewport, rng)?;
         }
         let heading = assets.geometry.bearing(pos, Position { x: 8192, y: 8192 });
@@ -512,7 +512,7 @@ impl World {
         }
         // Source chooses/creates the carrier before allocating its payload.
         let carrier = match self.idle_carrier(owner, 0, |u| {
-            u.cell().is_some_and(|c| !viewport.contains(c))
+            u.cell().is_some_and(|c| self.skirmish.is_some() || !viewport.contains(c))
         }) {
             Some(id) => id,
             None => {

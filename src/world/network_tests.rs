@@ -277,3 +277,234 @@ fn snapshot_integrity_limits_and_timeouts() {
     }
     assert_eq!(t.finish(55, 2), Err(crate::network::Error::Digest));
 }
+
+use super::skirmish::Host;
+use crate::network::lobby::*;
+
+fn compatibility() -> Compatibility {
+    Compatibility {
+        protocol: 1,
+        schema: 1,
+        rules: 1,
+        catalog: [1; 32],
+        layouts: [2; 32],
+    }
+}
+fn room(houses: [u8; 3], bot: u8) -> RoomState {
+    let occupied = if houses[2] == EMPTY { 3 } else { 7 };
+    RoomState {
+        match_id: 8,
+        revision: 1,
+        phase: LOADING,
+        occupied,
+        houses,
+        bot,
+        credits: 2000,
+        fast: false,
+        rotation: 0,
+        ready: if bot == EMPTY {
+            occupied
+        } else {
+            occupied & !(1 << bot)
+        },
+    }
+}
+
+#[test]
+fn lobby_authority_revision_loading_and_rematch() {
+    let c = compatibility();
+    let mut l = Lobby::new(31, c.clone()).unwrap();
+    assert_eq!(l.join(1, &c), Ok(1));
+    assert_eq!(
+        l.action(1, 2, Action::AddBot(0), 0),
+        Err(Rejection::HostOnly)
+    );
+    l.action(0, 2, Action::Choose(0), 0).unwrap();
+    assert_eq!(
+        l.action(1, 3, Action::Choose(0), 0),
+        Err(Rejection::Duplicate)
+    );
+    l.action(1, 3, Action::Choose(1), 0).unwrap();
+    l.action(1, 4, Action::Ready(true), 0).unwrap();
+    l.action(0, 4, Action::AddBot(2), 0).unwrap();
+    assert_eq!(l.join(4, &c), Err(Rejection::Stale(5)));
+    assert_eq!(l.join(5, &c), Err(Rejection::Full));
+    assert_eq!(
+        l.action(0, 5, Action::AddBot(1), 0),
+        Err(Rejection::Occupied)
+    );
+    assert_eq!(l.state().ready, 0);
+    assert_eq!(
+        l.action(1, 5, Action::RemoveBot, 0),
+        Err(Rejection::HostOnly)
+    );
+    l.action(0, 5, Action::RemoveBot, 0).unwrap();
+    assert_eq!(l.state().free(), 1);
+    for seat in 0..2 {
+        l.action(seat, 6, Action::Ready(true), 0).unwrap()
+    }
+    l.action(0, 6, Action::Start, 0).unwrap();
+    l.poll(60000).unwrap();
+    assert_eq!(l.state().phase, OPEN);
+    l.action(0, 7, Action::AddBot(2), 60000).unwrap();
+    for seat in 0..2 {
+        l.action(seat, 8, Action::Ready(true), 60000).unwrap()
+    }
+    l.action(0, 8, Action::Start, 60000).unwrap();
+    l.installed(1, 32, 60005).unwrap();
+    assert_eq!(l.state().phase, COUNTDOWN);
+    l.poll(63005).unwrap();
+    assert_eq!(l.state().phase, PLAY);
+    assert_eq!(
+        l.action(0, 8, Action::RemoveBot, 64000),
+        Err(Rejection::Phase)
+    );
+    l.end(false).unwrap();
+    l.action(0, 8, Action::Rematch, 65000).unwrap();
+    assert_eq!(
+        (
+            l.state().match_id,
+            l.state().bot,
+            l.state().rotation,
+            l.state().ready
+        ),
+        (33, EMPTY, 1, 0)
+    )
+}
+#[test]
+fn all_house_assignments_share_limits_and_keep_their_own_technology() {
+    let mut assets = crate::test_fixtures::assets();
+    let campaign = assets.world_rules.relations;
+    for a in 0..3 {
+        for b in 0..3 {
+            if a == b {
+                continue;
+            }
+            for c in [EMPTY, 3 - a - b] {
+                for rotation in 0..if c == EMPTY { 2 } else { 3 } {
+                    let mut roster = room([a, b, c], EMPTY);
+                    roster.rotation = rotation;
+                    let mut host = Host::new(&mut assets, roster, [7; 3]).unwrap();
+                    for &id in &[a, b, c] {
+                        if id == EMPTY {
+                            continue;
+                        }
+                        let state = host.world().houses[id as usize];
+                        assert!(state.active);
+                        assert_eq!(state.technology, (1 << 8) | (1 << 12));
+                        assert_eq!(
+                            (state.credits, state.unit_count, state.harvester_retry),
+                            (2000, 1, 0)
+                        );
+                        assert_eq!(state.unit_limit, if c == EMPTY { 30 } else { 20 });
+                    }
+                    for _ in 0..8 {
+                        assert!(host.step().unwrap());
+                    }
+                    assert!(!host.world().house_automation.iter().any(|&v| v));
+                }
+            }
+        }
+    }
+    assert_eq!(assets.world_rules.relations, campaign)
+}
+#[test]
+fn simultaneous_losses_bot_victory_and_terminal_freeze() {
+    let mut assets = crate::test_fixtures::assets();
+    for houses in [[0, 1, 2], [1, 2, 0], [2, 0, 1]] {
+        for draw in [false, true] {
+            let mut host = Host::new(&mut assets, room(houses, 2), [6; 3]).unwrap();
+            host.surrender(0);
+            host.step().unwrap();
+            assert_eq!(host.status().eliminated, 1);
+            assert!(host.status().winner.is_none());
+            assert_eq!(
+                host.world().buildings.iter().filter(|b| b.placed()).count(),
+                4
+            );
+            host.surrender(1);
+            if draw {
+                host.surrender(2)
+            }
+            host.step().unwrap();
+            assert_eq!(host.status().winner, Some(if draw { DRAW } else { 2 }));
+            assert!(!host.step().unwrap());
+            assert_eq!(host.tick(), 2);
+        }
+    }
+}
+
+#[test]
+fn network_unit_pass_ignores_camera_and_binds_actor_controller() {
+    use host::ScriptRun;
+    use scripts::{GameRandom, PassEnd, Viewport};
+    let mut assets = crate::test_fixtures::assets();
+    let words = std::iter::repeat_n(0x4101u16, 39).chain([0x430a, 0x4e10, 0x8000]);
+    let program = Program::decode(
+        Module::Unit,
+        &crate::resources::EmcScript {
+            order: vec![0; 27],
+            bytecode: words.flat_map(u16::to_be_bytes).collect(),
+        },
+    )
+    .unwrap();
+    assets.programs.insert(Module::Unit, program);
+    assets.catalog.fields[16].stats.flags &= !0x800;
+    let mut random = GameRandom::new([1; 3]);
+    let mut campaign = None;
+    for origin in [Cell { x: 1, y: 1 }, Cell { x: 50, y: 30 }] {
+        let h = Host::new(&mut assets, room([1, 2, EMPTY], EMPTY), [2; 3]).unwrap();
+        let mut w = h.world().clone();
+        let id = w.units[1].id;
+        campaign = Some(w.clone());
+        let result = w
+            .run_unit_script(h.assets(), id, Viewport { origin }, &mut random, None)
+            .unwrap();
+        assert_eq!(
+            result,
+            ScriptRun::Finished {
+                executed: 41,
+                reason: PassEnd::Waiting
+            }
+        );
+        assert_eq!(w.scripts.units[&id].vm.registers[3], 2);
+    }
+    let mut w = campaign.unwrap();
+    w.skirmish = None;
+    let id = w.units[1].id;
+    let outside = Viewport {
+        origin: Cell { x: 1, y: 1 },
+    };
+    let mut visible = w.clone();
+    let mut flagged = w.clone();
+    for _ in 0..2 {
+        assert_eq!(
+            w.run_unit_script(&assets, id, outside, &mut random, None)
+                .unwrap(),
+            ScriptRun::Finished {
+                executed: 17,
+                reason: PassEnd::Budget
+            }
+        );
+    }
+    let inside = Viewport {
+        origin: w.units[1].cell().unwrap(),
+    };
+    let expected = ScriptRun::Finished {
+        executed: 41,
+        reason: PassEnd::Waiting,
+    };
+    assert_eq!(
+        visible
+            .run_unit_script(&assets, id, inside, &mut random, None)
+            .unwrap(),
+        expected
+    );
+    assets.catalog.fields[16].stats.flags |= 0x800;
+    assert_eq!(
+        flagged
+            .run_unit_script(&assets, id, outside, &mut random, None)
+            .unwrap(),
+        expected
+    );
+}

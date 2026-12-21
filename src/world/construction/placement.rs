@@ -104,7 +104,7 @@ impl World {
             }
             return result;
         };
-        let selected = self.mission.house;
+        let selected = self.issuer_house(owner);
         let owned = owner == selected || k == 14;
         let slab = def.stats.flags & 8 != 0;
         let mut eligible = [false; 4];
@@ -317,7 +317,7 @@ impl World {
         let shape = &assets.battlefield.animations.footprints[usize::from(def.footprint_id)];
         let footprint = cells(origin, shape).map_err(|_| LiveError::InvalidPosition)?;
         if kind.is_terrain() {
-            let selected = self.mission.house;
+            let selected = self.issuer_house(owner);
             let wall = kind.id() == 14;
             let slab = BuildingKind::from_id(0).unwrap();
             let rules = &assets.world_rules;
@@ -352,7 +352,7 @@ impl World {
         let snapshot = reserved.unwrap_or_else(|| self.deferred_structure(assets, owner, kind));
         let admission = snapshot.admission.or_else(|| self.first_free_admission())
             .ok_or(LiveError::InvalidPosition)?;
-        let selected = owner == self.mission.house;
+        let selected = self.manual_owner(owner);
         state.upgrade_level = defaults.map_or(snapshot.upgrade_level, |d| d.upgrade);
         state.upgrade_available = snapshot.upgrade_available;
         let requested_choice = if defaults.is_some_and(|d| d.choose_factory_default) {
@@ -552,7 +552,7 @@ impl World {
         let mut w = self.clone();
         w.map.clear_registration_target(c);
         let kind = BuildingKind::from_id(8).unwrap();
-        let result = if w.placement(assets, w.mission.house, kind, c).valid {
+        let result = if w.placement(assets, w.issuer_house(u.owner), kind, c).valid {
             w.construct_inner(assets, u.owner, kind, c)?
         } else {
             PlacementResult::Rejected

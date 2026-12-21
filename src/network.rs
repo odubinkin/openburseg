@@ -2,6 +2,7 @@
 #[macro_use]
 mod wire;
 mod projection;
+pub mod lobby;
 mod snapshot;
 mod stream;
 mod view;

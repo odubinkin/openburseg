@@ -2,11 +2,8 @@
 use super::*;
 use crate::{
     assets::GameAssets,
-    mission::{Cell, House},
-    world::{
-        construction::Product, geometry::Position, map::WorldMap, BuildingId, UnitId, UnitLocation,
-        World,
-    },
+    mission::House,
+    world::{construction::Product, geometry::Position, BuildingId, UnitId, UnitLocation, World},
 };
 use std::collections::BTreeMap;
 
@@ -166,44 +163,22 @@ impl Projection {
             terrain.visible = false
         }
         let rules = &assets.world_rules;
-        let mut reveal = |center: Cell, radius: u8| {
-            for c in WorldMap::radius_cells(center, radius).filter(|&c| world.map.active(c)) {
-                let t = world.map.at(c);
-                let overlay = if (rules.fog[0]..=rules.fog[15]).contains(&t.overlay) {
-                    0
-                } else {
-                    t.overlay
-                };
-                self.view.cells.insert(
-                    c.index() as u16,
-                    Terrain {
-                        visible: true,
-                        ground: t.ground,
-                        overlay,
-                    },
-                );
-            }
-        };
-        for u in world
-            .units()
-            .iter()
-            .filter(|u| u.owner == house && u.alive())
-        {
-            if let Some(c) = u.cell() {
-                reveal(c, rules.fields[u.kind.id()].sight)
-            }
-        }
-        for b in world
-            .buildings()
-            .iter()
-            .filter(|b| b.owner == house && b.placed() && !b.destroying)
-        {
-            let shape = &assets.battlefield.animations.footprints
-                [usize::from(assets.catalog.buildings[b.kind.id()].footprint_id)];
-            if let Some(center) = WorldMap::building_sight_center(b.origin, shape) {
-                reveal(center, rules.buildings[b.kind.id()].sight)
-            }
-        }
+        world.observe_sight(assets, house, |c| {
+            let t = world.map.at(c);
+            let overlay = if (rules.fog[0]..=rules.fog[15]).contains(&t.overlay) {
+                0
+            } else {
+                t.overlay
+            };
+            self.view.cells.insert(
+                c.index() as u16,
+                Terrain {
+                    visible: true,
+                    ground: t.ground,
+                    overlay,
+                },
+            );
+        });
         let mut entities = BTreeMap::new();
         for u in world.units().iter().filter(|u| u.allocated()) {
             let own = u.owner == house;

@@ -65,7 +65,7 @@ impl World {
             1 => {
                 let command = arg()? as u16;
                 let u = self.unit(id).ok_or(LiveError::MissingUnit)?;
-                if !(u.owner == self.mission.house
+                if !(self.manual_owner(u.owner)
                     && command == 5
                     && u.combat.queued_order.is_some())
                 {
@@ -449,7 +449,7 @@ impl World {
             }
             13 => b.cargo_status as i16,
             14 => {
-                if b.owner == self.mission.house {
+                if self.manual_owner(b.owner) {
                     self.sound_cues
                         .push(crate::audio::dispatch::Cue::Effect(vm.argument(0)? as u16));
                 }

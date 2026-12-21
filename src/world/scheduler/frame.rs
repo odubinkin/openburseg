@@ -9,6 +9,7 @@ impl MissionSimulation {
     ///
     /// Returns the outcome if it is available.
     pub(super) fn poll_outcome(&mut self, now: u64) -> Option<MissionOutcome> {
+        if self.world.skirmish.is_some() { return None; }
         let selected = self.world.mission.house;
         let result = self.ending.poll(
             now,
@@ -247,7 +248,8 @@ impl MissionSimulation {
             .frame
             .take()
             .unwrap_or_else(|| self.start_frame(now, viewport, now - self.last_tick, false));
-        let result = self.run_frame(assets, &mut frame, false, &mut input_pending);
+        let local = self.world.skirmish.is_none();
+        let result = self.run_frame(assets, &mut frame, false, &mut |at| local && input_pending(at));
         self.collect_sound(assets);
         match result {
             Err(at) => {
@@ -386,7 +388,7 @@ impl MissionSimulation {
                                     w.economy_inner(assets, id, rng)?;
                                     // The visual update can reveal a hostile FIELD and
                                     // enable this owner's economy within the same visit.
-                                    if idle && w.house_automation[owner.id()] {
+                                    if w.skirmish.is_none() && idle && w.house_automation[owner.id()] {
                                         w.ai_start_production(assets, id, rng)?;
                                     }
                                 }
@@ -484,7 +486,13 @@ impl MissionSimulation {
                         *reinforcement_done = true;
                     }
                     if !*cap_done {
-                        self.world.cap_house_credits(self.current_owner);
+                        if self.world.skirmish.is_some() {
+                            for h in House::ALL {
+                                if self.world.houses[h.id()].active { self.world.cap_house_credits(h); }
+                            }
+                        } else {
+                            self.world.cap_house_credits(self.current_owner);
+                        }
                         *cap_done = true;
                     }
                     // Use the same compact roster as visibility cleanup and

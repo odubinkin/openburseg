@@ -478,7 +478,8 @@ impl MissionSimulation {
         if let Some(audio) = self.audio.as_mut() {
             // The gameplay loop selects music before waiting for VBlank.
             // In particular, it draws RNG before the callback's camera shake.
-            if !audio.mission_prefix(&assets.audio.maps, &mut self.random, elapsed) {
+            let rng = self.world.skirmish.as_mut().map_or(&mut self.random, |net| &mut net.cosmetic);
+            if !audio.mission_prefix(&assets.audio.maps, rng, elapsed) {
                 return None;
             }
         }

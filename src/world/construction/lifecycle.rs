@@ -64,6 +64,10 @@ impl World {
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `owner` The house that owns or controls the entity.
     pub fn refresh_owner_technology(&mut self, assets: &GameAssets, owner: House) {
+        if self.skirmish.is_some() {
+            self.refresh_skirmish_technology(owner);
+            return;
+        }
         let mut mask = self
             .related_buildings(&assets.world_rules, owner == self.mission.house)
             .filter(|b| b.placed())

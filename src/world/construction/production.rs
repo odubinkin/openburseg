@@ -280,7 +280,7 @@ impl World {
             // immediately, and an infantry order after its ready status
             // is announced. Yard and autonomous AI orders remain replaceable.
             let protected_ready = old.remaining == 0
-                && b.owner == w.mission.house
+                && w.manual_owner(b.owner)
                 && b.kind.id() != 8
                 && !old.pickup_dispatched
                 && (old.completion_observed || !matches!(b.kind.id(), 7 | 10));
@@ -340,7 +340,7 @@ impl World {
                 (assets.catalog.fields[k.id()].stats.build_duration, Some(u), None)
             }
         };
-        let dependency_managed = b.owner == w.mission.house;
+        let dependency_managed = w.manual_owner(b.owner);
         let b = &mut w.buildings[id.0];
         b.construction.production = Some(ProductionOrder {
             product,
@@ -560,7 +560,7 @@ impl World {
                 self.clear_building_indicator_mode(id, super::status::IndicatorMode::Repair);
                 return Ok(EconomyTick::Blocked);
             }
-            let n = if owner == self.mission.house {
+            let n = if self.manual_owner(owner) {
                 14
             } else if self.mission.stage.saturating_sub(1) < 3 {
                 6
@@ -588,7 +588,7 @@ impl World {
                 Product::Structure(k) => &assets.catalog.buildings[k.id()].stats,
                 Product::Field(k) => &assets.catalog.fields[k.id()].stats,
             };
-            let selected = owner == self.mission.house;
+            let selected = self.manual_owner(owner);
             let mut speed = ratio(def.stats.max_health, b.health);
             if !selected {
                 speed = speed.min(u16::from(self.mission.stage.saturating_sub(1)) * 20 + 95)
@@ -678,7 +678,7 @@ impl World {
                 if let Some(harvester) = harvester {
                     self.unit_mut(harvester)?.attack_target = b.construction.repair_saved_target;
                 }
-                if owner == self.mission.house {
+                if self.manual_owner(owner) {
                     self.sound_cues
                         .push(crate::audio::dispatch::Cue::Voice(owner.id() as i16 + 0x37));
                 }
@@ -716,7 +716,7 @@ impl World {
         rng: &mut GameRandom,
     ) -> Result<bool, LiveError> {
         let b = self.building(id).ok_or(LiveError::InvalidPosition)?;
-        if b.owner == self.mission.house
+        if self.manual_owner(b.owner)
             || b.destroying
             || b.construction.repairing
             || b.construction.upgrade.is_some()

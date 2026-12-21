@@ -163,7 +163,7 @@ impl PlayerWorldView {
                 {
                     ()
                 }
-                EFFECT if e.expires.is_some_and(|t| t > self.tick) && e.pose.is_some() => (),
+                EFFECT if e.expires.is_some_and(|t| self.defeated() || t > self.tick) && e.pose.is_some() => (),
                 _ => return Err(Error::Invalid),
             }
         }

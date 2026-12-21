@@ -529,7 +529,7 @@ impl World {
                 kind,
                 owner,
                 faction: owner,
-                selected: self.mission.house,
+                selected: self.issuer_house(owner),
                 technology: tech,
                 owned,
                 counts: self.building_counts(owner),
@@ -541,10 +541,10 @@ impl World {
             choice: first_catalog_choice(catalog, kind, mask, 0xffff),
             admission: None,
             identity: None,
-            upgrade_available: owner == self.mission.house
+            upgrade_available: self.manual_owner(owner)
                 && catalog.buildings[kind.id()].stats.flags & 2 != 0
                 && upgrade_eligible(catalog, rules, kind, owner, base, tech, owned),
-            upgrade_level: if owner == self.mission.house {
+            upgrade_level: if self.manual_owner(owner) {
                 base
             } else {
                 enemy_upgrade_level(kind, owner, tech, base)
@@ -580,7 +580,7 @@ impl World {
         Some(mask_for(
             &assets.catalog,
             b,
-            self.mission.house,
+            self.issuer_house(b.owner),
             self.mission.stage.saturating_sub(1),
             self.houses[b.owner.id()].technology,
             self.building_counts(b.owner),

@@ -88,13 +88,23 @@ impl World {
         programs: &BTreeMap<Module, Program>,
         random: &mut scripts::GameRandom,
     ) -> Result<Self> {
+        let map = WorldMap::from_template(&mission, battlefield, rules)?;
+        Self::initialize_map(mission, catalog, battlefield, rules, programs, random, map, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn initialize_map(
+        mission: MissionDefinition, catalog: &TypeCatalog, battlefield: &BattlefieldAssets,
+        rules: &WorldRules, programs: &BTreeMap<Module, Program>, random: &mut scripts::GameRandom,
+        initial_map: WorldMap, skirmish: Option<Box<skirmish::MatchRules>>,
+    ) -> Result<Self> {
         let mut rng = *random;
         let footprints = &battlefield.animations.footprints;
-        let initial_map = WorldMap::from_template(&mission, battlefield, rules)?;
         let control_cells = control::ControlCells::new(mission.initial_focus());
         let mut world = Self {
             #[cfg(test)]
             _clone_count: WorldCloneCount,
+            skirmish,
             mission,
             units: ActorRecords::default(),
             field_allocations: Default::default(),
@@ -412,6 +422,7 @@ impl World {
             rules,
             harvester_requests,
         );
+        world.initialize_skirmish_houses();
         world.initialize_palace_origins();
         world.scripts =
             ScriptContexts::initialize(world.units.iter(), world.buildings.iter(), &world.teams, programs)

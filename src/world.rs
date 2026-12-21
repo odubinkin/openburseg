@@ -2,6 +2,7 @@
 //! Time evolution and scripts are separate work.
 mod actor_records;
 mod initialization;
+pub mod skirmish;
 pub use actor_records::{ActorIter, ActorRecords};
 
 pub mod allegiance;
@@ -315,6 +316,9 @@ impl Clone for WorldCloneCount {
 #[derive(Debug, Clone)]
 #[derive(save_derive::Save)]
 pub struct World {
+    /// Bound before construction. Campaign saves always restore the default.
+    #[transient]
+    skirmish: Option<Box<skirmish::MatchRules>>,
     /// Counts copies in transaction tests without affecting the runtime layout.
     #[cfg(test)]
     #[transient]

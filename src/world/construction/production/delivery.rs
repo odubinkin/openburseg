@@ -41,7 +41,7 @@ impl World {
         // The placement primitive can be used by AI retries as well as by
         // input. Only input owns the earlier detachment on rejection.
         w.buildings[yard.0].construction.production = None;
-        let selected = b.owner == w.mission.house;
+        let selected = w.manual_owner(b.owner);
         let tech = w.mission.stage.saturating_sub(1);
         let defaults = selected.then(|| {
             super::super::placed_defaults(k, b.owner, tech, snapshot.upgrade_level)

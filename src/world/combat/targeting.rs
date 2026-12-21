@@ -24,6 +24,14 @@ impl World {
     ///
     /// Returns whether the combat visible test or action succeeded.
     pub fn combat_visible(&self, owner: House, target: Target) -> bool {
+        if let Some(net) = &self.skirmish {
+            let visible = |c: Cell| net.sight[c.index()] & (1 << owner.id()) != 0;
+            return match target {
+                Target::Unit(id) => self.unit(id).and_then(|u| u.cell()).is_some_and(visible),
+                Target::Building(id) => self.building(id).is_some_and(|b| b.footprint.iter().copied().any(visible)),
+                _ => false,
+            };
+        }
         match target {
             Target::Unit(id) => self.unit(id).is_some() && self.field_observers(id).contains(owner),
             Target::Building(id) => {
@@ -182,7 +190,7 @@ impl World {
                     || !from.cell().is_some_and(|c| self.map.active(c))
                     || (m.movement_class == 4
                         && (source.stats.flags & 0x1000 == 0
-                            || (q.owner == self.mission.house
+                            || (self.skirmish.is_none() && q.owner == self.mission.house
                                 && !self.exposed(assets, to.cell().unwrap()))))
                 {
                     return 0;
@@ -293,8 +301,10 @@ impl World {
         };
         // The source field score's boolean-as-cell check yields one in
         // both stock active rectangles. Preserve first eligible head.
-        let field = self
-            .related_fields(&assets.world_rules, !group)
+        let field = self.field_relation_order.iter().rev().filter_map(|&id| self.unit(id))
+            .filter(|q| if self.skirmish.is_some() { q.owner != u.owner } else {
+                assets.world_rules.related(self.mission.house, q.owner, self.mission.house) != group
+            })
             .filter(|q| {
                 !q.combat.target_disabled && self.combat_visible(u.owner, Target::Unit(q.id))
             })
@@ -333,7 +343,12 @@ impl World {
             .unwrap_or_default();
         let mut building = None;
         let mut score = 0;
-        for b in self.related_buildings(&assets.world_rules, !group) {
+        for b in self.building_relation_order.iter().rev().filter_map(|&id| self.allocated_building(id)) {
+            if self.skirmish.is_some() {
+                if b.owner == u.owner || !b.placed() { continue; }
+            } else if assets.world_rules.related(self.mission.house, b.owner, self.mission.house) == group {
+                continue;
+            }
             let t = Target::Building(b.id);
             if !self.script_target_position(assets, t).is_some_and(|p| match mode {
                 0 | 4 => true,
@@ -344,6 +359,7 @@ impl World {
                 continue;
             }
             let s = self.target_score(assets, actor, t);
+            if self.skirmish.is_some() && s == 0 { continue; }
             if s >= score {
                 score = s;
                 building = Some(t);

@@ -556,6 +556,11 @@ mod tests {
                 17,
             ),
             (
+                Module::Unit,
+                PassPolicy::Unit { selected: House::Ordos, long_budget: true },
+                49,
+            ),
+            (
                 Module::Build,
                 PassPolicy::Building {
                     entry: 0,

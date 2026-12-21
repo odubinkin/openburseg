@@ -408,9 +408,9 @@ impl World {
         if observation.increment {
             self.visibility.count(observer, observation.hostile, 1);
         }
-        let changed = observation.ground_contact
+        let changed = self.skirmish.is_none() && observation.ground_contact
             && (!self.house_automation[owner.id()] || !self.house_automation[observer.id()]);
-        if observation.ground_contact {
+        if self.skirmish.is_none() && observation.ground_contact {
             if !self.house_automation[owner.id()] {
                 self.stagger_build_scripts(owner);
             }
