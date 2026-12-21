@@ -1,10 +1,11 @@
 ---
 id: "202612210521-6A4F2K"
 title: "Stabilize Windows waveOut streaming"
-status: "DOING"
+result_summary: "verified-202612210521-6A4F2K"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-21T05:23:17.869Z"
+  updated_at: "2026-12-21T05:23:30.914Z"
   updated_by: "CODER"
   note: "verified-202612210521-6A4F2K"
   attempts: 0
@@ -38,11 +39,16 @@ quality_review:
     - "src/bin/audio_output/desktop/waveout_test.rs"
   findings:
     - "Playback starts once after six writes. The simulated device retains two blocks after a 40 ms delay and refills without overwriting live buffers."
-commit: null
+commit:
+  hash: "b60174392f04737af1f77246b8f785cb36ffeac7"
+  message: "🔊 6A4F2K code: prime Windows waveOut and tolerate delayed completions"
 comments:
   -
     author: "CODER"
     body: "Start: Stabilize Windows playback under delayed device notifications and test queue timing."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612210521-6A4F2K. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -69,8 +75,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612210521-6A4F2K"
+  -
+    type: "verify"
+    at: "2026-12-21T05:23:30.914Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612210521-6A4F2K"
+  -
+    type: "status"
+    at: "2026-12-21T05:23:31.058Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612210521-6A4F2K. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-21T05:23:17.944Z"
+doc_updated_at: "2026-12-21T05:23:31.059Z"
 doc_updated_by: "CODER"
 description: "Reduce Windows audio underruns and test queue timing without changing other audio backends."
 sections:
@@ -170,6 +189,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612210521-6A4F2K --result verified-202612210521-6A4F2K --commit b60174392f04737af1f77246b8f785cb36ffeac7
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-21T05:23:30.914Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612210521-6A4F2K
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T05:23:17.944Z, excerpt_hash=sha256:80f018d5dc2b0f08464e6a7c497748475a4246239d5ee08f130d20a4bb2475fa
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612210521-6A4F2K/blueprint/resolved-snapshot.json
+    - old_digest: 6403aae5b0089f27690d6c031ea9a6dbb6648a3f83d652a0b121b5d3703a8bd7
+    - current_digest: 6403aae5b0089f27690d6c031ea9a6dbb6648a3f83d652a0b121b5d3703a8bd7
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612210521-6A4F2K
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612210521-6A4F2K --result verified-202612210521-6A4F2K --commit 1e6692c18d8b1b10355d1a07b2c1a1779b88a6fe
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -299,6 +348,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612210521-6A4F2K --result verified-202612210521-6A4F2K --commit b60174392f04737af1f77246b8f785cb36ffeac7
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-21T05:23:30.914Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612210521-6A4F2K
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T05:23:17.944Z, excerpt_hash=sha256:80f018d5dc2b0f08464e6a7c497748475a4246239d5ee08f130d20a4bb2475fa
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612210521-6A4F2K/blueprint/resolved-snapshot.json
+- old_digest: 6403aae5b0089f27690d6c031ea9a6dbb6648a3f83d652a0b121b5d3703a8bd7
+- current_digest: 6403aae5b0089f27690d6c031ea9a6dbb6648a3f83d652a0b121b5d3703a8bd7
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612210521-6A4F2K
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612210521-6A4F2K --result verified-202612210521-6A4F2K --commit 1e6692c18d8b1b10355d1a07b2c1a1779b88a6fe
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
