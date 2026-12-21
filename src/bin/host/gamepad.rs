@@ -192,6 +192,7 @@ fn read() -> u32 {
 /// Returns the standard gamepad mask supplied by the browser plugin.
 #[cfg(all(not(test), target_arch = "wasm32"))]
 fn read() -> u32 {
+    #[link(wasm_import_module = "env")]
     extern "C" {
         /// Returns the current browser controller mask.
         fn openburseg_gamepad() -> u32;
