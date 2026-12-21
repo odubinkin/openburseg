@@ -128,7 +128,7 @@ impl WorldMap {
     /// - `radius` Maximum game distance in cells.
     ///
     /// Returns the matching cells in row order.
-    pub(in crate::world) fn radius_cells(center: Cell, radius: u8) -> impl Iterator<Item = Cell> {
+    pub(crate) fn radius_cells(center: Cell, radius: u8) -> impl Iterator<Item = Cell> {
         let r = i32::from(radius);
         (-r..=r)
             .flat_map(move |y| (-r..=r).filter_map(move |x| offset(center, x, y)))

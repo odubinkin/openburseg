@@ -760,3 +760,6 @@ mod tests {
         assert_eq!(counts, [770, 520, 142, 143]);
     }
 }
+
+#[cfg(test)]
+mod network_tests;

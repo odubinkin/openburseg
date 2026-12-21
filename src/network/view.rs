@@ -1,0 +1,172 @@
+use super::{wire::*, RULES, SCHEMA};
+use crate::catalog::{BUILDING_COUNT, FIELD_COUNT};
+use std::collections::BTreeMap;
+
+record!(Identity {
+    room: u64,
+    match_id: u64,
+    seat: u8,
+    stream: u64,
+    setup: [u8; 32]
+});
+record!(Settings {
+    schema: u16,
+    rules: u16,
+    preset: u16,
+    houses: [u8; 3],
+    bot: u8,
+    fast: bool
+});
+pub const EMPTY: u8 = 255;
+pub const DRAW: u8 = 3;
+record!(Status{eliminated:u8,winner:Option<u8>});
+record!(Economy {
+    credits: i32,
+    storage: u32,
+    power: u32,
+    usage: u32,
+    technology: u32,
+    radar: bool
+});
+record!(Terrain {
+    ground: u16,
+    overlay: u8,
+    visible: bool
+});
+#[derive(Debug, Clone, Eq, PartialEq, Copy, Ord, PartialOrd, Hash)]
+pub struct Handle {
+    pub kind: u8,
+    pub serial: u32,
+}
+impl Wire for Handle {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.kind.put(out);
+        self.serial.put(out)
+    }
+    fn read(input: &mut &[u8]) -> Result<Self> {
+        Ok(Self {
+            kind: u8::read(input)?,
+            serial: u32::read(input)?,
+        })
+    }
+}
+pub const UNIT: u8 = 1;
+pub const BUILDING: u8 = 2;
+pub const EFFECT: u8 = 3;
+record!(Pose {
+    tick: u64,
+    x: i32,
+    y: i32,
+    dx: i16,
+    dy: i16,
+    heading: u8,
+    turret: u8
+});
+impl Pose {
+    pub fn sample(&self, tick: u64) -> (i32, i32) {
+        let age = tick.saturating_sub(self.tick).min(5) as i32;
+        (
+            self.x.saturating_add(age * i32::from(self.dx)),
+            self.y.saturating_add(age * i32::from(self.dy)),
+        )
+    }
+}
+record!(Production {
+    product: u8,
+    structure: bool,
+    remaining: u16,
+    fraction: u8,
+    paused: bool
+});
+record!(Facility{production:Option<Production>,blocked:bool,repairing:bool,upgrade:u8,cooldown:u16,ready:bool});
+record!(Entity{model:u16,owner:u8,health:u16,pose:Option<Pose>,transported:bool,animation:u8,cargo:Option<u8>,facility:Option<Facility>,expires:Option<u64>});
+record!(Cue {
+    effect: u16,
+    cell: u16
+});
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerWorldView {
+    pub identity: Identity,
+    pub settings: Settings,
+    pub status: Status,
+    pub tick: u64,
+    pub economy: Economy,
+    // Undiscovered cells are absent, even when the preset is available locally.
+    pub cells: BTreeMap<u16, Terrain>,
+    pub entities: BTreeMap<Handle, Entity>,
+}
+impl PlayerWorldView {
+    pub fn house(&self) -> u8 {
+        self.settings.houses[self.identity.seat as usize]
+    }
+    pub fn visible(&self, cell: u16) -> bool {
+        self.cells.get(&cell).is_some_and(|t| t.visible)
+    }
+    pub fn defeated(&self) -> bool {
+        self.status.eliminated & (1 << self.identity.seat) != 0
+    }
+    pub fn validate(&self) -> Result<()> {
+        let i = &self.identity;
+        let s = &self.settings;
+        if s.schema != SCHEMA || s.rules != RULES {
+            return Err(Error::Version);
+        }
+        if i.room == 0 || i.match_id == 0 || i.stream == 0 || i.seat >= 3 || self.house() >= 3 {
+            return Err(Error::Identity);
+        }
+        let mut occupied = 0u8;
+        for (seat, &house) in s.houses.iter().enumerate() {
+            if house == EMPTY {
+                continue;
+            }
+            if house >= 3 || s.houses[..seat].contains(&house) {
+                return Err(Error::Invalid);
+            }
+            occupied |= 1 << seat;
+        }
+        if occupied & 1 == 0
+            || occupied.count_ones() < 2
+            || (s.bot != EMPTY && (occupied != 7 || !matches!(s.bot, 1 | 2)))
+            || self.status.eliminated & !occupied != 0
+        {
+            return Err(Error::Invalid);
+        }
+        let survivors = occupied & !self.status.eliminated;
+        let expected = match survivors.count_ones() {
+            0 => Some(DRAW),
+            1 => Some(survivors.trailing_zeros() as u8),
+            _ => None,
+        };
+        if self.status.winner != expected || self.cells.keys().any(|&c| c >= 4096) {
+            return Err(Error::Invalid);
+        }
+        for (id, e) in &self.entities {
+            if id.serial == 0
+                || e.owner >= 6
+                || e.pose.as_ref().is_some_and(|p| p.tick > self.tick)
+                || (e.owner != self.house()
+                    && (e.facility.is_some() || e.cargo.is_some() || e.pose.is_none()))
+            {
+                return Err(Error::Invalid);
+            }
+            match id.kind {
+                UNIT if usize::from(e.model) < FIELD_COUNT
+                    && e.facility.is_none()
+                    && e.expires.is_none() =>
+                {
+                    ()
+                }
+                BUILDING
+                    if usize::from(e.model) < BUILDING_COUNT
+                        && e.pose.is_some()
+                        && e.expires.is_none() =>
+                {
+                    ()
+                }
+                EFFECT if e.expires.is_some_and(|t| t > self.tick) && e.pose.is_some() => (),
+                _ => return Err(Error::Invalid),
+            }
+        }
+        Ok(())
+    }
+}

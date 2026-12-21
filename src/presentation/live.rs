@@ -18,6 +18,7 @@ pub mod navigation;
 pub mod projection;
 mod descriptors;
 mod frames;
+pub mod network;
 #[cfg(feature = "test-support")]
 pub mod audit;
 pub use frames::scene;

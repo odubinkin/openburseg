@@ -28,6 +28,7 @@ test-support = []
 save-derive = { path = "tools/save-derive" }
 flate2 = "1"
 crc32fast = "1"
+blake3 = { version = "1", features = ["pure"] }
 
 [dev-dependencies]
 openburseg = { path = ".", features = ["test-support"] }

@@ -140,7 +140,7 @@ impl WorldMap {
     /// - `shape` The shape used by this operation.
     ///
     /// Returns the building sight center if it is available.
-    pub(in crate::world) fn building_sight_center(origin: Cell, shape: &Footprint) -> Option<Cell> {
+    pub(crate) fn building_sight_center(origin: Cell, shape: &Footprint) -> Option<Cell> {
         offset(
             origin,
             i32::from(shape.center_x / 256),
