@@ -5,6 +5,19 @@ Sega Mega Drive release of **Dune II: The Battle for Arrakis**. You supply
 the game data locally. The project has no affiliation with or endorsement
 from the game's developers, publishers or other rights holders.
 
+## Why play OpenBurseg instead of using an emulator?
+
+- **In-game saves.** Save mid-mission from the pause menu and pick up where
+  you left off. Campaign victories automatically save the next mission.
+- **Widescreen support.** Extended view uses the extra screen space to show
+  more of the battlefield.
+- **Map zoom.** Zoom out to plan an attack, then zoom in to position your
+  units precisely.
+- **Adjustable stereo sound.** Choose the Clear, Balanced or Warm sound
+  profile to suit your speakers or headphones.
+- **Group selection.** Select several units with a mouse or controller and
+  give them all an order at once.
+
 ## License and game data
 
 The original OpenBurseg engine, extractor, tools and documentation are
