@@ -1,10 +1,11 @@
 ---
 id: "202612211001-7D092A"
 title: "Explain why to play OpenBurseg in the README"
-status: "DOING"
+result_summary: "Documented five gameplay benefits before the license section in the README"
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 15
+revision: 16
 origin:
   system: "manual"
 depends_on: []
@@ -39,7 +40,9 @@ quality_review:
     - "git diff --check"
   findings:
     - "Reviewed controls, pause settings and all five bullets in b598568. Routing, doctor and whitespace checks passed."
-commit: null
+commit:
+  hash: "09b6b156c891ca6f27a8fc8afdf4f90cef38a54d"
+  message: "📝 7D092A docs: record README benefit checks against game controls"
 comments:
   -
     author: "DOCS"
@@ -50,6 +53,9 @@ comments:
   -
     author: "DOCS"
     body: "Start: resume README verification and review after closing the browser gamepad task."
+  -
+    author: "DOCS"
+    body: "Verified: The five benefits introduced by b598568 match the controls and pause menu. The evaluated revision 09b6b15 has the identical README. Routing and doctor passed."
 events:
   -
     type: "status"
@@ -96,8 +102,15 @@ events:
     author: "DOCS"
     state: "ok"
     note: "Documented five gameplay benefits in the README before the license section. Reviewed controls, pause settings and all five bullets in b598568. Routing, doctor and whitespace checks passed."
+  -
+    type: "status"
+    at: "2026-12-21T12:02:04.106Z"
+    author: "DOCS"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: The five benefits introduced by b598568 match the controls and pause menu. The evaluated revision 09b6b15 has the identical README. Routing and doctor passed."
 doc_version: 3
-doc_updated_at: "2026-12-21T12:01:46.467Z"
+doc_updated_at: "2026-12-21T12:02:04.107Z"
 doc_updated_by: "DOCS"
 description: "Introduce five player benefits in English before the license section of README.md."
 sections:
