@@ -1,10 +1,11 @@
 ---
 id: "202612210556-JP5XBV"
 title: "Fix browser gamepad WASM linking"
-status: "DOING"
+result_summary: "Linked the browser gamepad function through the WASM env module and packaged the release build."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -41,7 +42,9 @@ quality_review:
     - "git diff --check"
   findings:
     - "Packaged openburseg.wasm imports env.openburseg_gamepad exactly once as a function. Three JS tests, source-check and whitespace checks passed."
-commit: null
+commit:
+  hash: "a83ac2fc8a11d7d9e427e9f857da26bf3711cf56"
+  message: "🎮 JP5XBV code: link the browser gamepad through the WASM env module"
 comments:
   -
     author: "CODER"
@@ -52,6 +55,9 @@ comments:
   -
     author: "CODER"
     body: "Start: resume approved WASM packaging checks with network access for locked Cargo dependencies."
+  -
+    author: "CODER"
+    body: "Verified: Linked the browser gamepad function through the WASM env module and packaged the release build. Packaged openburseg.wasm imports env.openburseg_gamepad exactly once as a function. Three JS tests, source-check and whitespace checks passed."
 events:
   -
     type: "status"
@@ -80,8 +86,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Linked the browser gamepad function through the WASM env module and packaged the release build. Packaged openburseg.wasm imports env.openburseg_gamepad exactly once as a function. Three JS tests, source-check and whitespace checks passed."
+  -
+    type: "status"
+    at: "2026-12-21T12:01:03.942Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Linked the browser gamepad function through the WASM env module and packaged the release build. Packaged openburseg.wasm imports env.openburseg_gamepad exactly once as a function. Three JS tests, source-check and whitespace checks passed."
 doc_version: 3
-doc_updated_at: "2026-12-21T12:01:00.197Z"
+doc_updated_at: "2026-12-21T12:01:03.943Z"
 doc_updated_by: "CODER"
 description: "Declare the existing browser gamepad function as a WASM import and verify the packaged release distribution."
 sections:
