@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612210524-12DY83",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-21T05:25:30.952Z",
+  "verdict": "pass",
+  "summary": "Local patch version and lockfile agree.",
+  "evaluated_sha": "3512c81f6acfde62549b85b5f9eb5c93051df371",
+  "blueprint_digest": "e9a4d580baec431a2776de5a8cc2ccd8db079d8450a5e9e32c58d1c803d76303",
+  "findings": [
+    "Only openburseg changed from 0.4.1 to 0.4.2 in both files."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612210524-12DY83/README.md",
+    "Cargo.toml",
+    "Cargo.lock"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
