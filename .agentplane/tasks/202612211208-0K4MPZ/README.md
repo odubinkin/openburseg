@@ -1,10 +1,11 @@
 ---
 id: "202612211208-0K4MPZ"
 title: "Implement network skirmishes and cross-platform replication"
-status: "DOING"
+result_summary: "verified-202612211208-0K4MPZ"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-21T13:25:03.707Z"
+  updated_at: "2026-12-21T13:25:22.933Z"
   updated_by: "CODER"
   note: "verified-202612211208-0K4MPZ"
   attempts: 0
@@ -44,11 +45,16 @@ quality_review:
   findings:
     - "The approved synthetic fixtures exercise distinct seat observations, reconnect and terminal cutover. The campaign baselines are unchanged and the diff contains no binary or private asset changes."
     - "The test logs confirm five isolated WSS participant outcomes, Chromium suspension recovery and measured traffic below the acceptance limit."
-commit: null
+commit:
+  hash: "b47b8e084dfe02533360d749b6493b96c20045d3"
+  message: "✅ 0K4MPZ task: record qualification evidence and review"
 comments:
   -
     author: "CODER"
     body: "Start: Implement the approved seven network milestones in order, using synthetic test data and preserving campaign behavior."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612211208-0K4MPZ. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -75,8 +81,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612211208-0K4MPZ"
+  -
+    type: "verify"
+    at: "2026-12-21T13:25:22.933Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612211208-0K4MPZ"
+  -
+    type: "status"
+    at: "2026-12-21T13:25:23.407Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612211208-0K4MPZ. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-21T13:25:03.782Z"
+doc_updated_at: "2026-12-21T13:25:23.408Z"
 doc_updated_by: "CODER"
 description: "Deliver all seven milestones of docs/specs/network.md including the standalone relay and synthetic acceptance and regression tests."
 sections:
@@ -184,6 +203,36 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-21T13:25:22.933Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612211208-0K4MPZ
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T13:25:03.782Z, excerpt_hash=sha256:0c5c67af305f65250afa9a300c15e31006c546063b3d2c258baf401f4cbe39b9
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612211208-0K4MPZ/blueprint/resolved-snapshot.json
+    - old_digest: ba6c012874b7e897f8c8e88a650273b788c29f3498239c788dccc362d40600c7
+    - current_digest: ba6c012874b7e897f8c8e88a650273b788c29f3498239c788dccc362d40600c7
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612211208-0K4MPZ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612211208-0K4MPZ --result verified-202612211208-0K4MPZ --commit b47b8e084dfe02533360d749b6493b96c20045d3
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -197,6 +246,10 @@ sections:
     - Command `python3 tools/build_web.py --output target/network-release` and `PLAYWRIGHT_BROWSERS_PATH="$PWD/target/web-smoke/browsers" node tools/smoke_web.cjs target/network-release target/network-heavy.pack`. Result pass. Evidence data-free package and Chromium startup, cancellation and invalid file checks. Scope release loader using a synthetic sparse file.
     - Command `cargo test --release --locked -p openburseg --lib network::qualification -- --ignored --nocapture --test-threads=1`. Result pass. Evidence 92.60% and 92.58% smaller mixed payload, zero idle batches, worst host p95 93 microseconds. Scope six virtual 30-minute profiles and ten-minute authored traces on Apple M1. See docs/network-testing.md for framing assumptions and platform limits.
     - Command `git diff --check 188ec21`, `git diff --numstat 188ec21` and `git status --short --untracked-files=all`. Result pass. Evidence text changes only and clean worktree before verification metadata. Scope no private data, ROM, extracted assets, keys or modified baseline fixtures.
+extensions:
+  implementation_commit:
+    hash: "7a6f85161b9e4b9801dc5de0e5c0777c09765301"
+    message: "🌐 0K4MPZ code: document multiplayer, relay operations and measured qualification"
 id_source: "generated"
 ---
 ## Summary
@@ -306,6 +359,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612211208-0K4MPZ --result verified-202612211208-0K4MPZ --commit 7a6f85161b9e4b9801dc5de0e5c0777c09765301
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-21T13:25:22.933Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612211208-0K4MPZ
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T13:25:03.782Z, excerpt_hash=sha256:0c5c67af305f65250afa9a300c15e31006c546063b3d2c258baf401f4cbe39b9
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612211208-0K4MPZ/blueprint/resolved-snapshot.json
+- old_digest: ba6c012874b7e897f8c8e88a650273b788c29f3498239c788dccc362d40600c7
+- current_digest: ba6c012874b7e897f8c8e88a650273b788c29f3498239c788dccc362d40600c7
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612211208-0K4MPZ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612211208-0K4MPZ --result verified-202612211208-0K4MPZ --commit b47b8e084dfe02533360d749b6493b96c20045d3
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
