@@ -58,7 +58,7 @@ def main():
             shutil.copyfile(binary, staging / "openburseg.wasm")
             web_audio = (ROOT / "web" / "audio.js").read_bytes()
             gamepad = (ROOT / "web" / "gamepad.js").read_bytes()
-            (staging / "mq_js_bundle.js").write_bytes(b"\n;\n".join([gl, web_audio, gamepad]))
+            (staging / "mq_js_bundle.js").write_bytes(b"\n;\n".join([gl, web_audio, gamepad, (ROOT / "web" / "network.js").read_bytes()]))
             for name in WEB_FILES:
                 shutil.copyfile(ROOT / "web" / name, staging / name)
             shutil.copyfile(ROOT / "branding" / "openburseg-icon.png",

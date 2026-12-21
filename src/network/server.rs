@@ -45,6 +45,9 @@ struct Grant {
 }
 pub struct Server {
     pub room: u64,
+    pub replay: Option<replay::Replay>,
+    pub recording: bool,
+    pub last_receipt: Option<Receipt>,
     lobby: Lobby,
     compat: Compatibility,
     peers: BTreeMap<u64, Peer>,
@@ -74,6 +77,9 @@ impl Server {
     pub fn new(compat: Compatibility) -> Result<Self> {
         Ok(Self {
             room: random_id()?,
+            replay: None,
+            recording: true,
+            last_receipt: None,
             lobby: Lobby::new(random_id()?, compat.clone())?,
             compat,
             peers: Default::default(),
@@ -195,6 +201,12 @@ impl Server {
             .map_err(|_| Error::Invalid)?
             .digest();
         let mut game = Authority::prepare(assets, self.room, state.clone(), setup, secret()?)?;
+        self.replay = if self.recording {
+            Some(replay::Replay::new(game.stream(0)?.cut(1, now)?)?)
+        } else {
+            None
+        };
+        self.last_receipt = None;
         self.last = None;
         self.debt = 0;
         for seat in 1..3 {
@@ -643,6 +655,18 @@ impl Server {
             while self.debt >= step {
                 self.debt -= step;
                 let outputs = game.step(now)?;
+                if let Some(r) = outputs[0].receipts.last() {
+                    self.last_receipt = Some(r.clone())
+                }
+                if let Some(replay) = &mut self.replay {
+                    if let Some(batch) = &outputs[0].batch {
+                        replay.append(batch.clone())?
+                    }
+                    if outputs[0].refresh {
+                        let id = game.tick() + 1;
+                        replay.replacement(game.stream(0)?.cut(id, now)?)?
+                    }
+                }
                 for (seat, o) in outputs.into_iter().enumerate().skip(1) {
                     let seat = seat as u8;
                     let Some(id) = self.route(seat) else { continue };

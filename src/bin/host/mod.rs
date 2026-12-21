@@ -258,7 +258,7 @@ enum FrameFlow {
 ///
 /// Returns the initialized frame state, or no state if startup failed.
 async fn start(
-    assets: GameAssets,
+    mut assets: GameAssets,
     mut simulation: MissionSimulation,
     mut audio: HostAudio,
     direct: bool,
@@ -345,7 +345,7 @@ async fn start(
     let fade_clock = FrameClock::default();
     let mut restore = None;
     if !direct {
-        match startup_host::run(&assets, &mut simulation, &mut audio, &texture, &mut settings).await {
+        match startup_host::run(&mut assets, &mut simulation, &mut audio, &texture, &mut settings).await {
             Ok(openburseg::startup::Destination::Exit) => {
                 exit_game();
                 return None;

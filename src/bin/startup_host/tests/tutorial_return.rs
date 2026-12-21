@@ -3,7 +3,7 @@ use super::*;
 #[test]
 #[ignore = "requires locally extracted title and tutorial artwork and a native audio device"]
 fn aborting_an_explicit_tutorial_returns_to_the_title_with_the_current_session() {
-    let (assets, mut audio) = stock_graphics_with_silent_audio();
+    let (mut assets, mut audio) = stock_graphics_with_silent_audio();
     let mut simulation = startup::new_session(&assets, House::Ordos, 2).unwrap();
     let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
     let cold = title_menu_pictures(&assets, &simulation, true);
@@ -14,7 +14,7 @@ fn aborting_an_explicit_tutorial_returns_to_the_title_with_the_current_session()
     };
     let destination = {
         let mut settings = Settings::default();
-        let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture, &mut settings));
+        let mut task = pin!(run(&mut assets, &mut simulation, &mut audio, &texture, &mut settings));
         assert!((0..800).any(|_| {
             let (state, draw) = graphics::step(task.as_mut(), idle);
             assert!(state.is_pending());

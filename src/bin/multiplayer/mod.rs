@@ -1,0 +1,632 @@
+//! Private matches share a display and semantic controls on desktop and WASM.
+use macroquad::prelude::*;
+use openburseg::{
+    assets::GameAssets,
+    network::{
+        self as net,
+        client::Client,
+        lobby::*,
+        orders::Intent,
+        replay::Replay,
+        Error, EMPTY,
+    },
+    world::skirmish::Preset,
+};
+#[cfg(target_arch = "wasm32")]
+mod browser;
+#[cfg(target_arch = "wasm32")]
+use browser::GuestSocket;
+#[cfg(not(target_arch = "wasm32"))]
+use net::{
+    native::{GuestSocket, HostIo},
+    server::Server,
+    orders::Order,
+};
+mod field;
+use field::{Battlefield, Event};
+const BG: Color = Color::from_hex(0x13161a);
+const PANEL: Color = Color::from_hex(0x272e34);
+const GOLD: Color = Color::from_hex(0xf2ba65);
+const PALE: Color = Color::from_hex(0xeee3ca);
+const HOUSES: [&str; 3] = ["Harkonnen", "Atreides", "Ordos"];
+const COLORS: [Color; 3] = [RED, SKYBLUE, LIME];
+fn now() -> u64 {
+    (get_time() * 1000.) as u64
+}
+struct Ui {
+    scale: f32,
+    x: f32,
+    y: f32,
+    mouse: Vec2,
+}
+impl Ui {
+    fn new() -> Self {
+        let scale = (screen_width() / 960.)
+            .min(screen_height() / 600.)
+            .max(0.01);
+        let x = (screen_width() - 960. * scale) / 2.;
+        let y = (screen_height() - 600. * scale) / 2.;
+        let (mx, my) = mouse_position();
+        Self {
+            scale,
+            x,
+            y,
+            mouse: vec2((mx - x) / scale, (my - y) / scale),
+        }
+    }
+    fn rect(&self, x: f32, y: f32, w: f32, h: f32, c: Color) {
+        draw_rectangle(
+            self.x + x * self.scale,
+            self.y + y * self.scale,
+            w * self.scale,
+            h * self.scale,
+            c,
+        )
+    }
+    fn text(&self, x: f32, y: f32, size: f32, s: &str, c: Color) {
+        draw_text(
+            s,
+            self.x + x * self.scale,
+            self.y + y * self.scale,
+            (self.scale * size).max(1.),
+            c,
+        );
+    }
+    fn button(&self, x: f32, y: f32, w: f32, label: &str) -> bool {
+        let hover = Rect::new(x, y, w, 32.).contains(self.mouse);
+        self.rect(x, y, w, 32., if hover { GOLD } else { PANEL });
+        self.text(x + 8., y + 22., 19., label, if hover { BG } else { PALE });
+        hover && is_mouse_button_pressed(MouseButton::Left)
+    }
+    fn page(&self, subtitle: &str) {
+        clear_background(BG);
+        self.rect(36., 38., 4., 54., GOLD);
+        self.text(58., 60., 35., "MULTIPLAYER", GOLD);
+        self.text(58., 87., 22., subtitle, PALE);
+    }
+}
+pub(super) fn title_button() -> bool {
+    if option_env!("BURSEG_DISABLE_NETWORK").is_some() {
+        return false;
+    }
+    let ui = Ui::new();
+    ui.button(737., 12., 211., "Multiplayer   [M]") || is_key_pressed(KeyCode::M)
+}
+fn edit(value: &mut String, max: usize) {
+    if is_key_pressed(KeyCode::Backspace) {
+        value.pop();
+    }
+    while let Some(c) = get_char_pressed() {
+        if value.len() < max && c.is_ascii_graphic() {
+            value.push(c)
+        }
+    }
+    if is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::LeftSuper) {
+        if is_key_pressed(KeyCode::V) {
+            if let Some(s) = miniquad::window::clipboard_get() {
+                *value = s.trim().chars().take(max).collect()
+            }
+        }
+    }
+}
+pub(super) async fn menu(assets: &mut GameAssets) {
+    show_mouse(true);
+    next_frame().await;
+    let mut lan = String::from("127.0.0.1:8788");
+    let mut url = option_env!("BURSEG_RELAY").unwrap_or("").to_string();
+    let mut code = String::new();
+    let mut focus = 0;
+    let mut message = String::new();
+    let mut record = true;
+    loop {
+        let ui = Ui::new();
+        ui.page("Private skirmish    /    Two or three houses");
+        if ui.button(58., 536., 130., "Back") || is_key_pressed(KeyCode::Escape) {
+            break;
+        }
+        let mut launch = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            ui.text(58., 146., 23., "Trusted LAN   /   address and port", GOLD);
+            if ui.button(58., 164., 486., &lan) {
+                focus = 1
+            }
+            if ui.button(560., 164., 150., "Host") {
+                launch = Some((true, false))
+            }
+            if ui.button(722., 164., 150., "Join") {
+                launch = Some((false, false))
+            }
+            ui.text(
+                58.,
+                219.,
+                18.,
+                "For another computer enter your private LAN address before hosting.",
+                GRAY,
+            );
+        }
+        ui.text(58., 279., 23., "Internet   /   WSS relay endpoint", GOLD);
+        if ui.button(
+            58.,
+            297.,
+            486.,
+            if url.is_empty() {
+                "wss://relay.example.org"
+            } else {
+                &url
+            },
+        ) {
+            focus = 2
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if ui.button(560., 297., 185., "Create room") {
+            launch = Some((true, true))
+        }
+        if ui.button(
+            58.,
+            341.,
+            250.,
+            if code.is_empty() { "Room code" } else { &code },
+        ) {
+            focus = 3
+        }
+        if ui.button(320., 341., 210., "Join by code") {
+            launch = Some((false, true))
+        }
+        if ui.button(
+            58.,
+            411.,
+            250.,
+            if record {
+                "Record replay   ON"
+            } else {
+                "Record replay   OFF"
+            },
+        ) {
+            record = !record
+        }
+        ui.text(58., 494., 20., &message, GOLD);
+        match focus {
+            1 => {
+                ui.rect(58., 197., 486., 2., GOLD);
+                edit(&mut lan, 64)
+            }
+            2 => {
+                ui.rect(58., 330., 486., 2., GOLD);
+                edit(&mut url, 160)
+            }
+            3 => {
+                ui.rect(58., 374., 250., 2., GOLD);
+                edit(&mut code, 8)
+            }
+            _ => while get_char_pressed().is_some() {},
+        }
+        if let Some((host, online)) = launch {
+            next_frame().await;
+            let result = if host {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    host_room(assets, if online { &url } else { &lan }, online, record).await
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    Err(Error::Unavailable)
+                }
+            } else {
+                guest_room(
+                    assets,
+                    if online { &url } else { &lan },
+                    online.then_some(code.as_str()),
+                    record,
+                )
+                .await
+            };
+            message = result.err().map_or(String::new(), |e| {
+                format!("Connection ended ({e:?}). Check the local pack, endpoint and room.")
+            });
+            focus = 0;
+        }
+        next_frame().await
+    }
+}
+fn lobby(
+    ui: &Ui,
+    state: &RoomState,
+    seat: u8,
+    latency: &[u16; 3],
+    assets: &GameAssets,
+    bot_choice: &mut bool,
+) -> Option<Action> {
+    let mut action = None;
+    let host = seat == 0;
+    for i in 0..3 {
+        let y = 155. + i as f32 * 48.;
+        let h = state.houses[i];
+        let role = if state.occupied & (1 << i) == 0 {
+            "Open"
+        } else if i == 0 {
+            "Host"
+        } else if i == state.bot as usize {
+            "Bot"
+        } else {
+            "Guest"
+        };
+        let name = HOUSES.get(h as usize).copied().unwrap_or("-");
+        let status = if state.ready & (1 << i) != 0 {
+            "Ready"
+        } else {
+            ""
+        };
+        ui.text(
+            58.,
+            y,
+            22.,
+            &format!(
+                "{}  {}   {}",
+                i + 1,
+                role,
+                if i == seat as usize { "(you)" } else { "" }
+            ),
+            PALE,
+        );
+        ui.text(
+            238.,
+            y,
+            22.,
+            name,
+            COLORS.get(h as usize).copied().unwrap_or(GRAY),
+        );
+        ui.text(392., y, 20., status, LIME);
+        if role == "Guest" {
+            ui.text(480., y, 19., &format!("{} ms", latency[i]), GRAY)
+        }
+    }
+    if let Ok(map) = Preset::authored(assets, state.preset().max(2)) {
+        ui.rect(656., 118., 192., 192., Color::from_hex(0x816349));
+        for c in &map.spice {
+            ui.rect(
+                656. + 3. * c.x as f32,
+                118. + 3. * c.y as f32,
+                3.,
+                3.,
+                ORANGE,
+            )
+        }
+        for (i, (c, _)) in map.starts.iter().enumerate() {
+            ui.rect(
+                656. + 3. * c.x as f32,
+                118. + 3. * c.y as f32,
+                10.,
+                10.,
+                COLORS[i],
+            )
+        }
+    }
+    ui.text(
+        58.,
+        293.,
+        21.,
+        &format!(
+            "{} credits    /    {}    /    Layout {}",
+            state.credits,
+            if state.fast { "1.25x" } else { "1x" },
+            state.preset().max(2)
+        ),
+        GOLD,
+    );
+    ui.text(
+        58.,
+        346.,
+        22.,
+        if *bot_choice {
+            "Confirm bot house"
+        } else {
+            "Choose your house"
+        },
+        PALE,
+    );
+    for h in state.choices(if *bot_choice { EMPTY } else { seat }) {
+        if ui.button(58. + h as f32 * 164., 361., 152., HOUSES[h as usize]) {
+            action = Some(if *bot_choice {
+                Action::AddBot(h)
+            } else {
+                Action::Choose(h)
+            });
+            *bot_choice = false
+        }
+    }
+    if host {
+        if ui.button(58., 407., 152., "Credits") {
+            action = Some(Action::Configure {
+                credits: match state.credits {
+                    1000 => 2000,
+                    2000 => 5000,
+                    _ => 1000,
+                },
+                fast: state.fast,
+            })
+        }
+        if ui.button(222., 407., 152., "Speed") {
+            action = Some(Action::Configure {
+                credits: state.credits,
+                fast: !state.fast,
+            })
+        }
+        if state.bot != EMPTY {
+            if ui.button(386., 407., 152., "Remove bot") {
+                action = Some(Action::RemoveBot)
+            }
+        } else if state.free() > 0
+            && ui.button(
+                386.,
+                407.,
+                152.,
+                if *bot_choice { "Cancel bot" } else { "Add bot" },
+            )
+        {
+            *bot_choice = !*bot_choice
+        }
+        if ui.button(760., 532., 155., "Start") {
+            action = Some(Action::Start)
+        }
+    }
+    let ready = state.ready & (1 << seat) != 0;
+    if ui.button(594., 532., 150., if ready { "Not ready" } else { "Ready" }) {
+        action = Some(Action::Ready(!ready))
+    }
+    action
+}
+fn connect(address: &str, code: Option<&str>, resume: bool) -> net::Result<GuestSocket> {
+    if let Some(code) = code {
+        return GuestSocket::online(address, code, resume);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        GuestSocket::lan(address.parse().map_err(|_| Error::Invalid)?)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Err(Error::Invalid)
+    }
+}
+fn error(code: u8) -> &'static str {
+    match code {
+        1 => "Room full or admission closed",
+        2 => "House already taken",
+        3 => "Lobby changed. Check settings again.",
+        4 => "Incompatible pack, rules, map or protocol",
+        5 => "Waiting for ready players",
+        7 => "Refresh rate limited",
+        8 => "Order rejected",
+        9 => "Host closed the match",
+        _ => "Unavailable",
+    }
+}
+async fn guest_room(
+    assets: &GameAssets,
+    address: &str,
+    code: Option<&str>,
+    record: bool,
+) -> net::Result<()> {
+    let mut client = Client::new(assets, "Guest".into(), now())?;
+    client.recording = record;
+    let mut socket = Some(connect(address, code, false)?);
+    let mut field = Battlefield::default();
+    let mut retry = 0;
+    let mut deadline = None;
+    loop {
+        let time = now();
+        if let Some(link) = socket.as_mut() {
+            if let Err(e) = link.pump(&mut client, time) {
+                if !matches!(client.phase(), PLAY | RESULTS) {
+                    return Err(e);
+                }
+                client.disconnect();
+                socket = None;
+                deadline.get_or_insert(time + 60000);
+                retry = time + 1000;
+            } else if client.connected {
+                deadline = None
+            }
+        } else if time >= retry {
+            if deadline.is_some_and(|end| time >= end) {
+                return Err(Error::Timeout);
+            }
+            client.resume(time)?;
+            socket = Some(connect(address, code, true)?)
+        }
+        let ui = Ui::new();
+        if let Some((code, _)) = client.error.take() {
+            field.notice = error(code).into()
+        }
+        let phase = client.phase();
+        if phase == ABORTED {
+            return Err(Error::Unavailable);
+        }
+        if let Some(view) = client.replica.view() {
+            let enabled = client.can_order();
+            let event = field.draw(
+                &ui,
+                assets,
+                view,
+                false,
+                enabled,
+                client.pending.len(),
+                client.observed_tick,
+            );
+            if !client.connected {
+                ui.text(20., 36., 24., "Disconnected - reconnecting", GOLD)
+            } else if client.refreshing {
+                ui.text(20., 36., 24., "Refreshing state", GOLD)
+            } else if phase != PLAY && phase != RESULTS {
+                ui.text(
+                    20.,
+                    36.,
+                    24.,
+                    if phase == COUNTDOWN {
+                        "Get ready"
+                    } else {
+                        "Loading"
+                    },
+                    GOLD,
+                )
+            }
+            match event {
+                Event::Issue(ids, intent) if enabled => {
+                    client.order(ids, intent)?;
+                }
+                Event::Refresh if client.connected => client.request(0)?,
+                Event::Leave => return Ok(()),
+                Event::Save => field.save(client.replay.as_ref()),
+                _ => (),
+            }
+            client.cues.clear();
+        } else {
+            ui.page("Guest");
+            if let Some(state) = client
+                .state
+                .as_ref()
+                .filter(|s| s.phase == OPEN && client.seat < 3)
+            {
+                match lobby(&ui, state, client.seat, &client.latency, assets, &mut false) {
+                    Some(Action::Choose(h)) => client.choose(h)?,
+                    Some(Action::Ready(on)) => client.ready(on)?,
+                    _ => (),
+                }
+            } else {
+                ui.text(58., 170., 23., "Waiting for the host...", PALE)
+            }
+            ui.text(58., 485., 20., &field.notice, GOLD);
+            if ui.button(58., 532., 144., "Leave") || is_key_pressed(KeyCode::Escape) {
+                return Ok(());
+            }
+        }
+        next_frame().await
+    }
+}
+#[cfg(not(target_arch = "wasm32"))]
+async fn host_room(
+    assets: &mut GameAssets,
+    address: &str,
+    online: bool,
+    record: bool,
+) -> net::Result<()> {
+    let mut io = if online {
+        HostIo::online(address)?
+    } else {
+        HostIo::lan(address.parse().map_err(|_| Error::Invalid)?)?
+    };
+    let mut server = Server::new(Compatibility::local(assets)?)?;
+    server.recording = record;
+    let mut notice = String::new();
+    let mut bot_choice = false;
+    loop {
+        while server.state().phase == OPEN {
+            io.pump(&mut server, None, now())?;
+            let ui = Ui::new();
+            let label = io.address().unwrap_or_else(|| "Connecting...".into());
+            ui.page(&label);
+            if ui.button(652., 52., 196., "Copy invitation") {
+                miniquad::window::clipboard_set(&label)
+            }
+            if let Some(action) = lobby(
+                &ui,
+                server.state(),
+                0,
+                &server.latency,
+                assets,
+                &mut bot_choice,
+            ) {
+                notice = match server.configure(action, now()) {
+                    Ok(()) => String::new(),
+                    Err(e) => format!("Lobby: {e:?}"),
+                }
+            }
+            let pending = server
+                .pending()
+                .next()
+                .map(|(id, name)| (id, name.to_string()));
+            if let Some((id, name)) = pending {
+                ui.text(58., 488., 21., &format!("Join request: {name}"), GOLD);
+                if ui.button(500., 466., 140., "Accept") {
+                    server.confirm(id, true)?
+                }
+                if ui.button(650., 466., 140., "Decline") {
+                    server.confirm(id, false)?
+                }
+            } else {
+                ui.text(58., 488., 20., &notice, GOLD)
+            }
+            if ui.button(58., 532., 150., "Close room") || is_key_pressed(KeyCode::Escape) {
+                return Ok(());
+            }
+            next_frame().await
+        }
+        let mut game = server.prepare(assets, now())?;
+        let mut field = Battlefield::default();
+        loop {
+            io.pump(&mut server, Some(&mut game), now())?;
+            let phase = server.state().phase;
+            if phase == OPEN {
+                break;
+            }
+            if phase == ABORTED {
+                return Err(Error::Unavailable);
+            }
+            if let Some(receipt) = server.last_receipt.take() {
+                if !receipt.accepted {
+                    field.notice = "Order rejected".into()
+                }
+            }
+            let ui = Ui::new();
+            let view = game.view(0)?;
+            let enabled = phase == PLAY && !view.defeated();
+            let event = field.draw(&ui, game.assets(), view, true, enabled, 0, game.tick());
+            if matches!(phase, LOADING | COUNTDOWN) {
+                ui.text(
+                    22.,
+                    36.,
+                    24.,
+                    if phase == COUNTDOWN {
+                        "Get ready"
+                    } else {
+                        "Waiting for guests"
+                    },
+                    GOLD,
+                )
+            }
+            match event {
+                Event::Issue(subjects, intent) if enabled => {
+                    let order = Order {
+                        match_id: server.state().match_id,
+                        id: game.next_id(0)?,
+                        subjects,
+                        intent,
+                    };
+                    game.submit(0, order)?;
+                }
+                Event::Refresh => {
+                    field
+                        .local
+                        .selection
+                        .retain(|id| view.entities.contains_key(id));
+                    field.notice = "Local view refreshed".into()
+                }
+                Event::Leave => {
+                    server.abort();
+                    io.pump(&mut server, Some(&mut game), now())?;
+                    return Ok(());
+                }
+                Event::Save => field.save(server.replay.as_ref()),
+                Event::Rematch => {
+                    server
+                        .configure(Action::Rematch, now())
+                        .map_err(|_| Error::Invalid)?;
+                    break;
+                }
+                _ => (),
+            }
+            next_frame().await
+        }
+    }
+}

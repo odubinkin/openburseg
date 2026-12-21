@@ -30,6 +30,8 @@ mod graphics {
 }
 mod host;
 mod startup_host;
+#[cfg(not(test))]
+mod multiplayer;
 #[cfg(target_arch = "wasm32")]
 mod web_pack;
 
@@ -390,11 +392,11 @@ mod tests {
     fn native_title_advances_from_boot_to_house_selection() {
         use std::{pin::pin, task::Poll};
 
-        let (assets, mut audio) = stock_graphics_with_silent_audio();
+        let (mut assets, mut audio) = stock_graphics_with_silent_audio();
         let mut sim = startup::new_session(&assets, House::Atreides, 1).unwrap();
         let texture = graphics::Texture2D::from_rgba8(1, 1, &[0; 4]);
         let mut settings = host::settings::Settings::default();
-        let mut task = pin!(startup_host::run(&assets, &mut sim, &mut audio, &texture, &mut settings));
+        let mut task = pin!(startup_host::run(&mut assets, &mut sim, &mut audio, &texture, &mut settings));
         let mut seen_color = false;
         for tick in 0..1600 {
             let frame = graphics::Frame {

@@ -67,7 +67,7 @@ impl Host {
             self.cold_entry = true;
             self.house_cursor_x = HouseChooser::FIRST_X;
             match startup_host::restart(
-                &self.assets,
+                &mut self.assets,
                 &mut self.simulation,
                 &mut self.audio,
                 &self.texture,

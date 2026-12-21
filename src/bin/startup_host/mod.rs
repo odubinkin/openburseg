@@ -134,7 +134,7 @@ async fn boot(
 ///
 /// Returns the computed values in the order of the return tuple, or an error if the operation cannot complete.
 async fn title(
-    assets: &GameAssets,
+    assets: &mut GameAssets,
     texture: &ScreenTexture,
     audio: &mut HostAudio,
     simulation: &mut MissionSimulation,
@@ -196,12 +196,17 @@ async fn title(
                 return Ok((choice, title.palette, outgoing));
             }
         }
-        display(
-            texture,
-            presentation::startup::title(&assets.screens, &title)?,
-            settings,
-        )
-        .await;
+        settings.refresh_window_mode();
+        view.present(texture, &presentation::startup::title(&assets.screens, &title)?);
+        #[cfg(not(test))]
+        if super::multiplayer::title_button() {
+            super::multiplayer::menu(assets).await;
+            clock.clear();
+            edges = 0;
+            pointer = MenuPointer::default();
+            continue;
+        }
+        view.finish_frame(false).await;
     }
 }
 
@@ -398,7 +403,7 @@ async fn options(
 ///
 /// Returns the resulting `Destination`, or an error if the operation cannot complete.
 pub(super) async fn run(
-    assets: &GameAssets,
+    assets: &mut GameAssets,
     simulation: &mut MissionSimulation,
     audio: &mut HostAudio,
     texture: &ScreenTexture,
@@ -471,7 +476,7 @@ pub(super) async fn run(
 ///
 /// Returns the resulting `Destination`, or an error if the operation cannot complete.
 pub(super) async fn restart(
-    assets: &GameAssets,
+    assets: &mut GameAssets,
     simulation: &mut MissionSimulation,
     audio: &mut HostAudio,
     texture: &ScreenTexture,
@@ -669,7 +674,7 @@ mod tests {
     #[test]
     #[ignore = "requires locally extracted title graphics and a native audio device"]
     fn warm_title_accepts_the_tutorial_selection_in_a_small_window() {
-        let (assets, mut audio) = stock_graphics_with_silent_audio();
+        let (mut assets, mut audio) = stock_graphics_with_silent_audio();
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
         let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
         let opening = TitleOpening::new(
@@ -692,7 +697,7 @@ mod tests {
         let choice = {
             let mut settings = Settings::default();
             let mut task = pin!(title(
-                &assets,
+                &mut assets,
                 &texture,
                 &mut audio,
                 &mut simulation,
@@ -741,7 +746,7 @@ mod tests {
     #[test]
     #[ignore = "requires locally extracted title and settings graphics and a native audio device"]
     fn native_startup_returns_to_the_title_after_changing_a_sound_setting() {
-        let (assets, mut audio) = stock_graphics_with_silent_audio();
+        let (mut assets, mut audio) = stock_graphics_with_silent_audio();
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
         assert!(simulation.sound_preferences().music);
         let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
@@ -751,7 +756,7 @@ mod tests {
         let fast = graphics::Frame { elapsed: 0.080, ..idle };
         let mut settings = Settings::default();
         let destination = {
-            let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture, &mut settings));
+            let mut task = pin!(run(&mut assets, &mut simulation, &mut audio, &texture, &mut settings));
             assert!((0..800).any(|_| {
                 let (state, draw) = graphics::step(task.as_mut(), fast);
                 assert!(state.is_pending());

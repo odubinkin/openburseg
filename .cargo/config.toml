@@ -6,3 +6,7 @@ incremental = false
 # Select the static unwind runtime when Rust links Windows with LLVM MinGW.
 [target.'cfg(all(target_os = "windows", target_env = "gnu", target_abi = "llvm"))']
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# Leave room for the graphical session future in unoptimized browser builds.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=8388608"]
