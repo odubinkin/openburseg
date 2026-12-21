@@ -18,6 +18,7 @@ struct Room {
 }
 #[derive(Default)]
 struct Rooms {
+    draining: bool,
     rooms: BTreeMap<Code, Room>,
     attached: BTreeMap<u64, Code>,
 }
@@ -47,7 +48,7 @@ impl Rooms {
     fn dispatch(&mut self, id: u64, msg: &[u8], now: u64, limit: usize) -> Option<Vec<Effect>> {
         let Some(&code) = self.attached.get(&id) else {
             return match msg {
-                [CREATE] if self.rooms.len() < limit => {
+                [CREATE] if !self.draining && self.rooms.len() < limit => {
                     let mut code = secret::<8>()?.map(|b| ALPHABET[usize::from(b & 31)]);
                     while self.rooms.contains_key(&code) {
                         code = secret::<8>()?.map(|b| ALPHABET[usize::from(b & 31)])
@@ -134,7 +135,7 @@ impl Rooms {
                     if !direction(payload, true) {
                         return None;
                     }
-                    if room.phase < 4 && !matches!(payload[2], 16 | 32) {
+                    if room.phase == 3 || (room.phase < 3 && !matches!(payload[2], 16 | 32)) {
                         room.expires = now + 600000
                     }
                     Some(vec![Send(guest, payload.to_vec())])
@@ -231,9 +232,34 @@ fn main() -> io::Result<()> {
     let mut peers = BTreeMap::new();
     let mut rooms = Rooms::default();
     let mut attempts: BTreeMap<IpAddr, (u64, u32)> = BTreeMap::new();
+    // Optional operator control via a private supervisor pipe. EOF has no effect.
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    if std::env::var("BURSEG_CONTROL").as_deref() == Ok("stdin") {
+        std::thread::spawn(move || {
+            for line in io::stdin().lines().map_while(Result::ok) {
+                let terminate = match line.trim() {
+                    "drain" => false,
+                    "shutdown" => true,
+                    _ => continue,
+                };
+                if tx.send(terminate).is_err() || terminate {
+                    break;
+                }
+            }
+        });
+    }
     let mut serial = 0;
     loop {
         let now = start.elapsed().as_millis() as u64;
+        if let Ok(stop) = rx.try_recv() {
+            if stop {
+                return Ok(());
+            }
+            rooms.draining = true;
+        }
+        if rooms.draining && rooms.rooms.is_empty() {
+            return Ok(());
+        }
         attempts.retain(|_, (t, _)| now - *t < 10000);
         if let Ok((tcp, addr)) = listener.accept() {
             let (_, count) = attempts.entry(addr.ip()).or_insert((now, 0));
@@ -294,6 +320,29 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn drain_blocks_new_rooms_but_keeps_active_heartbeats() {
+        let mut rooms = Rooms::default();
+        let response = rooms.dispatch(1, &[CREATE], 0, 4).unwrap();
+        let Send(_, created) = &response[0] else {
+            panic!()
+        };
+        let mut join = vec![JOIN];
+        join.extend(&created[1..9]);
+        rooms.draining = true;
+        assert!(rooms.dispatch(3, &[CREATE], 1, 4).is_none());
+        rooms.dispatch(2, &join, 1, 4).unwrap();
+        rooms.dispatch(1, &[CAPACITY, 0, 3], 2, 4).unwrap();
+        let mut ping = vec![0; 19];
+        ping[0] = 1;
+        ping[2] = 16;
+        rooms
+            .dispatch(1, &routed(DATA, 2, &ping), 590000, 4)
+            .unwrap();
+        assert!(rooms.expire(610000).is_empty());
+        rooms.dispatch(1, &[CAPACITY, 0, 4], 610001, 4).unwrap();
+        assert_eq!(rooms.expire(730001).len(), 2);
+    }
     #[test]
     fn isolation_capacity_and_owner_rotation() {
         let mut rooms = Rooms::default();

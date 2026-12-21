@@ -30,6 +30,30 @@ const ECONOMY: u8 = 6;
 const STATUS: u8 = 7;
 const CUE: u8 = 8;
 const MARKET: u8 = 9;
+const CONTINUE_MOTION: u8 = 10;
+
+// A continuation is legal only when the previous segment predicts the new
+// anchor exactly. A correction or turn still carries the complete new pose.
+fn advance(p: &mut Pose, tick: u64) -> Result<()> {
+    if !(1..=5).contains(&tick.saturating_sub(p.tick)) || (p.dx == 0 && p.dy == 0) {
+        return Err(Error::Invalid);
+    }
+    (p.x, p.y) = p.sample(tick);
+    p.tick = tick;
+    Ok(())
+}
+fn continuation(old: &Entity, new: &Entity, tick: u64) -> bool {
+    let Some(mut predicted) = old.pose.clone() else {
+        return false;
+    };
+    if advance(&mut predicted, tick).is_err() || new.pose.as_ref() != Some(&predicted) {
+        return false;
+    }
+    let mut expected = old.clone();
+    expected.pose = Some(predicted);
+    expected == *new
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Batch {
     pub identity: Identity,
@@ -89,6 +113,17 @@ impl Stream {
             used: 0,
         })
     }
+    // No heartbeat may advance the observation clock past an unsealed change.
+    pub fn sealed_tick(&self) -> u64 {
+        self.last.tick - u64::from(!self.pending.is_empty())
+    }
+    pub fn diagnostic(&self) -> Result<Option<[u8; 32]>> {
+        if self.pending.is_empty() {
+            Ok(Some(self.last.digest(self.seq, self.last.tick)?))
+        } else {
+            Ok(None)
+        }
+    }
     pub fn sequence(&self) -> u64 {
         self.seq
     }
@@ -147,6 +182,7 @@ impl Stream {
                 id.put(bytes);
             }
         }
+        let mut renewals = Vec::new();
         for (&id, e) in &view.entities {
             match old.entities.get(&id) {
                 None => {
@@ -155,6 +191,16 @@ impl Stream {
                     e.put(bytes)
                 }
                 Some(before) => {
+                    if before == e {
+                        continue;
+                    }
+                    if id.kind == UNIT && continuation(before, e, view.tick) {
+                        renewals.push(id.serial);
+                        continue;
+                    }
+                    if id.kind == UNIT && before.pose != e.pose {
+                        urgent = true;
+                    }
                     let d = delta(before, e);
                     if !d.is_empty() {
                         emit(bytes, CHANGE);
@@ -162,6 +208,13 @@ impl Stream {
                         bytes.extend(d)
                     }
                 }
+            }
+        }
+        if !renewals.is_empty() {
+            emit(bytes, CONTINUE_MOTION);
+            (renewals.len() as u16).put(bytes);
+            for serial in renewals {
+                serial.put(bytes)
             }
         }
         if view.market != old.market {
@@ -353,6 +406,24 @@ impl WorldReplica {
                         .is_some()
                     {
                         return Err(Error::Conflict);
+                    }
+                }
+                CONTINUE_MOTION => {
+                    let n = count(&mut input, 8192)?;
+                    if n == 0 {
+                        return Err(Error::Invalid);
+                    }
+                    for _ in 0..n {
+                        let id = Handle {
+                            kind: UNIT,
+                            serial: u32::read(&mut input)?,
+                        };
+                        let p = view
+                            .entities
+                            .get_mut(&id)
+                            .and_then(|e| e.pose.as_mut())
+                            .ok_or(Error::Invalid)?;
+                        advance(p, tick)?;
                     }
                 }
                 CHANGE => {

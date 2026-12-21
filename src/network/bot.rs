@@ -65,7 +65,7 @@ impl Bot {
         let spice = v
             .cells
             .iter()
-            .filter(|(_, t)| matches!(t.ground,81..=88|176..=207))
+            .filter(|(_, t)| t.spice)
             .min_by_key(|(&c, _)| distance(c, home))
             .map(|(&c, _)| c);
         for (&h, e) in &v.entities {

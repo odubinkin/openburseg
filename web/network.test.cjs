@@ -28,7 +28,9 @@ test("browser isolation, byte order, replacement and pressure", () => {
     assert.equal(env.obs_ws_send(0, packet.length), 1);
     memory.fill(0);
     assert.deepEqual(sockets[0].data, packet);
-    assert.equal(open("wss://relay.invalid"), 1);
+    assert.equal(open("wss://relay.invalid"), 2);
+    env.obs_ws_close(1);
+    assert.equal(env.obs_ws_status(), 1);
     sockets[0].onmessage({data:packet.buffer});
     assert.equal(env.obs_ws_read(0, 128), 0);
     sockets[1].onmessage({data:packet.buffer});

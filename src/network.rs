@@ -35,3 +35,6 @@ mod integration;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native;
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod qualification;

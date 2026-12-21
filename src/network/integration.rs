@@ -1,5 +1,5 @@
 use super::{client::Client, lobby::*, orders::Intent, replay::Replay, server::Server, *};
-fn exchange(
+pub(super) fn exchange(
     server: &mut Server,
     mut game: Option<&mut Authority>,
     client: &mut Client,
@@ -100,7 +100,7 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
     assert_eq!(replay.seek(game.tick()).unwrap().view(), a.replica.view());
 }
 
-fn socket_match(endpoint: Option<&str>, bot: bool) {
+fn socket_match(endpoint: Option<&str>, bot: bool, browser: bool) {
     use super::native::{GuestSocket, HostIo};
     use std::time::{Duration, Instant};
     let mut assets = crate::test_fixtures::assets();
@@ -112,7 +112,7 @@ fn socket_match(endpoint: Option<&str>, bot: bool) {
     };
     let clock = Instant::now();
     let wait = || {
-        assert!(clock.elapsed() < Duration::from_secs(15));
+        assert!(clock.elapsed() < Duration::from_secs(if browser { 45 } else { 15 }));
         std::thread::sleep(Duration::from_millis(3));
     };
     while io.address().is_none() {
@@ -125,7 +125,13 @@ fn socket_match(endpoint: Option<&str>, bot: bool) {
         server.configure(Action::AddBot(1), 0).unwrap()
     }
     let mut clients = Vec::new();
-    for seat in if bot { 2..3 } else { 1..3 } {
+    for seat in if bot {
+        2..3
+    } else if browser {
+        1..2
+    } else {
+        1..3
+    } {
         let client = Client::new(&assets, format!("guest{seat}"), 0).unwrap();
         let socket = if let Some(url) = endpoint {
             GuestSocket::online(url, &address, false).unwrap()
@@ -160,6 +166,39 @@ fn socket_match(endpoint: Option<&str>, bot: bool) {
             }
             wait()
         }
+    }
+    let mut child = None;
+    if browser {
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+        };
+        let mut driver = Command::new("node")
+            .arg("tools/network_chromium.cjs")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        write!(
+            driver.stdin.take().unwrap(),
+            "{}\n{}",
+            endpoint.unwrap(),
+            address
+        )
+        .unwrap();
+        while server.state().houses[2] != 2 {
+            let now = clock.elapsed().as_millis() as u64;
+            io.pump(&mut server, None, now).unwrap();
+            let pending = server.pending().map(|(id, _)| id).collect::<Vec<_>>();
+            for id in pending {
+                server.confirm(id, true).unwrap()
+            }
+            for (guest, socket) in &mut clients {
+                socket.pump(guest, now).unwrap()
+            }
+            assert!(driver.try_wait().unwrap().is_none());
+            wait()
+        }
+        child = Some(driver);
     }
     server.configure(Action::Ready(true), 0).unwrap();
     loop {
@@ -201,6 +240,18 @@ fn socket_match(endpoint: Option<&str>, bot: bool) {
         }
         wait()
     }
+    if let Some(mut driver) = child {
+        while let None = driver.try_wait().unwrap() {
+            io.pump(
+                &mut server,
+                Some(&mut game),
+                clock.elapsed().as_millis() as u64,
+            )
+            .unwrap();
+            wait()
+        }
+        assert!(driver.wait().unwrap().success());
+    }
     for (guest, _) in clients {
         assert_eq!(guest.replica.view(), Some(game.view(guest.seat).unwrap()));
         assert_eq!(
@@ -211,12 +262,22 @@ fn socket_match(endpoint: Option<&str>, bot: bool) {
 }
 #[test]
 fn offline_lan_real_websockets() {
-    socket_match(None, false)
+    socket_match(None, false, false)
 }
 #[test]
 #[ignore = "requires a running test relay configured with BURSEG_TEST_RELAY"]
 fn relay_real_websockets() {
     let url = std::env::var("BURSEG_TEST_RELAY").unwrap();
-    socket_match(Some(&url), false);
-    socket_match(Some(&url), true)
+    socket_match(Some(&url), false, false);
+    socket_match(Some(&url), true, false)
+}
+
+#[test]
+#[ignore = "requires a running relay, the network_guest WASM example and Chromium"]
+fn chromium_crossplay() {
+    socket_match(
+        Some(&std::env::var("BURSEG_TEST_RELAY").unwrap()),
+        false,
+        true,
+    )
 }

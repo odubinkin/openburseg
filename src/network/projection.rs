@@ -183,6 +183,7 @@ impl Projection {
             self.view.cells.insert(
                 c.index() as u16,
                 Terrain {
+                    spice: matches!(world.map.spice_class(assets, c), 8 | 9),
                     visible: true,
                     ground: t.ground,
                     overlay,

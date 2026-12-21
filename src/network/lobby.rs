@@ -220,6 +220,9 @@ impl Lobby {
             && seat != HOST
             && matches!(next.phase, OPEN | LOADING | COUNTDOWN | RESULTS)
         {
+            if matches!(next.phase, LOADING | COUNTDOWN) {
+                next.match_id = next.match_id.checked_add(1).ok_or(Rejection::Invalid)?;
+            }
             if next.phase != RESULTS {
                 next.phase = OPEN
             }

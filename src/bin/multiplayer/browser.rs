@@ -7,7 +7,7 @@ extern "C" {
     fn obs_ws_resumed() -> i32;
     fn obs_ws_send(ptr: *const u8, n: usize) -> i32;
     fn obs_ws_read(ptr: *mut u8, n: usize) -> i32;
-    fn obs_ws_close();
+    fn obs_ws_close(generation: i32);
     fn obs_replay(ptr: *const u8, n: usize);
 }
 #[no_mangle]
@@ -20,23 +20,26 @@ pub fn save(bytes: &[u8]) {
     unsafe { obs_replay(bytes.as_ptr(), bytes.len()) }
 }
 pub struct GuestSocket {
+    generation: i32,
     invitation: Option<Vec<u8>>,
     joining: bool,
     scratch: Vec<u8>,
 }
 impl Drop for GuestSocket {
     fn drop(&mut self) {
-        unsafe { obs_ws_close() }
+        unsafe { obs_ws_close(self.generation) }
     }
 }
 impl GuestSocket {
     pub fn online(url: &str, code: &str, resume: bool) -> Result<Self> {
         let invitation = openburseg_relay::invitation(code, resume).ok_or(Error::Invalid)?;
         // SAFETY: JS decodes the URL synchronously.
-        if unsafe { obs_ws_open(url.as_ptr(), url.len()) } == 0 {
+        let generation = unsafe { obs_ws_open(url.as_ptr(), url.len()) };
+        if generation == 0 {
             return Err(Error::Unavailable);
         }
         Ok(Self {
+            generation,
             invitation: Some(invitation),
             joining: true,
             scratch: vec![0; MAX_HOST],

@@ -1,5 +1,6 @@
 // WebSocket messages remain byte arrays, including all 64-bit protocol fields.
 (() => {
+    let generation = 0;
     let socket, queue, size, resumed = false;
     const limit = 1024 * 1024;
     const memory = (ptr, length) => new Uint8Array(wasm_exports.memory.buffer, ptr, length);
@@ -40,13 +41,14 @@
                         queue.push(new Uint8Array(data));
                         size += data.byteLength;
                     };
-                    return 1;
+                    generation = (generation % 2147483647) + 1;
+                    return generation;
                 } catch {
                     close();
                     return 0;
                 }
             };
-            api.obs_ws_close = close;
+            api.obs_ws_close = id => { if (id === generation) close(); };
             api.obs_ws_status = () => socket?.readyState ?? 3;
             api.obs_ws_resumed = () => {
                 const answer = resumed;

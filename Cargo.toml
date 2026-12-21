@@ -62,3 +62,8 @@ incremental = false
 [[example]]
 name = "render_audit"
 required-features = ["graphical", "test-support"]
+
+[[example]]
+name = "network_guest"
+crate-type = ["cdylib"]
+required-features = ["test-support"]

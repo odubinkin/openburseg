@@ -66,6 +66,7 @@ record!(Economy {
     radar: bool
 });
 record!(Terrain {
+    spice: bool,
     ground: u16,
     overlay: u8,
     visible: bool
@@ -134,6 +135,15 @@ pub struct PlayerWorldView {
     pub entities: BTreeMap<Handle, Entity>,
 }
 impl PlayerWorldView {
+    /// Hash only logical seat data at a common sealed boundary.
+    pub fn digest(&self, sequence: u64, tick: u64) -> Result<[u8; 32]> {
+        if tick < self.tick {
+            return Err(Error::Gap);
+        }
+        let mut view = self.clone();
+        view.tick = tick;
+        Ok(super::Snapshot::new(1, sequence, view)?.encode()?.0.digest)
+    }
     pub fn house(&self) -> u8 {
         self.settings.houses[self.identity.seat as usize]
     }
@@ -178,7 +188,24 @@ impl PlayerWorldView {
         if self.status.winner != expected || self.cells.keys().any(|&c| c >= 4096) {
             return Err(Error::Invalid);
         }
+        if s.preset != occupied.count_ones() as u16 || self.economy.pending > 128 {
+            return Err(Error::Invalid);
+        }
         for (id, e) in &self.entities {
+            if let Some(f) = &e.facility {
+                let count = if e.model == 8 {
+                    BUILDING_COUNT
+                } else {
+                    FIELD_COUNT
+                };
+                if f.products >> count != 0
+                    || f.production.as_ref().is_some_and(|p| {
+                        p.structure != (e.model == 8) || p.product as usize >= count
+                    })
+                {
+                    return Err(Error::Invalid);
+                }
+            }
             if id.serial == 0
                 || e.owner >= 6
                 || e.pose.as_ref().is_some_and(|p| p.tick > self.tick)

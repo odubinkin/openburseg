@@ -185,6 +185,14 @@ impl Client {
                 self.token = Some(token)
             }
             Room { state } if self.seat < 3 => {
+                if state.humans() & (1 << self.seat) == 0
+                    || self
+                        .state
+                        .as_ref()
+                        .is_some_and(|old| state.revision < old.revision)
+                {
+                    return Err(Error::Identity);
+                }
                 if state.phase == OPEN && self.phase() != OPEN {
                     self.reset()
                 }
@@ -230,12 +238,24 @@ impl Client {
                 self.state.as_mut().unwrap().phase = COUNTDOWN
             }
             Go {} if self.phase() == COUNTDOWN => self.state.as_mut().unwrap().phase = PLAY,
-            Ping { time, tick, seq } => {
+            Ping {
+                time,
+                tick,
+                seq,
+                digest,
+            } => {
                 self.observed_tick = self.observed_tick.max(tick);
                 self.send(Pong {
                     time,
                     seq: self.replica.sequence(),
                 })?;
+                if !self.refreshing && seq == self.replica.sequence() {
+                    if let (Some(expected), Some(view)) = (digest, self.replica.view()) {
+                        if view.digest(seq, tick)? != expected {
+                            self.request(2)?;
+                        }
+                    }
+                }
                 if seq > self.replica.sequence() && !self.refreshing {
                     self.request(1)?
                 }
@@ -332,7 +352,7 @@ impl Client {
                                     r.append(batch.clone())?
                                 }
                             }
-                            if !self.refreshing {
+                            if !self.refreshing && batch.seq.is_multiple_of(10) {
                                 self.send(Progress {
                                     stream: batch.identity.stream,
                                     seq: batch.seq,

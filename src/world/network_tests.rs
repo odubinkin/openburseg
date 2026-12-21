@@ -52,7 +52,7 @@ fn projection(assets: &GameAssets, world: &World, seat: u8) -> Projection {
         Settings {
             schema: SCHEMA,
             rules: RULES,
-            preset: 1,
+            preset: 3,
             houses: [1, 0, 2],
             bot: EMPTY,
             fast: false,
@@ -124,7 +124,7 @@ fn two_renderers_blind_refresh_and_revoked_contacts() {
         world.houses[1].technology |= 1 << 18;
         world.houses[1].power_produced = 500;
         world.buildings[0].construction.production = Some(construction::ProductionOrder {
-            product: construction::Product::Field(FieldKind::from_id(9).unwrap()),
+            product: construction::Product::Structure(BuildingKind::from_id(9).unwrap()),
             unit: None,
             structure: None,
             dependency_managed: false,
@@ -243,6 +243,7 @@ fn snapshot_integrity_limits_and_timeouts() {
         v.cells.insert(
             i,
             Terrain {
+                spice: false,
                 ground: i,
                 overlay: 0,
                 visible: true,

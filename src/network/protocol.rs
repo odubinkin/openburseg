@@ -125,7 +125,7 @@ messages! {
  13 Host Result{receipt:Receipt},
  14 Host Events{batch:Batch},
  15 Guest Progress{stream:u64,seq:u64,tick:u64},
- 16 Host Ping{time:u64,tick:u64,seq:u64},
+ 16 Host Ping{time:u64,tick:u64,seq:u64,digest:Option<[u8;32]>},
  17 Guest Pong{time:u64,seq:u64},
  18 Guest Resume{token:Token,stream:u64,seq:u64,retained:bool},
  19 Host Resumed{seat:u8,token:Token,next:u64},

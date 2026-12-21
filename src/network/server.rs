@@ -137,6 +137,14 @@ impl Server {
             }
         }
     }
+    fn cancel_loading(&mut self) {
+        for p in self.peers.values_mut().filter(|p| p.seat.is_some()) {
+            p.transfer = None;
+            p.out = Buffer::default();
+            p.retries = 0;
+        }
+        self.replay = None;
+    }
     fn roster(&mut self) {
         self.broadcast(Message::Room {
             state: self.state().clone(),
@@ -170,6 +178,13 @@ impl Server {
         let revision = self.state().revision;
         self.lobby.action(HOST, revision, action, now)?;
         if action == Action::Rematch {
+            for seat in 1..3 {
+                if self.route(seat).is_none() && self.state().humans() & (1 << seat) != 0 {
+                    self.grants[seat as usize] = None;
+                    self.lobby
+                        .action(seat, self.state().revision, Action::Leave, now)?;
+                }
+            }
             for seat in 1..3 {
                 if let Some(id) = self.route(seat) {
                     let token = secret().map_err(|_| Rejection::Invalid)?;
@@ -273,8 +288,9 @@ impl Server {
         now: u64,
     ) -> Result<()> {
         let stream = game.view(seat)?.identity.stream;
-        let tick = game.tick();
         let history = game.stream(seat)?;
+        history.seal(now)?;
+        let tick = history.sealed_tick();
         let tail = history.tail(base, now)?;
         if tail.iter().map(|b| b.encode().len() + 19).sum::<usize>() + self.peers[&id].out.size()
             > 900000
@@ -318,6 +334,9 @@ impl Server {
             grant.expires = now + 60000;
         } else {
             self.grants[seat as usize] = None;
+            if matches!(self.state().phase, LOADING | COUNTDOWN) {
+                self.cancel_loading()
+            }
             let _ = self
                 .lobby
                 .action(seat, self.state().revision, Action::Leave, now);
@@ -339,7 +358,7 @@ impl Server {
         peer.seen = now;
         let seat = peer.seat;
         if let Message::Hello { compat, name } = p.message {
-            if seat.is_some() {
+            if seat.is_some() || peer.name.is_some() || peer.approved {
                 return Err(Error::Identity);
             }
             if compat != self.compat {
@@ -347,6 +366,13 @@ impl Server {
                 return Ok(());
             }
             peer.name = Some(name);
+            return Ok(());
+        }
+        // In-flight acknowledgements can cross an aborted start or a rematch.
+        if seat.is_some()
+            && p.room == self.room
+            && p.match_id.checked_add(1) == Some(self.state().match_id)
+        {
             return Ok(());
         }
         if p.room != self.room || p.match_id != self.state().match_id {
@@ -385,6 +411,12 @@ impl Server {
                     seat,
                     token,
                     next: game.next_id(seat)?,
+                },
+            );
+            self.send(
+                id,
+                Message::Room {
+                    state: self.state().clone(),
                 },
             );
             if !retained
@@ -476,9 +508,18 @@ impl Server {
                 }
             }
             Message::Request {
-                request, reason, ..
+                request,
+                reason,
+                stream,
+                seq,
             } => {
                 let game = game.ok_or(Error::Unavailable)?;
+                if reason > 3
+                    || stream != game.view(seat)?.identity.stream
+                    || seq > game.stream(seat)?.sequence()
+                {
+                    return Err(Error::Identity);
+                }
                 let peer = self.peers.get_mut(&id).unwrap();
                 if peer.transfer.is_some() {
                     if reason == 2 {
@@ -576,7 +617,7 @@ impl Server {
         let mut closed = Vec::new();
         for id in self.peers.keys().copied().collect::<Vec<_>>() {
             let p = self.peers.get_mut(&id).unwrap();
-            if p.failed || now.saturating_sub(p.seen) >= 6000 {
+            if (p.failed && p.out.size() == 0) || now.saturating_sub(p.seen) >= 6000 {
                 self.disconnect(id, now);
                 closed.push(id);
                 continue;
@@ -608,15 +649,21 @@ impl Server {
             }
             if now.saturating_sub(p.ping) >= 2000 {
                 p.ping = now;
-                let (tick, seq) = if let Some(game) = game.as_deref_mut() {
-                    (game.tick(), game.stream(seat)?.sequence())
+                let (tick, seq, digest) = if let Some(game) = game.as_deref_mut() {
+                    let stream = game.stream(seat)?;
+                    (
+                        stream.sealed_tick(),
+                        stream.sequence(),
+                        stream.diagnostic()?,
+                    )
                 } else {
-                    (0, 0)
+                    (0, 0, None)
                 };
                 self.send(
                     id,
                     Message::Ping {
                         time: now,
+                        digest,
                         tick,
                         seq,
                     },
@@ -634,6 +681,9 @@ impl Server {
                 self.last = Some(now);
                 self.broadcast(Message::Go {})
             } else {
+                if self.state().phase == OPEN {
+                    self.cancel_loading()
+                }
                 self.roster()
             }
         }
@@ -666,6 +716,7 @@ impl Server {
                         let id = game.tick() + 1;
                         replay.replacement(game.stream(0)?.cut(id, now)?)?
                     }
+                    replay.checkpoint(game.stream(0)?.sealed_tick())?;
                 }
                 for (seat, o) in outputs.into_iter().enumerate().skip(1) {
                     let seat = seat as u8;
