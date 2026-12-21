@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612211401-1YHSYA",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-21T14:26:04.361Z",
+  "verdict": "pass",
+  "summary": "All six release archives passed architecture and notice checks at the matching tag.",
+  "evaluated_sha": "32efc04cdf5f81994113dd56ccf3f660eb2c7919",
+  "blueprint_digest": "4f3ca1ec48837fe5cba149e11c65259f6205a1e1d4dd9783c0eecb48776597c4",
+  "findings": [
+    "Nested Intel signing fixed and validated on both macOS targets."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612211401-1YHSYA/README.md",
+    "https://github.com/odubinkin/openburseg/actions/runs/50819326911",
+    "https://github.com/odubinkin/openburseg/releases/tag/v0.4.2"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
