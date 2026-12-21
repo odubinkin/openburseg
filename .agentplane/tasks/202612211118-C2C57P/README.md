@@ -1,10 +1,11 @@
 ---
 id: "202612211118-C2C57P"
 title: "Specify deterministic LAN and internet skirmishes for OpenBurseg"
-status: "DOING"
+result_summary: "verified-202612211118-C2C57P"
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 35
+revision: 37
 origin:
   system: "manual"
 depends_on: []
@@ -20,7 +21,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-21T11:57:41.176Z"
+  updated_at: "2026-12-21T11:58:02.178Z"
   updated_by: "CODER"
   note: "verified-202612211118-C2C57P"
   attempts: 0
@@ -44,11 +45,16 @@ quality_review:
   findings:
     - "Sections 1–3 specify the host-only bot choice, three distinct houses and unchanged single-player 17/49 limits. Sections 4–7 define host authority, per-seat events, snapshot handoff, LAN and Internet relay. Section 8 covers regression and recovery tests."
     - "Reviewed 86f3384 on network against the verified scope. All 62 references, snapshot cutover examples, roster constraints, routing, whitespace and doctor checks passed."
-commit: null
+commit:
+  hash: "86f3384abde6ac6078a33b117a9e4f47a68842df"
+  message: "📝 C2C57P docs: specify host events, full snapshots and three-house matches"
 comments:
   -
     author: "DOCS"
     body: "Start: Specify deterministic multiplayer on the requested network branch with engine references and testable rollout gates."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612211118-C2C57P. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -99,9 +105,22 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612211118-C2C57P"
+  -
+    type: "verify"
+    at: "2026-12-21T11:58:02.178Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612211118-C2C57P"
+  -
+    type: "status"
+    at: "2026-12-21T11:58:02.494Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612211118-C2C57P. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-21T11:57:41.292Z"
-doc_updated_by: "DOCS"
+doc_updated_at: "2026-12-21T11:58:02.497Z"
+doc_updated_by: "CODER"
 description: "Create the requested local network branch and write docs/specs/network.md covering equal UNIT instruction limits, multiplayer rules, lockstep, coordinator, transport, recovery, cross-play and measurable delivery gates."
 sections:
   Summary: "Specify host-authoritative LAN and Internet matches for up to three distinct houses, including a bot only at the host's request. Document event-driven views, full snapshots and independent recovery."
@@ -316,6 +335,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612211118-C2C57P --result verified-202612211118-C2C57P --commit 86f3384abde6ac6078a33b117a9e4f47a68842df
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-21T11:58:02.178Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612211118-C2C57P
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T11:57:41.292Z, excerpt_hash=sha256:e36561e2fba80229acf74ae9e8bfe1eadac23a66c2d6da92514ad7e666b9b429
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612211118-C2C57P/blueprint/resolved-snapshot.json
+    - old_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+    - current_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612211118-C2C57P
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612211118-C2C57P --result verified-202612211118-C2C57P --commit 58c89f14e3893fadf399e2f10b06e425b4eaa186
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -569,6 +618,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612211118-C2C57P --result verified-202612211118-C2C57P --commit 86f3384abde6ac6078a33b117a9e4f47a68842df
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-21T11:58:02.178Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612211118-C2C57P
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T11:57:41.292Z, excerpt_hash=sha256:e36561e2fba80229acf74ae9e8bfe1eadac23a66c2d6da92514ad7e666b9b429
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612211118-C2C57P/blueprint/resolved-snapshot.json
+- old_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+- current_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612211118-C2C57P
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612211118-C2C57P --result verified-202612211118-C2C57P --commit 58c89f14e3893fadf399e2f10b06e425b4eaa186
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
