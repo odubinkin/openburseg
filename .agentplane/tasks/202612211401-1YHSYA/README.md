@@ -4,7 +4,7 @@ title: "Publish OpenBurseg 0.4.2 desktop builds"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 6
 origin:
   system: "manual"
 depends_on: []
@@ -36,7 +36,7 @@ events:
     to: "DOING"
     note: "Start: Configure and validate six desktop release packages on GitHub Actions."
 doc_version: 3
-doc_updated_at: "2026-12-21T14:02:14.813Z"
+doc_updated_at: "2026-12-21T14:05:44.615Z"
 doc_updated_by: "CODER"
 description: "Build six desktop packages with GitHub Actions and publish the current version from main."
 sections:
@@ -46,7 +46,7 @@ sections:
   Verify Steps: "Check Cargo.lock and manifest parity, workflow syntax, release notes and git diff. Run the six builds on Actions before tagging and confirm the published asset list after pushing."
   Verification: "Pending Actions checks."
   Rollback Plan: "Revert the workflow commit on main. Never move a published tag."
-  Findings: "AgentPlane release apply bumps versions. The user authorized Git publication for the existing Cargo version."
+  Findings: "AgentPlane release apply bumps versions. The user authorized Git publication for the existing Cargo version. Run 50817474040 exposed unsigned nested Intel macOS code. Sign both helpers before sealing and verifying the app."
 id_source: "generated"
 ---
 ## Summary
@@ -75,4 +75,4 @@ Revert the workflow commit on main. Never move a published tag.
 
 ## Findings
 
-AgentPlane release apply bumps versions. The user authorized Git publication for the existing Cargo version.
+AgentPlane release apply bumps versions. The user authorized Git publication for the existing Cargo version. Run 50817474040 exposed unsigned nested Intel macOS code. Sign both helpers before sealing and verifying the app.

@@ -107,7 +107,11 @@ def macos_bundle(bundle, executable, extractor, target):
                            check=True, stdout=subprocess.DEVNULL)
     subprocess.run(["iconutil", "-c", "icns", str(iconset),
                     "-o", str(resources / "OpenBurseg.icns")], check=True)
+    # Intel binaries can lack a linker signature. Seal nested code first.
+    for helper in ("openburseg", "openburseg-extractor"):
+        subprocess.run(["codesign", "--force", "--sign", "-", str(binaries / helper)], check=True)
     subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", str(bundle)], check=True)
 
 
 def windows_tree(output, executable, extractor, _target):
