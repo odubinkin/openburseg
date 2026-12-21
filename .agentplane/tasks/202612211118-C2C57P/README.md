@@ -4,7 +4,7 @@ title: "Specify deterministic LAN and internet skirmishes for OpenBurseg"
 status: "DOING"
 priority: "med"
 owner: "DOCS"
-revision: 32
+revision: 35
 origin:
   system: "manual"
 depends_on: []
@@ -19,11 +19,31 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "needs_rework"
-  updated_at: "2026-12-21T11:41:29.240Z"
-  updated_by: "DOCS"
-  note: "User requested replacement of lockstep with a single authoritative host, event replication and on-demand full player state."
-  attempts: 1
+  state: "ok"
+  updated_at: "2026-12-21T11:57:41.176Z"
+  updated_by: "CODER"
+  note: "verified-202612211118-C2C57P"
+  attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-21T11:57:36.654Z"
+  updated_by: "EVALUATOR"
+  note: "The network branch delivers the requested implementation specification. Close the documentation task."
+  evaluated_sha: "86f3384abde6ac6078a33b117a9e4f47a68842df"
+  blueprint_digest: "32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce"
+  evidence_refs:
+    - ".agentplane/tasks/202612211118-C2C57P/README.md"
+    - ".agentplane/tasks/202612211118-C2C57P/quality/20261221-115736654-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612211118-C2C57P/quality/20261221-115736654-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612211118-C2C57P/quality/20261221-115736654-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612211118-C2C57P/blueprint/resolved-snapshot.json"
+    - "docs/specs/network.md"
+    - "git diff --check b598568 HEAD -- docs/specs/network.md"
+    - "node .agentplane/policy/check-routing.mjs"
+    - "ap doctor"
+  findings:
+    - "Sections 1–3 specify the host-only bot choice, three distinct houses and unchanged single-player 17/49 limits. Sections 4–7 define host authority, per-seat events, snapshot handoff, LAN and Internet relay. Section 8 covers regression and recovery tests."
+    - "Reviewed 86f3384 on network against the verified scope. All 62 references, snapshot cutover examples, roster constraints, routing, whitespace and doctor checks passed."
 commit: null
 comments:
   -
@@ -67,8 +87,20 @@ events:
     author: "DOCS"
     state: "needs_rework"
     note: "User requested replacement of lockstep with a single authoritative host, event replication and on-demand full player state."
+  -
+    type: "verify"
+    at: "2026-12-21T11:49:06.000Z"
+    author: "DOCS"
+    state: "ok"
+    note: "Verified network specification 86f3384. Checked three valid rosters, host-only bot controls, filtered event streams, full snapshot cutover and gap examples, 62 links, solo balance, routing, doctor and commit scope."
+  -
+    type: "verify"
+    at: "2026-12-21T11:57:41.176Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612211118-C2C57P"
 doc_version: 3
-doc_updated_at: "2026-12-21T11:48:51.369Z"
+doc_updated_at: "2026-12-21T11:57:41.292Z"
 doc_updated_by: "DOCS"
 description: "Create the requested local network branch and write docs/specs/network.md covering equal UNIT instruction limits, multiplayer rules, lockstep, coordinator, transport, recovery, cross-play and measurable delivery gates."
 sections:
@@ -224,6 +256,66 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612211118-C2C57P --result verified-202612211118-C2C57P --commit 75a66b04f3fc86fa0c2e9b56f369c390545447e4
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-21T11:49:06.000Z — VERIFY — ok
+
+    By: DOCS
+
+    Note: Verified network specification 86f3384. Checked three valid rosters, host-only bot controls, filtered event streams, full snapshot cutover and gap examples, 62 links, solo balance, routing, doctor and commit scope.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T11:48:51.369Z, excerpt_hash=sha256:e36561e2fba80229acf74ae9e8bfe1eadac23a66c2d6da92514ad7e666b9b429
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612211118-C2C57P/blueprint/resolved-snapshot.json
+    - old_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+    - current_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612211118-C2C57P
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612211118-C2C57P
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-21T11:57:41.176Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612211118-C2C57P
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T11:49:06.057Z, excerpt_hash=sha256:e36561e2fba80229acf74ae9e8bfe1eadac23a66c2d6da92514ad7e666b9b429
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612211118-C2C57P/blueprint/resolved-snapshot.json
+    - old_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+    - current_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612211118-C2C57P
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612211118-C2C57P --result verified-202612211118-C2C57P --commit 86f3384abde6ac6078a33b117a9e4f47a68842df
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -417,6 +509,66 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612211118-C2C57P --result verified-202612211118-C2C57P --commit 75a66b04f3fc86fa0c2e9b56f369c390545447e4
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-21T11:49:06.000Z — VERIFY — ok
+
+By: DOCS
+
+Note: Verified network specification 86f3384. Checked three valid rosters, host-only bot controls, filtered event streams, full snapshot cutover and gap examples, 62 links, solo balance, routing, doctor and commit scope.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T11:48:51.369Z, excerpt_hash=sha256:e36561e2fba80229acf74ae9e8bfe1eadac23a66c2d6da92514ad7e666b9b429
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612211118-C2C57P/blueprint/resolved-snapshot.json
+- old_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+- current_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612211118-C2C57P
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612211118-C2C57P
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-21T11:57:41.176Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612211118-C2C57P
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-21T11:49:06.057Z, excerpt_hash=sha256:e36561e2fba80229acf74ae9e8bfe1eadac23a66c2d6da92514ad7e666b9b429
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612211118-C2C57P/blueprint/resolved-snapshot.json
+- old_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+- current_digest: 32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612211118-C2C57P
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612211118-C2C57P --result verified-202612211118-C2C57P --commit 86f3384abde6ac6078a33b117a9e4f47a68842df
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
