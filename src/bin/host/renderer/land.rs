@@ -9,6 +9,11 @@ type Layer = [Vec<(Region, (i32, i32))>; PAGES];
 
 /// Resolve priority before batching. A blank overlay contributes no ink,
 /// so the base alone can supply both its pixels and the backdrop.
+///
+/// - `base` Ground tile at this position.
+/// - `overlay` Optional tile covering the same pixels.
+///
+/// Returns the backdrop tile and the optional foreground tile in draw order.
 fn layers<'a>(base: Tile<'a>, overlay: Option<Tile<'a>>) -> (Tile<'a>, Option<Tile<'a>>) {
     match overlay {
         Some(over) if *over.pixels == [0; 32] => (base, None),
