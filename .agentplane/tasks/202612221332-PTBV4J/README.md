@@ -1,10 +1,11 @@
 ---
 id: "202612221332-PTBV4J"
 title: "Investigate frame drops over dense enemy bases"
-status: "DOING"
+result_summary: "Batched terrain drawing, verified parity and pushed v0.4.3 to trigger Desktop release 51072115901."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 16
+revision: 18
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-22T13:44:46.406Z"
+  updated_at: "2026-12-22T13:45:14.211Z"
   updated_by: "CODER"
   note: "Batched terrain drawing, verified parity and pushed v0.4.3 to trigger Desktop release 51072115901."
   attempts: 0
@@ -42,7 +43,9 @@ quality_review:
     - "target/PTBV4J-before.log"
   findings:
     - "All eight indexed checksums match. The 120-observation audit reported no faults. Documentation repair on main passed source layout."
-commit: null
+commit:
+  hash: "fb889d2157164acc6387ebc916e5a22847f7561f"
+  message: "📝 PTBV4J code: document terrain layer inputs and draw order"
 comments:
   -
     author: "CODER"
@@ -53,6 +56,9 @@ comments:
   -
     author: "CODER"
     body: "Start: Resume with user-approved Cargo and Git publication for v0.4.3."
+  -
+    author: "CODER"
+    body: "Verified: Batched terrain drawing, verified parity and pushed v0.4.3 to trigger Desktop release 51072115901.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -93,8 +99,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Batched terrain drawing, verified parity and pushed v0.4.3 to trigger Desktop release 51072115901."
+  -
+    type: "verify"
+    at: "2026-12-22T13:45:14.211Z"
+    author: "CODER"
+    state: "ok"
+    note: "Batched terrain drawing, verified parity and pushed v0.4.3 to trigger Desktop release 51072115901."
+  -
+    type: "status"
+    at: "2026-12-22T13:45:15.565Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Batched terrain drawing, verified parity and pushed v0.4.3 to trigger Desktop release 51072115901.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-22T13:44:46.813Z"
+doc_updated_at: "2026-12-22T13:45:15.567Z"
 doc_updated_by: "CODER"
 description: "Measure mission-eight-like walls and rubble, optimize confirmed camera-dependent overhead and verify visual parity."
 sections:
@@ -195,6 +214,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612221332-PTBV4J --result verified-202612221332-PTBV4J --commit fb889d2157164acc6387ebc916e5a22847f7561f
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-22T13:45:14.211Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Batched terrain drawing, verified parity and pushed v0.4.3 to trigger Desktop release 51072115901.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-22T13:44:46.813Z, excerpt_hash=sha256:7f113fd8da1b256d880ba1bb7a0227c6b88e6e01d6b67e4cbe060b4fb24ed0d3
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612221332-PTBV4J/blueprint/resolved-snapshot.json
+    - old_digest: 34afd0189bf8cb73354e8d95bf35d40384bad72ac1807b312ac9714b2a5de722
+    - current_digest: 34afd0189bf8cb73354e8d95bf35d40384bad72ac1807b312ac9714b2a5de722
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612221332-PTBV4J
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612221332-PTBV4J --result verified-202612221332-PTBV4J --commit 622fda5154da32cabfe0bf55cfcf5eb7748bc46f
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -327,6 +376,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612221332-PTBV4J --result verified-202612221332-PTBV4J --commit fb889d2157164acc6387ebc916e5a22847f7561f
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-22T13:45:14.211Z — VERIFY — ok
+
+By: CODER
+
+Note: Batched terrain drawing, verified parity and pushed v0.4.3 to trigger Desktop release 51072115901.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-22T13:44:46.813Z, excerpt_hash=sha256:7f113fd8da1b256d880ba1bb7a0227c6b88e6e01d6b67e4cbe060b4fb24ed0d3
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612221332-PTBV4J/blueprint/resolved-snapshot.json
+- old_digest: 34afd0189bf8cb73354e8d95bf35d40384bad72ac1807b312ac9714b2a5de722
+- current_digest: 34afd0189bf8cb73354e8d95bf35d40384bad72ac1807b312ac9714b2a5de722
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612221332-PTBV4J
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612221332-PTBV4J --result verified-202612221332-PTBV4J --commit 622fda5154da32cabfe0bf55cfcf5eb7748bc46f
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
