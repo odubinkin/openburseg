@@ -1,10 +1,11 @@
 ---
 id: "202612231519-356M81"
 title: "Align multiplayer construction sight, palace scouting and starport deliveries with campaign"
-status: "DOING"
+result_summary: "verified-202612231519-356M81"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 13
+revision: 15
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T15:27:58.818Z"
+  updated_at: "2026-12-23T15:28:09.007Z"
   updated_by: "CODER"
   note: "verified-202612231519-356M81"
   attempts: 0
@@ -41,7 +42,9 @@ quality_review:
     - "node .agentplane/policy/check-routing.mjs"
   findings:
     - "Guest footprint and movement tests isolate discoveries. Stock delivery tests cover landing, a rejected purchase without debit, unloading and departure. A separate test covers pending orders from another house."
-commit: null
+commit:
+  hash: "e642d514d25d23a77b9bf57d70fc76ea1783c399"
+  message: "🧪 356M81 task: record offline gameplay verification and review"
 comments:
   -
     author: "CODER"
@@ -52,6 +55,9 @@ comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612231519-356M81. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -92,8 +98,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612231519-356M81"
+  -
+    type: "verify"
+    at: "2026-12-23T15:28:09.007Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612231519-356M81"
+  -
+    type: "status"
+    at: "2026-12-23T15:28:09.137Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612231519-356M81. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T15:27:58.870Z"
+doc_updated_at: "2026-12-23T15:28:09.137Z"
 doc_updated_by: "CODER"
 description: "Restore per-house discoveries and reliable unloading and departure in skirmish with offline regression tests."
 sections:
@@ -137,9 +156,43 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-23T15:28:09.007Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612231519-356M81
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T15:27:58.870Z, excerpt_hash=sha256:afae79be345854c422391057f3ee46c4584d657f46ed1ba36c7ab57314a50de6
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231519-356M81/blueprint/resolved-snapshot.json
+    - old_digest: b42a11d036541ee6cd0f43744b45ea475115316ebd6c0dab04382c1fbe1ce797
+    - current_digest: b42a11d036541ee6cd0f43744b45ea475115316ebd6c0dab04382c1fbe1ce797
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612231519-356M81
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612231519-356M81 --result verified-202612231519-356M81 --commit e642d514d25d23a77b9bf57d70fc76ea1783c399
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the scoped implementation commit."
   Findings: "An overlapping purchase changed Ready to Reserved and left four units waiting past tick 4000. The campaign gate prevents this. The first commit subject used world instead of the required code scope. The hook rejected it, ap doctor passed and the eight staged paths passed git diff --cached --check. Correcting the subject requires no scope or risk change."
+extensions:
+  implementation_commit:
+    hash: "efeb8f32549b94ce31bd37c3be19aaba155bac6f"
+    message: "🐛 356M81 code: share construction sight and Starport checks across multiplayer houses"
 id_source: "generated"
 ---
 ## Summary
@@ -187,6 +240,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612231519-356M81 --result verified-202612231519-356M81 --commit efeb8f32549b94ce31bd37c3be19aaba155bac6f
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-23T15:28:09.007Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612231519-356M81
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T15:27:58.870Z, excerpt_hash=sha256:afae79be345854c422391057f3ee46c4584d657f46ed1ba36c7ab57314a50de6
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231519-356M81/blueprint/resolved-snapshot.json
+- old_digest: b42a11d036541ee6cd0f43744b45ea475115316ebd6c0dab04382c1fbe1ce797
+- current_digest: b42a11d036541ee6cd0f43744b45ea475115316ebd6c0dab04382c1fbe1ce797
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612231519-356M81
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612231519-356M81 --result verified-202612231519-356M81 --commit e642d514d25d23a77b9bf57d70fc76ea1783c399
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
