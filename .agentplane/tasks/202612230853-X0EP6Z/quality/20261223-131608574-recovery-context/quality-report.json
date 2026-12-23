@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230853-X0EP6Z",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T13:16:08.574Z",
+  "verdict": "pass",
+  "summary": "Provider migration resolves the deprecation; user accepted existing repository check failures for closure.",
+  "evaluated_sha": "8f1ec66001a9f53b19ae072ed571b0fc3ffed7e6",
+  "blueprint_digest": "871cf41d982fd855808192218b767e21608587e899dcd83c94ac174929b40fd5",
+  "findings": [
+    "Source check reports 270 pre-existing violations in unchanged src files; one workspace test consequently fails. Other workspace tests and graphical tests pass."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230853-X0EP6Z/README.md",
+    "cargo build --offline --locked -p openburseg --features graphical --bin openburseg"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Existing source documentation and size violations remain."
+  ]
+}
