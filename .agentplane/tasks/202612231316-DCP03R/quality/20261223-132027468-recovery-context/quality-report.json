@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231316-DCP03R",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T13:20:27.468Z",
+  "verdict": "pass",
+  "summary": "Protected building clicks use existing admission rules per unit, with both input paths covered.",
+  "evaluated_sha": "bb62987dfee4e2b48f5611e42e6ec41232dd35a2",
+  "blueprint_digest": "72ba68eaf8c2bbfb9d07a68a2ab4e5fa4aa8b37e12e26914d5c37f75a9ca01a1",
+  "findings": [
+    "Mixed selections preserve previous orders for incompatible units. Release tag matches Cargo."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231316-DCP03R/README.md",
+    "src/world/control/group.rs",
+    "bb62987dfee4"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

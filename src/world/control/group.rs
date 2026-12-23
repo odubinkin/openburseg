@@ -199,10 +199,51 @@ impl MouseGroup {
         control.selection = self.active.first().copied().map(Selection::Unit);
     }
 
-    /// Leave unit command mode so normal building selection handles the click.
+    /// Check whether a protected friendly building would reject this unit.
+    /// - `assets` Facility and unit rules.
+    /// - `world` Current occupancy and reservations.
+    /// - `id` Unit receiving the order.
+    /// - `cell` Target tile.
+    /// Returns true if the order must be suppressed.
+    fn blocked(assets: &GameAssets, world: &World, id: UnitId, cell: Cell) -> bool {
+        let Some(b) = world.map.at(cell).building else {
+            return false;
+        };
+        if !world
+            .building(b)
+            .is_some_and(|b| b.owner == world.mission.house)
+        {
+            return false;
+        }
+        let actor = world.traversal_actor(assets, id, Some(Target::Building(b)));
+        let facility = world
+            .traversal_at(assets, cell)
+            .and_then(|tile| tile.building);
+        !actor
+            .zip(facility)
+            .is_some_and(|(unit, target)| target.entry(unit) != Entry::Denied)
+    }
+
+    /// Leave single-unit command mode when a protected building rejects entry.
+    /// - `assets` Facility and unit rules.
     /// - `world` Mission used to resolve ownership at the time of the click.
     /// - `control` Current focus, including any retained building.
     /// - `cell` Primary action target.
+    pub fn prepare_single_building_click(
+        &mut self,
+        assets: &GameAssets,
+        world: &World,
+        control: &mut Control,
+        cell: Cell,
+    ) {
+        if let Some(Selection::Unit(id)) = control.selection {
+            if world.map.active(cell) && Self::blocked(assets, world, id, cell) {
+                self.select_building(control);
+            }
+        }
+    }
+
+    /// In network play, forward a friendly building click to the selection handler.
     /// Returns true when the caller should forward the click as a building input.
     pub fn prepare_own_building_click(
         &mut self,
@@ -221,10 +262,16 @@ impl MouseGroup {
         {
             return false;
         }
+        self.select_building(control);
+        true
+    }
+
+    /// Clear unit focus before forwarding a building click.
+    /// - `control` Selection to release.
+    fn select_building(&mut self, control: &mut Control) {
         self.active.clear();
         control.selection = None;
         control.retained_building = None;
-        true
     }
 
     /// Select a different friendly unit, issue a contextual order, or inspect the clicked object.
@@ -232,6 +279,7 @@ impl MouseGroup {
     /// - `assets` Game data used for selection rules.
     /// - `world` Current world used to resolve the clicked tile and carry out orders.
     /// - `control` Selection state updated by the click.
+    /// - `attack_own_base` Whether friendly attack orders are allowed.
     /// - `cell` Battlefield cell under the primary click.
     ///
     /// Returns a building input to forward, if any, or an error from the order dispatcher.
@@ -240,10 +288,16 @@ impl MouseGroup {
         assets: &GameAssets,
         world: &mut World,
         control: &mut Control,
+        attack_own_base: bool,
         cell: Cell,
     ) -> Result<Option<Input>, LiveError> {
         match self.primary(assets, world, control, cell) {
-            Primary::Order => self.order(assets, world, control, cell)?,
+            Primary::Order => {
+                if !self.order(assets, world, control, attack_own_base, cell)? {
+                    self.select_building(control);
+                    return Ok(Some(Input::A(cell)));
+                }
+            }
             Primary::Building => return Ok(Some(Input::A(cell))),
             Primary::Selected => {}
         }
@@ -316,16 +370,18 @@ impl MouseGroup {
     /// - `assets` Game data used to resolve each unit's contextual action.
     /// - `world` World that receives the queued actions.
     /// - `control` Selection state used to dispatch actions for each selected unit.
+    /// - `attack_own_base` Whether friendly attack orders are allowed.
     /// - `cell` Battlefield target of the primary click.
     ///
-    /// Returns success or the first error reported by the unit action dispatcher.
+    /// Returns whether any unit received an order, or the first dispatch error.
     fn order(
         &mut self,
         assets: &GameAssets,
         world: &mut World,
         control: &mut Control,
+        attack_own_base: bool,
         cell: Cell,
-    ) -> Result<(), LiveError> {
+    ) -> Result<bool, LiveError> {
         if self.active.is_empty() {
             if let Some(Selection::Unit(id)) = control.selection {
                 if Self::eligible(world, id) {
@@ -334,7 +390,12 @@ impl MouseGroup {
             }
         }
         let focus = control.selection;
+        let mut issued = false;
         for &id in &self.active {
+            if !attack_own_base && Self::blocked(assets, world, id, cell) {
+                continue;
+            }
+            issued = true;
             world.control_cells.clicked = cell;
             world.control_cells.selected = cell;
             control.selection = Some(Selection::Unit(id));
@@ -345,7 +406,7 @@ impl MouseGroup {
             result?;
         }
         control.sync_indicator_selection(world);
-        Ok(())
+        Ok(issued)
     }
 }
 
@@ -359,6 +420,87 @@ pub(super) enum Primary {
 mod tests {
     use super::*;
     use crate::{mission::Heading, world::allocation::FieldPresence};
+
+    #[test]
+    fn protected_base_allows_refining_repair_and_infantry_capture() {
+        let mut assets = crate::test_fixtures::assets();
+        assets.catalog.buildings[8].stats.flags |= 0x80;
+        let refinery = Cell { x: 37, y: 30 };
+        let enemy = Cell { x: 45, y: 43 };
+        for modern in [true, false] {
+            for (kind, facility, cell) in [(16, 12, refinery), (9, 13, refinery), (2, 8, enemy)] {
+                let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+                let building = world.map.at(cell).building.unwrap();
+                world.buildings[building.0].kind = BuildingKind::from_id(facility).unwrap();
+                world.buildings[building.0].health = 1;
+                world.reveal_radius(&assets, cell, 4).unwrap();
+                let mut rng = GameRandom::new([65, 125, 187]);
+                let id = world
+                    .create_positioned_ground(
+                        &assets,
+                        House::Atreides,
+                        FieldKind::from_id(kind).unwrap(),
+                        Cell { x: 36, y: 30 },
+                        Heading::from_byte(64),
+                        FieldPresence::Deployed,
+                        &mut rng,
+                    )
+                    .unwrap()
+                    .unwrap();
+                world.unit_mut(id).unwrap().health = 1;
+                let mut group = MouseGroup::default();
+                let mut control = Control::default();
+                control.selection = Some(Selection::Unit(id));
+                if modern {
+                    let tank = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+                    if kind == 16 {
+                        assert_eq!(
+                            group.click(&assets, &mut world, &mut control, false, cell),
+                            Ok(None)
+                        );
+                        assert_eq!(
+                            world.unit(id).unwrap().movement_target,
+                            Some(Target::Building(building))
+                        );
+                        world.unit_mut(id).unwrap().movement_target = None;
+                        group.active = vec![tank, id];
+                        control.selection = Some(Selection::Unit(tank));
+                        world.unit_mut(tank).unwrap().movement_target = Some(Target::Cell(enemy));
+                    }
+                    assert_eq!(
+                        group.click(&assets, &mut world, &mut control, false, cell),
+                        Ok(None)
+                    );
+                    if kind == 16 {
+                        assert_eq!(group.members(), &[tank, id]);
+                        assert_eq!(world.unit(tank).unwrap().attack_target, None);
+                        assert_eq!(
+                            world.unit(tank).unwrap().movement_target,
+                            Some(Target::Cell(enemy))
+                        );
+                    }
+                } else {
+                    group.prepare_single_building_click(&assets, &world, &mut control, cell);
+                    control
+                        .apply_with_panel_entry(
+                            &assets,
+                            &mut world,
+                            &mut rng,
+                            Input::A(cell),
+                            Viewport { origin: cell },
+                            true,
+                        )
+                        .unwrap();
+                }
+                assert_eq!(
+                    world.unit(id).unwrap().movement_target,
+                    Some(Target::Building(building)),
+                    "modern={modern} kind={kind}"
+                );
+                assert_eq!(world.unit(id).unwrap().attack_target, None);
+            }
+        }
+    }
 
     #[test]
     fn modern_primary_click_retargets_the_group_and_switches_to_other_friendly_units() {
@@ -399,7 +541,7 @@ mod tests {
         for x in [37, 38] {
             world.map.at_mut(site(x)).ground = 5;
             assert_eq!(
-                group.click(&assets, &mut world, &mut control, site(x)),
+                group.click(&assets, &mut world, &mut control, true, site(x)),
                 Ok(None)
             );
             assert_eq!(control.selection, focus);
@@ -411,7 +553,7 @@ mod tests {
             }
         }
         assert_eq!(
-            group.click(&assets, &mut world, &mut control, site(39)),
+            group.click(&assets, &mut world, &mut control, true, site(39)),
             Ok(None)
         );
         for id in [a, b] {
@@ -439,16 +581,16 @@ mod tests {
         assert!(group.members().is_empty());
         world.unit_mut(b).unwrap().health = health;
         group
-            .click(&assets, &mut world, &mut control, site(39))
+            .click(&assets, &mut world, &mut control, true, site(39))
             .unwrap();
         assert_eq!(control.selection, Some(Selection::Unit(enemy)));
         assert!(group.members().is_empty());
         group
-            .click(&assets, &mut world, &mut control, site(36))
+            .click(&assets, &mut world, &mut control, true, site(36))
             .unwrap();
         assert_eq!(group.members(), &[b]);
         group
-            .click(&assets, &mut world, &mut control, site(33))
+            .click(&assets, &mut world, &mut control, true, site(33))
             .unwrap();
         assert_eq!(group.members(), &[other]);
         assert_eq!(control.selection, Some(Selection::Unit(other)));

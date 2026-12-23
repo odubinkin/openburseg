@@ -41,6 +41,7 @@
   <script src="pack-picker.js"></script>
   <script>
     const gameCanvas = document.getElementById("glcanvas");
+    gameCanvas.addEventListener("contextmenu", event => event.preventDefault());
     gameCanvas.addEventListener("mouseleave", () => wasm_exports?.mouse_move(-1, -1));
     load("openburseg.wasm");
   </script>

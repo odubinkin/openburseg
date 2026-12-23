@@ -212,6 +212,11 @@ const types = {
       assert.ok(await picker.isEnabled(), "the picker did not allow retry");
     };
     await ready("Choose a local asset pack to continue.");
+    const canvas = page.locator("#glcanvas");
+    const menuCanceled = element => !element.dispatchEvent(
+      new MouseEvent("contextmenu", {button: 2, bubbles: true, cancelable: true}));
+    assert.equal(await canvas.evaluate(menuCanceled), true, "game canvas allows the browser menu");
+    assert.equal(await picker.evaluate(menuCanceled), false, "pack picker blocks the browser menu");
     await picker.dispatchEvent("cancel");
     await ready("Selection canceled.");
     await picker.setInputFiles(oversized);
@@ -233,10 +238,6 @@ const types = {
     await picker.setInputFiles(localPack);
     await picker.waitFor({state: "hidden"});
     assert.equal(await reads(), 2, "the valid retry did not use the local file");
-    const canvas = page.locator("#glcanvas");
-    await canvas.evaluate(element => {
-      element.addEventListener("contextmenu", event => event.preventDefault());
-    });
     await page.waitForFunction(() =>
       document.querySelector("#audio-start").open || window.dune2AudioProbe.bootCallbacks > 0);
     const start = page.getByRole("button", {name: "Click to start"});

@@ -444,19 +444,13 @@ impl Host {
         let previous = self.control.selection;
         match gesture {
             Gesture::Click(c) => {
-                if !self.settings.attack_own_base()
-                    && self
-                        .mouse
-                        .group
-                        .prepare_own_building_click(world, &mut self.control, c)
-                {
-                    return Some(Input::A(c));
-                }
-                match self
-                    .mouse
-                    .group
-                    .click(&self.assets, world, &mut self.control, c)
-                {
+                match self.mouse.group.click(
+                    &self.assets,
+                    world,
+                    &mut self.control,
+                    self.settings.attack_own_base(),
+                    c,
+                ) {
                     Ok(Some(input)) => return Some(input),
                     Ok(None) => {}
                     Err(error) => eprintln!("OpenBurseg mouse action: {error}"),
