@@ -642,7 +642,7 @@ impl Host {
             if let Some(Input::A(cell)) = observed_input {
                 if !self.settings.attack_own_base() {
                     self.mouse.group.prepare_own_building_click(
-                        self.simulation.world(), &mut self.control, cell,
+                        &self.assets, self.simulation.world(), &mut self.control, cell,
                     );
                 }
             }
