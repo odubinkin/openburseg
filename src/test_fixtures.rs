@@ -558,7 +558,11 @@ pub(crate) fn assets() -> GameAssets {
         geometry: Geometry::synthetic(),
         production: ProductionAssets::synthetic(),
         audio: audio(),
-        battlefield: battlefield(),
+        battlefield: {
+            let mut data = battlefield();
+            data.maps.resize(27, data.maps[0].clone());
+            data
+        },
         screens: presentation::screens(),
         campaign: CampaignAssets::synthetic(),
         live: LiveAssets::synthetic(),

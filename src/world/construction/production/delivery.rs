@@ -43,7 +43,7 @@ impl World {
         w.buildings[yard.0].construction.production = None;
         let selected = w.manual_owner(b.owner);
         let tech = w.mission.stage.saturating_sub(1);
-        let defaults = selected
+        let defaults = (selected && w.skirmish.is_none())
             .then(|| super::super::placed_defaults(k, b.owner, tech, snapshot.upgrade_level));
         if selected {
             // The selected yard acknowledges before revealing any cells.

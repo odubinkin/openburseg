@@ -1,4 +1,4 @@
-//! Independent authored layouts and session-scoped authority. Campaign resources
+//! Campaign terrain with independent multiplayer starts and session-scoped authority. Campaign resources
 //! are borrowed exclusively and their relation matrix is restored on exit.
 use super::*;
 mod execute;
@@ -10,6 +10,10 @@ use crate::{
 use scheduler::{MissionSimulation, Progress};
 use scripts::{GameRandom, Viewport};
 use std::collections::{BTreeSet, VecDeque};
+
+/// Campaign map selectors start at one. Host and projected seat worlds
+/// supply their terrain directly and reserve zero for the multiplayer panel.
+pub(super) const NETWORK_MAP: u8 = 0;
 
 /// Skirmish simulation never depends on a player's camera.
 const HOST_VIEWPORT: Viewport = Viewport {
@@ -357,64 +361,50 @@ impl Preset {
     ///
     /// Returns the map and starting positions, or an error constructing the preset.
     pub fn authored(assets: &GameAssets, id: u16) -> Result<Self> {
-        let starts = match id {
-            2 => vec![
-                (Cell { x: 10, y: 27 }, Heading::from_byte(64)),
-                (Cell { x: 48, y: 27 }, Heading::from_byte(192)),
-            ],
-            3 => vec![
-                (Cell { x: 10, y: 10 }, Heading::from_byte(96)),
-                (Cell { x: 48, y: 10 }, Heading::from_byte(160)),
-                (Cell { x: 29, y: 48 }, Heading::from_byte(0)),
-            ],
+        // Keep the roster presets stable across host, lobby preview and handshake.
+        // Only terrain is shared with campaign missions, never scenario actors or scripts.
+        let (map, starts) = match id {
+            2 => (
+                9,
+                vec![
+                    (Cell { x: 8, y: 19 }, Heading::from_byte(64)),
+                    (Cell { x: 53, y: 19 }, Heading::from_byte(192)),
+                ],
+            ),
+            3 => (
+                18,
+                vec![
+                    (Cell { x: 8, y: 10 }, Heading::from_byte(96)),
+                    (Cell { x: 48, y: 10 }, Heading::from_byte(160)),
+                    (Cell { x: 38, y: 44 }, Heading::from_byte(0)),
+                ],
+            ),
             _ => return Err(invalid("unsupported layout")),
         };
-        let tile = |accept: fn(i8) -> bool| -> Result<u8> {
-            (1..=255u8)
-                .find(|&t| {
-                    !matches!(t, 176 | 192)
-                        && assets
-                            .battlefield
-                            .classes
-                            .get(t as usize)
-                            .is_some_and(|&class| accept(class))
-                })
-                .ok_or_else(|| invalid("terrain catalog"))
-        };
-        let sand = tile(|c| c == 0)?;
-        let rock = tile(|c| matches!(c, 4 | 5)).or_else(|_| tile(|c| c == 0))?;
-        let resource = tile(|c| c == 8)?;
-        let mut cells = vec![sand; 4096];
-        let mut spice = Vec::new();
-        for &(start, _) in &starts {
-            for y in start.y - 4..=start.y + 6 {
-                for x in start.x - 4..=start.x + 9 {
-                    cells[Cell { x, y }.index()] = rock
-                }
-            }
-            let sy = if start.y > 32 {
-                start.y - 9
-            } else {
-                start.y + 10
-            };
-            for y in sy..sy + 3 {
-                for x in start.x..start.x + 6 {
-                    spice.push(Cell { x, y })
-                }
-            }
-        }
-        for y in 29..=33 {
-            for x in 29..=33 {
-                spice.push(Cell { x, y })
-            }
-        }
-        for &c in &spice {
-            cells[c.index()] = resource
-        }
+        let template = assets
+            .battlefield
+            .map(map)
+            .filter(|t| t.side == 64 && t.cells.len() == 4096)
+            .ok_or_else(|| invalid("missing campaign map"))?
+            .clone();
+        let mut ground = [0; 4096];
+        template.apply(&mut ground);
+        let spice = ground
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &tile)| {
+                matches!(assets.battlefield.classes.get(tile as usize), Some(8 | 9)).then_some(
+                    Cell {
+                        x: (i % 64) as u8,
+                        y: (i / 64) as u8,
+                    },
+                )
+            })
+            .collect();
         Ok(Self {
             id,
-            revision: 1,
-            template: MapTemplate { side: 64, cells },
+            revision: 2,
+            template,
             starts,
             spice,
         })
@@ -446,22 +436,22 @@ impl Preset {
             {
                 return Err(invalid("overlapping footprints"));
             }
-        }
-        let mut starts = Vec::new();
-        for u in world.units.iter() {
-            let c = u.cell().ok_or_else(|| invalid("missing harvester"))?;
-            if !taken.insert(c) {
-                return Err(invalid("occupied start"));
-            }
-            starts.push(c);
             let power = BuildingKind::from_id(9)?;
-            if !WorldMap::radius_cells(c, 9)
-                .any(|p| world.placement(assets, u.owner, power, p).valid)
+            if !WorldMap::radius_cells(b.origin, 9)
+                .any(|p| world.placement(assets, b.owner, power, p).valid)
             {
                 return Err(invalid("no space for power"));
             }
         }
-        if starts.len() != self.starts.len() || world.buildings.len() != starts.len() * 2 {
+        let mut starts = Vec::new();
+        for u in world.units.iter() {
+            let c = u.cell().ok_or_else(|| invalid("missing Quad"))?;
+            if !taken.insert(c) {
+                return Err(invalid("occupied start"));
+            }
+            starts.push(c);
+        }
+        if starts.len() != self.starts.len() * 3 || world.buildings.len() != self.starts.len() {
             return Err(invalid("incomplete bases"));
         }
         let mut queue = VecDeque::from([starts[0]]);
@@ -510,11 +500,11 @@ impl Preset {
         rng: &mut GameRandom,
     ) -> Result<World> {
         let mut setup = Vec::new();
-        let mut focus = None;
+        let mut roster = Vec::new();
         for (i, &id) in room.houses.iter().filter(|&&id| id != EMPTY).enumerate() {
             let (cell, heading) = self.starts[(i + room.rotation as usize) % self.starts.len()];
-            focus.get_or_insert(cell);
             let owner = House::from_id(id.into())?;
+            roster.push((owner, cell, heading));
             setup.push(Setup::House(HouseSetup {
                 house: owner,
                 human: true,
@@ -522,32 +512,34 @@ impl Preset {
                 credit_goal: 0,
                 unit_limit: 60 / self.id,
             }));
-            for (kind, x) in [(8, cell.x), (12, cell.x + 4)] {
-                setup.push(Setup::Structure(StructureSpawn {
-                    owner,
-                    kind: BuildingKind::from_id(kind)?,
-                    cell: Cell { x, ..cell },
-                    mode: StructureMode::Direct,
-                }));
-            }
-            setup.push(Setup::Unit(UnitSpawn {
+            setup.push(Setup::Structure(StructureSpawn {
                 owner,
-                kind: FieldKind::from_id(16)?,
-                cell: Cell {
-                    x: cell.x + 5,
-                    y: cell.y + 4,
-                },
-                heading,
-                order: Order::Harvest,
-                health: HealthRatio::from_raw(256),
+                kind: BuildingKind::from_id(8)?,
+                cell,
+                mode: StructureMode::Direct,
             }));
         }
+        for dx in [0, 2, 4] {
+            for &(owner, cell, heading) in &roster {
+                setup.push(Setup::Unit(UnitSpawn {
+                    owner,
+                    kind: FieldKind::from_id(15)?,
+                    cell: Cell {
+                        x: cell.x + dx,
+                        y: cell.y + 4,
+                    },
+                    heading,
+                    order: Order::Guard,
+                    health: HealthRatio::from_raw(256),
+                }));
+            }
+        }
         let mission = MissionDefinition {
-            house: House::from_id(room.houses[0].into())?,
+            house: roster[0].0,
             stage: 9,
             region: Region::Full,
-            map_id: 0,
-            initial_cells: [focus.ok_or_else(|| invalid("empty roster"))?; 2],
+            map_id: NETWORK_MAP,
+            initial_cells: [roster[0].1; 2],
             legacy_labels: Default::default(),
             header_option: 0,
             conditions: MissionConditions {

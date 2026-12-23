@@ -414,10 +414,25 @@ fn all_house_assignments_share_limits_and_keep_their_own_technology() {
                         }
                         let state = host.world().houses[id as usize];
                         assert!(state.active);
-                        assert_eq!(state.technology, (1 << 8) | (1 << 12));
+                        let w = host.world();
+                        let owner = House::ALL[id as usize];
+                        let mut buildings = w.buildings().iter().filter(|b| b.owner == owner);
+                        let yard = buildings.next().unwrap();
+                        assert_eq!((yard.kind.id(), yard.construction.upgrade_level), (8, 0));
+                        assert!(buildings.next().is_none());
+                        assert_eq!(
+                            w.units()
+                                .iter()
+                                .filter(|u| u.owner == owner
+                                    && u.kind.id() == 15
+                                    && u.order == Order::Guard)
+                                .count(),
+                            3
+                        );
+                        assert_eq!(state.technology, 1 << 8);
                         assert_eq!(
                             (state.credits, state.unit_count, state.harvester_retry),
-                            (2000, 1, 0)
+                            (2000, 3, 0)
                         );
                         assert_eq!(state.unit_limit, if c == EMPTY { 30 } else { 20 });
                     }
@@ -443,7 +458,7 @@ fn simultaneous_losses_bot_victory_and_terminal_freeze() {
             assert!(host.status().winner.is_none());
             assert_eq!(
                 host.world().buildings.iter().filter(|b| b.placed()).count(),
-                4
+                2
             );
             host.surrender(1);
             if draw {
@@ -472,7 +487,7 @@ fn network_unit_pass_ignores_camera_and_binds_actor_controller() {
     )
     .unwrap();
     assets.programs.insert(Module::Unit, program);
-    assets.catalog.fields[16].stats.flags &= !0x800;
+    assets.catalog.fields[15].stats.flags &= !0x800;
     let mut random = GameRandom::new([1; 3]);
     let mut campaign = None;
     for origin in [Cell { x: 1, y: 1 }, Cell { x: 50, y: 30 }] {
@@ -523,7 +538,7 @@ fn network_unit_pass_ignores_camera_and_binds_actor_controller() {
             .unwrap(),
         expected
     );
-    assets.catalog.fields[16].stats.flags |= 0x800;
+    assets.catalog.fields[15].stats.flags |= 0x800;
     assert_eq!(
         flagged
             .run_unit_script(&assets, id, outside, &mut random, None)
@@ -674,7 +689,9 @@ fn bot_builds_from_an_ordinary_yard() {
         let v = game.view(2).unwrap();
         if v.entities
             .iter()
-            .any(|(h, e)| h.kind == UNIT && e.model < 16 && e.pose.is_some())
+            .filter(|(h, e)| h.kind == UNIT && e.model < 16 && e.pose.is_some())
+            .count()
+            > 3
         {
             assert!(v.economy.power >= v.economy.usage);
             return;
@@ -1172,3 +1189,23 @@ fn seat_terrain_animation_matches_running_host_after_snapshot_and_deltas() {
 
 mod parity;
 mod visuals;
+
+#[test]
+fn multiplayer_presets_reuse_only_the_selected_terrain() {
+    let mut assets = crate::test_fixtures::assets();
+    for (players, map) in [(2, 9), (3, 18)] {
+        let marker = Cell { x: 30, y: 30 };
+        assets.battlefield.maps[map - 1].cells[marker.index()] = 81;
+        let preset = skirmish::Preset::authored(&assets, players).unwrap();
+        assert_eq!(&preset.template, assets.battlefield.map(map).unwrap());
+        assert!(preset.spice.contains(&marker));
+        let digest = preset.digest();
+        assets.battlefield.maps[map - 1].cells[marker.index()] = 5;
+        assert_ne!(
+            digest,
+            skirmish::Preset::authored(&assets, players)
+                .unwrap()
+                .digest()
+        );
+    }
+}

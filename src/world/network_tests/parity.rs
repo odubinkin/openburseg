@@ -81,7 +81,8 @@ fn self_click_arms_blinks_disarms_and_secondary_finishes() {
             assert!(w
                 .seat_feedback(House::Atreides)
                 .any(|c| c == Cue::Effect(20)));
-            assert!(w.map.at(c).building.is_some());
+            let yard = w.map.at(c).building.unwrap();
+            assert_eq!(w.building(yard).unwrap().construction.upgrade_level, 0);
         } else {
             assert_eq!(w.unit(id).unwrap().order, Order::from_id(10).unwrap());
         }
@@ -94,6 +95,7 @@ fn mixed_group_uses_individual_orders_and_reports_partial_rejection() {
     let mut g = host(&mut a);
     let mut w = g.world().clone();
     let c = w.unit(UnitId(0)).unwrap().cell().unwrap();
+    w.unit_mut(UnitId(0)).unwrap().kind = FieldKind::from_id(16).unwrap();
     let next = Cell { x: c.x + 1, ..c };
     let tank = w
         .create_positioned_ground(
@@ -115,7 +117,8 @@ fn mixed_group_uses_individual_orders_and_reports_partial_rejection() {
     *g.simulation.world_mut().unwrap() = w;
     let p = projection(g.assets(), g.world(), 0);
     let mut s = SeatScene::new(g.assets(), p.view(), 0).unwrap();
-    s.rectangle((0, 0), (2048, 2048));
+    let x = i32::from(c.x) * 32;
+    s.rectangle((x, 0), (x + 63, 2048));
     let (mut ids, action) = s.click(g.assets(), p.view(), spice).unwrap();
     assert_eq!(ids.len(), 2);
     ids.push(Handle {
@@ -451,12 +454,13 @@ fn second_refinery_dispatches_its_own_harvester_for_host_and_guest() {
             .unwrap()
             .id;
         let refinery = BuildingKind::from_id(12).unwrap();
-        let original = w
-            .units()
-            .iter()
-            .find(|u| u.owner == owner && u.kind.id() == 16)
-            .unwrap()
-            .id;
+        let origin = w.building(yard).unwrap().origin;
+        let site = WorldMap::radius_cells(origin, 8)
+            .find(|&c| w.placement(a, owner, refinery, c).valid)
+            .unwrap();
+        w.construct(a, owner, refinery, site).unwrap();
+        let original = w.units().iter().find(|u| u.owner == owner).unwrap().id;
+        w.unit_mut(original).unwrap().kind = FieldKind::from_id(16).unwrap();
         let mut rng = GameRandom::new([5; 3]);
         assert!(w
             .request_production(
@@ -631,7 +635,7 @@ fn losing_the_only_scout_preserves_live_targets_until_they_leave_explored_ground
                 Position::center(c).x
             );
             let scene = SeatScene::new(a, view, tick).unwrap();
-            assert_eq!(scene.world().units().len(), 2);
+            assert_eq!(scene.world().units().len(), 4);
         } else {
             assert!(p.resolve(contacts[0]).is_none());
             assert!(!view.cells.contains_key(&(c.index() as u16)));
@@ -862,4 +866,103 @@ fn campaign_keeps_distinct_projectile_orders_and_local_warnings() {
     w.warn_contact(House::Atreides);
     assert_eq!(w.sound_cues, vec![Sound::Voice(48), Sound::Voice(1)]);
     assert!(w.seat_feedback(House::Atreides).next().is_none());
+}
+
+#[test]
+fn multiplayer_building_placement_and_manual_upgrade_chain() {
+    let mut a = crate::test_fixtures::assets();
+    a.world_rules.buildings[3].upgrade_levels = [1, 1, 0];
+    a.world_rules.buildings[4].upgrade_levels = [1; 3];
+    a.world_rules.buildings[5].upgrade_levels = [1, 0, 0];
+    a.world_rules.buildings[7].upgrade_levels = [1, 0, 0];
+    a.world_rules.buildings[10].upgrade_levels = [1, 1, 0];
+    let g = host(&mut a);
+    let a = g.assets();
+    for (seat, owner) in [House::Atreides, House::Harkonnen, House::Ordos]
+        .into_iter()
+        .enumerate()
+    {
+        for kind in [3, 5, 7, 10] {
+            let mut w = g.world().clone();
+            let yard = BuildingId(seat);
+            let k = BuildingKind::from_id(kind).unwrap();
+            let mut rng = GameRandom::new([5; 3]);
+            w.houses[owner.id()].credits = 100000;
+            w.houses[owner.id()].technology |= 1 << 18;
+            assert!(w
+                .request_production(a, yard, construction::Product::Structure(k), &mut rng)
+                .unwrap());
+            w.buildings[seat]
+                .construction
+                .production
+                .as_mut()
+                .unwrap()
+                .remaining = 0;
+            let site = WorldMap::radius_cells(w.buildings[seat].origin, 8)
+                .find(|&c| w.placement(a, owner, k, c).valid)
+                .unwrap();
+            w.place_produced(a, yard, site).unwrap();
+            let id = w.map.at(site).building.unwrap();
+            let chain = match (kind, owner) {
+                (5, House::Harkonnen) => &[(5, 0)][..],
+                (5, _) => &[(5, 0), (5, 1)],
+                (7, _) => &[(7, 0), (7, 1)],
+                (10, House::Ordos) => &[(10, 0), (10, 1), (7, 0), (7, 1)],
+                (10, House::Atreides) => &[(10, 0), (10, 1)],
+                (10, _) => &[(10, 0), (10, 1), (10, 2)],
+                (_, House::Ordos) => &[(3, 0), (3, 1), (4, 0), (4, 1), (4, 3)],
+                _ => &[(3, 0), (3, 1), (4, 0), (4, 1), (4, 2), (4, 3)],
+            };
+            for (i, &expected) in chain.iter().enumerate() {
+                let b = w.building(id).unwrap();
+                assert_eq!((b.kind.id(), b.construction.upgrade_level), expected);
+                let grid = w.ordinary_product_grid(a, id);
+                assert_eq!(grid.contains(&27), i + 1 < chain.len());
+                if expected.0 == 4 {
+                    assert_eq!(grid.contains(&10), expected.1 == 3);
+                }
+                if i + 1 < chain.len() {
+                    assert_eq!(
+                        control::Control::default()
+                            .confirm_product(a, &mut w, &mut rng, id, 27, false)
+                            .unwrap(),
+                        control::InputResult::Changed
+                    );
+                    for _ in 0..10 {
+                        w.building_economy_tick(a, id, &mut rng).unwrap();
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn projected_yard_upgrade_reaches_the_host_without_an_outpost() {
+    let mut a = crate::test_fixtures::assets();
+    a.world_rules.buildings[8].upgrade_levels = [1, 0, 0];
+    let mut g = host(&mut a);
+    for seat in 0..3 {
+        let id = BuildingId(seat);
+        let p = projection(g.assets(), g.world(), seat as u8);
+        let mut scene = SeatScene::new(g.assets(), p.view(), 0).unwrap();
+        let c = g.world().building(id).unwrap().origin;
+        scene.click(g.assets(), p.view(), c);
+        scene.click(g.assets(), p.view(), c);
+        let local = scene.control.panel.unwrap();
+        assert!(scene
+            .world()
+            .ordinary_product_grid(g.assets(), local)
+            .contains(&19));
+        let (actors, intent) = scene.product(p.view(), 19).unwrap();
+        assert_eq!(intent, Intent::Upgrade);
+        assert!(issue(&mut g, &p, actors, intent).accepted);
+        assert!(g
+            .world()
+            .building(id)
+            .unwrap()
+            .construction
+            .upgrade
+            .is_some());
+    }
 }

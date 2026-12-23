@@ -173,7 +173,7 @@ pub fn title(assets: &ScreenAssets, state: &Title) -> Result<Raster> {
             &mut image,
             &priority,
             &assets.title.cursor,
-            (120, 160 + 8 * i16::from(state.option)),
+            (120, crate::startup::MENU_Y + 8 * i16::from(state.option)),
             colors,
             &assets.title.font,
             0x480,

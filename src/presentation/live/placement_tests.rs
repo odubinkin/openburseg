@@ -73,7 +73,7 @@ fn placement_region(
             .maps
             .push(crate::battlefield::MapTemplate { side, cells });
         mission.region = region;
-        mission.map_id = 2;
+        mission.map_id = assets.battlefield.maps.len() as u8;
     }
     for x in 19..=26 {
         for y in 19..=23 {

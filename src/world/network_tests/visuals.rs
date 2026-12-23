@@ -30,7 +30,7 @@ fn picture(
 }
 
 #[test]
-fn starter_harvester_publishes_changing_collection_frames() {
+fn harvester_publishes_changing_collection_frames() {
     let mut assets = crate::test_fixtures::assets();
     let host = Host::new(&mut assets, room([1, 0, 2], EMPTY), [7; 3]).unwrap();
     let a = host.assets();
@@ -38,9 +38,13 @@ fn starter_harvester_publishes_changing_collection_frames() {
     let id = w
         .units()
         .iter()
-        .find(|u| u.kind.id() == 16 && u.owner == House::Atreides)
+        .find(|u| u.owner == House::Atreides)
         .unwrap()
         .id;
+    w.unit_mut(id).unwrap().kind = FieldKind::from_id(16).unwrap();
+    w.map.release_field_sprites(id);
+    w.map
+        .admit_field_sprites(&a.battlefield, &w.units, &w.units[id.0], true);
     let c = w.unit(id).unwrap().cell().unwrap();
     let spice = (0..256)
         .find(|&i| a.battlefield.terrain_class(i, 0) == Some(8))

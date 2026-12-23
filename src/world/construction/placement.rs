@@ -605,7 +605,7 @@ impl World {
             w.buildings[b.0].health = assets.catalog.buildings[8].stats.max_health;
             w.buildings[b.0].cargo_status = CargoStatus::Empty;
             w.buildings[b.0].construction.foundation_damage = false;
-            if w.mission.stage >= 7 {
+            if w.skirmish.is_none() && w.mission.stage >= 7 {
                 w.buildings[b.0].construction.upgrade_level = 1;
             }
             w.map.finish_mcv_registration(c);

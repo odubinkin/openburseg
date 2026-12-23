@@ -209,6 +209,7 @@ mod tests {
         let game = Authority::prepare(&mut assets, 9, state, [1; 32], [1, 2, 3]).unwrap();
         let mut view = game.view(2).unwrap().clone();
         let harvester = *view.entities.keys().find(|h| h.kind == UNIT).unwrap();
+        view.entities.get_mut(&harvester).unwrap().model = 16;
         let mut soldier = view.entities[&harvester].clone();
         soldier.model = 9;
         soldier.cargo = None;

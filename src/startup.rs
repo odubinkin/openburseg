@@ -397,6 +397,8 @@ pub struct Title {
     /// The sounds stored for this title.
     sounds: Vec<Command>,
 }
+pub(crate) const MENU_Y: i16 = 152;
+
 impl Title {
     /// Construct the title with the supplied initial state.
     ///
@@ -533,7 +535,8 @@ impl Title {
     fn menu_text(&mut self, assets: &ScreenAssets) {
         for (row, &choice) in self.choices().iter().enumerate() {
             for (i, c) in Self::label(assets, choice).bytes().enumerate() {
-                self.foreground[(20 + row) * 128 + 80 + i] = 0x6480 | u16::from(c & 127);
+                self.foreground[(MENU_Y as usize / 8 + row) * 128 + 80 + i] =
+                    0x6480 | u16::from(c & 127);
             }
         }
         self.palette[61] = 0;
@@ -643,13 +646,14 @@ impl Title {
     /// - `point` The pointer in logical screen coordinates.
     pub fn point_at(&mut self, assets: &ScreenAssets, point: (i32, i32)) {
         let (x, y) = point;
+        let y = y.saturating_sub(i32::from(MENU_Y));
         if self.phase != Phase::Menu
             || self.choice.is_some()
-            || !(160..160 + self.choices().len() as i32 * 8).contains(&y)
+            || !(0..self.choices().len() as i32 * 8).contains(&y)
         {
             return;
         }
-        let option = ((y - 160) / 8) as u8;
+        let option = (y / 8) as u8;
         let label_width = Self::label(assets, self.choices()[usize::from(option)]).len() as i32 * 8;
         if !(120..128 + label_width).contains(&x) {
             return;

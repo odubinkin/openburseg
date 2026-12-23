@@ -12,7 +12,9 @@ Choose **Multiplayer** from the main menu on the title screen. Every player need
 
 ## Play and recovery
 
-Use the arrow keys to pan and Z or the wheel to zoom. Click a unit or facility. Shift-click adds units to the selection. Right-click a destination or detected enemy to give an order. Choose production, placement and special actions from the side panel. Balances change after the host processes orders. The starting base includes a yard, refinery and harvester. Build power and protect the refinery.
+Use the arrow keys to pan and Z or the wheel to zoom. Click a unit or facility. Shift-click adds units to the selection. Right-click a destination or detected enemy to give an order. Choose production, placement and special actions from the side panel. Balances change after the host processes orders. Each player starts with a construction yard and three Quads. Build a windtrap and a refinery to start harvesting. Buildings start at upgrade level zero. Select **Upgrade** in the building menu to buy each available improvement for your house.
+
+Two-player games use campaign map 9 and three-player games use map 18. Only the terrain comes from the local campaign data. Multiplayer uses its own starting forces and victory conditions.
 
 Esc opens local options while simulation continues. **Request full state** refreshes your seat, including explored areas outside the camera. Wait five seconds between manual requests. Orders are disabled during recovery. Leave the process or browser tab open during a connection interruption. The client uses an in-memory credential to reconnect. Reloading the page loses that credential. The host keeps a disconnected seat for 60 seconds, then forfeits it. A host relay outage pauses the online match for up to 60 seconds. Losing the host ends an unfinished match without a score.
 

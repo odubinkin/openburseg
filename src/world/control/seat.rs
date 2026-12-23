@@ -82,7 +82,7 @@ impl SeatScene {
             house,
             stage: 9,
             region: Region::Full,
-            map_id: 0,
+            map_id: crate::world::skirmish::NETWORK_MAP,
             initial_cells: [focus.unwrap_or(Cell { x: 32, y: 32 }); 2],
             legacy_labels: Default::default(),
             header_option: 0,

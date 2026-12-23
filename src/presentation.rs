@@ -170,7 +170,7 @@ pub fn title_menu(assets: &ScreenAssets) -> Result<Raster> {
     for (row, label) in assets.title.labels[1..].iter().enumerate() {
         for (column, c) in label.bytes().enumerate() {
             let entry = foreground
-                .get_mut((20 + row) * 128 + 80 + column)
+                .get_mut((crate::startup::MENU_Y as usize / 8 + row) * 128 + 80 + column)
                 .ok_or_else(|| bad("title label outside image"))?;
             *entry = 0x6000 | 0x0480 | u16::from(c & 0x7f);
         }

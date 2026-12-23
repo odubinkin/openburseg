@@ -101,15 +101,15 @@ fn hover_title_labels_changes_selection_without_accepting() {
     let mut title = Title::new(&assets, false, Preferences::default(), 0);
     reach_phase(&mut title, &assets, Phase::Menu, 0);
 
-    title.point_at(&assets, (136, 171));
+    title.point_at(&assets, (136, 163));
     assert_eq!(title.option, 1);
     assert_eq!(title.choice, None);
-    title.point_at(&assets, (280, 180));
+    title.point_at(&assets, (280, 172));
     assert_eq!(title.option, 1);
     title.step(&assets, 2);
     assert_eq!(title.option, 2);
     title.step(&assets, 0);
-    title.point_at(&assets, (136, 161));
+    title.point_at(&assets, (136, 153));
     assert_eq!(title.option, 0);
     title.step(&assets, 64);
     assert_eq!(finish_choice(&mut title, &assets), Choice::Start);
@@ -474,7 +474,7 @@ fn title_pointer_selects_tutorial_and_exit_with_or_without_continue() {
             let mut title = Title::new(&assets, false, Preferences::default(), 0);
             title.can_continue = available;
             reach_phase(&mut title, &assets, Phase::Menu, 0);
-            title.point_at(&assets, (136, 161 + (row + i32::from(available)) * 8));
+            title.point_at(&assets, (136, 153 + (row + i32::from(available)) * 8));
             title.step(&assets, 64);
             assert_eq!(finish_choice(&mut title, &assets), expected);
         }
