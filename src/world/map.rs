@@ -379,6 +379,22 @@ struct PeriodicTiles {
     phase: Option<usize>,
 }
 impl PeriodicTiles {
+    const INTERVAL: i16 = 10;
+
+    /// Seek the campaign bank at one observation per match tick, including
+    /// after snapshot installation or a backwards replay seek.
+    fn at_tick(tick: u64) -> Self {
+        let mut bank = Self::default();
+        if tick != 0 {
+            let elapsed = (tick - 1) % (3 * Self::INTERVAL as u64);
+            bank.advance(1);
+            for _ in 0..elapsed {
+                bank.advance(1);
+            }
+        }
+        bank
+    }
+
     /// Advance the periodic tiles.
     ///
     /// - `elapsed` The number of elapsed ticks since the last observation.
@@ -386,7 +402,7 @@ impl PeriodicTiles {
         let old = self.remaining;
         self.remaining = old.wrapping_sub(elapsed as i16);
         if old <= elapsed as i16 {
-            self.remaining = 10;
+            self.remaining = Self::INTERVAL;
             self.phase = Some(match self.phase {
                 Some(1) => 0,
                 Some(2) => 1,
@@ -463,6 +479,16 @@ pub fn tile_distance(a: Cell, b: Cell) -> u16 {
     dx.max(dy) + dx.min(dy).div_ceil(2)
 }
 impl WorldMap {
+    /// Restore visual clocks independently of rendering frequency. Construction
+    /// tiles themselves come from the authority and must not be repainted here.
+    pub(super) fn seek_seat_display(&mut self, tick: u64) {
+        self.periodic_tiles = [PeriodicTiles::at_tick(tick); 2];
+        self.marker_display_ticks = tick;
+        self.marker_base_image = false;
+        self.owner_marker_stamps.clear();
+        self.owner_marker_revision = 0;
+    }
+
     /// Obtain the cells for the world map.
     ///
     /// Returns the cells.

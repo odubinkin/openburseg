@@ -85,6 +85,8 @@ record!(Economy {
     radar: bool
 });
 record!(Terrain {
+    owner: Option<u8>,
+    marker: Option<u8>,
     spice: bool,
     ground: u16,
     overlay: u8,
@@ -155,7 +157,15 @@ record!(Production {
     paused: bool
 });
 record!(Facility{products:u32,upgradable:bool,production:Option<Production>,blocked:bool,repairing:bool,upgrade:u8,cooldown:u16,ready:bool});
-record!(Entity{model:u16,owner:u8,health:u16,pose:Option<Pose>,transported:bool,animation:u8,cargo:Option<u8>,facility:Option<Facility>,expires:Option<u64>});
+// Visible sprite inputs only. Never transfer a carrier roster or a target identity.
+record!(UnitVisual {
+    firing: bool,
+    carrying: bool,
+    waiting: bool,
+    rough: u8,
+    harvest: Option<u8>
+});
+record!(Entity{visual:Option<UnitVisual>,model:u16,owner:u8,health:u16,pose:Option<Pose>,transported:bool,animation:u8,cargo:Option<u8>,facility:Option<Facility>,expires:Option<u64>});
 record!(Cue {
     effect: u16,
     cell: u16
@@ -248,7 +258,13 @@ impl PlayerWorldView {
             1 => Some(survivors.trailing_zeros() as u8),
             _ => None,
         };
-        if self.status.winner != expected || self.cells.keys().any(|&c| c >= 4096) {
+        if self.status.winner != expected
+            || self.cells.iter().any(|(&c, t)| {
+                c >= 4096
+                    || t.owner.is_some_and(|h| h >= 6)
+                    || t.marker.is_some_and(|h| h >= 6 || t.overlay != 22 + h)
+            })
+        {
             return Err(Error::Invalid);
         }
         if !matches!(s.credits, 1000 | 2000 | 5000)
@@ -273,7 +289,11 @@ impl PlayerWorldView {
                     return Err(Error::Invalid);
                 }
             }
-            if id.serial == 0
+            if (id.kind == UNIT) != e.visual.is_some()
+                || e.visual
+                    .as_ref()
+                    .is_some_and(|s| s.harvest.is_some_and(|frame| frame >= 24 || e.model != 16))
+                || id.serial == 0
                 || e.owner >= 6
                 || e.pose.as_ref().is_some_and(|p| p.tick > self.tick)
                 || (e.owner != self.house()

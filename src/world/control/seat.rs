@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     assets::{AssetError, Result},
-    battlefield::MapTemplate,
+    battlefield::{sprites::FieldSprite, MapTemplate},
     mission::{
         Heading, HealthRatio, HouseSetup, MissionConditions, MissionDefinition, Order, Region,
         Setup, StructureMode, StructureSpawn, UnitSpawn,
@@ -95,7 +95,7 @@ impl SeatScene {
                 cells: vec![0; 4096],
             },
         )?;
-        let world = World::initialize_map(
+        let mut world = World::initialize_map(
             mission,
             &assets.catalog,
             &assets.battlefield,
@@ -107,6 +107,14 @@ impl SeatScene {
         )?;
         if world.units.len() != units.len() || world.buildings.len() != buildings.len() {
             return Err(AssetError::invalid("unrepresentable seat roster"));
+        }
+        // Scenario initialization reserves only the body, whereas a produced
+        // harvester can also publish an animated collection sprite.
+        for unit in world.units.iter().filter(|u| u.kind.id() == 16) {
+            world.map.release_field_sprites(unit.id);
+            world
+                .map
+                .admit_field_sprites(&assets.battlefield, &world.units, unit, true);
         }
         let mut scene = Self {
             control: Control::for_mission(&world),
@@ -200,16 +208,22 @@ impl SeatScene {
         h.power_produced = e.power;
         h.power_used = e.usage;
         h.technology = e.technology;
+        w.map.seek_seat_display(clock);
         for i in 0..4096u16 {
-            let t = w.map.at_mut(Cell {
+            let cell = Cell {
                 x: (i % 64) as u8,
                 y: (i / 64) as u8,
-            });
+            };
+            let t = w.map.at_mut(cell);
             t.unit = None;
             let data = v.cells.get(&i);
             t.revealed = data.is_some();
+            t.owner = data.and_then(|d| d.owner).map(|h| House::ALL[h as usize]);
             t.ground = data.map_or(0, |d| d.ground);
             t.overlay = data.map_or(a.world_rules.fog[15], |d| d.overlay);
+            if let Some(h) = data.and_then(|d| d.marker) {
+                w.map.paint_owner_marker(cell, House::ALL[h as usize]);
+            }
         }
         for (i, h) in self.units.iter().enumerate() {
             let e = &v.entities[h];
@@ -226,6 +240,23 @@ impl SeatScene {
             u.motion = MotionState::new(Heading::from_byte(p.heading));
             u.motion.secondary.current = Heading::from_byte(p.turret);
             u.spice.load = e.cargo.unwrap_or_default();
+            let visual = e
+                .visual
+                .as_ref()
+                .ok_or_else(|| AssetError::invalid("missing unit visual"))?;
+            u.motion.rough_offset = visual.rough;
+            let mut pose = u.visual_pose();
+            pose.firing = visual.firing;
+            pose.waiting = visual.waiting;
+            pose.carrying = visual.carrying;
+            u.sprite = FieldSprite::select(&a.battlefield, pose);
+            w.map.refresh_field_graphic(u.id, u.sprite.image);
+            if let Some(frame) = visual.harvest {
+                u.spice.terrain_sprite.show(frame);
+            } else {
+                u.spice.terrain_sprite.hide();
+            }
+
             if let Some(c) = pos.cell() {
                 w.map.at_mut(c).unit = Some(u.id);
             }
@@ -268,6 +299,7 @@ impl SeatScene {
                 };
             }
         }
+        w.map.refresh_field_keys(&a.battlefield, &w.units);
         w.starport.rows.clear();
         for q in &v.market.quotes {
             w.starport.rows.push(crate::world::starport::MarketRow {

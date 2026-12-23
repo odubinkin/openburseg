@@ -261,6 +261,12 @@ impl Projection {
             self.view.cells.insert(
                 c.index() as u16,
                 Terrain {
+                    owner: t.owner.map(|h| h.id() as u8),
+                    marker: world
+                        .map
+                        .owner_marker_stamp(c)
+                        .map(|m| m.owner.id() as u8)
+                        .filter(|&h| overlay == 22 + h),
                     spice: matches!(world.map.spice_class(assets, c), 8 | 9),
                     visible: true,
                     ground: t.ground,
@@ -292,6 +298,16 @@ impl Projection {
             entities.insert(
                 id,
                 Entity {
+                    visual: Some(UnitVisual {
+                        firing: matches!(
+                            u.sprite.image,
+                            crate::battlefield::sprites::FieldImage::Tank { firing: true, .. }
+                        ),
+                        carrying: u.kind.id() == 0 && !u.transport.cargo.is_empty(),
+                        waiting: u.kind.id() == 26 && u.transport.frigate_waiting,
+                        rough: u.motion.rough_offset,
+                        harvest: u.spice.terrain_sprite.visible_frame(),
+                    }),
                     model: u.kind.id() as u16,
                     owner: u.owner.id() as u8,
                     health: u.health,
@@ -354,6 +370,7 @@ impl Projection {
             entities.insert(
                 id,
                 Entity {
+                    visual: None,
                     model: b.kind.id() as u16,
                     owner: b.owner.id() as u8,
                     health: b.health,
@@ -399,6 +416,7 @@ impl Projection {
             entities.insert(
                 self.allocate(EFFECT)?,
                 Entity {
+                    visual: None,
                     model: impact.effect,
                     owner: house.id() as u8,
                     health: 0,

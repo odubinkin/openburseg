@@ -263,6 +263,8 @@ fn snapshot_integrity_limits_and_timeouts() {
         v.cells.insert(
             i,
             Terrain {
+                owner: None,
+                marker: None,
                 spice: false,
                 ground: i,
                 overlay: 0,
@@ -305,7 +307,7 @@ use crate::network::lobby::*;
 fn compatibility() -> Compatibility {
     Compatibility {
         protocol: 1,
-        schema: 1,
+        schema: SCHEMA,
         rules: 1,
         catalog: [1; 32],
         layouts: [2; 32],
@@ -982,4 +984,188 @@ fn seat_selection_survives_roster_compaction_but_not_replacement() {
     scene.sync(&a, &v, 2).unwrap();
     assert!(scene.control.selection.is_none());
     assert!(scene.group.members().is_empty());
+}
+
+#[test]
+fn seat_placement_matches_owned_and_foreign_concrete() {
+    let (mut assets, mut world) = fixture();
+    assets.battlefield.classes[usize::from(assets.world_rules.concrete)] = 10;
+    let house = House::Atreides;
+    let origin = Cell { x: 24, y: 22 };
+    let kind = BuildingKind::from_id(9).unwrap();
+    let shape = &assets.battlefield.animations.footprints
+        [assets.catalog.buildings[kind.id()].footprint_id as usize];
+    let footprint = cells(origin, shape).unwrap();
+    world.buildings[0].construction.production = Some(construction::ProductionOrder {
+        product: construction::Product::Structure(kind),
+        unit: None,
+        structure: None,
+        dependency_managed: false,
+        remaining: 0,
+        completion_observed: true,
+        pickup_dispatched: false,
+        fraction: 0,
+        paid: 20,
+        paused: false,
+    });
+    let mut p = projection(&assets, &world, 0);
+    assert!(footprint
+        .iter()
+        .all(|cell| p.view().visible(cell.index() as u16)));
+    let mut stream = Stream::new(p.view()).unwrap();
+    let mut replica = WorldReplica::default();
+    replica
+        .install(deliver(&stream.cut(1, 0).unwrap()))
+        .unwrap();
+    replica.caught_up(p.view().identity.stream, 0, 0).unwrap();
+    let mut scene = control::SeatScene::new(&assets, replica.view().unwrap(), 0).unwrap();
+    scene.control.selection = Some(control::Selection::Building(BuildingId(0)));
+    for (tick, owner) in [(1, house), (2, House::Ordos), (3, house)] {
+        for &cell in &footprint {
+            let tile = world.map.at_mut(cell);
+            tile.ground = assets.world_rules.concrete;
+            tile.overlay = 0;
+            tile.owner = Some(owner);
+        }
+        p.observe(&world, &assets, tick, running()).unwrap();
+        let batch = stream
+            .observe(p.view(), &[], tick * 20)
+            .unwrap()
+            .or_else(|| stream.seal(tick * 20).unwrap())
+            .unwrap();
+        replica
+            .apply(&Batch::parse(&batch.encode()).unwrap())
+            .unwrap();
+        let v = replica.view().unwrap();
+        scene.sync(&assets, v, tick).unwrap();
+        let expected = world.placement(&assets, house, kind, origin);
+        assert_eq!(
+            expected.valid,
+            owner == house,
+            "host placement {expected:?}"
+        );
+        assert_eq!(
+            scene.world().placement(&assets, house, kind, origin),
+            expected
+        );
+        assert_eq!(scene.world().map.at(origin).owner, Some(owner));
+        let mut frames = MissionFrames::default();
+        frames.request_pointer(Some(origin));
+        let mut nav = Navigation::new((128, 64));
+        nav.mouse(Some((128, 64)), true);
+        frames.seed_battlefield(
+            &assets,
+            scene.world(),
+            Camera { x: 640, y: 640 },
+            &scene.control,
+            &nav,
+            0,
+            tick as u32,
+        );
+        assert_eq!(
+            frames.cursor_state().geometry()[0],
+            crate::presentation::live::cursor::CursorShape::Slot(
+                shape.placement_selectors[usize::from(!expected.valid)]
+            )
+        );
+        assert!(!v
+            .cells
+            .contains_key(&(Cell { x: 50, y: 24 }.index() as u16)));
+    }
+}
+
+#[test]
+fn seat_sprite_and_tile_clocks_follow_campaign_with_skips_and_seeks() {
+    let (assets, mut world) = fixture();
+    let mut p = projection(&assets, &world, 0);
+    let mut scene = control::SeatScene::new(&assets, p.view(), 0).unwrap();
+    let initial = scene.world().units()[0].sprite;
+    let marker = Cell { x: 22, y: 22 };
+    for tick in 1..=66 {
+        world.map.advance_marker_display(1);
+        world.advance_visual_animations(&assets, 1);
+        if !matches!(tick, 1 | 11 | 16 | 30 | 31 | 66) {
+            continue;
+        }
+        // BUILD stamps the flag after the initial construction tiles settle.
+        if tick == 66 {
+            world.map.paint_owner_marker(marker, House::Atreides);
+        }
+        let u = &mut world.units[0];
+        u.motion.primary.current = Heading::from_byte(64);
+        u.motion.secondary.current = Heading::from_byte(128);
+        u.combat.firing = tick == 16;
+        if u.combat.firing {
+            world.publish_firing_sprite(&assets, UnitId(0)).unwrap();
+        } else {
+            world.refresh_unit_sprite(&assets, UnitId(0)).unwrap();
+        }
+        p.observe(&world, &assets, tick, running()).unwrap();
+        let view = deliver(&Snapshot::new(tick, 0, p.view().clone()).unwrap()).view;
+        for _ in 0..2 {
+            scene.sync(&assets, &view, tick).unwrap();
+            let display = scene.world();
+            assert_eq!(display.units()[0].sprite, world.units()[0].sprite);
+            assert_ne!(display.units()[0].sprite, initial);
+            assert_eq!(
+                display.map.periodic_tile_phases(),
+                world.map.periodic_tile_phases()
+            );
+            assert_eq!(
+                display.map.building_marker_frame(),
+                world.map.building_marker_frame()
+            );
+            assert_eq!(display.map.owner_marker_stamp(marker).is_some(), tick == 66);
+        }
+    }
+    scene.sync(&assets, p.view(), 1).unwrap();
+    assert_eq!(scene.world().map.periodic_tile_phases(), [Some(2); 2]);
+    assert_eq!(scene.world().map.building_marker_frame(), 0);
+}
+
+#[test]
+fn seat_terrain_animation_matches_running_host_after_snapshot_and_deltas() {
+    let mut assets = crate::test_fixtures::assets();
+    let mut host = Host::new(&mut assets, room([1, 0, 2], EMPTY), [7; 3]).unwrap();
+    let mut p = projection(host.assets(), host.world(), 0);
+    let mut stream = Stream::new(p.view()).unwrap();
+    let mut replica = WorldReplica::default();
+    replica
+        .install(deliver(&stream.cut(1, 0).unwrap()))
+        .unwrap();
+    replica.caught_up(p.view().identity.stream, 0, 0).unwrap();
+    let mut scene = control::SeatScene::new(host.assets(), p.view(), 0).unwrap();
+    let camera = Camera {
+        x: 8 * 32,
+        y: 8 * 32,
+    };
+    for _ in 0..95 {
+        host.step().unwrap();
+        let tick = host.tick();
+        let world = host.world();
+        let assets = host.assets();
+        let cues = p
+            .observe(world, assets, tick, host.status().clone())
+            .unwrap();
+        if let Some(batch) = stream
+            .observe(p.view(), &cues, tick * 20)
+            .unwrap()
+            .or_else(|| stream.seal(tick * 20).unwrap())
+        {
+            replica
+                .apply(&Batch::parse(&batch.encode()).unwrap())
+                .unwrap();
+        }
+        scene.sync(assets, replica.view().unwrap(), tick).unwrap();
+        let terrain =
+            |w: &World| crate::presentation::live::TerrainSnapshot::capture(assets, w, camera);
+        let original = terrain(world);
+        let projected = terrain(scene.world());
+        assert_eq!(projected.phases(), original.phases(), "tick {tick}");
+        assert_eq!(
+            projected.marker_image(),
+            original.marker_image(),
+            "tick {tick}"
+        );
+    }
 }

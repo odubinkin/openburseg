@@ -20,7 +20,7 @@ macro_rules! changes {
  }
  }
 }
-changes!(model:u16=0,owner:u8=1,health:u16=2,pose:Option<Pose> =3,transported:bool=4,animation:u8=5,cargo:Option<u8> =6,facility:Option<Facility> =7,expires:Option<u64> =8);
+changes!(model:u16=0,owner:u8=1,health:u16=2,pose:Option<Pose> =3,transported:bool=4,animation:u8=5,cargo:Option<u8> =6,facility:Option<Facility> =7,expires:Option<u64> =8,visual:Option<UnitVisual> =9);
 
 /// Event tag for a changed terrain cell.
 const TERRAIN: u8 = 1;
