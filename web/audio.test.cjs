@@ -84,7 +84,7 @@ test("bridge bounds prefill, replaces old banks and ignores stale acknowledgemen
         document: { baseURI: "http://localhost/game/" },
         Float32Array,
         miniquad_add_plugin: plugin => plugin.register_plugin(imports),
-        navigator: {},
+        performance,
         queueMicrotask,
         URL,
         wasm_exports: {
@@ -102,6 +102,7 @@ test("bridge bounds prefill, replaces old banks and ignores stale acknowledgemen
     // A bank can be replaced while addModule is still pending.
     const bridge = imports.env;
     assert.equal(bridge.dune2_web_audio_open(48000, 1024), 1);
+    assert.equal(bridge.dune2_web_audio_ready(), 1);
     bridge.dune2_web_audio_close();
     assert.equal(bridge.dune2_web_audio_open(48000, 1024), 1);
     finishModule();
@@ -131,3 +132,59 @@ test("bridge bounds prefill, replaces old banks and ignores stale acknowledgemen
     assert.equal(nodes.length, 2);
     assert.equal(renders, 12);
 });
+
+for (const gesture of ["pointerdown", "keydown", "click"]) {
+    test("suspended startup waits for running audio after " + gesture, () => {
+        const imports = { env: {} };
+        const listeners = {};
+        let now = 0;
+        let attempts = 0;
+        let context;
+        class Context {
+            constructor() { context = this; }
+            sampleRate = 48000;
+            state = "suspended";
+            addEventListener() {}
+            createScriptProcessor() { return { connect() {} }; }
+            resume() {
+                attempts++;
+                return new Promise(() => {});
+            }
+        }
+        const dialog = {
+            open: false,
+            showModal() { this.open = true; },
+            close() { this.open = false; },
+            addEventListener(type, listener) { listeners[type] = listener; },
+            querySelector() { return this; },
+        };
+        vm.runInNewContext(script("audio.js"), {
+            AudioContext: Context, URL, console,
+            performance: { now: () => now },
+            document: { baseURI: "http://localhost/", getElementById: () => dialog },
+            window: { addEventListener: dialog.addEventListener },
+            miniquad_add_plugin: plugin => plugin.register_plugin(imports),
+        });
+        const bridge = imports.env;
+        assert.equal(bridge.dune2_web_audio_open(48000, 1024), 1);
+        assert.equal(attempts, 1);
+        assert.equal(bridge.dune2_web_audio_ready(), 0);
+        assert.equal(dialog.open, false);
+        now = 500;
+        assert.equal(bridge.dune2_web_audio_ready(), 0);
+        assert.equal(dialog.open, true);
+        let consumed = false;
+        listeners[gesture]({
+            type: gesture, key: "Enter", preventDefault() {},
+            stopImmediatePropagation() { consumed = true; },
+        });
+        assert.equal(consumed, gesture === "keydown");
+        assert.equal(attempts, 2);
+        assert.equal(bridge.dune2_web_audio_ready(), 0);
+        context.state = "running";
+        assert.equal(bridge.dune2_web_audio_ready(), 1);
+        assert.equal(dialog.open, false);
+        context.state = "suspended";
+        assert.equal(bridge.dune2_web_audio_ready(), 1, "later bank switches must not block");
+    });
+}

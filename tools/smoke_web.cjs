@@ -237,6 +237,10 @@ const types = {
     await canvas.evaluate(element => {
       element.addEventListener("contextmenu", event => event.preventDefault());
     });
+    await page.waitForFunction(() =>
+      document.querySelector("#audio-start").open || window.dune2AudioProbe.bootCallbacks > 0);
+    const start = page.getByRole("button", {name: "Click to start"});
+    if (await start.isVisible()) await start.click();
     await canvas.focus();
     const pressA = async () => {
       await page.keyboard.press("Enter", {delay: 80});
@@ -244,7 +248,7 @@ const types = {
     };
     await page.waitForFunction(() => window.dune2AudioProbe.opened >= 1, null, {timeout: 30000});
     assert.equal((await sound()).contexts, 1, "the successful retry must open one audio context");
-    await page.keyboard.press("Shift", {delay: 80}); // Unlock audio without issuing a game button.
+    await page.waitForFunction(() => window.dune2AudioProbe.bootCallbacks > 0);
     await page.waitForFunction(() => window.dune2AudioProbe.opened >= 2, null, {timeout: 30000});
     const boot = await sound();
     assert.ok(boot.bootCallbacks > 0, "the boot audio stream never supplied a device buffer");
