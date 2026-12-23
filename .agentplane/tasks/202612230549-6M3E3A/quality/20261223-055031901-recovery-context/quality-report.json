@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230549-6M3E3A",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T05:50:31.901Z",
+  "verdict": "pass",
+  "summary": "The readiness Rustdoc matches the browser bridge and passes the Source quality checker.",
+  "evaluated_sha": "78a74ade369ee26b0886b25a416367e921954338",
+  "blueprint_digest": "6d2a1c349311270403ed260767cc4fb608523824b7ef06ab813b9dc3a8b23e94",
+  "findings": [
+    "The source diff in 78a74ad changes only Rustdoc and explicitly describes both readiness values."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230549-6M3E3A/README.md",
+    "src/bin/audio_output/web.rs",
+    "web/audio.js",
+    "Source quality checker and git diff --check passed",
+    "ap doctor and policy routing check passed"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
