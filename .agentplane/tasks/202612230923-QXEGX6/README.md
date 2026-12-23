@@ -1,10 +1,11 @@
 ---
 id: "202612230923-QXEGX6"
 title: "Share campaign battlefield UI and controls with multiplayer"
-status: "DOING"
+result_summary: "verified-202612230923-QXEGX6"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T09:37:28.106Z"
+  updated_at: "2026-12-23T09:37:36.668Z"
   updated_by: "CODER"
-  note: "Offline workspace and graphical tests passed (844 passed, 109 ignored). Native and wasm graphical checks, formatting, and whitespace checks passed. Reviewed host and guest dispatch. Manual multiplayer graphics not exercised."
+  note: "verified-202612230923-QXEGX6"
   attempts: 0
 quality_review:
   state: "pass"
@@ -40,11 +41,16 @@ quality_review:
     - "d1264020e6c0"
   findings:
     - "Roster changes retain selection only for surviving handles. Production choices leave simulation mutations to the authority."
-commit: null
+commit:
+  hash: "d1264020e6c0e945f37fa89a22d7d125f47f2863"
+  message: "🎮 QXEGX6 code: share campaign rendering and input with multiplayer seats"
 comments:
   -
     author: "CODER"
     body: "Start: Share the live campaign rendering and input paths with filtered multiplayer seats and verify offline."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612230923-QXEGX6. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -59,8 +65,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Offline workspace and graphical tests passed (844 passed, 109 ignored). Native and wasm graphical checks, formatting, and whitespace checks passed. Reviewed host and guest dispatch. Manual multiplayer graphics not exercised."
+  -
+    type: "verify"
+    at: "2026-12-23T09:37:36.668Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612230923-QXEGX6"
+  -
+    type: "status"
+    at: "2026-12-23T09:37:36.760Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612230923-QXEGX6. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T09:37:28.158Z"
+doc_updated_at: "2026-12-23T09:37:36.761Z"
 doc_updated_by: "CODER"
 description: "Render filtered seats through campaign presentation, share input and dispatch semantic network orders while retaining session actions."
 sections:
@@ -106,6 +125,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-23T09:37:36.668Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612230923-QXEGX6
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T09:37:28.158Z, excerpt_hash=sha256:c57bd3537a6b53a03d22f01bda50f83e28683fca25f55f61c9673584c94df7fe
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230923-QXEGX6/blueprint/resolved-snapshot.json
+    - old_digest: 9ef2a319696ca77405f8cc619aba799d2fbc30216e336ebf4d93529bb67a871f
+    - current_digest: 9ef2a319696ca77405f8cc619aba799d2fbc30216e336ebf4d93529bb67a871f
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612230923-QXEGX6
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612230923-QXEGX6 --result verified-202612230923-QXEGX6 --commit 4a6560fee94e66396b843308ffa8df587f500403
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -186,6 +235,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-23T09:37:36.668Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612230923-QXEGX6
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T09:37:28.158Z, excerpt_hash=sha256:c57bd3537a6b53a03d22f01bda50f83e28683fca25f55f61c9673584c94df7fe
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230923-QXEGX6/blueprint/resolved-snapshot.json
+- old_digest: 9ef2a319696ca77405f8cc619aba799d2fbc30216e336ebf4d93529bb67a871f
+- current_digest: 9ef2a319696ca77405f8cc619aba799d2fbc30216e336ebf4d93529bb67a871f
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612230923-QXEGX6
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612230923-QXEGX6 --result verified-202612230923-QXEGX6 --commit 4a6560fee94e66396b843308ffa8df587f500403
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
