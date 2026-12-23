@@ -1,10 +1,11 @@
 ---
 id: "202612231033-61RF9R"
 title: "Restore campaign behavior across multiplayer commands and presentation"
-status: "DOING"
+result_summary: "Share campaign execution paths and restore multiplayer feedback"
+status: "DONE"
 priority: "high"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T10:50:36.975Z"
+  updated_at: "2026-12-23T10:50:45.007Z"
   updated_by: "CODER"
-  note: "All 17 parity items reviewed. 863 tests passed, 109 ignored. Native and wasm checks, formatting, diff review and synthetic data checks passed."
+  note: "Share campaign execution paths and restore multiplayer feedback"
   attempts: 0
 quality_review:
   state: "pass"
@@ -40,11 +41,16 @@ quality_review:
     - "src/network/integration.rs"
   findings:
     - "Scoped target pulses preserve enemy special timers. Existing campaign replays pass. Schema 3 and rules 2 require compatible multiplayer clients."
-commit: null
+commit:
+  hash: "bbd91c48ebc88df6c18063b63e75622d491a39dd"
+  message: "🎮 61RF9R code: share campaign orders and restore multiplayer feedback"
 comments:
   -
     author: "CODER"
     body: "Start: Implement the approved 17-point audit with synthetic data and preserve campaign behavior."
+  -
+    author: "CODER"
+    body: "Verified: Share campaign execution paths and restore multiplayer feedback. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -59,8 +65,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "All 17 parity items reviewed. 863 tests passed, 109 ignored. Native and wasm checks, formatting, diff review and synthetic data checks passed."
+  -
+    type: "verify"
+    at: "2026-12-23T10:50:45.007Z"
+    author: "CODER"
+    state: "ok"
+    note: "Share campaign execution paths and restore multiplayer feedback"
+  -
+    type: "status"
+    at: "2026-12-23T10:50:45.093Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Share campaign execution paths and restore multiplayer feedback. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T10:50:37.023Z"
+doc_updated_at: "2026-12-23T10:50:45.093Z"
 doc_updated_by: "CODER"
 description: "Document and implement all 17 audited gaps using shared campaign paths, synthetic tests and seat-safe replication. Preserve campaign behavior and exclude ROM data."
 sections:
@@ -106,6 +125,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-23T10:50:45.007Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Share campaign execution paths and restore multiplayer feedback
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T10:50:37.023Z, excerpt_hash=sha256:ec5c31dfc8fb1f6f07dcfcc002081367a6be6f371edca947d172e5dbe93e5320
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231033-61RF9R/blueprint/resolved-snapshot.json
+    - old_digest: 3672ce45884e2fca6151979951269d46c75070f46058b403bf5ddbcdfde655ac
+    - current_digest: 3672ce45884e2fca6151979951269d46c75070f46058b403bf5ddbcdfde655ac
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612231033-61RF9R
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612231033-61RF9R --result verified-202612231033-61RF9R --commit 25d6a227e026e58f73ca5bf213bc85f33dbcc224
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -196,6 +245,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-23T10:50:45.007Z — VERIFY — ok
+
+By: CODER
+
+Note: Share campaign execution paths and restore multiplayer feedback
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T10:50:37.023Z, excerpt_hash=sha256:ec5c31dfc8fb1f6f07dcfcc002081367a6be6f371edca947d172e5dbe93e5320
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231033-61RF9R/blueprint/resolved-snapshot.json
+- old_digest: 3672ce45884e2fca6151979951269d46c75070f46058b403bf5ddbcdfde655ac
+- current_digest: 3672ce45884e2fca6151979951269d46c75070f46058b403bf5ddbcdfde655ac
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612231033-61RF9R
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612231033-61RF9R --result verified-202612231033-61RF9R --commit 25d6a227e026e58f73ca5bf213bc85f33dbcc224
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
