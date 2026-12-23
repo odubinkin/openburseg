@@ -19,11 +19,13 @@
 </head>
 <body>
   <canvas id="glcanvas" tabindex="0" aria-label="OpenBurseg game canvas"></canvas>
-  <main id="pack-picker">
+  <main id="pack-picker" data-server-pack="">
     <h1>OpenBurseg</h1>
     <p id="pack-status" role="status">Starting OpenBurseg…</p>
-    <label for="local-pack">Local asset pack</label>
-    <input id="local-pack" type="file" accept=".pack" aria-describedby="pack-status" disabled>
+    <div id="local-pack-controls" hidden>
+      <label for="local-pack">Local asset pack</label>
+      <input id="local-pack" type="file" accept=".pack" aria-describedby="pack-status" disabled>
+    </div>
   </main>
   <script src="mq_js_bundle.js"></script>
   <script src="pack-picker.js"></script>

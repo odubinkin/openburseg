@@ -345,36 +345,31 @@ Set `FRONTEND_TRAEFIK_DOMAIN` to the public hostname. The deployment uses the
 existing `dokploy-network` network and a Traefik instance configured with the
 `websecure` entry point and `letsencrypt` certificate resolver.
 
-Compose creates `openburseg-web-assets` automatically, and the builder waits
-for a non-empty `assets.pack`. Set `OPENBURSEG_WEB_ASSETS_VOLUME` if you need
-a different volume name.
-
-If you deploy through Dokploy, start the deployment there and upload the pack
-from a separate shell on the same Docker host while the builder waits. If you
-run Compose directly, start the builder first.
+Deploy through Dokploy or start Compose directly. Compose creates
+`openburseg-web-assets` automatically. Set `OPENBURSEG_WEB_ASSETS_VOLUME`
+if you need a different volume name.
 
 ```sh
 export FRONTEND_TRAEFIK_DOMAIN=game.example.com
-docker compose -f docker-compose.web.yml up --build -d web-build
+docker compose -f docker-compose.web.yml up --build -d
 ```
 
-Copy your pack into the volume. The example reads the pack produced by
-`tools/pack_local.py` from the current checkout.
+The web stack starts with an empty volume. To enable automatic loading, copy
+your pack into the volume on the deployment host. Nginx makes this pack
+publicly downloadable at `/assets.pack`. The command reads the pack produced by
+`tools/pack_local.py` from the current checkout. An existing pack in the volume
+must have permissions that let the Nginx worker read it, such as `0644`.
 
 ```sh
 docker run --rm -i \
   --mount "type=volume,src=${OPENBURSEG_WEB_ASSETS_VOLUME:-openburseg-web-assets},dst=/assets" \
-  nginx:alpine sh -ec 'cat > /assets/assets.pack.tmp && mv /assets/assets.pack.tmp /assets/assets.pack' \
+  nginx:alpine sh -ec 'cat > /assets/assets.pack.tmp && test -s /assets/assets.pack.tmp &&
+    chmod 644 /assets/assets.pack.tmp && mv /assets/assets.pack.tmp /assets/assets.pack' \
   < target/local-assets/assets.pack
 ```
 
-If you started only the builder, bring up the full stack after the upload.
-
-```sh
-docker compose -f docker-compose.web.yml up -d
-```
-
-Nginx starts after the build succeeds and serves only the generated web files.
-Open the HTTPS site and choose the local pack in the browser to play. Use
+The browser loads a valid hosted pack automatically on page load. If the
+hosted pack is unavailable or invalid, the page offers the local file picker.
+Nginx picks up newly uploaded packs without a restart. Use
 `docker compose -f docker-compose.web.yml down` to stop the deployment while
 keeping the pack. Adding `--volumes` deletes the assets volume and its contents.
