@@ -1,10 +1,11 @@
 ---
 id: "202612230507-CM6ZKD"
 title: "Create the web assets volume automatically"
-status: "DOING"
+result_summary: "Create the web assets volume automatically and document first deployment"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -41,11 +42,16 @@ quality_review:
     - "Resolved Compose config, isolated deployment, HTTP checks, README upload command, git diff --check, AgentPlane doctor, and routing check."
   findings:
     - "The empty volume gates compilation, the documented upload opens the gate, and a regular Compose down preserves the pack."
-commit: null
+commit:
+  hash: "88d0477ab1f22f8627b23a0339dd5877e10e843e"
+  message: "🐛 CM6ZKD code: create the web assets volume on deployment"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: a fresh Docker Compose deployment creates the assets volume, waits for the documented upload, and serves the generated WASM."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified automatic volume creation, the empty-volume gate, the documented upload and startup, HTTP responses, and pack retention after down."
+  -
+    type: "status"
+    at: "2026-12-23T05:09:18.817Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: a fresh Docker Compose deployment creates the assets volume, waits for the documented upload, and serves the generated WASM."
 doc_version: 3
-doc_updated_at: "2026-12-23T05:09:06.526Z"
+doc_updated_at: "2026-12-23T05:09:18.818Z"
 doc_updated_by: "CODER"
 description: "Make Docker Compose provision the named volume on first deployment and document how to populate it and start the web stack."
 sections:
