@@ -1,10 +1,11 @@
 ---
 id: "202612231353-6KB4RM"
 title: "Gate multiplayer building upgrades by campaign infrastructure"
-status: "DOING"
+result_summary: "verified-202612231353-6KB4RM"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 13
+revision: 15
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T13:56:18.932Z"
+  updated_at: "2026-12-23T13:56:24.959Z"
   updated_by: "CODER"
   note: "verified-202612231353-6KB4RM"
   attempts: 0
@@ -40,7 +41,9 @@ quality_review:
     - "cargo test --offline --lib"
   findings:
     - "The host uses owner infrastructure and retained production faction. Tests exercise actual outpost placement, demolition, stale orders, and zero-level production chains for three houses."
-commit: null
+commit:
+  hash: "a795fccb963620e423742aca2e86abf9a04ac6ef"
+  message: "🔧 6KB4RM code: require campaign infrastructure for multiplayer upgrades"
 comments:
   -
     author: "CODER"
@@ -51,6 +54,9 @@ comments:
   -
     author: "CODER"
     body: "Start: Resume after confirming required code commit scope and healthy hooks."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612231353-6KB4RM. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -97,8 +103,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612231353-6KB4RM"
+  -
+    type: "verify"
+    at: "2026-12-23T13:56:24.959Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612231353-6KB4RM"
+  -
+    type: "status"
+    at: "2026-12-23T13:56:25.048Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612231353-6KB4RM. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T13:56:18.984Z"
+doc_updated_at: "2026-12-23T13:56:25.049Z"
 doc_updated_by: "CODER"
 description: "Start network buildings at level zero and enforce campaign building dependencies without stage gates on host and panel."
 sections:
@@ -223,6 +242,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612231353-6KB4RM --result verified-202612231353-6KB4RM --commit a795fccb963620e423742aca2e86abf9a04ac6ef
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-23T13:56:24.959Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612231353-6KB4RM
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T13:56:18.984Z, excerpt_hash=sha256:a45d7f33ff0e1ec134bb27a718ac49deb4ae86d5f2e1b77c0d0d909b763f5ef7
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231353-6KB4RM/blueprint/resolved-snapshot.json
+    - old_digest: 638bb52f9aead15218c213de434c8485d6fffcf9af585aa71536e67b5694dafc
+    - current_digest: 638bb52f9aead15218c213de434c8485d6fffcf9af585aa71536e67b5694dafc
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612231353-6KB4RM
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612231353-6KB4RM --result verified-202612231353-6KB4RM --commit e5c6357ee2f6bb836d9808bbbe0ff274929ce5b0
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -379,6 +428,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612231353-6KB4RM --result verified-202612231353-6KB4RM --commit a795fccb963620e423742aca2e86abf9a04ac6ef
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-23T13:56:24.959Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612231353-6KB4RM
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T13:56:18.984Z, excerpt_hash=sha256:a45d7f33ff0e1ec134bb27a718ac49deb4ae86d5f2e1b77c0d0d909b763f5ef7
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231353-6KB4RM/blueprint/resolved-snapshot.json
+- old_digest: 638bb52f9aead15218c213de434c8485d6fffcf9af585aa71536e67b5694dafc
+- current_digest: 638bb52f9aead15218c213de434c8485d6fffcf9af585aa71536e67b5694dafc
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612231353-6KB4RM
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612231353-6KB4RM --result verified-202612231353-6KB4RM --commit e5c6357ee2f6bb836d9808bbbe0ff274929ce5b0
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
