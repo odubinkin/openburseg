@@ -140,7 +140,9 @@ pub(super) fn run(a: &GameAssets) {
     while !menu.observe(&mut sim) {}
     pair(&|| p::pause::pause(a, menu.menu(), &sim).unwrap());
     let mut sound = menu.menu().clone();
-    sound.step_with_pointer(a, &mut sim, 64, Some((48, 168))).unwrap();
+    sound
+        .step_with_pointer(a, &mut sim, 64, Some((48, 168)))
+        .unwrap();
     assert!(sound.sound_menu);
     pair(&|| p::pause::pause(a, &sound, &sim).unwrap());
     let mut dialog = menu.menu().clone();
@@ -157,12 +159,22 @@ pub(super) fn run(a: &GameAssets) {
     assert!(options.graphics_menu);
     for (y, pixel, display) in [(104, 1, 0), (104, 2, 0), (120, 2, 1), (120, 2, 2)] {
         options.step(a, &mut sim, 0).unwrap();
-        options.step_with_pointer(a, &mut sim, 64, Some((48, y))).unwrap();
-        assert_eq!((options.graphics.pixel_filter, options.graphics.display_effect), (pixel, display));
+        options
+            .step_with_pointer(a, &mut sim, 64, Some((48, y)))
+            .unwrap();
+        assert_eq!(
+            (
+                options.graphics.pixel_filter,
+                options.graphics.display_effect
+            ),
+            (pixel, display)
+        );
         pair(&|| p::pause::pause(a, &options, &sim).unwrap());
     }
     options.step(a, &mut sim, 0).unwrap();
-    options.step_with_pointer(a, &mut sim, 64, Some((48, 56))).unwrap();
+    options
+        .step_with_pointer(a, &mut sim, 64, Some((48, 56)))
+        .unwrap();
     assert!(!options.graphics.extended);
     for expected in 1..=openburseg::pause::EFFECTS.len() {
         options.step(a, &mut sim, 0).unwrap();
@@ -176,9 +188,17 @@ pub(super) fn run(a: &GameAssets) {
         pair(&|| p::pause::pause(a, &options, &sim).unwrap());
     }
     options.step(a, &mut sim, 0).unwrap();
-    options.step_with_pointer(a, &mut sim, 64, Some((48, 56))).unwrap();
+    options
+        .step_with_pointer(a, &mut sim, 64, Some((48, 56)))
+        .unwrap();
     assert!(options.graphics.extended);
-    assert_eq!((options.graphics.pixel_filter, options.graphics.display_effect), (2, 2));
+    assert_eq!(
+        (
+            options.graphics.pixel_filter,
+            options.graphics.display_effect
+        ),
+        (2, 2)
+    );
     pair(&|| p::pause::pause(a, &options, &sim).unwrap());
     pair(&|| p::pause::house_choice(a, &HouseChooser::new(0)).unwrap());
     let logo = BootLogo::new(&a.screens);
@@ -339,7 +359,10 @@ fn graphics_preview(assets: &GameAssets) {
         "leaving Graphics changed the Extended effects"
     );
     select(&mut menu, &mut mission, 152);
-    assert!(draw(&menu) == combined, "reopening Graphics lost the preview");
+    assert!(
+        draw(&menu) == combined,
+        "reopening Graphics lost the preview"
+    );
     for _ in 1..PIXEL_FILTERS.len() {
         select(&mut menu, &mut mission, 104);
     }

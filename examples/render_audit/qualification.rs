@@ -198,7 +198,10 @@ pub(super) async fn windows(assets: &GameAssets) {
             };
             assert!((view.scale - expected_scale).abs() < 1e-9);
             assert!((view.ui - classic.scale * ui).abs() < 1e-9);
-            let radar = view.hud().place(openburseg::presentation::live::projection::UiRole::Radar, (240, 144));
+            let radar = view.hud().place(
+                openburseg::presentation::live::projection::UiRole::Radar,
+                (240, 144),
+            );
             if window.1 < 208. * view.ui {
                 assert!((radar.0 - 16. * view.ui).abs() < 1e-8);
                 radar_left += 1;
@@ -269,14 +272,23 @@ pub(super) fn recover_during_zoom(assets: &GameAssets) {
         assert!(!scene.same(&initial) && view.scale < first_view.scale);
         let fade = 3;
         let plain = filter::Settings::default();
-        let sharp = filter::Settings { pixel_filter: 3, ..plain };
-        let display = filter::Settings { display_effect: 2, ..plain };
+        let sharp = filter::Settings {
+            pixel_filter: 3,
+            ..plain
+        };
+        let display = filter::Settings {
+            display_effect: 2,
+            ..plain
+        };
         let mut native = Battle::new(assets).unwrap();
         native.configure_display(Some(first_view), sharp).unwrap();
         native.render_faded(assets, &initial, fade - 1).unwrap();
 
         device::FAIL.set(Some("allocation failed"));
-        assert!(matches!(native.configure_display(Some(view), sharp), Err("allocation failed")));
+        assert!(matches!(
+            native.configure_display(Some(view), sharp),
+            Err("allocation failed")
+        ));
         native.configure_display(Some(view), sharp).unwrap();
         native.render_faded(assets, &scene, fade).unwrap();
         checks += 1;
@@ -287,7 +299,11 @@ pub(super) fn recover_during_zoom(assets: &GameAssets) {
         device::FAIL.set(Some("shader unavailable"));
         assert_eq!(chain.apply_world_for(world, true, view), *world);
         assert!(filter::SETTINGS.get().warning.is_some());
-        assert_eq!(chain.apply_world_for(world, true, view), *world, "failed filter retried without a change");
+        assert_eq!(
+            chain.apply_world_for(world, true, view),
+            *world,
+            "failed filter retried without a change"
+        );
         checks += 1;
 
         let target = Surface::new(view.extent()).unwrap();
@@ -312,15 +328,31 @@ pub(super) fn recover_during_zoom(assets: &GameAssets) {
         native.render_faded(assets, &scene, fade).unwrap();
         let classic = native.color.target.texture.get_texture_data();
         device::FAIL.set(Some("context lost"));
-        assert!(matches!(native.render_faded(assets, &scene, fade), Err("context lost")));
+        assert!(matches!(
+            native.render_faded(assets, &scene, fade),
+            Err("context lost")
+        ));
         drop(native);
-        let recovered = BattlefieldPaint::default().paint_faded(assets, &scene, false, fade).unwrap().unwrap();
-        assert!(recovered.rgba == classic.bytes, "same scene and palette step after native recovery");
+        let recovered = BattlefieldPaint::default()
+            .paint_faded(assets, &scene, false, fade)
+            .unwrap()
+            .unwrap();
+        assert!(
+            recovered.rgba == classic.bytes,
+            "same scene and palette step after native recovery"
+        );
         checks += 1;
     }
     filter::SETTINGS.set(Default::default());
-    assert_eq!(device::remaining_backing(), original_budget, "recovery released all temporary targets");
-    info!("audit zoom and fade recovery regions=2 checked_faults={}", checks);
+    assert_eq!(
+        device::remaining_backing(),
+        original_budget,
+        "recovery released all temporary targets"
+    );
+    info!(
+        "audit zoom and fade recovery regions=2 checked_faults={}",
+        checks
+    );
 }
 
 /// Fill the fixed atlas past capacity while one live handle stays referenced.

@@ -125,7 +125,16 @@ impl Wheel {
             ..Default::default()
         };
         let mut input = WheelInput::default();
-        let prefs = projection(&mut graphics, &mut input, ZoomDelta::Wheel(0.), WINDOW, DPI, region, None).unwrap();
+        let prefs = projection(
+            &mut graphics,
+            &mut input,
+            ZoomDelta::Wheel(0.),
+            WINDOW,
+            DPI,
+            region,
+            None,
+        )
+        .unwrap();
         let coverage = coverage(prefs, graphics, region, lookahead);
         let mut frames = MissionFrames::default();
         frames.request_view(Some(coverage));

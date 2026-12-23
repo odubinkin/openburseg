@@ -101,7 +101,11 @@ impl TraceConsumer {
     /// - `r` Scratch RAM containing the queue and receiving its new read index.
     ///
     /// Returns the number of transfers acknowledged, or an error for an invalid batch.
-    fn acknowledge_descriptors(&mut self, rom: &Cartridge, r: &mut GenesisRam) -> Result<usize, Error> {
+    fn acknowledge_descriptors(
+        &mut self,
+        rom: &Cartridge,
+        r: &mut GenesisRam,
+    ) -> Result<usize, Error> {
         let mut rd = word(r, ORIGINAL_QUEUE_READ_INDEX_RAM)?;
         let wr = word(r, ORIGINAL_QUEUE_WRITE_INDEX_RAM)?;
         if rd >= ORIGINAL_QUEUE_RING_BYTES
@@ -236,19 +240,33 @@ mod tests {
         let mut ram = GenesisRam::zeroed_test_fixture();
         let mut sink = TraceConsumer::default();
         let last = ORIGINAL_QUEUE_RING_BYTES - ORIGINAL_QUEUE_ENTRY_BYTES;
-        let valid = queue::Descriptor { mode: 0x0300, source: 0x4872, destination: 0x4211, count: 19 };
+        let valid = queue::Descriptor {
+            mode: 0x0300,
+            source: 0x4872,
+            destination: 0x4211,
+            count: 19,
+        };
         let invalid = queue::Descriptor { count: 0, ..valid };
         ram.write_word(ORIGINAL_QUEUE_READ_INDEX_RAM, last).unwrap();
         ram.write_word(ORIGINAL_QUEUE_WRITE_INDEX_RAM, 10).unwrap();
-        ram.write(ORIGINAL_QUEUE_DESCRIPTOR_RAM + u32::from(last), &valid.encode()).unwrap();
-        ram.write(ORIGINAL_QUEUE_DESCRIPTOR_RAM, &invalid.encode()).unwrap();
+        ram.write(
+            ORIGINAL_QUEUE_DESCRIPTOR_RAM + u32::from(last),
+            &valid.encode(),
+        )
+        .unwrap();
+        ram.write(ORIGINAL_QUEUE_DESCRIPTOR_RAM, &invalid.encode())
+            .unwrap();
         let saved = ram.clone();
-        assert_eq!(sink.acknowledge_descriptors(&rom, &mut ram), Err(Error::Invalid("unsupported DMA count")));
+        assert_eq!(
+            sink.acknowledge_descriptors(&rom, &mut ram),
+            Err(Error::Invalid("unsupported DMA count"))
+        );
         assert_eq!(ram, saved);
         assert!(sink.batches.is_empty());
         assert!(sink.transfers.is_empty());
 
-        ram.write(ORIGINAL_QUEUE_DESCRIPTOR_RAM, &valid.encode()).unwrap();
+        ram.write(ORIGINAL_QUEUE_DESCRIPTOR_RAM, &valid.encode())
+            .unwrap();
         assert_eq!(sink.acknowledge_descriptors(&rom, &mut ram), Ok(2));
         assert_eq!(sink.batches[0].transfers, 0..2);
         assert!(!sink.batches[0].display_enabled);
@@ -256,8 +274,14 @@ mod tests {
         assert_eq!(sink.batches.len(), 1);
 
         ram.write_word(ORIGINAL_QUEUE_READ_INDEX_RAM, 1).unwrap();
-        assert_eq!(sink.acknowledge_descriptors(&rom, &mut ram), Err(Error::Invalid("invalid VDP ring indices")));
-        assert_eq!(sink.service_wait(&rom, &mut ram, 0), Err(Error::Invalid("FE4 latch changed before acknowledgment")));
+        assert_eq!(
+            sink.acknowledge_descriptors(&rom, &mut ram),
+            Err(Error::Invalid("invalid VDP ring indices"))
+        );
+        assert_eq!(
+            sink.service_wait(&rom, &mut ram, 0),
+            Err(Error::Invalid("FE4 latch changed before acknowledgment"))
+        );
         assert!(submit(&rom, &mut ram, 0, 0, 0).is_err());
     }
 
@@ -280,12 +304,23 @@ mod tests {
         assert_eq!(word(&ram, ORIGINAL_QUEUE_WRITE_INDEX_RAM).unwrap(), 20);
         sink.wait(&rom, &mut ram).unwrap();
         assert_eq!(sink.waits, 2);
-        assert_eq!(sink.batches, [TransferBatch { transfers: 0..2, display_enabled: true }]);
+        assert_eq!(
+            sink.batches,
+            [TransferBatch {
+                transfers: 0..2,
+                display_enabled: true
+            }]
+        );
         assert_eq!(sink.transfers[0].payload, payload);
         assert_eq!(sink.transfers[1].kind, TransferKind::Fill { seed: 0x8f47 });
         assert!(sink.transfers[1].payload.is_empty());
         assert_eq!(word(&ram, ORIGINAL_QUEUE_READ_INDEX_RAM).unwrap(), 0);
         assert_eq!(word(&ram, ORIGINAL_QUEUE_WRITE_INDEX_RAM).unwrap(), 0);
-        assert_distinct_from_stock(sink.transfers.iter().map(|t| t.descriptor.to_vec()).chain([payload.to_vec()]));
+        assert_distinct_from_stock(
+            sink.transfers
+                .iter()
+                .map(|t| t.descriptor.to_vec())
+                .chain([payload.to_vec()]),
+        );
     }
 }

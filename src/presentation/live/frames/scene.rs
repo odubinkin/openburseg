@@ -75,7 +75,9 @@ impl Scene {
     /// Returns the captured bounds shared by world terrain and sprites.
     pub fn capture(&self) -> super::super::view::Capture {
         let sprites = self.sprites();
-        sprites.capture.unwrap_or_else(|| super::super::view::Capture::logical(sprites.camera))
+        sprites
+            .capture
+            .unwrap_or_else(|| super::super::view::Capture::logical(sprites.camera))
     }
 
     /// Returns the exact projection supplied to prepare this publication.
@@ -106,7 +108,9 @@ impl Scene {
         let id = DescriptorId::Ui(role);
         if self.sprites().pieces.iter().any(|piece| piece.id == id) {
             let frame = Arc::make_mut(&mut self.frame);
-            Arc::make_mut(&mut frame.sprites).pieces.retain(|piece| piece.id != id);
+            Arc::make_mut(&mut frame.sprites)
+                .pieces
+                .retain(|piece| piece.id != id);
         }
         self
     }
@@ -117,18 +121,31 @@ impl Scene {
     ///
     /// Returns a separate publication with the replacement HUD and the same world.
     #[cfg(feature = "test-support")]
-    pub fn audit_ui(&self, pieces: impl IntoIterator<Item = (UiRole, SpritePiece, Point, TileChunk)>) -> Self {
+    pub fn audit_ui(
+        &self,
+        pieces: impl IntoIterator<Item = (UiRole, SpritePiece, Point, TileChunk)>,
+    ) -> Self {
         let mut frame = (*self.frame).clone();
         let sprites = Arc::make_mut(&mut frame.sprites);
-        sprites.pieces.retain(|p| !matches!(p.id, DescriptorId::Ui(_)));
+        sprites
+            .pieces
+            .retain(|p| !matches!(p.id, DescriptorId::Ui(_)));
         sprites.cursor_banks = None;
-        sprites.pieces.splice(0..0, pieces.into_iter().map(|(role, piece, position, chunk)| FramePiece {
-            id: DescriptorId::Ui(role),
-            piece,
-            position,
-            graphic: Some(PieceGraphic::Private(Arc::new(chunk))),
-        }));
-        Self { frame: Arc::new(frame), generation: self.generation }
+        sprites.pieces.splice(
+            0..0,
+            pieces
+                .into_iter()
+                .map(|(role, piece, position, chunk)| FramePiece {
+                    id: DescriptorId::Ui(role),
+                    piece,
+                    position,
+                    graphic: Some(PieceGraphic::Private(Arc::new(chunk))),
+                }),
+        );
+        Self {
+            frame: Arc::new(frame),
+            generation: self.generation,
+        }
     }
 
     /// Anchor the synthetic cursor shape as a published placement footprint.
@@ -142,13 +159,20 @@ impl Scene {
         let sprites = Arc::make_mut(&mut frame.sprites);
         sprites.placement_mode = true;
         sprites.placement = Some(cell);
-        for item in sprites.pieces.iter_mut().filter(|item| item.id == DescriptorId::Ui(UiRole::Cursor)) {
+        for item in sprites
+            .pieces
+            .iter_mut()
+            .filter(|item| item.id == DescriptorId::Ui(UiRole::Cursor))
+        {
             item.position = (
                 i32::from(cell.x) * 32 - sprites.camera.x,
                 i32::from(cell.y) * 32 - sprites.camera.y,
             );
         }
-        Self { frame: Arc::new(frame), generation: self.generation }
+        Self {
+            frame: Arc::new(frame),
+            generation: self.generation,
+        }
     }
 
     /// Compare retained identities without comparing pixels or simulation ticks.
@@ -216,7 +240,8 @@ impl Scene {
             start: (camera.x, camera.y),
             end: (camera.x + WIDTH as i32, camera.y + HEIGHT as i32),
         };
-        self.world_reference_crop(assets, crop).map(|world| world.raster)
+        self.world_reference_crop(assets, crop)
+            .map(|world| world.raster)
     }
 
     /// Compose an arbitrary captured world rectangle using software pixels.
@@ -232,23 +257,32 @@ impl Scene {
         crop: super::super::view::Capture,
     ) -> Result<WorldReference> {
         let sprites = self.sprites();
-        let pieces = sprites.pieces.iter().filter(|item| {
-            match item.id {
-                DescriptorId::Ui(UiRole::Selection) => true,
-                DescriptorId::Ui(UiRole::Cursor) => sprites.world_placement_visible(),
-                DescriptorId::Ui(_) => false,
-                _ => true,
-            }
+        let pieces = sprites.pieces.iter().filter(|item| match item.id {
+            DescriptorId::Ui(UiRole::Selection) => true,
+            DescriptorId::Ui(UiRole::Cursor) => sprites.world_placement_visible(),
+            DescriptorId::Ui(_) => false,
+            _ => true,
         });
-        let mut painter = super::super::render::terrain_snapshot_crop(
-            assets, self.terrain(), crop, Vec::new(),
-        )?;
+        let mut painter =
+            super::super::render::terrain_snapshot_crop(assets, self.terrain(), crop, Vec::new())?;
         let mut occupied = Vec::new();
         sprites.paint_pieces(
-            assets, self.terrain(), &mut painter, &mut occupied,
-            (sprites.camera.x - crop.start.0, sprites.camera.y - crop.start.1), pieces, None,
+            assets,
+            self.terrain(),
+            &mut painter,
+            &mut occupied,
+            (
+                sprites.camera.x - crop.start.0,
+                sprites.camera.y - crop.start.1,
+            ),
+            pieces,
+            None,
         );
-        Ok(WorldReference { raster: painter.raster, priority: painter.priority, occupied })
+        Ok(WorldReference {
+            raster: painter.raster,
+            priority: painter.priority,
+            occupied,
+        })
     }
 
     /// Returns captured coverage, animation phases and retained terrain state.
@@ -406,22 +440,37 @@ impl BattlefieldPaint {
     ///
     /// Returns a new raster when the publication or palette requires it.
     pub fn paint_faded(
-        &mut self, assets: &GameAssets, scene: &Scene, current: bool, steps: u8,
+        &mut self,
+        assets: &GameAssets,
+        scene: &Scene,
+        current: bool,
+        steps: u8,
     ) -> Result<Option<Raster>> {
-        if current && self.fade == steps && self.publication.as_ref().is_some_and(|old| old.same(scene)) {
+        if current
+            && self.fade == steps
+            && self.publication.as_ref().is_some_and(|old| old.same(scene))
+        {
             return Ok(None);
         }
         let raster = if crate::presentation::retained::enabled() {
             scene.picture(assets)?
         } else {
-            scene.sprites().raster_using(assets, scene.terrain(), &mut self.priority, &mut self.occupied)?
+            scene.sprites().raster_using(
+                assets,
+                scene.terrain(),
+                &mut self.priority,
+                &mut self.occupied,
+            )?
         };
         self.publication = Some(scene.clone());
         self.fade = steps;
         if steps == 0 {
             Ok(Some(raster))
         } else {
-            Ok(Some(crate::presentation::palette::blacken(raster, u32::from(steps))))
+            Ok(Some(crate::presentation::palette::blacken(
+                raster,
+                u32::from(steps),
+            )))
         }
     }
 }

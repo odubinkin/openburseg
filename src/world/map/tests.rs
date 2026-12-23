@@ -5,10 +5,15 @@ fn legacy_terrain_writes_are_consumed_without_reintroducing_paint() {
     let cell = Cell { x: 9, y: 11 };
     let legacy = vec![
         TerrainDisplayChange::EdgeImpact(EdgeImpactRedraw {
-            cell, previous: (23, 7), replacement: (46, 5),
+            cell,
+            previous: (23, 7),
+            replacement: (46, 5),
         }),
         TerrainDisplayChange::GroundRestored {
-            cell, previous: 42, restored: 31, overlay: 9,
+            cell,
+            previous: 42,
+            restored: 31,
+            overlay: 9,
         },
     ];
     let mut saved = Vec::new();
@@ -21,7 +26,9 @@ fn legacy_terrain_writes_are_consumed_without_reintroducing_paint() {
     assert!(remaining.is_empty());
     let mut rewritten = Vec::new();
     restored.write(&mut rewritten);
-    assert!(Vec::<TerrainDisplayChange>::read(&mut rewritten.as_slice()).unwrap().is_empty());
+    assert!(Vec::<TerrainDisplayChange>::read(&mut rewritten.as_slice())
+        .unwrap()
+        .is_empty());
     assert!(RetiredTerrainWrites::read(&mut &saved[..saved.len() - 3]).is_none());
 }
 
@@ -45,11 +52,15 @@ fn cell_and_tile_distances_preserve_their_separate_rounding() {
 fn map_snapshots_share_layers_until_a_marker_spice_or_reveal_changes_them() {
     let assets = crate::test_fixtures::assets();
     let mission = crate::test_fixtures::mission(House::Atreides, 5, vec![]);
-    let mut base = WorldMap::from_template(&mission, &assets.battlefield, &assets.world_rules).unwrap();
-    let cell = (0..CELL_COUNT).map(|index| Cell {
-        x: (index % SIDE) as u8,
-        y: (index / SIDE) as u8,
-    }).find(|&cell| base.active(cell) && base.spice_class(&assets, cell) == 0).unwrap();
+    let mut base =
+        WorldMap::from_template(&mission, &assets.battlefield, &assets.world_rules).unwrap();
+    let cell = (0..CELL_COUNT)
+        .map(|index| Cell {
+            x: (index % SIDE) as u8,
+            y: (index / SIDE) as u8,
+        })
+        .find(|&cell| base.active(cell) && base.spice_class(&assets, cell) == 0)
+        .unwrap();
     let rank = 51;
     base.at_mut(cell).shared = Some(SharedRegistration::Both(rank));
     base.at_mut(cell).unit = Some(UnitId(82));
@@ -79,8 +90,19 @@ fn map_snapshots_share_layers_until_a_marker_spice_or_reveal_changes_them() {
     let mut revealed = base.clone();
     revealed.reveal(cell, 6, &assets.world_rules, None);
     assert!(!Arc::ptr_eq(&revealed.cells, &base.cells));
-    assert!(Arc::ptr_eq(&revealed.original_ground, &base.original_ground));
-    assert!(revealed.cells().iter().zip(base.cells()).filter(|(a, b)| a.revealed != b.revealed).count() > 1);
+    assert!(Arc::ptr_eq(
+        &revealed.original_ground,
+        &base.original_ground
+    ));
+    assert!(
+        revealed
+            .cells()
+            .iter()
+            .zip(base.cells())
+            .filter(|(a, b)| a.revealed != b.revealed)
+            .count()
+            > 1
+    );
 }
 
 #[test]

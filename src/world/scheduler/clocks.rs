@@ -22,7 +22,12 @@ pub(in crate::world) enum DeadlineOrder {
 /// - `order` The order to assign or inspect.
 ///
 /// Returns whether the deadline test or action succeeded.
-pub(in crate::world) fn deadline(now: u64, next: &mut u64, period: u64, order: DeadlineOrder) -> bool {
+pub(in crate::world) fn deadline(
+    now: u64,
+    next: &mut u64,
+    period: u64,
+    order: DeadlineOrder,
+) -> bool {
     let now = now as u32;
     let previous = *next as u32;
     let due = match order {
@@ -37,8 +42,7 @@ pub(in crate::world) fn deadline(now: u64, next: &mut u64, period: u64, order: D
 }
 
 /// The building clock maintained across observations.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct BuildingClock {
     /// The deadlines stored for this building clock.
     pub(super) deadlines: [u64; 4],
@@ -83,8 +87,7 @@ impl BuildingClock {
 }
 
 /// The house clock maintained across observations.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct HouseClock {
     /// The deadlines stored for this house clock.
     pub(super) deadlines: [u64; 6],
@@ -142,8 +145,7 @@ impl HouseClock {
 
 /// The stock indicator uses a signed word delta and an eighth-credit
 /// accumulator; displayed and rounded text values are distinct.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct CreditCounter {
     /// The displayed stored for this credit counter.
     pub displayed: u32,
@@ -232,7 +234,9 @@ impl CreditCounter {
     /// Read the glyphs recorded in the credit counter.
     ///
     /// Returns the glyphs.
-    pub fn glyphs(self) -> u32 { self.glyphs }
+    pub fn glyphs(self) -> u32 {
+        self.glyphs
+    }
 
     /// Warning work shares the credit deadline, including the no-change
     /// return where there is no glyph upload or sound request.
@@ -243,8 +247,13 @@ impl CreditCounter {
     /// - `warning` The warning to update.
     ///
     /// Returns the resulting `CreditChange` when available.
-    pub fn advance_with_warning(&mut self, now: u64, credits: u32, elapsed: u16,
-        warning: &mut CreditWarning) -> Option<CreditChange> {
+    pub fn advance_with_warning(
+        &mut self,
+        now: u64,
+        credits: u32,
+        elapsed: u16,
+        warning: &mut CreditWarning,
+    ) -> Option<CreditChange> {
         if self.due(now) {
             warning.observe(self.displayed, credits, elapsed);
         }
@@ -262,8 +271,14 @@ impl CreditCounter {
     /// - `balance` The balance used by this operation.
     /// - `elapsed` The number of elapsed ticks since the last observation.
     /// - `warning` The warning to update.
-    pub fn market_debit(&mut self, now: u64, price: u32, balance: u32, elapsed: u16,
-        warning: &mut CreditWarning) {
+    pub fn market_debit(
+        &mut self,
+        now: u64,
+        price: u32,
+        balance: u32,
+        elapsed: u16,
+        warning: &mut CreditWarning,
+    ) {
         self.displayed = self.displayed.saturating_sub(price);
         self.set_next_update(now);
         warning.observe(self.displayed, balance, elapsed);
@@ -342,8 +357,7 @@ impl CreditCounter {
 }
 
 /// The outcome clock maintained across observations.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct OutcomeClock {
     /// The next poll stored for this outcome clock.
     pub next_poll: u64,
@@ -400,10 +414,25 @@ mod tests {
         assert_eq!(next, 8);
         assert!(deadline(sign_bit, &mut next, 5, DeadlineOrder::Unsigned));
         assert_eq!(next, sign_bit + 5);
-        assert!(deadline(u64::from(u32::MAX), &mut next, 5, DeadlineOrder::Unsigned));
+        assert!(deadline(
+            u64::from(u32::MAX),
+            &mut next,
+            5,
+            DeadlineOrder::Unsigned
+        ));
         assert_eq!(next, 4);
-        assert!(!deadline((1 << 32) + 3, &mut next, 5, DeadlineOrder::Unsigned));
-        assert!(deadline((1 << 32) + 4, &mut next, 5, DeadlineOrder::Unsigned));
+        assert!(!deadline(
+            (1 << 32) + 3,
+            &mut next,
+            5,
+            DeadlineOrder::Unsigned
+        ));
+        assert!(deadline(
+            (1 << 32) + 4,
+            &mut next,
+            5,
+            DeadlineOrder::Unsigned
+        ));
         assert_eq!(next, 9);
     }
 
@@ -433,13 +462,22 @@ mod tests {
         let mut counter = CreditCounter::new(0);
         counter.fraction = 3;
         let change = counter.advance(1, 0x1_0000).unwrap();
-        assert_eq!((counter.fraction, change.displayed, change.rounded), (0, 0, 0));
+        assert_eq!(
+            (counter.fraction, change.displayed, change.rounded),
+            (0, 0, 0)
+        );
         let change = counter.advance(2, 0xffe0).unwrap();
-        assert_eq!((counter.fraction, change.displayed, change.rounded), (0, 0, 0));
+        assert_eq!(
+            (counter.fraction, change.displayed, change.rounded),
+            (0, 0, 0)
+        );
 
         let mut counter = CreditCounter::new(i32::MAX as u32);
         let change = counter.advance(1, 0x8000_003f).unwrap();
-        assert_eq!((counter.integer, change.displayed, change.rounded), (0, 0, 0));
+        assert_eq!(
+            (counter.integer, change.displayed, change.rounded),
+            (0, 0, 0)
+        );
     }
 
     #[test]
@@ -447,7 +485,10 @@ mod tests {
         let mut clock = OutcomeClock::default();
         clock.defer(u32::MAX - 10);
         assert_eq!(clock.next_poll, 289);
-        let conditions = MissionConditions { victory_flags: 1, ending_flags: 0 };
+        let conditions = MissionConditions {
+            victory_flags: 1,
+            ending_flags: 0,
+        };
         let mut input = OutcomeInput {
             stage: 2,
             own_buildings: 1,
@@ -459,11 +500,17 @@ mod tests {
         };
         let epoch = 1 << 32;
         assert_eq!(clock.poll(epoch + 289, conditions, input), None);
-        assert_eq!(clock.poll(epoch + 290, conditions, input), Some(MissionOutcome::Running));
+        assert_eq!(
+            clock.poll(epoch + 290, conditions, input),
+            Some(MissionOutcome::Running)
+        );
         assert_eq!(clock.next_poll, 590);
         input.other_buildings = 0;
         assert_eq!(clock.poll(epoch + 590, conditions, input), None);
-        assert_eq!(clock.poll(epoch + 591, conditions, input), Some(MissionOutcome::Victory));
+        assert_eq!(
+            clock.poll(epoch + 591, conditions, input),
+            Some(MissionOutcome::Victory)
+        );
         assert_eq!(clock.next_poll, 590);
     }
 
@@ -471,7 +518,10 @@ mod tests {
     fn credit_updates_are_once_per_tick_and_market_debit_retains_fraction() {
         let mut credits = CreditCounter::new(100);
         let gain = credits.advance(0, 101).unwrap();
-        assert_eq!((gain.displayed, gain.rounded, gain.sound), (100, 101, Some(52)));
+        assert_eq!(
+            (gain.displayed, gain.rounded, gain.sound),
+            (100, 101, Some(52))
+        );
         let before = credits;
         assert_eq!(credits.advance(0, 200), None);
         assert_eq!(credits, before);
@@ -479,11 +529,17 @@ mod tests {
         let mut warning = CreditWarning::default();
         credits.market_debit(10, 150, 4, 1, &mut warning);
         assert_eq!((credits.displayed, credits.glyphs()), (0, 0));
-        assert_eq!((credits.fraction, credits.sound_cadence), (before.fraction, before.sound_cadence));
+        assert_eq!(
+            (credits.fraction, credits.sound_cadence),
+            (before.fraction, before.sound_cadence)
+        );
         assert_eq!(credits.advance(10, 200), None);
         assert!(credits.advance(11, 200).is_some());
 
         let loss = CreditCounter::new(100).advance(0, 0).unwrap();
-        assert_eq!((loss.displayed, loss.rounded, loss.sound), (96, 97, Some(53)));
+        assert_eq!(
+            (loss.displayed, loss.rounded, loss.sound),
+            (96, 97, Some(53))
+        );
     }
 }

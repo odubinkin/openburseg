@@ -85,12 +85,20 @@ impl MissionSimulation {
 
     /// Initialize the loader credit.
     pub(super) fn initialize_loader_credit(&mut self) {
-        let balance = self.world.houses[self.world.mission.house.id()].credits.max(0) as u32;
-        self.world.credit_warning.observe(u32::from(u16::MAX), balance, 0);
+        let balance = self.world.houses[self.world.mission.house.id()]
+            .credits
+            .max(0) as u32;
+        self.world
+            .credit_warning
+            .observe(u32::from(u16::MAX), balance, 0);
         if let Some(change) = self.credit.initialize_loader(self.credit_tick(), balance) {
-            self.world.credit_warning.credit_text_changed(change.rounded);
+            self.world
+                .credit_warning
+                .credit_text_changed(change.rounded);
             if let Some(sound) = change.sound {
-                self.world.sound_cues.push(crate::audio::dispatch::Cue::Effect(sound));
+                self.world
+                    .sound_cues
+                    .push(crate::audio::dispatch::Cue::Effect(sound));
             }
         }
     }
@@ -132,7 +140,9 @@ impl MissionSimulation {
             let selector = u16::from(random.range(0, 4)) + 8;
             if let Some(audio) = &mut self.audio {
                 if !audio.music(&assets.audio.maps, selector, &mut random) {
-                    return Err(crate::assets::AssetError::invalid("entry music selection blocked"));
+                    return Err(crate::assets::AssetError::invalid(
+                        "entry music selection blocked",
+                    ));
                 }
             }
             self.random = random;
@@ -141,7 +151,12 @@ impl MissionSimulation {
             now
         };
         let credit_now = if cold { 0 } else { self.credit_tick() };
-        self.runtime_clock = Some(RuntimeClock { now, credit_now, mission_start: now, callback: GameplayCallback::Pending });
+        self.runtime_clock = Some(RuntimeClock {
+            now,
+            credit_now,
+            mission_start: now,
+            callback: GameplayCallback::Pending,
+        });
         Ok(())
     }
 
@@ -156,7 +171,8 @@ impl MissionSimulation {
     ///
     /// Returns the credit tick.
     pub(super) fn credit_tick(&self) -> u64 {
-        self.runtime_clock.map_or(self.last_tick, |clock| clock.credit_now)
+        self.runtime_clock
+            .map_or(self.last_tick, |clock| clock.credit_now)
     }
 
     /// Obtain the timing for the mission simulation.
@@ -181,7 +197,8 @@ impl MissionSimulation {
     ///
     /// Returns whether the first callback pending test or action succeeded.
     pub fn first_callback_pending(&self) -> bool {
-        self.runtime_clock.is_some_and(|clock| clock.callback != GameplayCallback::Active)
+        self.runtime_clock
+            .is_some_and(|clock| clock.callback != GameplayCallback::Active)
     }
 
     /// Defer the first gameplay callback.
@@ -216,7 +233,10 @@ impl MissionSimulation {
     ///
     /// Returns whether the pause test or action succeeded.
     pub fn begin_pause(&mut self, assets: &GameAssets) -> bool {
-        if self.frame.is_some() || self.suspended_panel.is_some() || self.result != MissionOutcome::Running {
+        if self.frame.is_some()
+            || self.suspended_panel.is_some()
+            || self.result != MissionOutcome::Running
+        {
             return false;
         }
         self.collect_sound(assets);
@@ -295,7 +315,9 @@ impl MissionSimulation {
         self.world.map.restore_common_frigate_graphics();
         if let Some(ship) = self.world.starport.frigate {
             if let Some(unit) = self.world.unit(ship) {
-                self.world.map.select_frigate_graphic(ship, unit.sprite.image);
+                self.world
+                    .map
+                    .select_frigate_graphic(ship, unit.sprite.image);
             }
         }
         if self.world.radar_enabled {
@@ -407,7 +429,8 @@ impl MissionSimulation {
     ///
     /// Returns whether the sound tick test or action succeeded.
     pub fn sound_tick(&mut self, assets: &GameAssets, elapsed: u16) -> bool {
-        self.sound_tick_inner(assets, elapsed, true, |_| ()).is_some()
+        self.sound_tick_inner(assets, elapsed, true, |_| ())
+            .is_some()
     }
 
     /// Observe a single graphical callback. Its projection clocks FIELD
@@ -418,7 +441,8 @@ impl MissionSimulation {
     ///
     /// Returns whether the sound tick projected test or action succeeded.
     pub fn sound_tick_projected(
-        &mut self, assets: &GameAssets,
+        &mut self,
+        assets: &GameAssets,
         project: impl FnOnce(&mut World, u32, u32),
     ) -> bool {
         if self.observe_gameplay_tick(assets, |_| ()).is_none() {
@@ -437,7 +461,9 @@ impl MissionSimulation {
     ///
     /// Returns the gameplay tick if it is available.
     pub fn observe_gameplay_tick<T>(
-        &mut self, assets: &GameAssets, observe_input: impl FnOnce(&mut Self) -> T,
+        &mut self,
+        assets: &GameAssets,
+        observe_input: impl FnOnce(&mut Self) -> T,
     ) -> Option<T> {
         self.sound_tick_inner(assets, 1, false, observe_input)
     }
@@ -467,7 +493,8 @@ impl MissionSimulation {
         field_effects: bool,
         observe_input: impl FnOnce(&mut Self) -> T,
     ) -> Option<T> {
-        if self.restart_requested || self.result != MissionOutcome::Running
+        if self.restart_requested
+            || self.result != MissionOutcome::Running
             || self.frame.is_some()
             || self.suspended_panel.is_some()
             || elapsed == 0
@@ -478,7 +505,11 @@ impl MissionSimulation {
         if let Some(audio) = self.audio.as_mut() {
             // The gameplay loop selects music before waiting for VBlank.
             // In particular, it draws RNG before the callback's camera shake.
-            let rng = self.world.skirmish.as_mut().map_or(&mut self.random, |net| &mut net.cosmetic);
+            let rng = self
+                .world
+                .skirmish
+                .as_mut()
+                .map_or(&mut self.random, |net| &mut net.cosmetic);
             if !audio.mission_prefix(&assets.audio.maps, rng, elapsed) {
                 return None;
             }
@@ -490,7 +521,9 @@ impl MissionSimulation {
         self.credit_elapsed = elapsed;
         // Elapsed time precedes input dispatch, including a catalog opened by it.
         self.world.starport.elapse(elapsed);
-        self.market_elapsed_since_pass = self.market_elapsed_since_pass.saturating_add(u64::from(elapsed));
+        self.market_elapsed_since_pass = self
+            .market_elapsed_since_pass
+            .saturating_add(u64::from(elapsed));
         self.advance_display_clock(u32::from(elapsed));
         if !self.first_callback_pending() {
             self.observe_gameplay_display(u64::from(elapsed));
@@ -511,18 +544,24 @@ impl MissionSimulation {
             );
         }
         self.world.map.advance_marker_display(elapsed);
-        self.marker_observations_since_pass = self.marker_observations_since_pass.saturating_add(elapsed);
+        self.marker_observations_since_pass =
+            self.marker_observations_since_pass.saturating_add(elapsed);
     }
     /// Obtain the elapsed ticks for the mission simulation.
     ///
     /// Returns the elapsed ticks.
     pub fn elapsed_ticks(&self) -> u64 {
-        self.runtime_clock.map_or_else(|| self.last_tick.saturating_sub(self.start_tick), |clock| clock.now.saturating_sub(clock.mission_start))
+        self.runtime_clock.map_or_else(
+            || self.last_tick.saturating_sub(self.start_tick),
+            |clock| clock.now.saturating_sub(clock.mission_start),
+        )
     }
     /// Check whether the mission simulation has runtime clock.
     ///
     /// Returns true when the mission simulation has runtime clock.
-    pub(crate) fn has_runtime_clock(&self) -> bool { self.runtime_clock.is_some() }
+    pub(crate) fn has_runtime_clock(&self) -> bool {
+        self.runtime_clock.is_some()
+    }
 }
 
 #[cfg(test)]

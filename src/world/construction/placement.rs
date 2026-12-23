@@ -81,7 +81,11 @@ impl World {
     /// Returns the placement from tables.
     pub(in crate::world) fn placement_from_tables(
         &self,
-        tables: (&TypeCatalog, &BattlefieldAssets, &crate::world::rules::WorldRules),
+        tables: (
+            &TypeCatalog,
+            &BattlefieldAssets,
+            &crate::world::rules::WorldRules,
+        ),
         owner: House,
         kind: BuildingKind,
         origin: Cell,
@@ -116,7 +120,9 @@ impl World {
                 }
                 return result;
             }
-            let t = origin_tile.filter(|_| c == origin).unwrap_or_else(|| self.map.at(c));
+            let t = origin_tile
+                .filter(|_| c == origin)
+                .unwrap_or_else(|| self.map.at(c));
             let class = battlefield.terrain_class(t.ground, t.overlay).unwrap_or(-1);
             if owned && k == 1 {
                 let weight = i16::from(rules.placement_weights[i]);
@@ -138,11 +144,13 @@ impl World {
                 else {
                     return result;
                 };
-                if !loading && !(if slab {
-                    rule.slab_allowed
-                } else {
-                    rule.building_allowed
-                }) {
+                if !loading
+                    && !(if slab {
+                        rule.slab_allowed
+                    } else {
+                        rule.building_allowed
+                    })
+                {
                     return result;
                 }
                 if !slab {
@@ -181,8 +189,12 @@ impl World {
                 // also prevents falling through to the material owner.
                 let related = match self.building_marker_owner(c) {
                     Some(owner) => owner == selected,
-                    None => matches!(battlefield.terrain_class(t.ground, t.overlay), Some(10 | 11))
-                        && t.owner == Some(selected),
+                    None => {
+                        matches!(
+                            battlefield.terrain_class(t.ground, t.overlay),
+                            Some(10 | 11)
+                        ) && t.owner == Some(selected)
+                    }
                 };
                 if related
                     && (k != 1
@@ -272,7 +284,10 @@ impl World {
         }
         if let Some(rank) = self.first_free_admission() {
             self.initialize_unplaced_admission(
-                rank, owner, kind, assets.catalog.buildings[kind.id()].stats.max_health,
+                rank,
+                owner,
+                kind,
+                assets.catalog.buildings[kind.id()].stats.max_health,
             );
         }
         self.construct_with_defaults(assets, owner, kind, origin, None, None)
@@ -306,10 +321,15 @@ impl World {
         let placement = self.placement(assets, owner, kind, origin);
         // A prepared product already owns its admission, including the
         // last free slot. Do not demand an additional admission to place it.
-        let owns_admission = reserved.and_then(|s| s.identity)
+        let owns_admission = reserved
+            .and_then(|s| s.identity)
             .and_then(|id| self.allocated_building(id))
-            .is_some_and(|b| b.construction.deferred && !b.destroying && b.owner == owner
-                && b.kind.is_terrain() == kind.is_terrain());
+            .is_some_and(|b| {
+                b.construction.deferred
+                    && !b.destroying
+                    && b.owner == owner
+                    && b.kind.is_terrain() == kind.is_terrain()
+            });
         if !placement.valid || (!owns_admission && !self.building_capacity(kind)) {
             return Ok(PlacementResult::Rejected);
         }
@@ -328,15 +348,19 @@ impl World {
                     if !wall && !self.placement(assets, selected, slab, c).valid {
                         continue;
                     }
-                    if !self.map.paint_terrain_product(c, owner, selected, wall, battlefield, rules) {
+                    if !self
+                        .map
+                        .paint_terrain_product(c, owner, selected, wall, battlefield, rules)
+                    {
                         continue;
                     }
                     if owner == selected {
                         self.reveal_radius(assets, c, 1)?;
                     }
-                    let clear_overlay =
-                        (pass == 1 && owner == selected) || (pass == 0 && self.map.at(c).is_exposed(rules));
-                    self.map.finish_terrain_product(c, wall, clear_overlay, battlefield, rules);
+                    let clear_overlay = (pass == 1 && owner == selected)
+                        || (pass == 0 && self.map.at(c).is_exposed(rules));
+                    self.map
+                        .finish_terrain_product(c, wall, clear_overlay, battlefield, rules);
                     did = true;
                 }
             }
@@ -350,26 +374,39 @@ impl World {
         let mut state = BuildingState::new(owner, hp);
         state.foundation_damage = placement.missing_foundation != 0;
         let snapshot = reserved.unwrap_or_else(|| self.deferred_structure(assets, owner, kind));
-        let admission = snapshot.admission.or_else(|| self.first_free_admission())
+        let admission = snapshot
+            .admission
+            .or_else(|| self.first_free_admission())
             .ok_or(LiveError::InvalidPosition)?;
         let selected = self.manual_owner(owner);
         state.upgrade_level = defaults.map_or(snapshot.upgrade_level, |d| d.upgrade);
         state.upgrade_available = snapshot.upgrade_available;
         let requested_choice = if defaults.is_some_and(|d| d.choose_factory_default) {
             super::factory_default(
-                kind.id(), owner, owner, state.upgrade_level,
+                kind.id(),
+                owner,
+                owner,
+                state.upgrade_level,
                 self.houses[owner.id()].technology,
             )
         } else {
             snapshot.choice
         };
         state.choice = super::catalog::placed_constructor_choice(
-            &assets.world_rules, kind, owner, requested_choice,
+            &assets.world_rules,
+            kind,
+            owner,
+            requested_choice,
         );
         let health = placement.foundation_health(hp, footprint.len());
-        let id = snapshot.identity.unwrap_or(BuildingId(self.buildings.len()));
-        if snapshot.identity.is_some() && !self.allocated_building(id)
-            .is_some_and(|b| b.construction.deferred && b.owner == owner) {
+        let id = snapshot
+            .identity
+            .unwrap_or(BuildingId(self.buildings.len()));
+        if snapshot.identity.is_some()
+            && !self
+                .allocated_building(id)
+                .is_some_and(|b| b.construction.deferred && b.owner == owner)
+        {
             return Err(LiveError::InvalidPosition);
         }
         // Positioning clears the reservation link, but does not rewrite
@@ -413,7 +450,9 @@ impl World {
             self.building_relation_order.push(id);
         }
         self.record_placed_admission(admission, id);
-        self.scripts.buildings.insert(id, ScriptState { vm, delay: 0 });
+        self.scripts
+            .buildings
+            .insert(id, ScriptState { vm, delay: 0 });
         for &c in &b.footprint {
             self.release_registered_field(assets, c)?;
             // E6CC removes each cell's effects immediately after its field
@@ -427,7 +466,8 @@ impl World {
             .start_building_animation(&b, shape, &assets.battlefield, &assets.world_rules)
             .map_err(|_| LiveError::InvalidPosition)?;
         self.reveal_building_sight(assets, owner, kind, origin, None)?;
-        self.map.paint_building_footprint(&b, &self.field_allocations);
+        self.map
+            .paint_building_footprint(&b, &self.field_allocations);
         self.register_building_visibility(id);
         self.houses[owner.id()].technology |= 1 << kind.id();
         if kind.id() == 2 {
@@ -475,7 +515,8 @@ impl World {
             c,
             Some(&assets.geometry.exit_offsets),
             Some(&origin_tile),
-        ).valid
+        )
+        .valid
     }
 
     /// `UNIT[9]` uses a different source contract from player deployment:
@@ -526,7 +567,10 @@ impl World {
         assets: &GameAssets,
         id: super::super::UnitId,
     ) -> Result<Option<BuildingId>, LiveError> {
-        let site = self.unit(id).ok_or(LiveError::MissingUnit)?.cell()
+        let site = self
+            .unit(id)
+            .ok_or(LiveError::MissingUnit)?
+            .cell()
             .ok_or(LiveError::InvalidPosition)?;
         self.deploy_mcv_at(assets, id, site)
     }
@@ -599,14 +643,16 @@ impl World {
         if cell.x >= 64 || cell.y >= 64 {
             return Err(LiveError::InvalidPosition);
         }
-        let rank = self.field_allocations.issued_global_rank(id)
+        let rank = self
+            .field_allocations
+            .issued_global_rank(id)
             .filter(|&rank| self.field_allocations.retained_field_at_index(rank) == Some(id))
             .ok_or(LiveError::MissingUnit)?;
         let building = self.structure_at_admission(rank);
-        self.map.restore_registration_target(cell, rank, id, building);
+        self.map
+            .restore_registration_target(cell, rank, id, building);
         Ok(())
     }
-
 }
 #[cfg(test)]
 mod tests;

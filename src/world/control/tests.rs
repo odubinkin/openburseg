@@ -165,7 +165,10 @@ fn captured_yard_progress_uses_its_reserved_product_and_hud_observes_completion_
     };
     let power = world.map.at(POWER).building.unwrap();
     world.buildings[power.0].construction.faction = House::Ordos;
-    assert_eq!(world.captured_product_kind(world.building(power).unwrap()), None);
+    assert_eq!(
+        world.captured_product_kind(world.building(power).unwrap()),
+        None
+    );
     assert_eq!(
         world.captured_product_kind(world.building(yard).unwrap()),
         Some(9)
@@ -178,7 +181,15 @@ fn captured_yard_progress_uses_its_reserved_product_and_hud_observes_completion_
     order.remaining = 0;
     world.buildings[yard.0].construction.credit_blocked = true;
     world.observe_selected_production_status(&control);
-    assert!(!world.building(yard).unwrap().construction.production.unwrap().completion_observed);
+    assert!(
+        !world
+            .building(yard)
+            .unwrap()
+            .construction
+            .production
+            .unwrap()
+            .completion_observed
+    );
     world.buildings[yard.0].construction.credit_blocked = false;
     assert!(world.selected_active_production(&control).is_some());
     world.observe_selected_production_status(&control);
@@ -417,12 +428,10 @@ fn starport_repair_cards_apply_only_when_available_and_leave_the_market_consiste
     world.houses[OWNER.id()].credits = 2500;
     let price = i32::from(world.starport.row(9).unwrap().price);
     let mut missing_program = crate::test_fixtures::assets();
-    assert!(
-        missing_program
-            .programs
-            .remove(&crate::emc::Module::Unit)
-            .is_some()
-    );
+    assert!(missing_program
+        .programs
+        .remove(&crate::emc::Module::Unit)
+        .is_some());
     let mut failed_random = GameRandom::new([81, 173, 91]);
     let saved = failed_random;
     assert_eq!(
@@ -814,19 +823,17 @@ fn placing_a_finished_refinery_dispatches_a_harvester_with_the_new_facility_as_h
     let mut blocked_random = random;
     let carryall = FieldKind::from_id(0).unwrap();
     while no_aircraft.field_capacity_available(carryall) {
-        assert!(
-            no_aircraft
-                .create_transport_actor(
-                    &assets,
-                    OWNER,
-                    carryall,
-                    UnitLocation::Reserve,
-                    Heading::from_byte(0),
-                    &mut blocked_random,
-                )
-                .unwrap()
-                .is_some()
-        );
+        assert!(no_aircraft
+            .create_transport_actor(
+                &assets,
+                OWNER,
+                carryall,
+                UnitLocation::Reserve,
+                Heading::from_byte(0),
+                &mut blocked_random,
+            )
+            .unwrap()
+            .is_some());
     }
     let count = no_aircraft.units().len();
     assert_eq!(
@@ -859,7 +866,10 @@ fn placing_a_finished_refinery_dispatches_a_harvester_with_the_new_facility_as_h
     let id = world.map.at(site).building.unwrap();
     assert_eq!(world.building(id).unwrap().kind, refinery);
     assert!(control.ready_placement(&world).is_none());
-    let cargo = world.units().iter().skip(before)
+    let cargo = world
+        .units()
+        .iter()
+        .skip(before)
         .find(|unit| unit.kind.id() == 16)
         .unwrap();
     assert_eq!(cargo.home, Some(Target::Building(id)));
@@ -875,125 +885,4 @@ fn placing_a_finished_refinery_dispatches_a_harvester_with_the_new_facility_as_h
     );
 }
 
-#[test]
-fn captured_vehicle_factory_reads_the_child_in_its_cargo_slot() {
-    use crate::mission::{HealthRatio, MissionDefinition, Setup, StructureMode, StructureSpawn};
-
-    let assets = crate::test_fixtures::assets();
-    let mut mission = MissionDefinition::from_assets(&assets, OWNER, 5).unwrap();
-    let site = Cell { x: 33, y: 34 };
-    mission.setup.push(Setup::Structure(StructureSpawn {
-        owner: OWNER,
-        kind: BuildingKind::from_id(4).unwrap(),
-        cell: site,
-        mode: StructureMode::FindOrCreate {
-            scenario_id: 49,
-            declared_health: HealthRatio::from_raw(256),
-        },
-    }));
-    let mut world = World::initialize(
-        mission,
-        &assets.catalog,
-        &assets.battlefield,
-        &assets.world_rules,
-        &assets.programs,
-    )
-    .unwrap();
-    let id = world.map.at(site).building.unwrap();
-    let product = Product::Field(FieldKind::from_id(9).unwrap());
-    let mut rng = GameRandom::new([53, 83, 207]);
-    assert_eq!(
-        world.request_production(&assets, id, product, &mut rng),
-        Ok(true)
-    );
-    let child = world.building(id).unwrap().access.occupant.unwrap();
-    let factory = &mut world.buildings[id.0];
-    factory.construction.faction = House::Ordos;
-    factory.construction.choice = 11;
-    let control = Control {
-        selection: Some(Selection::Building(id)),
-        ..Control::default()
-    };
-    world.observe_selected_production_status(&control);
-    assert_eq!(world.building(id).unwrap().construction.choice, 9);
-
-    world.release_unit(&assets, child).unwrap();
-    assert_eq!(
-        world.captured_product_kind(world.building(id).unwrap()),
-        None
-    );
-}
-
-#[test]
-fn vehicle_click_distinguishes_an_available_repair_bay_a_busy_bay_and_an_enemy_structure() {
-    use crate::{
-        mission::{HealthRatio, MissionDefinition, Order, Setup, StructureMode, StructureSpawn},
-        presentation::live::Camera,
-    };
-
-    let assets = crate::test_fixtures::assets();
-    let mut mission = MissionDefinition::from_assets(&assets, OWNER, 5).unwrap();
-    let bay_cell = Cell { x: 39, y: 33 };
-    mission.setup.push(Setup::Structure(StructureSpawn {
-        owner: OWNER,
-        kind: BuildingKind::from_id(13).unwrap(),
-        cell: bay_cell,
-        mode: StructureMode::FindOrCreate {
-            scenario_id: 63,
-            declared_health: HealthRatio::from_raw(256),
-        },
-    }));
-    let world = World::initialize(
-        mission,
-        &assets.catalog,
-        &assets.battlefield,
-        &assets.world_rules,
-        &assets.programs,
-    )
-    .unwrap();
-    let tank = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
-    let blocker = world.map.at(Cell { x: 24, y: 26 }).unit.unwrap();
-    let bay = world.map.at(bay_cell).building.unwrap();
-    let enemy_cell = Cell { x: 45, y: 43 };
-    let enemy = world.map.at(enemy_cell).building.unwrap();
-    let viewport = Camera::new(&world).viewport();
-
-    for (occupied, cell, order, building) in [
-        (false, bay_cell, Order::Retreat, bay),
-        (true, bay_cell, Order::AreaGuard, bay),
-        (false, enemy_cell, Order::Move, enemy),
-    ] {
-        let mut world = world.clone();
-        if occupied {
-            world.buildings[bay.0].access.occupant = Some(blocker);
-        }
-        let mut rng = GameRandom::new([83, 97, 209]);
-        let mut control = Control {
-            selection: Some(Selection::Unit(tank)),
-            retained_building: Some(bay),
-            ..Control::default()
-        };
-        assert_eq!(
-            control.apply_with_panel_entry(
-                &assets,
-                &mut world,
-                &mut rng,
-                Input::A(cell),
-                viewport,
-                true,
-            ),
-            Ok(InputResult::Changed)
-        );
-        let actor = world.unit(tank).unwrap();
-        assert_eq!(actor.order, order);
-        assert_eq!(actor.movement_target, Some(Target::Building(building)));
-        if order == Order::Retreat {
-            assert_eq!(world.building(bay).unwrap().access.reserved_for, Some(tank));
-            assert_eq!(actor.attack_target, None);
-        } else {
-            assert_eq!(actor.attack_target, Some(Target::Building(building)));
-            assert_eq!(world.building(bay).unwrap().access.reserved_for, None);
-        }
-        assert_eq!(control.selection, Some(Selection::Building(bay)));
-    }
-}
+mod facility_selection;

@@ -253,7 +253,10 @@ fn retaliation_tolerates_a_released_victim_and_a_suspended_previous_target() {
     let attacker = ground_actor(&mut world, &assets, 3);
     let old = world.map.at(Cell { x: 24, y: 26 }).unit.unwrap();
     world.unit_mut(old).unwrap().location = UnitLocation::Reserve;
-    assert_eq!(world.unit(old).unwrap().marker_position().script_cell(), None);
+    assert_eq!(
+        world.unit(old).unwrap().marker_position().script_cell(),
+        None
+    );
     let victim = world
         .create_positioned_ground(
             &assets,
@@ -732,7 +735,8 @@ fn dying_harvester_spills_its_load_and_worm_damage_selects_nearby_open_ground() 
     );
     assert_eq!(dunes.unit(worm).unwrap().health, health - 8);
     let Some(Target::Cell(target)) = dunes.unit(worm).unwrap().attack_target else {
-        panic!("worm must react to damage while above its half-health threshold"); // coverage-exclude: This diagnostic runs only when the test fails.
+        panic!("worm must react to damage while above its half-health threshold");
+        // coverage-exclude: This diagnostic runs only when the test fails.
     };
     assert_eq!(dunes.map.spice_class(&assets, target), 0);
     assert_eq!(
@@ -821,7 +825,12 @@ fn survivor_spawn_obeys_ground_quota_and_inherits_the_parents_control_timer() {
     let before = rejected.houses[OWNER.id()].unit_count;
     let mut rejected_random = random;
     assert_eq!(
-        rejected.spawn_survivor(&blocked, parent, Order::Retreat as u16, &mut rejected_random),
+        rejected.spawn_survivor(
+            &blocked,
+            parent,
+            Order::Retreat as u16,
+            &mut rejected_random
+        ),
         Ok(false)
     );
     assert_eq!(rejected.houses[OWNER.id()].unit_count, before);

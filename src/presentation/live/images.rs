@@ -14,13 +14,19 @@ use crate::{
     },
     world::World,
 };
-use std::{collections::{BTreeMap, VecDeque}, sync::Arc};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::Arc,
+};
 
 /// Image bytes per observation used by images.
 const IMAGE_BYTES_PER_OBSERVATION: usize = 4_488;
 /// HUD images used by images.
 pub(super) const HUD_IMAGES: [UiRole; 4] = [
-    UiRole::Primary, UiRole::PrimaryBar, UiRole::Secondary, UiRole::SecondaryBar,
+    UiRole::Primary,
+    UiRole::PrimaryBar,
+    UiRole::Secondary,
+    UiRole::SecondaryBar,
 ];
 
 /// The possible image bank values used by images.
@@ -65,7 +71,8 @@ enum ImageWrite {
         /// The zero-based index into the relevant sequence.
         index: usize,
         /// The glyph stored for this credit.
-        glyph: u8 },
+        glyph: u8,
+    },
 }
 
 /// The image publication used by the images module.
@@ -95,7 +102,10 @@ impl ImagePublication {
     ///
     /// Returns the constructed image publication.
     pub(super) fn seed(
-        assets: &GameAssets, world: &World, credits: u32, history: Option<HudBarHistory>,
+        assets: &GameAssets,
+        world: &World,
+        credits: u32,
+        history: Option<HudBarHistory>,
     ) -> Self {
         let mut publication = Self::default();
         let sprites = &assets.battlefield.sprites;
@@ -109,7 +119,8 @@ impl ImagePublication {
         }
         let variant = world.map.frigate_variant().unwrap_or(3);
         let frigate = publication.static_graphic(
-            StaticGraphic::Frigate(variant), &sprites.frigate_variants[usize::from(variant)],
+            StaticGraphic::Frigate(variant),
+            &sprites.frigate_variants[usize::from(variant)],
         );
         publication.banks.insert(ImageBank::Frigate, frigate);
         for (index, bank) in PERIODIC_BANKS.into_iter().enumerate() {
@@ -117,7 +128,8 @@ impl ImagePublication {
             if let Some(phase) = world.map.periodic_tile_phases()[group] {
                 let index = phase * 4 + index;
                 let graphic = publication.static_graphic(
-                    StaticGraphic::Periodic(index), &assets.battlefield.atlas.periodic[index],
+                    StaticGraphic::Periodic(index),
+                    &assets.battlefield.atlas.periodic[index],
                 );
                 publication.banks.insert(bank, graphic);
             }
@@ -125,12 +137,20 @@ impl ImagePublication {
         if let Some(history) = history {
             for role in HUD_IMAGES {
                 if let Some(graphic) = retained_hud_graphic(assets, role, history) {
-                    publication.banks.insert(ImageBank::Hud(role), Arc::new(graphic));
+                    publication
+                        .banks
+                        .insert(ImageBank::Hud(role), Arc::new(graphic));
                 }
             }
         }
-        publication.banks.insert(ImageBank::Hud(UiRole::Credits), Arc::new(credit_graphic(assets, credits)));
-        publication.banks.insert(ImageBank::Hud(UiRole::Radar), Arc::new(radar_graphic(assets, world)));
+        publication.banks.insert(
+            ImageBank::Hud(UiRole::Credits),
+            Arc::new(credit_graphic(assets, credits)),
+        );
+        publication.banks.insert(
+            ImageBank::Hud(UiRole::Radar),
+            Arc::new(radar_graphic(assets, world)),
+        );
         publication
     }
 
@@ -164,7 +184,8 @@ impl ImagePublication {
             // observation, including a remainder from an older request.
             self.bar_sources[index] = Some(Arc::clone(&graphic));
         }
-        self.hud_tail.push_back((after, ImageWrite::Replace(bank, graphic)));
+        self.hud_tail
+            .push_back((after, ImageWrite::Replace(bank, graphic)));
     }
 
     /// Stage the frame.
@@ -174,29 +195,42 @@ impl ImagePublication {
     /// - `credit_suffix` The credit suffix used by this operation.
     /// - `credits` The current credit amount.
     pub(super) fn stage_frame(
-        &mut self, assets: &GameAssets, updates: Vec<SpriteImageUpdate>,
-        mut credit_suffix: impl FnMut(u32) -> Vec<(usize, u8)>, credits: u32,
+        &mut self,
+        assets: &GameAssets,
+        updates: Vec<SpriteImageUpdate>,
+        mut credit_suffix: impl FnMut(u32) -> Vec<(usize, u8)>,
+        credits: u32,
     ) {
         let sprites = &assets.battlefield.sprites;
         let periodic = &assets.battlefield.atlas.periodic;
         for (index, update) in updates.into_iter().enumerate() {
-            while self.hud_tail.front().is_some_and(|(after, _)| *after <= index) {
+            while self
+                .hud_tail
+                .front()
+                .is_some_and(|(after, _)| *after <= index)
+            {
                 self.waiting.push_back(self.hud_tail.pop_front().unwrap().1);
             }
             match update {
                 SpriteImageUpdate::Shared { bank, slot } => self.stage_static(
-                    ImageBank::Shared(bank), StaticGraphic::Sprite(slot),
+                    ImageBank::Shared(bank),
+                    StaticGraphic::Sprite(slot),
                     sprites.slots[usize::from(slot)].graphic.as_ref().unwrap(),
                 ),
                 SpriteImageUpdate::Frigate(variant) => self.stage_static(
-                    ImageBank::Frigate, StaticGraphic::Frigate(variant),
+                    ImageBank::Frigate,
+                    StaticGraphic::Frigate(variant),
                     &sprites.frigate_variants[usize::from(variant)],
                 ),
                 SpriteImageUpdate::Periodic { group, phase } => {
                     let indices = if group == 0 { 0..1 } else { 1..4 };
                     for i in indices {
                         let index = phase * 4 + i;
-                        self.stage_static(PERIODIC_BANKS[i], StaticGraphic::Periodic(index), &periodic[index]);
+                        self.stage_static(
+                            PERIODIC_BANKS[i],
+                            StaticGraphic::Periodic(index),
+                            &periodic[index],
+                        );
                     }
                 }
                 SpriteImageUpdate::Credits(value) => self.stage_credits(credit_suffix(value)),
@@ -205,13 +239,18 @@ impl ImagePublication {
                     super::audit::WORK.with_borrow_mut(|work| work.radar_updates += 32);
                     let bank = ImageBank::Hud(UiRole::Radar);
                     let first = self.banks[&bank].first;
-                    let mut graphic = TileChunk { first, bytes: vec![0; 512] };
+                    let mut graphic = TileChunk {
+                        first,
+                        bytes: vec![0; 512],
+                    };
                     for y in 0..32 {
                         let row = assets.radar.image_row(image, y);
-                        let packed = std::array::from_fn::<_, 16, _>(|x| (row[x * 2] << 4) | row[x * 2 + 1]);
+                        let packed =
+                            std::array::from_fn::<_, 16, _>(|x| (row[x * 2] << 4) | row[x * 2 + 1]);
                         Self::write_radar_row(&mut graphic.bytes, y, &packed);
                     }
-                    self.waiting.push_back(ImageWrite::Replace(bank, Arc::new(graphic)));
+                    self.waiting
+                        .push_back(ImageWrite::Replace(bank, Arc::new(graphic)));
                 }
                 SpriteImageUpdate::RadarRow { y, packed } => {
                     #[cfg(feature = "test-support")]
@@ -226,13 +265,15 @@ impl ImagePublication {
                     let bytes = &mut Arc::make_mut(bank).bytes;
                     for y in 0..64 {
                         let row = assets.radar.initial_row(house, y);
-                        let packed = std::array::from_fn::<_, 32, _>(|x| (row[x * 2] << 4) | row[x * 2 + 1]);
+                        let packed =
+                            std::array::from_fn::<_, 32, _>(|x| (row[x * 2] << 4) | row[x * 2 + 1]);
                         Self::write_radar_row(bytes, y, &packed);
                     }
                 }
             }
         }
-        self.waiting.extend(self.hud_tail.drain(..).map(|(_, write)| write));
+        self.waiting
+            .extend(self.hud_tail.drain(..).map(|(_, write)| write));
         self.stage_credits(credit_suffix(credits));
     }
 
@@ -253,14 +294,22 @@ impl ImagePublication {
     ///
     /// Returns the shared source buffer.
     fn static_graphic(&mut self, key: StaticGraphic, graphic: &TileChunk) -> Arc<TileChunk> {
-        Arc::clone(self.static_graphics.entry(key).or_insert_with(|| Arc::new(graphic.clone())))
+        Arc::clone(
+            self.static_graphics
+                .entry(key)
+                .or_insert_with(|| Arc::new(graphic.clone())),
+        )
     }
 
     /// Stage the credits.
     ///
     /// - `glyphs` The glyphs used by this operation.
     fn stage_credits(&mut self, glyphs: Vec<(usize, u8)>) {
-        self.waiting.extend(glyphs.into_iter().map(|(index, glyph)| ImageWrite::Credit { index, glyph }));
+        self.waiting.extend(
+            glyphs
+                .into_iter()
+                .map(|(index, glyph)| ImageWrite::Credit { index, glyph }),
+        );
     }
 
     // Map rows write directly; the animation writes only its first
@@ -300,14 +349,25 @@ impl ImagePublication {
     ///
     /// Returns whether the accept test or action succeeded.
     pub(super) fn accept(
-        &mut self, assets: &GameAssets, cursor: &mut CursorPublication, display_blanked: bool,
+        &mut self,
+        assets: &GameAssets,
+        cursor: &mut CursorPublication,
+        display_blanked: bool,
     ) -> bool {
         let had_pending = !self.waiting.is_empty();
-        let mut remaining = if display_blanked { usize::MAX } else { IMAGE_BYTES_PER_OBSERVATION };
+        let mut remaining = if display_blanked {
+            usize::MAX
+        } else {
+            IMAGE_BYTES_PER_OBSERVATION
+        };
         while remaining != 0 {
-            let Some(write) = self.waiting.front() else { break };
+            let Some(write) = self.waiting.front() else {
+                break;
+            };
             let live_bar = match write {
-                ImageWrite::Replace(bank, _) => Self::bar_index(*bank).and_then(|i| self.bar_sources[i].as_ref()),
+                ImageWrite::Replace(bank, _) => {
+                    Self::bar_index(*bank).and_then(|i| self.bar_sources[i].as_ref())
+                }
                 ImageWrite::Credit { .. } => None,
             };
             let length = match write {
@@ -317,17 +377,22 @@ impl ImagePublication {
             let end = self.written + remaining.min(length - self.written);
             let range = self.written..end;
             match write {
-                ImageWrite::Replace(bank, graphic) if range.len() == length
-                    && *bank != ImageBank::Hud(UiRole::Radar) =>
+                ImageWrite::Replace(bank, graphic)
+                    if range.len() == length && *bank != ImageBank::Hud(UiRole::Radar) =>
                 {
-                    self.banks.insert(*bank, Arc::clone(live_bar.unwrap_or(graphic)));
+                    self.banks
+                        .insert(*bank, Arc::clone(live_bar.unwrap_or(graphic)));
                 }
                 ImageWrite::Replace(bank, graphic) => {
                     let graphic = live_bar.unwrap_or(graphic);
                     let destination = self.banks.entry(*bank).or_insert_with(|| {
                         let mut initial = graphic.as_ref().clone();
-                        for (index, chunk) in initial.bytes.chunks_exact_mut(TILE_BYTES).enumerate() {
-                            let tile = assets.battlefield.atlas.tile(initial.first + index as u16, None);
+                        for (index, chunk) in initial.bytes.chunks_exact_mut(TILE_BYTES).enumerate()
+                        {
+                            let tile = assets
+                                .battlefield
+                                .atlas
+                                .tile(initial.first + index as u16, None);
                             chunk.copy_from_slice(tile.unwrap_or(&[0; TILE_BYTES]));
                         }
                         Arc::new(initial)
@@ -340,7 +405,10 @@ impl ImagePublication {
                     cursor.write_credit_bytes(assets, index - 6, *glyph, range.clone());
                 }
                 ImageWrite::Credit { index, glyph } => {
-                    let bank = self.banks.get_mut(&ImageBank::Hud(UiRole::Credits)).unwrap();
+                    let bank = self
+                        .banks
+                        .get_mut(&ImageBank::Hud(UiRole::Credits))
+                        .unwrap();
                     let at = index * TILE_BYTES;
                     Arc::make_mut(bank).bytes[at + range.start..at + range.end]
                         .copy_from_slice(&credit_tile(assets, *glyph)[range.clone()]);
@@ -436,7 +504,12 @@ mod tests {
         let old = Arc::clone(images.bank(ImageBank::Frigate).unwrap());
         let variant = world.map.frigate_variant().unwrap_or(3);
         for next in [(variant + 1) % 4, variant] {
-            images.stage_frame(&assets, vec![SpriteImageUpdate::Frigate(next)], |_| Vec::new(), 0);
+            images.stage_frame(
+                &assets,
+                vec![SpriteImageUpdate::Frigate(next)],
+                |_| Vec::new(),
+                0,
+            );
             assert!(images.accept(&assets, &mut cursor, true));
         }
         assert!(Arc::ptr_eq(&old, images.bank(ImageBank::Frigate).unwrap()));

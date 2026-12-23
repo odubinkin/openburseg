@@ -216,7 +216,9 @@ fn suspending_an_actor_without_a_script_creates_an_inactive_context() {
     let site = Cell { x: 23, y: 26 };
     let actor = world.map.at(site).unit.unwrap();
     world.scripts.units.remove(&actor).unwrap();
-    world.suspend_payload(&assets, actor, UnitLocation::Reserve).unwrap();
+    world
+        .suspend_payload(&assets, actor, UnitLocation::Reserve)
+        .unwrap();
     assert_eq!(world.unit(actor).unwrap().location, UnitLocation::Reserve);
     assert!(world.map.at(site).unit.is_none());
     let state = &world.scripts.units[&actor];

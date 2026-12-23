@@ -48,7 +48,10 @@ impl SpawnRegion {
         if index == 0 || index >= 4096 {
             return None;
         }
-        let cell = Cell { x: (index % 64) as u8, y: (index / 64) as u8 };
+        let cell = Cell {
+            x: (index % 64) as u8,
+            y: (index / 64) as u8,
+        };
         ((!self.require_active || map.active(cell)) && !map.at(cell).has_registered_object())
             .then_some(cell)
     }
@@ -60,7 +63,11 @@ impl SpawnRegion {
     fn probe(&self, map: &WorldMap, rng: &mut GameRandom) -> Result<Cell, (u8, u8)> {
         let draw = |rng: &mut GameRandom, range: &RangeInclusive<u8>| {
             let (first, last) = (*range.start(), *range.end());
-            if first == last { first } else { rng.range(first, last) }
+            if first == last {
+                first
+            } else {
+                rng.range(first, last)
+            }
         };
         let mut last = (*self.x.start(), *self.y.start());
         for _ in 0..SPAWN_ATTEMPTS {
@@ -80,12 +87,17 @@ impl SpawnRegion {
     ///
     /// Returns the first accepted cell in the wrapped row-major scan.
     fn scan(
-        &self, map: &WorldMap, after: Option<(u8, u8)>, mut accept: impl FnMut(Cell) -> bool,
+        &self,
+        map: &WorldMap,
+        after: Option<(u8, u8)>,
+        mut accept: impl FnMut(Cell) -> bool,
     ) -> Option<Cell> {
         let (left, top) = (*self.x.start(), *self.y.start());
         let width = usize::from(*self.x.end() - left) + 1;
         let count = width * (usize::from(*self.y.end() - top) + 1);
-        let start = after.map_or(0, |(x, y)| usize::from(y - top) * width + usize::from(x - left) + 1);
+        let start = after.map_or(0, |(x, y)| {
+            usize::from(y - top) * width + usize::from(x - left) + 1
+        });
         (0..count).find_map(|step| {
             let i = (start + step) % count;
             let cell = self.candidate(map, left + (i % width) as u8, top + (i / width) as u8)?;
@@ -160,7 +172,8 @@ impl World {
         };
         let cell = match region.probe(&self.map, &mut rng) {
             Ok(cell) => cell,
-            Err(last) => region.scan(&self.map, Some(last), |_| true)
+            Err(last) => region
+                .scan(&self.map, Some(last), |_| true)
                 .ok_or(LiveError::Pending(PendingEffect::Transport))?,
         };
         *random = rng;
@@ -187,7 +200,12 @@ impl World {
             }
             _ => return None,
         };
-        Some(SpawnRegion { x, y, base, require_active: mode >= 4 })
+        Some(SpawnRegion {
+            x,
+            y,
+            base,
+            require_active: mode >= 4,
+        })
     }
 
     /// Select an off-screen group origin using the mode-four transport domain.
@@ -198,13 +216,19 @@ impl World {
     ///
     /// Returns an off-screen origin or a pending effect with the stream unchanged.
     pub(in crate::world) fn fremen_spawn_origin(
-        &self, viewport: Viewport, random: &mut GameRandom,
+        &self,
+        viewport: Viewport,
+        random: &mut GameRandom,
     ) -> Result<Position, LiveError> {
         let region = self.transport_region(4).ok_or(LiveError::InvalidPosition)?;
         let mut rng = *random;
         for _ in 0..SPAWN_ATTEMPTS {
-            let Ok(x) = region.probe(&self.map, &mut rng) else { break };
-            let Ok(y) = region.probe(&self.map, &mut rng) else { break };
+            let Ok(x) = region.probe(&self.map, &mut rng) else {
+                break;
+            };
+            let Ok(y) = region.probe(&self.map, &mut rng) else {
+                break;
+            };
             let cell = Cell { x: x.x, y: y.y };
             if self.skirmish.is_some() || !viewport.contains(cell) {
                 *random = rng;
@@ -215,14 +239,18 @@ impl World {
         // their combination is inside too. A single off-screen source
         // already supplies an eligible fallback using both of its axes.
         let mut eligible = false;
-        let cell = region.scan(&self.map, None, |cell| {
-            eligible = true;
-            self.skirmish.is_some() || !viewport.contains(cell)
-        }).ok_or_else(|| LiveError::Pending(if eligible {
-            PendingEffect::Palace
-        } else {
-            PendingEffect::Transport
-        }))?;
+        let cell = region
+            .scan(&self.map, None, |cell| {
+                eligible = true;
+                self.skirmish.is_some() || !viewport.contains(cell)
+            })
+            .ok_or_else(|| {
+                LiveError::Pending(if eligible {
+                    PendingEffect::Palace
+                } else {
+                    PendingEffect::Transport
+                })
+            })?;
         *random = rng;
         Ok(Position::center(cell))
     }
@@ -254,7 +282,8 @@ impl World {
         }
         let id = self.allocate_field_actor(assets, owner, kind, location, heading, rng)?;
         if let Some(id) = id {
-            self.map.admit_field_sprites(&assets.battlefield, &self.units, &self.units[id.0], true);
+            self.map
+                .admit_field_sprites(&assets.battlefield, &self.units, &self.units[id.0], true);
         }
         Ok(id)
     }
@@ -312,8 +341,14 @@ impl World {
     ) -> Result<Option<UnitId>, LiveError> {
         let position = Position::center(cell);
         let Some(id) = self.allocate_field_actor(
-            assets, owner, kind, UnitLocation::Deployed(position), heading, rng,
-        )? else {
+            assets,
+            owner,
+            kind,
+            UnitLocation::Deployed(position),
+            heading,
+            rng,
+        )?
+        else {
             return Ok(None);
         };
         if !self.cargo_placement(assets, id, cell)? {
@@ -322,9 +357,14 @@ impl World {
         }
         self.register_field_at(assets, id, position)?;
         let rule = &assets.world_rules.fields[kind.id()];
-        let command = if self.manual_owner(owner) { rule.player_order } else { rule.ai_order };
+        let command = if self.manual_owner(owner) {
+            rule.player_order
+        } else {
+            rule.ai_order
+        };
         self.request_combat_order(assets, id, command)?;
-        self.map.admit_field_sprites(&assets.battlefield, &self.units, &self.units[id.0], true);
+        self.map
+            .admit_field_sprites(&assets.battlefield, &self.units, &self.units[id.0], true);
         Ok(Some(id))
     }
 
@@ -370,7 +410,9 @@ impl World {
         if !self.reserve_field(kind, id) {
             return Ok(None);
         }
-        let birth_trait = assets.world_rules.vehicle_birth_trait(meta.movement_class, owner, rng);
+        let birth_trait = assets
+            .world_rules
+            .vehicle_birth_trait(meta.movement_class, owner, rng);
         let mut motion = MotionState::new(heading);
         motion.previous_distance = None;
         if air {
@@ -400,8 +442,15 @@ impl World {
             animation_frame: 0,
             animation_delay: 0,
             sprite: crate::battlefield::sprites::FieldSprite::initial(
-                &assets.battlefield, kind, owner, heading),
-            sprite_priority_class: assets.battlefield.sprites.constructor_class(&assets.battlefield, kind),
+                &assets.battlefield,
+                kind,
+                owner,
+                heading,
+            ),
+            sprite_priority_class: assets
+                .battlefield
+                .sprites
+                .constructor_class(&assets.battlefield, kind),
             sprite_rough_marker: assets.world_rules.field_sprite_markers[kind.id()],
             air_frame_alternate: false,
         });
@@ -512,7 +561,8 @@ impl World {
         }
         // Source chooses/creates the carrier before allocating its payload.
         let carrier = match self.idle_carrier(owner, 0, |u| {
-            u.cell().is_some_and(|c| self.skirmish.is_some() || !viewport.contains(c))
+            u.cell()
+                .is_some_and(|c| self.skirmish.is_some() || !viewport.contains(c))
         }) {
             Some(id) => id,
             None => {
@@ -660,7 +710,11 @@ impl World {
             // receives the encoded carrier (possibly no target).
             trial.unit_mut(id)?.movement_target = Some(Target::Building(building));
             trial.set_object_link(assets, Target::Unit(id), Some(Target::Building(building)));
-            trial.set_object_link(assets, Target::Building(building), encoded.map(Target::Unit));
+            trial.set_object_link(
+                assets,
+                Target::Building(building),
+                encoded.map(Target::Unit),
+            );
             // Dispatch has consumed the ready notification, but the paid
             // child stays linked until the carrier actually picks it up.
             if let Some(order) = trial.buildings[building.0].construction.production.as_mut() {
@@ -810,7 +864,8 @@ impl World {
         // The source first checks the head payload of each deployed
         // carrier by FIELD admission, even if it is vacant or the
         // payload belongs to another house. Then it scans all fields.
-        if self.matching_fields(FieldPresence::Deployed, Some(owner), Some(carryall))
+        if self
+            .matching_fields(FieldPresence::Deployed, Some(owner), Some(carryall))
             .any(|carrier| {
                 carrier
                     .transport

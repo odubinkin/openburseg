@@ -103,7 +103,12 @@ impl Host {
         let briefing = match snapshot.simulation.next_victory_stage() {
             Some(stage) => {
                 let house = snapshot.simulation.world().mission.house;
-                match BriefingFlow::begin_campaign(&self.assets, &mut snapshot.simulation, house, stage) {
+                match BriefingFlow::begin_campaign(
+                    &self.assets,
+                    &mut snapshot.simulation,
+                    house,
+                    stage,
+                ) {
                     Ok(flow) => Some(flow),
                     Err(error) => {
                         eprintln!("OpenBurseg: could not restore the next mission: {error}");

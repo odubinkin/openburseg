@@ -128,24 +128,8 @@ fn record(assets: &GameAssets, observation: Observed<'_>) -> Record {
     } = observation;
     let world = simulation.world();
     let mut digests = [Digest::default(); RECORD_FIELDS.len()];
-    let [
-        status,
-        order,
-        clock,
-        random,
-        actors,
-        admissions,
-        scripts,
-        terrain,
-        contact,
-        effects,
-        controls,
-        sound,
-        view,
-        publication,
-        palette,
-        pixels,
-    ] = &mut digests;
+    let [status, order, clock, random, actors, admissions, scripts, terrain, contact, effects, controls, sound, view, publication, palette, pixels] =
+        &mut digests;
     *order = visits;
     let report = match progress {
         Progress::Completed(report) => {

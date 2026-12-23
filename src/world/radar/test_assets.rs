@@ -109,7 +109,7 @@ fn radar_loader_decodes_authored_images_and_validates_animation_tables() {
             error
                 .to_string()
                 .ends_with(&format!("radar resource: {message}")),
-                "{error}" // coverage-exclude: This diagnostic runs only when the test fails.
+            "{error}" // coverage-exclude: This diagnostic runs only when the test fails.
         );
     }
 }

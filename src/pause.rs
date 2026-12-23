@@ -1,9 +1,10 @@
 //! Device-independent in-mission settings controller.
 //! Observed display ticks advance modal cursors and palettes, not the world.
+mod graphics;
+mod opening;
+mod options;
 mod password;
 mod pointer;
-mod options;
-mod graphics;
 pub use graphics::{Graphics, DISPLAY_EFFECTS, EFFECTS, PIXEL_FILTERS};
 pub use password::PasswordEditor;
 mod house;
@@ -16,7 +17,9 @@ use crate::{
     campaign::SpecialPassword,
     mission::House,
     presentation::{
-        palette::{FadeDirection, ModalWindow, Palette, PaletteFade, RasterFade, MISSION_FADE_DELAY},
+        palette::{
+            FadeDirection, ModalWindow, Palette, PaletteFade, RasterFade, MISSION_FADE_DELAY,
+        },
         Raster,
     },
     screens::PaletteSource,
@@ -149,11 +152,13 @@ enum PasswordOpening {
         /// The remaining stored for this battlefield.
         remaining: u16,
         /// The hidden loads stored for this battlefield.
-        hidden_loads: usize },
+        hidden_loads: usize,
+    },
     /// The cursor upload alternative for password opening.
     CursorUpload {
         /// The hidden loads stored for this cursor upload.
-        hidden_loads: usize },
+        hidden_loads: usize,
+    },
     /// The hidden alternative for password opening.
     Hidden(usize),
 }
@@ -185,13 +190,13 @@ pub enum Outcome {
         /// The house selected for this operation.
         house: House,
         /// The campaign mission number.
-        stage: u8 },
+        stage: u8,
+    },
     /// The choose house alternative for outcome.
     ChooseHouse,
     /// The enter finale alternative for outcome.
     EnterFinale,
 }
-
 
 /// Shared source color-channel step.
 pub use crate::presentation::palette::color_step;
@@ -419,66 +424,6 @@ pub struct PauseOpening {
     reveal: SettingsReveal,
 }
 
-impl PauseOpening {
-    /// Construct the pause opening with the supplied initial state.
-    ///
-    /// - `assets` The loaded game assets and tables used for this operation.
-    /// - `held` The controller buttons currently held.
-    /// - `startup` Whether startup applies to this operation.
-    ///
-    /// Returns the constructed pause opening.
-    pub fn new(assets: &GameAssets, held: u8, startup: bool) -> Self {
-        let mut menu = PauseMenu::options(assets, Controller::new(held), startup);
-        // The title's menu reveal leaves its one-observation delay active.
-        let delay = if startup { 1 } else { MISSION_FADE_DELAY };
-        let fade = PaletteFade::new([0; 64], menu.colors, delay);
-        menu.colors = [0; 64];
-        Self {
-            menu,
-            reveal: SettingsReveal {
-                fade,
-                black_observations: 1,
-                gameplay_observations: 0,
-                clear_pending: false,
-            },
-        }
-    }
-
-    /// Obtain the menu for the pause opening.
-    ///
-    /// Returns the menu.
-    pub fn menu(&self) -> &PauseMenu {
-        &self.menu
-    }
-
-    /// Check the observe condition for the pause opening.
-    ///
-    /// - `simulation` The simulation to update.
-    ///
-    /// Returns whether the observe test or action succeeded.
-    pub fn observe(&mut self, simulation: &mut MissionSimulation) -> bool {
-        self.reveal.observe(&mut self.menu.colors, simulation)
-    }
-
-    /// Obtain the finish for the pause opening.
-    ///
-    /// - `assets` The loaded game assets and tables used for this operation.
-    /// - `simulation` The simulation to update.
-    ///
-    /// Returns the finish if it is available.
-    pub fn finish(
-        self,
-        assets: &GameAssets,
-        simulation: &mut MissionSimulation,
-    ) -> Option<PauseMenu> {
-        if !self.reveal.fade.finished() {
-            return None;
-        }
-        let started = simulation.begin_pause(assets);
-        (started || self.menu.startup).then_some(self.menu)
-    }
-}
-
 impl PauseMenu {
     /// Open the pause menu.
     ///
@@ -515,23 +460,29 @@ impl PauseMenu {
     ///
     /// Returns whether the password opening gameplay test or action succeeded.
     pub fn password_opening_gameplay(&self) -> bool {
-        matches!(self.password_opening, Some(PasswordOpening::Battlefield { .. }))
+        matches!(
+            self.password_opening,
+            Some(PasswordOpening::Battlefield { .. })
+        )
     }
 
     /// Check the password cursor upload pending condition for the pause menu.
     ///
     /// Returns whether the password cursor upload pending test or action succeeded.
     pub(crate) fn password_cursor_upload_pending(&self) -> bool {
-        matches!(self.password_opening, Some(PasswordOpening::CursorUpload { .. }))
+        matches!(
+            self.password_opening,
+            Some(PasswordOpening::CursorUpload { .. })
+        )
     }
 
     /// Check the settings clear pending condition for the pause menu.
     ///
     /// Returns whether the settings clear pending test or action succeeded.
     pub(crate) fn settings_clear_pending(&self) -> bool {
-        self.settings_reentry.as_ref().is_some_and(|reveal| {
-            reveal.gameplay_observations == 0 && reveal.clear_pending
-        })
+        self.settings_reentry
+            .as_ref()
+            .is_some_and(|reveal| reveal.gameplay_observations == 0 && reveal.clear_pending)
     }
 
     /// The equal-black waits on both sides of the keyboard can run the
@@ -540,7 +491,10 @@ impl PauseMenu {
     /// Returns whether the password gameplay wait test or action succeeded.
     pub fn password_gameplay_wait(&self) -> bool {
         self.password_opening_gameplay()
-            || self.settings_reentry.as_ref().is_some_and(|reveal| reveal.gameplay_observations != 0)
+            || self
+                .settings_reentry
+                .as_ref()
+                .is_some_and(|reveal| reveal.gameplay_observations != 0)
     }
 
     /// Record the battlefield poll.
@@ -568,8 +522,8 @@ impl PauseMenu {
             modern_mouse: true,
             left_hand: false,
             attack_own_base: true,
-            graphics_menu:false,
-            graphics:Graphics::default(),
+            graphics_menu: false,
+            graphics: Graphics::default(),
             fullscreen: None,
             load_page: None,
             saves: Vec::new(),
@@ -602,8 +556,11 @@ impl PauseMenu {
     ///
     /// Returns whether the moving test or action succeeded.
     pub fn moving(&self) -> bool {
-        if self.exit_fade.is_some() || self.revealing_mission() || self.confirmation_wait.is_some()
-            || self.password_opening.is_some() || self.settings_reentry.is_some()
+        if self.exit_fade.is_some()
+            || self.revealing_mission()
+            || self.confirmation_wait.is_some()
+            || self.password_opening.is_some()
+            || self.settings_reentry.is_some()
         {
             return true;
         }
@@ -617,7 +574,11 @@ impl PauseMenu {
     ///
     /// Returns the fade delay.
     fn fade_delay(&self) -> u16 {
-        if self.startup { 1 } else { MISSION_FADE_DELAY }
+        if self.startup {
+            1
+        } else {
+            MISSION_FADE_DELAY
+        }
     }
     /// Check the closing condition for the pause menu.
     ///
@@ -768,10 +729,14 @@ impl PauseMenu {
     /// - `characters` Platform text events for this frame.
     /// - `erase` Whether Backspace was pressed.
     pub fn type_password(
-        &mut self, assets: &GameAssets, simulation: &mut MissionSimulation,
-        characters: impl IntoIterator<Item = char>, erase: bool,
+        &mut self,
+        assets: &GameAssets,
+        simulation: &mut MissionSimulation,
+        characters: impl IntoIterator<Item = char>,
+        erase: bool,
     ) {
-        if self.screen == Screen::Password && !self.moving()
+        if self.screen == Screen::Password
+            && !self.moving()
             && self.password.type_text(characters, erase)
         {
             simulation.pause_cue(assets, Cue::Direct(40));
@@ -802,7 +767,10 @@ impl PauseMenu {
     /// - `pointer` The new pointer position in logical screen coordinates.
     /// Returns the menu outcome or an error from the pause callback.
     pub fn step_with_pointer(
-        &mut self, assets: &GameAssets, simulation: &mut MissionSimulation, held: u8,
+        &mut self,
+        assets: &GameAssets,
+        simulation: &mut MissionSimulation,
+        held: u8,
         pointer: Option<(i32, i32)>,
     ) -> Result<Outcome> {
         if let Some(reveal) = &mut self.settings_reentry {
@@ -844,13 +812,18 @@ impl PauseMenu {
                 let gameplay_observations = if self.startup { 0 } else { delay };
                 // Startup has no battlefield image queue, so its equal-black
                 // and clear waits are part of the fixed hidden sequence.
-                let black_observations = if self.startup { usize::from(delay) + 2 } else { 1 };
+                let black_observations = if self.startup {
+                    usize::from(delay) + 2
+                } else {
+                    1
+                };
                 self.settings_reentry = Some(SettingsReveal {
                     fade: PaletteFade::new([0; 64], self.colors, delay),
                     // Equal black still calls the restored mission callback.
                     gameplay_observations,
                     clear_pending: !self.startup,
-                    black_observations: black_observations + ModalWindow::Settings.loading_observations(assets),
+                    black_observations: black_observations
+                        + ModalWindow::Settings.loading_observations(assets),
                 });
                 self.colors = [0; 64];
                 return Ok(Outcome::Active);
@@ -874,15 +847,23 @@ impl PauseMenu {
                         *opening = if self.startup {
                             PasswordOpening::Hidden(usize::from(password_delay) + 1 + hidden_loads)
                         } else {
-                            PasswordOpening::Battlefield { remaining: password_delay, hidden_loads }
+                            PasswordOpening::Battlefield {
+                                remaining: password_delay,
+                                hidden_loads,
+                            }
                         };
                     }
                 }
-                PasswordOpening::Battlefield { remaining, hidden_loads } => {
+                PasswordOpening::Battlefield {
+                    remaining,
+                    hidden_loads,
+                } => {
                     simulation.modal_gameplay_display_tick();
                     *remaining -= 1;
                     if *remaining == 0 {
-                        *opening = PasswordOpening::CursorUpload { hidden_loads: *hidden_loads };
+                        *opening = PasswordOpening::CursorUpload {
+                            hidden_loads: *hidden_loads,
+                        };
                     }
                 }
                 PasswordOpening::CursorUpload { hidden_loads } => {
@@ -919,10 +900,15 @@ impl PauseMenu {
             Key::Idle
         } else {
             let password = self.screen == Screen::Password;
-            let edges = self.controller.sample_buttons(held, if password { 0xf0 } else { 0xff });
+            let edges = self
+                .controller
+                .sample_buttons(held, if password { 0xf0 } else { 0xff });
             let key = Key::from_buttons(edges);
-            if password && key == Key::Accept && edges & PASSWORD_ENTER != 0
-                && self.password.typed && !self.password.back_selected
+            if password
+                && key == Key::Accept
+                && edges & PASSWORD_ENTER != 0
+                && self.password.typed
+                && !self.password.back_selected
             {
                 self.password.point_at(2, 8);
             }
@@ -986,7 +972,6 @@ impl PauseMenu {
         Ok(outcome)
     }
 }
-
 
 #[cfg(test)]
 mod tests;

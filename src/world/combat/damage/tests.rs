@@ -84,9 +84,7 @@ fn resource_only_bloom_preserves_its_occupant_and_burst_removes_it() {
 
 #[test]
 fn exterior_wall_impacts_update_retained_state_without_overwriting_the_map() {
-    use crate::world::{
-        camera::GridPanState, control::Selection,
-    };
+    use crate::world::{camera::GridPanState, control::Selection};
 
     let assets = crate::test_fixtures::assets();
     let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
@@ -95,10 +93,21 @@ fn exterior_wall_impacts_update_retained_state_without_overwriting_the_map() {
     let repaint = (2 << 9) | assets.world_rules.wall_base;
     let resident = world.units()[0].id;
     world.battlefield_cursor_y = Some(material);
-    world.battlefield_grid_pan = Some(GridPanState { previous_direction: wall as u8, slow_remaining: 13 });
-    world.selection_marker = Some((Selection::Unit(resident), Position { x: i32::from(material), y: 17 }));
+    world.battlefield_grid_pan = Some(GridPanState {
+        previous_direction: wall as u8,
+        slow_remaining: 13,
+    });
+    world.selection_marker = Some((
+        Selection::Unit(resident),
+        Position {
+            x: i32::from(material),
+            y: 17,
+        },
+    ));
     world.starport.price_timer = material;
-    world.camera_effects.observe_origin((i32::from(material), 17));
+    world
+        .camera_effects
+        .observe_origin((i32::from(material), 17));
     world.camera_effects.request_shake(material);
     world.house_chooser_ticks = material;
     world.combat_statistics.unit_kills = material;
@@ -108,24 +117,44 @@ fn exterior_wall_impacts_update_retained_state_without_overwriting_the_map() {
     let strength = assets.catalog.buildings[14].stats.max_health;
     // provenance: Authored exterior cell locations exercise impact and overlay cases.
     for (x, y) in [
-        (2, 65), (3, 65), (25, 65), (30, 65), (43, 65),
-        (48, 65), (59, 65), (63, 66),
+        (2, 65),
+        (3, 65),
+        (25, 65),
+        (30, 65),
+        (43, 65),
+        (48, 65),
+        (59, 65),
+        (63, 66),
     ] {
         let wrapped = Cell::new(x, y % 64).unwrap();
         let tile = world.map.at(wrapped);
         let previous = (tile.ground, tile.overlay);
-        let position = Position { x: i32::from(x) * 256 + 128, y: i32::from(y) * 256 + 128 };
+        let position = Position {
+            x: i32::from(x) * 256 + 128,
+            y: i32::from(y) * 256 + 128,
+        };
         assert_eq!(position.impact_cell(), None);
-        world.impact(&assets, 1, position, strength, None, &mut random).unwrap();
+        world
+            .impact(&assets, 1, position, strength, None, &mut random)
+            .unwrap();
         let tile = world.map.at(wrapped);
         assert_eq!((tile.ground, tile.overlay), previous);
     }
     assert_eq!(world.battlefield_cursor_y, Some(repaint));
     assert_eq!(
         world.battlefield_grid_pan,
-        Some(GridPanState { previous_direction: assets.world_rules.wall_base as u8, slow_remaining: 0 })
+        Some(GridPanState {
+            previous_direction: assets.world_rules.wall_base as u8,
+            slow_remaining: 0
+        })
     );
-    assert_eq!(world.selection_marker.unwrap().1, Position { x: i32::from(repaint), y: 17 });
+    assert_eq!(
+        world.selection_marker.unwrap().1,
+        Position {
+            x: i32::from(repaint),
+            y: 17
+        }
+    );
     assert_eq!(world.starport.price_timer, repaint);
     assert_eq!(world.camera_effects.edge_impact_material(), Some(repaint));
     assert_eq!(world.camera_effects.remaining(), Some(repaint));
@@ -145,15 +174,28 @@ fn exterior_field_tally_impact_preserves_unrelated_owners_and_masks_flags() {
     }
     let other = kinds.map(|kind| world.owned_field_count(House::Atreides, kind));
     let mut random = GameRandom::new([19, 141, 58]);
-    let pos = Position { x: 24 * 256 + 128, y: 64 * 256 + 128 };
-    world.impact(
-        &assets, 1, pos, assets.catalog.buildings[14].stats.max_health, None, &mut random,
-    ).unwrap();
+    let pos = Position {
+        x: 24 * 256 + 128,
+        y: 64 * 256 + 128,
+    };
+    world
+        .impact(
+            &assets,
+            1,
+            pos,
+            assets.catalog.buildings[14].stats.max_health,
+            None,
+            &mut random,
+        )
+        .unwrap();
     assert_eq!(
         kinds.map(|kind| world.owned_field_count(owner, kind)),
         [0, usize::from(assets.world_rules.wall_base), 64, 0]
     );
-    assert_eq!(kinds.map(|kind| world.owned_field_count(House::Atreides, kind)), other);
+    assert_eq!(
+        kinds.map(|kind| world.owned_field_count(House::Atreides, kind)),
+        other
+    );
 }
 
 #[test]
@@ -198,7 +240,8 @@ fn native_combat_wall_clear_retains_cached_route_and_suspended_target() {
         .find(|&seed| u16::from(seed.clone().next_byte()) > minimum)
         .unwrap();
     let mut weak = w.clone();
-    weak.impact(&assets, 1, Position::center(wall), 1, None, &mut weak_rng).unwrap();
+    weak.impact(&assets, 1, Position::center(wall), 1, None, &mut weak_rng)
+        .unwrap();
     assert_eq!(weak.map.at(wall).ground, w.map.at(wall).ground);
     let reserve = w
         .create_transport_actor(
@@ -396,7 +439,9 @@ fn reset_constructor_damage_honors_protection_and_tallies_the_retired_aircraft()
     world
         .map
         .restore_registration_target(cell, rank, UnitId(0), None);
-    world.damage_unissued_building(&assets, rank, 46, 15).unwrap();
+    world
+        .damage_unissued_building(&assets, rank, 46, 15)
+        .unwrap();
 
     world.damage_protected = true;
     world.damage_registered_building(&assets, cell, 31).unwrap();
@@ -515,16 +560,22 @@ fn release_of_retained_field_registrations_does_not_require_a_live_unit() {
     world.map.at_mut(cell).unit = Some(actor);
     let tally = world.field_allocations.type_tally_adjustments[owner.id()][kind.id()];
     world.release_registered_field(&assets, cell).unwrap();
-    assert_eq!(world.field_allocations.type_tally_adjustments[owner.id()][kind.id()], tally.wrapping_sub(1));
+    assert_eq!(
+        world.field_allocations.type_tally_adjustments[owner.id()][kind.id()],
+        tally.wrapping_sub(1)
+    );
 
     assert!(world.unissued_field_target().is_none());
     let rank = world.first_free_admission().unwrap();
     let marker = world.map.at_mut(cell);
     marker.building = Some(BuildingId(0));
-    world.map.restore_registration_target(cell, rank, actor, None);
+    world
+        .map
+        .restore_registration_target(cell, rank, actor, None);
     world.map.at_mut(cell).unit = None;
     let carryall = FieldKind::from_id(0).unwrap();
-    let tally = world.field_allocations.type_tally_adjustments[House::Harkonnen.id()][carryall.id()];
+    let tally =
+        world.field_allocations.type_tally_adjustments[House::Harkonnen.id()][carryall.id()];
     world.release_registered_field(&assets, cell).unwrap();
     assert_eq!(
         world.field_allocations.type_tally_adjustments[House::Harkonnen.id()][carryall.id()],
@@ -540,8 +591,12 @@ fn an_aircraft_released_during_its_fuse_keeps_its_retained_target_without_scorin
     let mut random = GameRandom::new([149, 65, 231]);
     let aircraft = world
         .create_transport_actor(
-            &assets, house, FieldKind::from_id(0).unwrap(), UnitLocation::Reserve,
-            Heading::from_byte(41), &mut random,
+            &assets,
+            house,
+            FieldKind::from_id(0).unwrap(),
+            UnitLocation::Reserve,
+            Heading::from_byte(41),
+            &mut random,
         )
         .unwrap()
         .unwrap();
@@ -550,7 +605,9 @@ fn an_aircraft_released_during_its_fuse_keeps_its_retained_target_without_scorin
     unit.attack_target = target;
     unit.combat.reload = 9;
     let score = world.combat_statistics;
-    world.finish_unit_death(&assets, aircraft, &mut random).unwrap();
+    world
+        .finish_unit_death(&assets, aircraft, &mut random)
+        .unwrap();
     assert!(world.unit(aircraft).is_none());
     assert_eq!(world.issued_unit(aircraft).unwrap().attack_target, target);
     assert_eq!(world.combat_statistics, score);
@@ -562,8 +619,16 @@ fn building_loss_for_a_non_campaign_owner_uses_the_silent_voice_selector() {
     let house = House::Fremen;
     let mission = crate::test_fixtures::mission(house, 5, vec![Setup::Map(1)]);
     let mut world = World::initialize(
-        mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
-    ).unwrap();
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
     world.announce_building_death(house);
-    assert_eq!(world.sound_cues.last(), Some(&crate::audio::dispatch::Cue::Voice(-1)));
+    assert_eq!(
+        world.sound_cues.last(),
+        Some(&crate::audio::dispatch::Cue::Voice(-1))
+    );
 }

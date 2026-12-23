@@ -38,7 +38,10 @@ impl MenuPointer {
     /// - `position` Current pointer inside the window, if present.
     pub(super) fn sample(position: Option<Vec2>) {
         ARROW.with_borrow_mut(|arrow| {
-            let moved = arrow.position.replace(position).is_some_and(|old| old != position);
+            let moved = arrow
+                .position
+                .replace(position)
+                .is_some_and(|old| old != position);
             if super::gamepad::any_pressed() {
                 arrow.visible_until = 0.;
             } else if moved && position.is_some() {
@@ -57,7 +60,10 @@ impl MenuPointer {
     /// - `view` The frame projection, which may retain an out-of-bounds battlefield position.
     pub(crate) fn observe(&mut self, view: FrameView) {
         let point = view.mouse.filter(|_| view.mouse_inside);
-        let moved = self.position.replace(view.window_mouse).is_some_and(|old| old != view.window_mouse);
+        let moved = self
+            .position
+            .replace(view.window_mouse)
+            .is_some_and(|old| old != view.window_mouse);
         if is_mouse_button_pressed(MouseButton::Left) {
             self.pending = point;
         } else if !Self::visible() {
@@ -110,11 +116,16 @@ impl Host {
     /// Returns `None` when the HUD should leave room for the window pointer.
     pub(super) fn extended_cursor(&self, view: FrameView, project: View) -> Option<Vec2> {
         #[cfg(not(test))]
-        let frame = self.renderer.presented.as_ref().map(|scene| scene.sprites());
+        let frame = self
+            .renderer
+            .presented
+            .as_ref()
+            .map(|scene| scene.sprites());
         #[cfg(test)]
         let frame = self.sprite_frames.published();
         let frame = frame?;
-        if self.mouse_rectangle(view).is_some() || self.mouse.pad_rectangle(frame).is_some()
+        if self.mouse_rectangle(view).is_some()
+            || self.mouse.pad_rectangle(frame).is_some()
             || (self.mouse.active && view.radar_target(project, frame).is_some())
         {
             return None;
@@ -212,7 +223,9 @@ impl FrameView {
     /// Present the pointer over the completed frame and wait for the next frame.
     /// - `game_cursor` Whether the picture already contains a battlefield cursor.
     pub(crate) async fn finish_frame(self, game_cursor: bool) {
-        let arrow = self.window_mouse.filter(|_| !game_cursor && MenuPointer::visible());
+        let arrow = self
+            .window_mouse
+            .filter(|_| !game_cursor && MenuPointer::visible());
         self.finish_with_arrow(arrow).await;
     }
 

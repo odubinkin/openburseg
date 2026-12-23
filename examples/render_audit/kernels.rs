@@ -118,7 +118,10 @@ pub(super) fn compare_grids() {
                     })
                 };
                 if !reference(u, v, direct) {
-                    error!("direct kernel mode {}, region {:?}, ({}, {})", mode, region, x, y);
+                    error!(
+                        "direct kernel mode {}, region {:?}, ({}, {})",
+                        mode, region, x, y
+                    );
                     panic!("direct world kernel reference");
                 }
                 let (a, b) = (
@@ -127,10 +130,17 @@ pub(super) fn compare_grids() {
                 );
                 if !indices(a, grid.0).into_iter().any(|i| {
                     indices(b, grid.1).into_iter().any(|j| {
-                        reference(phase(i, grid.0, ideal.0), phase(j, grid.1, ideal.1), bounded)
+                        reference(
+                            phase(i, grid.0, ideal.0),
+                            phase(j, grid.1, ideal.1),
+                            bounded,
+                        )
                     })
                 }) {
-                    error!("capped kernel mode {}, region {:?}, ({}, {})", mode, region, x, y);
+                    error!(
+                        "capped kernel mode {}, region {:?}, ({}, {})",
+                        mode, region, x, y
+                    );
                     panic!("capped world kernel reference");
                 }
                 different += usize::from(direct != bounded);

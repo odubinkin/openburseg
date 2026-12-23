@@ -152,7 +152,10 @@ impl World {
         } else {
             assets.world_rules.fields[k].ai_order
         };
-        let program = assets.programs.get(&Module::Unit).ok_or(LiveError::InvalidPosition)?;
+        let program = assets
+            .programs
+            .get(&Module::Unit)
+            .ok_or(LiveError::InvalidPosition)?;
         let (order, script) = ScriptState::dynamic_field(program, k, Some(command), shot.owner)
             .map_err(|_| LiveError::InvalidPosition)?;
         let mut motion = MotionState::new(direction);
@@ -193,12 +196,20 @@ impl World {
             animation_frame: 0,
             animation_delay: 0,
             sprite: crate::battlefield::sprites::FieldSprite::initial(
-                &assets.battlefield, shot.kind, shot.owner, direction),
-            sprite_priority_class: assets.battlefield.sprites.constructor_class(&assets.battlefield, shot.kind),
+                &assets.battlefield,
+                shot.kind,
+                shot.owner,
+                direction,
+            ),
+            sprite_priority_class: assets
+                .battlefield
+                .sprites
+                .constructor_class(&assets.battlefield, shot.kind),
             sprite_rough_marker: assets.world_rules.field_sprite_markers[shot.kind.id()],
             air_frame_alternate: false,
         });
-        self.map.admit_field_sprites(&assets.battlefield, &self.units, &self.units[id.0], false);
+        self.map
+            .admit_field_sprites(&assets.battlefield, &self.units, &self.units[id.0], false);
         self.note_field_allocation(assets, shot.owner, shot.kind);
         self.scripts.units.insert(id, script);
         if k <= 22 {
@@ -332,7 +343,9 @@ impl World {
                 owner: p.owner,
                 strength,
                 target,
-                source: trial.script_target_exists(Target::Unit(id)).then_some(Target::Unit(id)),
+                source: trial
+                    .script_target_exists(Target::Unit(id))
+                    .then_some(Target::Unit(id)),
                 heavy_bullet: weapon == 23 && matches!(p.kind.id(), 9..=11),
             },
             &mut rng,

@@ -292,7 +292,10 @@ impl MissionReturnLoading {
     ///
     /// Returns a pending battlefield publication.
     pub(crate) fn new(settings: bool) -> Self {
-        Self { phase: ReturnPhase::Restore, settings }
+        Self {
+            phase: ReturnPhase::Restore,
+            settings,
+        }
     }
 
     /// Check whether this observation restores the battlefield banks.
@@ -368,7 +371,8 @@ impl ModalWindow {
         let screen = &assets.screens.screens[selector];
         // 021B90's cursor is queued ahead of the first full tile batch.
         let cursor = usize::from(self == Self::Settings);
-        cursor + assets.screens.tiles[&screen.tile_bank].chunks.len()
+        cursor
+            + assets.screens.tiles[&screen.tile_bank].chunks.len()
             + usize::from(screen.map.is_some())
             + usize::from(screen.shared_font)
             + usize::from(self == Self::Password)
@@ -560,7 +564,10 @@ impl RasterFade {
 /// Returns the blacken.
 pub(crate) fn blacken(mut raster: Raster, passes: u32) -> Raster {
     let steps = passes.min(7) as u16;
-    if raster.picture.is_some(){raster.fade=raster.fade.saturating_add(steps as u8).min(7);return raster;}
+    if raster.picture.is_some() {
+        raster.fade = raster.fade.saturating_add(steps as u8).min(7);
+        return raster;
+    }
     let mut table = [0; 256];
     for (byte, result) in table.iter_mut().enumerate() {
         let level = (byte as u16 * 7 + 127) / 255;

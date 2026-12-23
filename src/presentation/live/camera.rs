@@ -61,8 +61,7 @@ impl ScrollPolicy {
 }
 
 /// Top-left viewport origin in logical battlefield pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct Camera {
     /// The horizontal coordinate.
     pub x: i32,

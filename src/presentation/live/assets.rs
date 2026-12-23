@@ -142,7 +142,11 @@ pub(super) fn frame(root: &dyn AssetSource, path: &str) -> Result<SpriteFrame> {
 /// - `count` The number of records or iterations to process.
 ///
 /// Returns the resulting collection of `TypeVisual` records, or an error if the operation cannot complete.
-pub(super) fn visuals(root: &dyn AssetSource, family: &str, count: usize) -> Result<Vec<TypeVisual>> {
+pub(super) fn visuals(
+    root: &dyn AssetSource,
+    family: &str,
+    count: usize,
+) -> Result<Vec<TypeVisual>> {
     let path = format!("gameplay/{family}-attributes.tsv");
     let contents = text(root, &path)?;
     let mut rows = contents.lines();
@@ -180,7 +184,11 @@ pub(super) fn visuals(root: &dyn AssetSource, family: &str, count: usize) -> Res
 /// - `n` The number of items to process.
 ///
 /// Returns the computed value, or an error if the operation cannot complete.
-pub(super) fn slots(root: &dyn AssetSource, family: &str, n: usize) -> Result<Vec<(Point, SpriteFrame)>> {
+pub(super) fn slots(
+    root: &dyn AssetSource,
+    family: &str,
+    n: usize,
+) -> Result<Vec<(Point, SpriteFrame)>> {
     let dir = format!("ui/panels/{family}");
     let positions = exact(root, &format!("{dir}/positions.bin"), n * 4)?;
     positions
@@ -203,7 +211,8 @@ impl LiveAssets {
         for (i, piece) in self.radar_frame.pieces.iter_mut().enumerate() {
             piece.tile.0 = (piece.tile.0 & !0x07ff) | (first + 16 * i as u16);
         }
-        self.radar_animation_frame = super::descriptors::radar_animation_frame(&self.radar_frame).unwrap();
+        self.radar_animation_frame =
+            super::descriptors::radar_animation_frame(&self.radar_frame).unwrap();
     }
 
     /// Stock radar descriptors share four quadrants; the animation
@@ -213,7 +222,11 @@ impl LiveAssets {
     ///
     /// Returns the radar descriptor.
     pub fn radar_descriptor(&self, animated: bool) -> &SpriteFrame {
-        if animated { &self.radar_animation_frame } else { &self.radar_frame }
+        if animated {
+            &self.radar_animation_frame
+        } else {
+            &self.radar_frame
+        }
     }
     /// Load the live assets.
     ///
@@ -267,12 +280,22 @@ impl LiveAssets {
         if blink.iter().any(|&c| c > 15) {
             return Err(bad("product cursor blink color"));
         }
-        let starport_blink_colors: [u8;4] = exact(root, "ui/panels/starport/blink-colors.bin", 4)?.try_into().unwrap();
+        let starport_blink_colors: [u8; 4] = exact(root, "ui/panels/starport/blink-colors.bin", 4)?
+            .try_into()
+            .unwrap();
         let damage_colors = [
-            exact(root, "ui/panels/product/damage-colors.bin", 16)?.try_into().unwrap(),
-            exact(root, "ui/panels/starport/damage-colors.bin", 16)?.try_into().unwrap(),
+            exact(root, "ui/panels/product/damage-colors.bin", 16)?
+                .try_into()
+                .unwrap(),
+            exact(root, "ui/panels/starport/damage-colors.bin", 16)?
+                .try_into()
+                .unwrap(),
         ];
-        if starport_blink_colors.iter().chain(damage_colors.iter().flatten()).any(|&v| v > 15) {
+        if starport_blink_colors
+            .iter()
+            .chain(damage_colors.iter().flatten())
+            .any(|&v| v > 15)
+        {
             return Err(bad("modal color table"));
         }
         let radar_frame = f("cursor-box")?;
@@ -360,7 +383,10 @@ impl LiveAssets {
     /// - `marker` The marker used by this operation.
     ///
     /// Returns the indicator frame if it is available.
-    pub fn indicator_frame(&self, marker: crate::world::construction::status::Marker) -> Option<&SpriteFrame> {
+    pub fn indicator_frame(
+        &self,
+        marker: crate::world::construction::status::Marker,
+    ) -> Option<&SpriteFrame> {
         use crate::world::construction::status::Marker;
         match marker {
             Marker::PowerShortage => Some(&self.power_shortage),
@@ -381,7 +407,11 @@ impl LiveAssets {
     ///
     /// Returns the collection of modal positions.
     pub fn modal_positions(&self, starport: bool) -> Vec<Point> {
-        let slots = if starport { &self.starport_slots } else { &self.panel_slots };
+        let slots = if starport {
+            &self.starport_slots
+        } else {
+            &self.panel_slots
+        };
         slots.iter().map(|s| s.0).collect()
     }
     /// Obtain the product map patch for the live assets.
@@ -421,7 +451,11 @@ impl LiveAssets {
     ///
     /// Returns the collection of modal cursor graphic.
     pub fn modal_cursor_graphic(&self, starport: bool, blink: Option<usize>) -> Vec<u8> {
-        let colors = if starport { &self.starport_blink_colors } else { &self.product_blink_colors };
+        let colors = if starport {
+            &self.starport_blink_colors
+        } else {
+            &self.product_blink_colors
+        };
         match blink.and_then(|i| colors.get(i)) {
             Some(c) => self
                 .panel_cursor_tiles
@@ -484,8 +518,8 @@ pub(crate) mod tests {
 
     #[test]
     fn authored_directory_and_browser_layouts_allow_surplus_legacy_radar_files() {
-        use std::{collections::BTreeMap, fs};
         use crate::assets::bundle;
+        use std::{collections::BTreeMap, fs};
 
         let ui = LiveAssets::synthetic();
         let mut files = BTreeMap::new();
@@ -523,20 +557,34 @@ pub(crate) mod tests {
                 use std::fmt::Write;
                 writeln!(&mut attributes, "{id}\t{}", id + 13).unwrap();
             }
-            add(&format!("gameplay/{family}-attributes.tsv"), attributes.into_bytes());
+            add(
+                &format!("gameplay/{family}-attributes.tsv"),
+                attributes.into_bytes(),
+            );
         }
         for (family, count) in [("product", 18), ("starport", 12), ("labels", 3)] {
-            add(&format!("ui/panels/{family}/positions.bin"), vec![0; count * 4]);
+            add(
+                &format!("ui/panels/{family}/positions.bin"),
+                vec![0; count * 4],
+            );
             for i in 0..count {
-                add(&format!("ui/panels/{family}/slot-{i:02}.frame"), ui.panel_cursor.encode());
+                add(
+                    &format!("ui/panels/{family}/slot-{i:02}.frame"),
+                    ui.panel_cursor.encode(),
+                );
             }
         }
         for i in 0..10 {
-            add(&format!("ui/panels/starport/animation-{i:02}.frame"), ui.panel_cursor.encode());
+            add(
+                &format!("ui/panels/starport/animation-{i:02}.frame"),
+                ui.panel_cursor.encode(),
+            );
         }
         for i in 0..4 {
-            add(&format!("ui/panels/product/power-indicator-{i:02}.frame"),
-                test_fixtures::sprite_frame(748 + i).encode());
+            add(
+                &format!("ui/panels/product/power-indicator-{i:02}.frame"),
+                test_fixtures::sprite_frame(748 + i).encode(),
+            );
         }
         for (path, frame) in [
             ("ui/panels/damage.frame", &ui.damage_frame),
@@ -576,8 +624,10 @@ pub(crate) mod tests {
             }
             bytes
         };
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(format!("target/radar-loader-fixture-{}", std::process::id()));
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "target/radar-loader-fixture-{}",
+            std::process::id()
+        ));
         fs::create_dir(&root).unwrap();
         let write = |name: &str, bytes: &[u8]| {
             let path = root.join(name);
@@ -604,7 +654,10 @@ pub(crate) mod tests {
         fs::remove_file(root.join(needed)).unwrap();
         files.remove(needed).unwrap();
         let missing = |source: &dyn AssetSource| {
-            assert!(LiveAssets::load(source).unwrap_err().to_string().contains(needed));
+            assert!(LiveAssets::load(source)
+                .unwrap_err()
+                .to_string()
+                .contains(needed));
         };
         missing(&directory);
         missing(&bundle::index(&browser(&files)).unwrap());

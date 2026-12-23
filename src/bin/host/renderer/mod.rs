@@ -17,18 +17,16 @@ pub(super) mod screen;
 mod video;
 pub(super) mod zoom;
 
-use zoom::{complete_observation, projection, WheelInput, ZoomDelta};
 #[cfg(not(test))]
 use zoom::inward_zoom_center;
+use zoom::{complete_observation, projection, WheelInput, ZoomDelta};
 
 #[cfg(not(test))]
 use openburseg::assets::GameAssets;
 
 use openburseg::{
     assets::Result,
-    presentation::{
-        live::{scene::Scene, BattlefieldPaint},
-    },
+    presentation::live::{scene::Scene, BattlefieldPaint},
 };
 
 /// Disable failing device paths for this session until the user explicitly retries.
@@ -161,11 +159,7 @@ impl Renderer {
     /// - `region` Playable world bounds.
     /// - `delta` Zoom input, zero during transitions.
     #[cfg(not(test))]
-    pub(super) fn refit(
-        &mut self,
-        region: openburseg::mission::Region,
-        delta: ZoomDelta,
-    ) {
+    pub(super) fn refit(&mut self, region: openburseg::mission::Region, delta: ZoomDelta) {
         use macroquad::prelude::*;
         if screen_width() <= 0. || screen_height() <= 0. {
             return;
@@ -216,9 +210,18 @@ impl Renderer {
         let mut center = None;
         if let Some(view) = self.view {
             if trigger == 0. && delta > 0. && self.display.zoom > zoom {
-                center = self.preferences.zip(frame.window_mouse).and_then(|(requested, p)| {
-                    inward_zoom_center(view, requested, camera, region, (p.x.into(), p.y.into()))
-                });
+                center = self
+                    .preferences
+                    .zip(frame.window_mouse)
+                    .and_then(|(requested, p)| {
+                        inward_zoom_center(
+                            view,
+                            requested,
+                            camera,
+                            region,
+                            (p.x.into(), p.y.into()),
+                        )
+                    });
             }
             frame.mouse = frame.window_mouse.and_then(|p| {
                 view.world((p.x.into(), p.y.into()))?;
@@ -255,7 +258,11 @@ impl Renderer {
         }
         let gpu = self.gpu.as_mut().unwrap();
         gpu.configure_display(view, filter::SETTINGS.get())?;
-        let changed = if steps == 0 { gpu.render(assets, scene)? } else { gpu.render_faded(assets, scene, steps)? } != 0;
+        let changed = if steps == 0 {
+            gpu.render(assets, scene)?
+        } else {
+            gpu.render_faded(assets, scene, steps)?
+        } != 0;
         let source = &gpu.color.target.texture;
         Ok(if let Some(view) = view {
             self.filter.apply_world_for(source, changed, view)
@@ -277,10 +284,14 @@ impl Renderer {
         self.cursor = cursor;
         if let Some(gpu) = &mut self.gpu {
             use macroquad::prelude::{screen_dpi_scale, screen_height, screen_width, vec2};
-            gpu.compose(color, cursor, vec2(screen_width(), screen_height()), screen_dpi_scale());
+            gpu.compose(
+                color,
+                cursor,
+                vec2(screen_width(), screen_height()),
+                screen_dpi_scale(),
+            );
         }
     }
-
 }
 
 /// Which observation may replace the displayed battlefield.
@@ -314,8 +325,9 @@ impl super::Host {
         // even on render-only frames that reuse the same simulation snapshot.
         let playing = source == BattlefieldSource::Playing;
         let selecting = playing && self.mouse_rectangle(frame).is_some();
-        let radar_pointer = |scene: &Scene| self.mouse.active
-            && frame.classic_radar_target(scene.sprites()).is_some();
+        let radar_pointer = |scene: &Scene| {
+            self.mouse.active && frame.classic_radar_target(scene.sprites()).is_some()
+        };
         let classic_cursor = |scene: Scene| {
             let pad_box = playing && self.mouse.pad_rectangle(scene.sprites()).is_some();
             let radar = playing && !scene.sprites().placement_mode && radar_pointer(&scene);
@@ -336,13 +348,21 @@ impl super::Host {
         };
         #[cfg(not(test))]
         let (scene, steps) = if self.renderer.backend == Backend::Macroquad {
-            let previous = self.renderer.presented.as_ref().map(|last| (last, self.renderer.view));
+            let previous = self
+                .renderer
+                .presented
+                .as_ref()
+                .map(|last| (last, self.renderer.view));
             let latest = (source == BattlefieldSource::Published).then(|| scene.clone());
             let awaiting_anchor = source == BattlefieldSource::Playing
                 && !self.halted
                 && self.renderer.awaiting_zoom_anchor;
             let Some((shown, view)) = complete_observation(
-                scene, self.renderer.preferences, previous, self.renderer.wheel.direction, awaiting_anchor,
+                scene,
+                self.renderer.preferences,
+                previous,
+                self.renderer.wheel.direction,
+                awaiting_anchor,
             ) else {
                 macroquad::prelude::clear_background(macroquad::prelude::BLACK);
                 return Ok(false);
@@ -352,7 +372,11 @@ impl super::Host {
             } else {
                 steps
             };
-            let scene = if view.is_none() { classic_cursor(shown) } else { shown };
+            let scene = if view.is_none() {
+                classic_cursor(shown)
+            } else {
+                shown
+            };
             match self.renderer.native(&self.assets, &scene, view, steps) {
                 Ok(color) => {
                     if scene.coverage_view() == self.renderer.preferences {
@@ -364,7 +388,8 @@ impl super::Host {
                     let sprites = scene.sprites();
                     let cursor_visible = if let Some(project) = view {
                         let cursor = if source == BattlefieldSource::Playing
-                            || sprites.relative_cursor.is_some() || sprites.placement_mode
+                            || sprites.relative_cursor.is_some()
+                            || sprites.placement_mode
                         {
                             self.extended_cursor(frame, project)
                         } else {
@@ -381,7 +406,9 @@ impl super::Host {
                     if source == BattlefieldSource::Playing {
                         self.gameplay_texture = super::gameplay::GameplayTexture::Battlefield;
                     }
-                    return Ok(steps < 7 && cursor_visible && super::pointer::snapshot_cursor_visible(&self.assets, sprites));
+                    return Ok(steps < 7
+                        && cursor_visible
+                        && super::pointer::snapshot_cursor_visible(&self.assets, sprites));
                 }
                 Err(reason) => {
                     eprintln!("OpenBurseg: switching to Software Classic ({reason})");
@@ -394,7 +421,10 @@ impl super::Host {
             (scene, steps)
         };
         let scene = classic_cursor(scene);
-        let raster = self.renderer.software.paint_faded(&self.assets, &scene, texture_current, steps)?;
+        let raster =
+            self.renderer
+                .software
+                .paint_faded(&self.assets, &scene, texture_current, steps)?;
         if let Some(raster) = raster {
             frame.present(&self.texture, &raster);
             if steps == 0 {
@@ -413,7 +443,8 @@ impl super::Host {
         if source == BattlefieldSource::Playing {
             self.gameplay_texture = super::gameplay::GameplayTexture::Battlefield;
         }
-        let cursor = steps < 7 && !radar_pointer(&scene)
+        let cursor = steps < 7
+            && !radar_pointer(&scene)
             && super::pointer::snapshot_cursor_visible(&self.assets, scene.sprites());
         self.renderer.presented = Some(scene);
         Ok(cursor)
@@ -441,8 +472,18 @@ fn adaptive_world_and_hud_scales() {
         ] {
             let classic = View::classic(window, dpi, false).unwrap();
             let mut project = |d: &mut Graphics, delta| {
-                projection(d, &mut pending, ZoomDelta::Wheel(delta), window, dpi, region, None).unwrap()
-                    .project(camera, region).unwrap()
+                projection(
+                    d,
+                    &mut pending,
+                    ZoomDelta::Wheel(delta),
+                    window,
+                    dpi,
+                    region,
+                    None,
+                )
+                .unwrap()
+                .project(camera, region)
+                .unwrap()
             };
             let initial = project(&mut display, 120.);
             assert!((initial.scale - classic.scale).abs() < 1e-9);
@@ -480,7 +521,11 @@ fn adaptive_world_and_hud_scales() {
 fn a_resize_holds_the_previous_complete_projection_until_publication() {
     use openburseg::{
         mission::{House, Region},
-        presentation::live::{navigation::Navigation, view::{Mode, ViewPreferences}, Camera, MissionFrames},
+        presentation::live::{
+            navigation::Navigation,
+            view::{Mode, ViewPreferences},
+            Camera, MissionFrames,
+        },
         world::{control::Control, World},
     };
     let assets = openburseg::authored_host_assets();
@@ -490,20 +535,45 @@ fn a_resize_holds_the_previous_complete_projection_until_publication() {
     let control = Control::default();
     let mut frames = MissionFrames::default();
     let narrow = ViewPreferences {
-        window: (512., 352.), dpi: 1., mode: Mode::Extended(1.4), integer: false, ui: 1.,
+        window: (512., 352.),
+        dpi: 1.,
+        mode: Mode::Extended(1.4),
+        integer: false,
+        ui: 1.,
     };
-    let wide = ViewPreferences { window: (960., 672.), mode: Mode::Extended(1.), ..narrow };
+    let wide = ViewPreferences {
+        window: (960., 672.),
+        mode: Mode::Extended(1.),
+        ..narrow
+    };
     let mut classic = MissionFrames::default();
     classic.seed_battlefield(&assets, &world, camera, &control, &nav, 0, 0);
     let classic = classic.scene(1).unwrap();
-    let shown = complete_observation(classic.clone(), Some(wide), Some((&classic, None)), 0, false).unwrap();
-    assert!(shown.0.same(&classic) && shown.1.is_none(), "hold Classic during unsupported mode switch");
+    let shown = complete_observation(
+        classic.clone(),
+        Some(wide),
+        Some((&classic, None)),
+        0,
+        false,
+    )
+    .unwrap();
+    assert!(
+        shown.0.same(&classic) && shown.1.is_none(),
+        "hold Classic during unsupported mode switch"
+    );
     frames.request_view(Some(narrow));
     frames.seed_battlefield(&assets, &world, camera, &control, &nav, 0, 0);
     let first = frames.scene(1).unwrap();
     let view = narrow.project(camera, world.map.region).unwrap();
     assert!(first.supports(view));
-    let held = complete_observation(first.clone(), Some(wide), Some((&first, Some(view))), 0, false).unwrap();
+    let held = complete_observation(
+        first.clone(),
+        Some(wide),
+        Some((&first, Some(view))),
+        0,
+        false,
+    )
+    .unwrap();
     assert!(held.0.same(&first));
     assert_eq!(held.1, Some(view));
 
@@ -514,7 +584,14 @@ fn a_resize_holds_the_previous_complete_projection_until_publication() {
     assert!(frames.scene(1).unwrap().same(&first));
     frames.observe_battlefield(&assets, &mut world, 0);
     let second = frames.scene(1).unwrap();
-    let shown = complete_observation(second.clone(), Some(wide), Some((&first, Some(view))), 0, false).unwrap();
+    let shown = complete_observation(
+        second.clone(),
+        Some(wide),
+        Some((&first, Some(view))),
+        0,
+        false,
+    )
+    .unwrap();
     let next = shown.1.unwrap();
     assert_eq!(next, wide.project(moved, world.map.region).unwrap());
     assert!(shown.0.same(&second) && shown.0.supports(next));
@@ -524,9 +601,19 @@ fn a_resize_holds_the_previous_complete_projection_until_publication() {
     assert!(sampled.is_some() && sampled != p.extended_cell(next));
     assert!(!second.supports(wide.project(moved, Region::Centered).unwrap()));
 
-    let inward = ViewPreferences { mode: Mode::Extended(1.5), ..wide };
+    let inward = ViewPreferences {
+        mode: Mode::Extended(1.5),
+        ..wide
+    };
     assert!(second.supports(inward.project(moved, world.map.region).unwrap()));
-    let held = complete_observation(second.clone(), Some(inward), Some((&second, Some(next))), 1, true).unwrap();
+    let held = complete_observation(
+        second.clone(),
+        Some(inward),
+        Some((&second, Some(next))),
+        1,
+        true,
+    )
+    .unwrap();
     assert!(held.0.same(&second));
     assert_eq!(held.1, Some(next));
 

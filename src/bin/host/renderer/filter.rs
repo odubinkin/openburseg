@@ -1,5 +1,7 @@
 //! Optional neighborhood passes over resolved colors. Atlas indices stay at Nearest.
-use super::device::{footprint, remaining_backing, shader_with_uniforms, texture_limit, Surface, BUDGET};
+use super::device::{
+    footprint, remaining_backing, shader_with_uniforms, texture_limit, Surface, BUDGET,
+};
 use macroquad::miniquad::{UniformDesc, UniformType};
 use macroquad::prelude::*;
 use openburseg::presentation::live::view::View;
@@ -140,7 +142,11 @@ fn world_effect_extent(size: (u32, u32), mode: usize) -> Result<(u32, u32), &'st
 ///
 /// Returns the aligned drawable extent when direct sampling is supported.
 fn direct_extent(source: (u32, u32), view: View, mode: usize) -> Option<(u32, u32)> {
-    let factor = match mode { 1 => 2, 2 => 3, _ => return None };
+    let factor = match mode {
+        1 => 2,
+        2 => 3,
+        _ => return None,
+    };
     let target = view.extent();
     let aligned = |p: f64| {
         let p = p * view.dpi;
@@ -148,8 +154,13 @@ fn direct_extent(source: (u32, u32), view: View, mode: usize) -> Option<(u32, u3
     };
     let fits = target.0 <= source.0 * factor && target.1 <= source.1 * factor;
     let smaller = target != (source.0 * factor, source.1 * factor);
-    (fits && smaller && aligned(view.offset.0) && aligned(view.offset.1)
-        && aligned(view.size.0) && aligned(view.size.1)).then_some(target)
+    (fits
+        && smaller
+        && aligned(view.offset.0)
+        && aligned(view.offset.1)
+        && aligned(view.size.0)
+        && aligned(view.size.1))
+    .then_some(target)
 }
 
 impl Chain {
@@ -218,7 +229,13 @@ impl Chain {
     /// - `grid` Policy for choosing the output extent.
     ///
     /// Returns the selected texture with its final sampling mode applied.
-    fn apply_to(&mut self, source: &Texture2D, changed: bool, mode: usize, grid: Grid) -> Texture2D {
+    fn apply_to(
+        &mut self,
+        source: &Texture2D,
+        changed: bool,
+        mode: usize,
+        grid: Grid,
+    ) -> Texture2D {
         let mut settings = SETTINGS.get();
         let key = ((source.width() as u32, source.height() as u32), mode, grid);
         let output = if mode == 0 {
@@ -270,12 +287,18 @@ impl Chain {
         let (source_size, mode, grid) = key;
         let rebuild = self.pass.as_ref().is_none_or(|p| p.key != key);
         if rebuild {
-            if self.program.as_ref().is_none_or(|program| program.mode != mode) {
+            if self
+                .program
+                .as_ref()
+                .is_none_or(|program| program.mode != mode)
+            {
                 self.program = Some(Kernel::new(mode)?);
             }
-            if let Some(pass) = self.pass.as_mut().filter(|pass| {
-                matches!(grid, Grid::Drawable(_)) && pass.key.2 == grid
-            }) {
+            if let Some(pass) = self
+                .pass
+                .as_mut()
+                .filter(|pass| matches!(grid, Grid::Drawable(_)) && pass.key.2 == grid)
+            {
                 pass.key = key;
             } else {
                 self.pass = None;
@@ -284,7 +307,10 @@ impl Chain {
                     Grid::Bounded => world_effect_extent(source_size, mode)?,
                     Grid::Drawable(size) => size,
                 };
-                self.pass = Some(Pass { key, output: Surface::new(out)? });
+                self.pass = Some(Pass {
+                    key,
+                    output: Surface::new(out)?,
+                });
             }
         }
         let pass = self.pass.as_ref().unwrap();
@@ -319,7 +345,11 @@ impl Kernel {
     /// Returns the reusable kernel or a shader initialization error.
     pub fn new(mode: usize) -> Result<Self, &'static str> {
         let code = PROGRAM.replace("EFFECT", &mode.to_string());
-        let material = shader_with_uniforms(&code, &[], vec![UniformDesc::new("SourceSize", UniformType::Float2)])?;
+        let material = shader_with_uniforms(
+            &code,
+            &[],
+            vec![UniformDesc::new("SourceSize", UniformType::Float2)],
+        )?;
         Ok(Self { mode, material })
     }
 
@@ -339,12 +369,19 @@ impl Kernel {
     /// - `active` Width and height of the destination quad in surface pixels.
     pub(super) fn render_region(&self, source: &Texture2D, output: &Surface, active: Vec2) {
         source.set_filter(FilterMode::Nearest);
-        self.material.set_uniform("SourceSize", vec2(source.width(), source.height()));
+        self.material
+            .set_uniform("SourceSize", vec2(source.width(), source.height()));
         output.pass(Some(&self.material), || {
-            draw_texture_ex(source, 0., 0., WHITE, DrawTextureParams {
-                dest_size: Some(active),
-                ..Default::default()
-            });
+            draw_texture_ex(
+                source,
+                0.,
+                0.,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(active),
+                    ..Default::default()
+                },
+            );
         });
     }
 }

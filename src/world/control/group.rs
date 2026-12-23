@@ -22,7 +22,9 @@ impl MouseGroup {
     /// - `control` Current primary focus used to distinguish a group from a single unit.
     /// - `world` Current ownership and field status.
     pub fn remember(&mut self, world: &World, control: &Control) {
-        let Some(Selection::Unit(id)) = control.selection else { return };
+        let Some(Selection::Unit(id)) = control.selection else {
+            return;
+        };
         if !Self::eligible(world, id) {
             return;
         }
@@ -33,7 +35,12 @@ impl MouseGroup {
         };
         if self.previous != selected {
             self.previous.clear();
-            self.previous.extend(selected.iter().copied().filter(|&id| Self::eligible(world, id)));
+            self.previous.extend(
+                selected
+                    .iter()
+                    .copied()
+                    .filter(|&id| Self::eligible(world, id)),
+            );
         }
     }
 
@@ -53,7 +60,10 @@ impl MouseGroup {
         }
         self.active.clear();
         self.active.extend(
-            self.previous.iter().copied().filter(|&id| Self::eligible(world, id)),
+            self.previous
+                .iter()
+                .copied()
+                .filter(|&id| Self::eligible(world, id)),
         );
         let focus = self.active.first().copied();
         let selection = focus.map(Selection::Unit);
@@ -104,14 +114,27 @@ impl MouseGroup {
     /// - `control` Focus whose type determines the cycle.
     /// - `forward` Advance for RB or go back for LB.
     /// Returns the new single focus, or none if there is no eligible actor.
-    pub fn cycle(&mut self, world: &mut World, control: &mut Control, forward: bool) -> Option<Selection> {
+    pub fn cycle(
+        &mut self,
+        world: &mut World,
+        control: &mut Control,
+        forward: bool,
+    ) -> Option<Selection> {
         let choices: Vec<_> = match control.selection {
-            Some(Selection::Unit(_)) => world.units().iter()
+            Some(Selection::Unit(_)) => world
+                .units()
+                .iter()
                 .filter(|u| Self::eligible(world, u.id))
-                .map(|u| Selection::Unit(u.id)).collect(),
-            _ => world.buildings().iter()
-                .filter(|b| b.owner == world.mission.house && b.placed() && b.health > 0 && !b.destroying)
-                .map(|b| Selection::Building(b.id)).collect(),
+                .map(|u| Selection::Unit(u.id))
+                .collect(),
+            _ => world
+                .buildings()
+                .iter()
+                .filter(|b| {
+                    b.owner == world.mission.house && b.placed() && b.health > 0 && !b.destroying
+                })
+                .map(|b| Selection::Building(b.id))
+                .collect(),
         };
         let n = choices.len();
         if n == 0 {
@@ -173,10 +196,18 @@ impl MouseGroup {
     /// - `control` Current focus, including any retained building.
     /// - `cell` Primary action target.
     /// Returns true when the caller should forward the click as a building input.
-    pub fn prepare_own_building_click(&mut self, world: &World, control: &mut Control, cell: Cell) -> bool {
+    pub fn prepare_own_building_click(
+        &mut self,
+        world: &World,
+        control: &mut Control,
+        cell: Cell,
+    ) -> bool {
         if !matches!(control.selection, Some(Selection::Unit(_)))
             || !world.map.active(cell)
-            || !world.map.at(cell).building
+            || !world
+                .map
+                .at(cell)
+                .building
                 .and_then(|id| world.building(id))
                 .is_some_and(|b| b.owner == world.mission.house)
         {
@@ -228,7 +259,8 @@ impl MouseGroup {
         }
         control.retained_building = None;
         control.selection = unit.map(Selection::Unit);
-        self.active.extend(unit.filter(|&id| Self::eligible(world, id)));
+        self.active
+            .extend(unit.filter(|&id| Self::eligible(world, id)));
         control.sync_indicator_selection(world);
         Ok(None)
     }
@@ -241,7 +273,10 @@ impl MouseGroup {
     /// Returns the ordinary cancel input for an armed field action, if any.
     pub fn cancel(&mut self, world: &mut World, control: &mut Control) -> Option<Input> {
         if let Some(Selection::Unit(id)) = control.selection {
-            if world.unit(id).is_some_and(|unit| unit.combat.effect.armed()) {
+            if world
+                .unit(id)
+                .is_some_and(|unit| unit.combat.effect.armed())
+            {
                 return Some(Input::B);
             }
         }
@@ -334,7 +369,10 @@ mod tests {
         let focus = control.selection;
         for x in [37, 38] {
             world.map.at_mut(site(x)).ground = 5;
-            assert_eq!(group.click(&assets, &mut world, &mut control, site(x)), Ok(None));
+            assert_eq!(
+                group.click(&assets, &mut world, &mut control, site(x)),
+                Ok(None)
+            );
             assert_eq!(control.selection, focus);
             for id in [a, b] {
                 assert_eq!(
@@ -343,7 +381,10 @@ mod tests {
                 );
             }
         }
-        assert_eq!(group.click(&assets, &mut world, &mut control, site(39)), Ok(None));
+        assert_eq!(
+            group.click(&assets, &mut world, &mut control, site(39)),
+            Ok(None)
+        );
         for id in [a, b] {
             assert_eq!(
                 world.unit(id).unwrap().attack_target,
@@ -368,12 +409,18 @@ mod tests {
         assert_eq!(control.selection, None);
         assert!(group.members().is_empty());
         world.unit_mut(b).unwrap().health = health;
-        group.click(&assets, &mut world, &mut control, site(39)).unwrap();
+        group
+            .click(&assets, &mut world, &mut control, site(39))
+            .unwrap();
         assert_eq!(control.selection, Some(Selection::Unit(enemy)));
         assert!(group.members().is_empty());
-        group.click(&assets, &mut world, &mut control, site(36)).unwrap();
+        group
+            .click(&assets, &mut world, &mut control, site(36))
+            .unwrap();
         assert_eq!(group.members(), &[b]);
-        group.click(&assets, &mut world, &mut control, site(33)).unwrap();
+        group
+            .click(&assets, &mut world, &mut control, site(33))
+            .unwrap();
         assert_eq!(group.members(), &[other]);
         assert_eq!(control.selection, Some(Selection::Unit(other)));
         assert_eq!(

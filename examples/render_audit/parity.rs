@@ -302,7 +302,8 @@ pub(super) fn hud_piece(
                 let palette = assets.battlefield.atlas.palette;
                 let rgb = color_rgb(
                     palette[usize::from(tile.attributes.palette()) * 16 + usize::from(ink)],
-                ).map(|value| darken(value, steps));
+                )
+                .map(|value| darken(value, steps));
                 let at = (y * size.0 + x) * 4;
                 pixels[at..at + 3].copy_from_slice(&rgb);
                 pixels[at + 3] = 255;
@@ -411,7 +412,13 @@ pub(super) fn composed(
 ///
 /// Returns the final RGBA8 bytes.
 pub(super) fn composed_with(
-    assets: &GameAssets, scene: &Scene, view: View, pointer: Vec2, mut world: Raster, steps: u8, display: impl FnOnce(&mut Raster),
+    assets: &GameAssets,
+    scene: &Scene,
+    view: View,
+    pointer: Vec2,
+    mut world: Raster,
+    steps: u8,
+    display: impl FnOnce(&mut Raster),
 ) -> Vec<u8> {
     let size = (usize::from(world.width), usize::from(world.height));
     for (index, item) in scene.sprites().pieces().iter().enumerate().rev() {
@@ -443,7 +450,13 @@ pub(super) fn composed_with(
 ///
 /// Returns the final RGBA8 bytes.
 pub(super) fn overlay_finish(
-    assets: &GameAssets, scene: &Scene, view: View, pointer: Vec2, mut world: Raster, steps: u8, display: impl FnOnce(&mut Raster),
+    assets: &GameAssets,
+    scene: &Scene,
+    view: View,
+    pointer: Vec2,
+    mut world: Raster,
+    steps: u8,
+    display: impl FnOnce(&mut Raster),
 ) -> Vec<u8> {
     let size = (usize::from(world.width), usize::from(world.height));
     if scene.sprites().radar_visible() {
@@ -506,7 +519,10 @@ pub(super) fn hud_pixels(n: u64, a: &[u8], b: &[u8], width: usize) -> Result<(),
 pub(super) fn draw(battle: &mut Battle, target: &Surface, pointer: Vec2) -> Image {
     target.pass(None, || {
         let color = battle.color.target.texture.clone();
-        let window = vec2(target.target.texture.width(), target.target.texture.height());
+        let window = vec2(
+            target.target.texture.width(),
+            target.target.texture.height(),
+        );
         battle.compose(&color, Some(pointer), window, 1.);
     });
     target.target.texture.get_texture_data()
@@ -535,9 +551,17 @@ struct Coverage {
 /// - `synthetic` Whether to demonstrate fault detection on authored data.
 pub async fn run(assets: &GameAssets, synthetic: bool) {
     let mut classic = Scenario::new(assets, true);
-    let mut extended = Scenario::with_view(assets, true, Some(ViewPreferences {
-        window: WINDOW, dpi: 1., mode: Mode::Extended(1.), integer: false, ui: 1.,
-    }));
+    let mut extended = Scenario::with_view(
+        assets,
+        true,
+        Some(ViewPreferences {
+            window: WINDOW,
+            dpi: 1.,
+            mode: Mode::Extended(1.),
+            integer: false,
+            ui: 1.,
+        }),
+    );
     let mut native = Battle::new(assets).unwrap();
     let mut wide = Battle::new(assets).unwrap();
     let target = Surface::new((WINDOW.0 as u32, WINDOW.1 as u32)).unwrap();
@@ -582,7 +606,10 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
 
         let scale = if n % 10 == 0 { 1.234375 } else { 1. };
         let display = view(camera, region, WINDOW, scale);
-        assert!(large.supports(display), "observation {n}, requested world coverage");
+        assert!(
+            large.supports(display),
+            "observation {n}, requested world coverage"
+        );
         let crop = display.capture();
         let classic_crop = Capture {
             start: (camera.x, camera.y),
@@ -609,7 +636,8 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
         counts.samples.1 +=
             u64::from(color.width) * u64::from(color.height) - (WIDTH * HEIGHT) as u64;
         hud_publication(n, assets, &base, &large).expect("first HUD publication difference");
-        let expected_pixels = composed(assets, &large, display, pointer, expected.raster.clone(), 0);
+        let expected_pixels =
+            composed(assets, &large, display, pointer, expected.raster.clone(), 0);
         let output = draw(&mut wide, &target, pointer);
         hud_pixels(n, &expected_pixels, &output.bytes, color.width as usize)
             .expect("first final composition difference");

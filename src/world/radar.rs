@@ -1,13 +1,13 @@
 //! Radar display state. Raster rows and timed images are
 //! logical resources; no video memory, descriptor pool or device is modeled.
 use super::World;
+#[cfg(test)]
+use crate::mission::Region;
 use crate::{
     assets::{read, text, AssetError, AssetSource, Result},
     battlefield::sprites::SpriteImageUpdate,
     mission::{Cell, House},
 };
-#[cfg(test)]
-use crate::mission::Region;
 use std::sync::Arc;
 
 /// Side used by radar.
@@ -259,8 +259,7 @@ impl RadarAssets {
 }
 
 /// The animation used by the radar module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 struct Animation {
     /// Whether on applies to this animation.
     on: bool,
@@ -283,8 +282,7 @@ enum RadarAdvance {
 }
 
 /// The radar state maintained across observations.
-#[derive(Debug, Clone, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Default, save_derive::Save)]
 pub struct RadarState {
     /// Whether revealed applies to this radar state.
     revealed: bool,
@@ -470,7 +468,8 @@ impl World {
         if changed && self.radar_enabled {
             self.radar.begin(ready);
             if !ready {
-                self.map.stage_mission_image(SpriteImageUpdate::RadarClear(self.mission.house));
+                self.map
+                    .stage_mission_image(SpriteImageUpdate::RadarClear(self.mission.house));
             }
             self.sound_cues
                 .push(crate::audio::dispatch::Cue::Effect(62));
@@ -489,7 +488,8 @@ impl World {
                 self.radar.reactivate();
             } else if self.radar_active {
                 self.radar.begin(false);
-                self.map.stage_mission_image(SpriteImageUpdate::RadarClear(self.mission.house));
+                self.map
+                    .stage_mission_image(SpriteImageUpdate::RadarClear(self.mission.house));
                 self.sound_cues
                     .push(crate::audio::dispatch::Cue::Effect(62));
             }
@@ -656,7 +656,16 @@ mod tests {
         };
 
         let (mut assets, mut world) = fixture();
-        assets.radar.on.extend([Step { ticks: 11, image: 2 }, Step { ticks: 13, image: 3 }]);
+        assets.radar.on.extend([
+            Step {
+                ticks: 11,
+                image: 2,
+            },
+            Step {
+                ticks: 13,
+                image: 3,
+            },
+        ]);
         let index = world.mission.house.id();
         world.houses[index].technology |= 1 << 18;
         world.houses[index].power_used = 37;
@@ -668,21 +677,34 @@ mod tests {
         assert_eq!(world.radar.interruption_overlay(), Some(70));
 
         let mut random = GameRandom::new([41, 86, 181]);
-        let pos = Position { x: 53 * 256 + 128, y: 65 * 256 + 128 };
+        let pos = Position {
+            x: 53 * 256 + 128,
+            y: 65 * 256 + 128,
+        };
         let strength = assets.catalog.buildings[14].stats.max_health;
         let alias = Cell { x: 53, y: 1 };
         let tile = world.map.at(alias);
         let previous = (tile.ground, tile.overlay);
-        world.impact(&assets, 1, pos, strength, None, &mut random).unwrap();
+        world
+            .impact(&assets, 1, pos, strength, None, &mut random)
+            .unwrap();
         assert_eq!(world.radar.interruption_overlay(), None);
         let tile = world.map.at(alias);
         assert_eq!((tile.ground, tile.overlay), previous);
 
         let mut sim = MissionSimulation::new(world, random, 0, u64::MAX);
-        let viewport = Viewport { origin: Cell { x: 22, y: 24 } };
-        assert_eq!(sim.advance(&assets, 1, viewport), Progress::RestartRequested);
+        let viewport = Viewport {
+            origin: Cell { x: 22, y: 24 },
+        };
+        assert_eq!(
+            sim.advance(&assets, 1, viewport),
+            Progress::RestartRequested
+        );
         assert!(sim.restart_requested());
-        assert_eq!(sim.advance(&assets, 2, viewport), Progress::RestartRequested);
+        assert_eq!(
+            sim.advance(&assets, 2, viewport),
+            Progress::RestartRequested
+        );
         assert_eq!(sim.tick(), 0);
     }
 
@@ -690,13 +712,25 @@ mod tests {
     fn radar_tail_samples_terrain_before_tile_animation() {
         use crate::{
             mission::{MissionDefinition, Setup},
-            world::{scheduler::{MissionSimulation, Progress}, scripts::{GameRandom, Viewport}},
+            world::{
+                scheduler::{MissionSimulation, Progress},
+                scripts::{GameRandom, Viewport},
+            },
         };
         let (assets, _) = fixture();
         let mut mission = MissionDefinition::from_assets(&assets, House::Atreides, 5).unwrap();
-        mission.setup.retain(|s| matches!(s, Setup::Map(_) | Setup::House(_)));
+        mission
+            .setup
+            .retain(|s| matches!(s, Setup::Map(_) | Setup::House(_)));
         mission.conditions.ending_flags = 0;
-        let base = World::initialize(mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs).unwrap();
+        let base = World::initialize(
+            mission,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+        )
+        .unwrap();
         let clip = 44;
         let frames = assets.battlefield.animations.tile_variant(clip, 0).unwrap();
         let elapsed = u64::try_from(frames[0].duration).unwrap();
@@ -714,7 +748,9 @@ mod tests {
             tile.building = None;
             world.radar.revealed = true;
             world.radar.next_row = y;
-            world.map.start_tile_animation(&assets.battlefield, cell, vec![cell], clip, frames[0]);
+            world
+                .map
+                .start_tile_animation(&assets.battlefield, cell, vec![cell], clip, frames[0]);
             let old_color = assets.radar.row(&world, y, true)[x];
             let mut expected = world.clone();
             expected.advance_visual_animations(&assets, elapsed as u16);
@@ -722,12 +758,19 @@ mod tests {
             let new_color = assets.radar.row(&expected, y, true)[x];
             assert_ne!(old_color, new_color);
             let mut sim = MissionSimulation::new(world, GameRandom::new([1, 2, 3]), 0, u64::MAX);
-            let viewport = Viewport { origin: Cell { x: 20, y: 20 } };
+            let viewport = Viewport {
+                origin: Cell { x: 20, y: 20 },
+            };
             let report = sim.advance(&assets, elapsed, viewport);
             assert!(matches!(report, Progress::Completed(_)), "{report:?}");
             assert_eq!(sim.world().map.at(cell).ground, frames[1].id);
             assert_eq!(sim.world().radar.next_row(), (y + 1) % 64);
-            assert_eq!(sim.world().radar.color(&assets.radar, House::Atreides, x, y), old_color);
+            assert_eq!(
+                sim.world()
+                    .radar
+                    .color(&assets.radar, House::Atreides, x, y),
+                old_color
+            );
         }
     }
 
@@ -794,7 +837,16 @@ impl RadarAssets {
 impl RadarAssets {
     /// Extend the authored reveal through the interruptible observations.
     pub(crate) fn extend_authored_reveal(&mut self) {
-        self.on.extend([Step { ticks: 11, image: 2 }, Step { ticks: 13, image: 3 }]);
+        self.on.extend([
+            Step {
+                ticks: 11,
+                image: 2,
+            },
+            Step {
+                ticks: 13,
+                image: 3,
+            },
+        ]);
     }
 }
 

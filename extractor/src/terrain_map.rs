@@ -110,8 +110,7 @@ fn verify_original_loader(rom: &Cartridge) -> Result<(), TerrainError> {
         0x1b1d4,
         270,
         "1f2a22507e4657a2650a4f72dcba9a29e9d09a245aec4ab0395a3eb64f7e235a",
-    )?
-    {
+    )? {
         return Err(TerrainError::Invalid(
             "map loader or template pointer table changed",
         ));

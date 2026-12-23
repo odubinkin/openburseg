@@ -3,7 +3,10 @@
 //! model approximates the chip waveform with continuous envelopes and
 //! phase modulation.
 use super::{fm_pitch, FmPitch, PAL_SOUND_CLOCK, SAMPLE_RATE};
-use crate::audio::{playback::{note_pitch, SynthCue}, Tuning};
+use crate::audio::{
+    playback::{note_pitch, SynthCue},
+    Tuning,
+};
 
 /// The operator patch used by the FM module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -347,7 +350,11 @@ impl FmVoice {
             release_ticks: 254,
         };
         let pitch = fm_pitch(tuning, cue.pitch);
-        for (op, pitch) in voice.operators.iter_mut().zip(patch.special_pitch.unwrap_or([pitch; 4])) {
+        for (op, pitch) in voice
+            .operators
+            .iter_mut()
+            .zip(patch.special_pitch.unwrap_or([pitch; 4]))
+        {
             op.tune(pitch);
         }
         voice
@@ -362,7 +369,11 @@ impl FmVoice {
         let pitch = fm_pitch(tuning, self.cue.pitch);
         // Channel-three retunes write A6/A2, leaving the other three
         // operator frequencies at the values from the special patch.
-        let first = if self.patch.special_pitch.is_some() { 3 } else { 0 };
+        let first = if self.patch.special_pitch.is_some() {
+            3
+        } else {
+            0
+        };
         for op in &mut self.operators[first..] {
             op.tune(pitch);
         }
@@ -508,14 +519,23 @@ fn special_channel_retune_changes_only_its_normal_operator_frequency() {
     };
     let mut voice = FmVoice::new(cue, patch, &tuning);
     let fixed = patch.special_pitch.unwrap();
-    assert_eq!(voice.operators.map(|op| op.phase_step), fixed.map(|pitch| pitch.hz() / SAMPLE_RATE as f32));
+    assert_eq!(
+        voice.operators.map(|op| op.phase_step),
+        fixed.map(|pitch| pitch.hz() / SAMPLE_RATE as f32)
+    );
     voice.pulse(true, true);
     assert!(voice.released);
     voice.retune(10, &tuning);
     // Note 70 is step 10 in block 5. The extra 10/256 of a step adds one.
-    let retuned = FmPitch { block: 5, f_number: 833 };
+    let retuned = FmPitch {
+        block: 5,
+        f_number: 833,
+    };
     let expected = [fixed[0], fixed[1], fixed[2], retuned];
-    assert_eq!(voice.operators.map(|op| op.phase_step), expected.map(|pitch| pitch.hz() / SAMPLE_RATE as f32));
+    assert_eq!(
+        voice.operators.map(|op| op.phase_step),
+        expected.map(|pitch| pitch.hz() / SAMPLE_RATE as f32)
+    );
 }
 
 #[cfg(test)]
@@ -543,7 +563,9 @@ fn fm_algorithms_one_and_six_route_the_same_patch_to_distinct_mono_signals() {
         patch.algorithm = algorithm;
         let mut voice = FmVoice::new(cue, patch, &tuning);
         let frames: Vec<_> = (0..256).map(|_| voice.sample(None, &tables)).collect();
-        assert!(frames.iter().all(|[left, right]| left.is_finite() && *right == 0.0));
+        assert!(frames
+            .iter()
+            .all(|[left, right]| left.is_finite() && *right == 0.0));
         assert!(frames.iter().any(|[left, _]| left.abs() >= 0.01));
         frames
     });

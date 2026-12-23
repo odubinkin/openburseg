@@ -158,7 +158,12 @@ impl World {
         self.refresh_control_visibility(assets, id)?;
         // Acquisition tests selected house==Ordos, not the new owner.
         let rule = assets.world_rules.fields[u.kind.id()];
-        let command = if self.skirmish.as_ref().map_or(self.mission.house == House::Ordos, |_| self.manual_owner(owner)) {
+        let command = if self
+            .skirmish
+            .as_ref()
+            .map_or(self.mission.house == House::Ordos, |_| {
+                self.manual_owner(owner)
+            }) {
             rule.player_order
         } else {
             rule.ai_order
@@ -238,15 +243,21 @@ impl World {
             .world_rules
             .related(w.mission.house, owner, w.mission.house);
         let ids = w
-            .field_relation_order.iter().rev().filter_map(|&id| w.unit(id))
-            .filter(|u| if w.skirmish.is_some() {
-                !assets.world_rules.related(w.mission.house, owner, u.owner)
-            } else {
-                assets.world_rules.related(w.mission.house, u.owner, w.mission.house) != group
-            })
+            .field_relation_order
+            .iter()
+            .rev()
+            .filter_map(|&id| w.unit(id))
             .filter(|u| {
-                ((pos.source_word_distance(u.script_position()) as i16) >> 4) < 32
+                if w.skirmish.is_some() {
+                    !assets.world_rules.related(w.mission.house, owner, u.owner)
+                } else {
+                    assets
+                        .world_rules
+                        .related(w.mission.house, u.owner, w.mission.house)
+                        != group
+                }
             })
+            .filter(|u| ((pos.source_word_distance(u.script_position()) as i16) >> 4) < 32)
             .map(|u| u.id)
             .collect::<Vec<_>>();
         for id in ids {
@@ -264,13 +275,15 @@ impl World {
     ///
     /// Returns the owned field count.
     pub fn owned_field_count(&self, owner: House, kind: FieldKind) -> usize {
-        let count = self.units
+        let count = self
+            .units
             .iter()
             .filter(|u| u.allocated() && u.owner == owner && u.kind == kind)
             .count();
-        usize::from((count as u8).wrapping_add(
-            self.field_allocations.type_tally_adjustments[owner.id()][kind.id()],
-        ))
+        usize::from(
+            (count as u8)
+                .wrapping_add(self.field_allocations.type_tally_adjustments[owner.id()][kind.id()]),
+        )
     }
 
     /// Adjust the field type tally.
@@ -292,7 +305,10 @@ impl World {
     pub(super) fn southern_field_tally_block(column: u8) -> Option<(House, u16)> {
         (24..64).contains(&column).then(|| {
             let offset = column - 24;
-            (House::ALL[usize::from(offset / 8)], 4 * u16::from(offset % 8))
+            (
+                House::ALL[usize::from(offset / 8)],
+                4 * u16::from(offset % 8),
+            )
         })
     }
 }
@@ -417,7 +433,10 @@ mod tests {
         world.reveal_radius(&assets, site, 2).unwrap();
         let original_census = world.houses[selected.id()].unit_count;
         let temporary_census = world.houses[House::Mercenary.id()].unit_count;
-        assert_eq!(world.acquire_control(&assets, actor, House::Mercenary, &mut random), Ok(true));
+        assert_eq!(
+            world.acquire_control(&assets, actor, House::Mercenary, &mut random),
+            Ok(true)
+        );
         let unit = world.unit(actor).unwrap();
         assert_eq!(unit.owner, House::Mercenary);
         assert_eq!(unit.permanent_owner, selected);
@@ -426,7 +445,10 @@ mod tests {
         assert_eq!(unit.attack_target, spice);
         assert_eq!(unit.movement_target, None);
         assert_eq!(world.houses[selected.id()].unit_count, original_census);
-        assert_eq!(world.houses[House::Mercenary.id()].unit_count, temporary_census);
+        assert_eq!(
+            world.houses[House::Mercenary.id()].unit_count,
+            temporary_census
+        );
 
         assert_eq!(world.expire_control(&assets, actor, 0), Ok(false));
         assert_eq!(world.unit(actor).unwrap().control_timer, 82);
@@ -436,13 +458,21 @@ mod tests {
         assert_eq!(world.unit(actor).unwrap().attack_target, spice);
 
         let fremen_census = world.houses[House::Fremen.id()].unit_count;
-        world.relink_owner(&assets, actor, House::Fremen, true).unwrap();
+        world
+            .relink_owner(&assets, actor, House::Fremen, true)
+            .unwrap();
         assert_eq!(world.unit(actor).unwrap().permanent_owner, House::Fremen);
         assert_eq!(world.unit(actor).unwrap().sprite.palette, 0);
-        assert_eq!(world.houses[House::Fremen.id()].unit_count, fremen_census + 1);
+        assert_eq!(
+            world.houses[House::Fremen.id()].unit_count,
+            fremen_census + 1
+        );
         assert_eq!(world.houses[selected.id()].unit_count, original_census - 1);
         let before = random;
-        assert_eq!(world.acquire_control(&assets, actor, House::Mercenary, &mut random), Ok(false));
+        assert_eq!(
+            world.acquire_control(&assets, actor, House::Mercenary, &mut random),
+            Ok(false)
+        );
         assert_eq!(random, before);
     }
 

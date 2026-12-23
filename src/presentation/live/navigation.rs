@@ -23,8 +23,7 @@ const SUBPIXELS: i32 = 16;
 const SLOW_PAN_TICKS: u8 = 60;
 
 /// Operating modes for cursor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum CursorMode {
     /// Use the ordinary operating mode.
     Ordinary,
@@ -33,7 +32,8 @@ pub enum CursorMode {
         /// The maximum value or count to allow.
         limit: Point,
         /// The extent stored for this grid.
-        extent: Point },
+        extent: Point,
+    },
 }
 impl CursorMode {
     /// Check the grid condition for the cursor mode.
@@ -100,8 +100,7 @@ impl CursorMode {
 }
 
 /// The possible button values used by navigation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum Button {
     /// The start alternative for button.
     Start,
@@ -115,8 +114,7 @@ pub enum Button {
 
 /// Native logical controller sample. Directions repeat each observation,
 /// whereas action buttons are rising edges; C is repeatable in the field.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct Buttons {
     /// The previous stored for this buttons.
     previous: u8,
@@ -180,8 +178,7 @@ fn direction(mask: u8) -> Option<Point> {
 
 /// Source C-modified camera motion: seven pixels initially, fourteen
 /// after sixty continuous modified directional observations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct PanSpeed {
     /// The remaining stored for this pan speed.
     remaining: u8,
@@ -225,8 +222,7 @@ impl PanSpeed {
 
 /// The source consumes a requested displacement a component at a time,
 /// with a terminal zero observation. No stock producer is assumed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct ScriptedDisplacement {
     /// The remaining stored for this scripted displacement.
     remaining: Point,
@@ -276,11 +272,9 @@ pub struct Observation {
     pub scripted_step: Option<Point>,
 }
 
-
 /// Host pointer arbitration. A stationary mouse cannot undo keyboard
 /// motion; a changed absolute pointer or click restores mouse control.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct Navigation {
     /// The current pointer position or cursor state.
     cursor: RelativeCursor,
@@ -305,8 +299,7 @@ pub struct Navigation {
 }
 
 /// The possible gameplay press values used by navigation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 enum GameplayPress {
     /// The controller alternative for gameplay press.
     Controller(Button),
@@ -358,10 +351,7 @@ impl Navigation {
     pub fn reload_mission(self, point: Point) -> Self {
         let mut next = Self::new(point);
         let (x, y) = self.cursor.fractions();
-        next.cursor.position = [
-            point.0 * SUBPIXELS + x,
-            point.1 * SUBPIXELS + y,
-        ];
+        next.cursor.position = [point.0 * SUBPIXELS + x, point.1 * SUBPIXELS + y];
         next.cursor.speed = self.cursor.speed;
         next.cursor.pan = self.cursor.pan;
         next
@@ -389,7 +379,10 @@ impl Navigation {
     ///
     /// Returns the constructed navigation.
     pub fn reload_after_briefing(
-        self, point: Point, previous_camera: Camera, input: MissionEntryInput,
+        self,
+        point: Point,
+        previous_camera: Camera,
+        input: MissionEntryInput,
     ) -> Self {
         let mut next = self.reload_mission(point);
         // Until the first gameplay callback calculates a new hover,
@@ -423,7 +416,10 @@ impl Navigation {
     /// - `simulation` The simulation to update.
     ///
     /// Returns the removed mission entry input if one existed.
-    pub fn take_mission_entry_input(&mut self, simulation: &mut MissionSimulation) -> Option<Input> {
+    pub fn take_mission_entry_input(
+        &mut self,
+        simulation: &mut MissionSimulation,
+    ) -> Option<Input> {
         let press = self.mission_entry_input.take()?;
         // The retained command takes the input dispatch branch instead
         // of the hover that normally installs the first live callback.
@@ -631,7 +627,8 @@ impl Navigation {
         let next = match action {
             Some(Button::Start) => Some(GameplayPress::Controller(Button::Start)),
             action => mouse.map(GameplayPress::Pointer).or_else(|| {
-                action.filter(|button| matches!(button, Button::A | Button::B))
+                action
+                    .filter(|button| matches!(button, Button::A | Button::B))
                     .map(GameplayPress::Controller)
             }),
         };
@@ -669,11 +666,21 @@ impl Navigation {
             }
             _ => None,
         };
-        let result = simulation.apply_input_with_panel_wait(assets, control, input, camera.viewport(), true)?;
+        let result = simulation.apply_input_with_panel_wait(
+            assets,
+            control,
+            input,
+            camera.viewport(),
+            true,
+        )?;
         let world = simulation.world();
         if matches!(input, Input::A(_))
             && world.palace.targeting.is_none()
-            && armed.is_some_and(|id| world.building(id).is_some_and(|b| !b.construction.palace.ready))
+            && armed.is_some_and(|id| {
+                world
+                    .building(id)
+                    .is_some_and(|b| !b.construction.palace.ready)
+            })
         {
             // Confirming an aimed Palace spends its charge and discards
             // the newly queued press. The held-button sample still stands.
@@ -689,10 +696,17 @@ impl Navigation {
     /// - `mode` The active mode that selects the processing rules.
     /// - `displacement` The displacement, if supplied.
     pub fn move_without_poll(
-        &mut self, camera: &mut Camera, mode: CursorMode, displacement: Option<Point>,
+        &mut self,
+        camera: &mut Camera,
+        mode: CursorMode,
+        displacement: Option<Point>,
     ) {
         let (dx, dy) = displacement.unwrap_or_else(|| {
-            if mode.grid() { self.grid_displacement } else { (0, 0) }
+            if mode.grid() {
+                self.grid_displacement
+            } else {
+                (0, 0)
+            }
         });
         self.grid_displacement = if mode.grid() { (dx, dy) } else { (0, 0) };
         camera.displace(dx, dy);
@@ -746,7 +760,12 @@ impl Navigation {
         held_actions: u8,
     ) -> Observation {
         self.step_with_pointer(
-            camera, region, mode, [relative_directions, pan_directions], held_actions, self.last_mouse,
+            camera,
+            region,
+            mode,
+            [relative_directions, pan_directions],
+            held_actions,
+            self.last_mouse,
         )
     }
 
@@ -757,7 +776,11 @@ impl Navigation {
     /// - `mode` The active mode that selects the processing rules.
     /// - `directions` The directions used by this operation.
     pub(super) fn step_reveal(
-        &mut self, camera: &mut Camera, region: Region, mode: CursorMode, directions: [u8; 2],
+        &mut self,
+        camera: &mut Camera,
+        region: Region,
+        mode: CursorMode,
+        directions: [u8; 2],
     ) {
         self.step_with_pointer(camera, region, mode, directions, 0, None);
     }
@@ -773,10 +796,15 @@ impl Navigation {
     ///
     /// Returns the password battlefield if it is available.
     pub(super) fn step_password_battlefield(
-        &mut self, camera: &mut Camera, region: Region, mode: CursorMode,
-        directions: [u8; 2], held_actions: u8,
+        &mut self,
+        camera: &mut Camera,
+        region: Region,
+        mode: CursorMode,
+        directions: [u8; 2],
+        held_actions: u8,
     ) -> Option<u8> {
-        let scripted = !mode.grid() && self.cursor.scripted.is_some()
+        let scripted = !mode.grid()
+            && self.cursor.scripted.is_some()
             && (self.relative || directions[0] & 15 != 0);
         if scripted {
             let previous = self.buttons;
@@ -784,7 +812,8 @@ impl Navigation {
             self.buttons = previous;
             return None;
         }
-        let observation = self.step_with_pointer(camera, region, mode, directions, held_actions, None);
+        let observation =
+            self.step_with_pointer(camera, region, mode, directions, held_actions, None);
         if let Some(button) = observation.action {
             self.latched_input = Some(GameplayPress::Controller(button));
         }
@@ -850,134 +879,17 @@ impl Navigation {
                 scripted_step: None,
             }
         };
-        self.grid_displacement = if mode.grid() { observation.scroll } else { (0, 0) };
+        self.grid_displacement = if mode.grid() {
+            observation.scroll
+        } else {
+            (0, 0)
+        };
         observation
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn navigation_scripted_displacement_and_button_edges() {
-        let mut s = ScriptedDisplacement::new((35, -21));
-        assert_eq!(s.consume(), Some((16, -16)));
-        assert_eq!(s.consume(), Some((16, -5)));
-        assert_eq!(s.consume(), Some((3, 0)));
-        assert_eq!(s.consume(), None);
-        let mut b = Buttons::default();
-        assert_eq!(Buttons::action(b.sample(0xf8)), Some(Button::Start));
-        assert_eq!(b.sample(0xf8), 0x28);
-        assert_eq!(Buttons::action(b.sample(0)), None);
-        assert_eq!(Buttons::action(b.sample(0x50)), Some(Button::A));
-        b.reset(16);
-        assert_eq!(Buttons::action(b.sample(16)), None);
-        assert_eq!(Buttons::action(b.sample(0)), None);
-        assert_eq!(Buttons::action(b.sample(16 | 32)), Some(Button::B));
-        assert_eq!(Buttons::action(b.sample(16 | 32)), Some(Button::C));
-    }
-
-    #[test]
-    fn mission_entry_preserves_the_previous_cell_and_consumes_each_press_once() {
-        use crate::{mission::House, test_fixtures, world::scripts::GameRandom};
-
-        let assets = test_fixtures::assets();
-        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
-        let mut sim = MissionSimulation::new(world, GameRandom::new([0, 6, 0]), 0, u64::MAX);
-        let camera = Camera { x: 640, y: 640 };
-        let point = (160, 112);
-        let accept = MissionEntryInput {
-            button: Some(Button::A),
-            held: 64,
-        };
-        let mut cold = Navigation::cold_after_briefing(point, accept);
-        assert_eq!(
-            cold.take_mission_entry_input(&mut sim),
-            Some(Input::A(Cell::new(0, 0).unwrap()))
-        );
-        assert_eq!(cold.take_mission_entry_input(&mut sim), None);
-
-        let mut old = Navigation::new(point);
-        old.mouse(Some((96, 96)), true);
-        let mut next = old.reload_after_briefing((128, 96), camera, accept);
-        assert_eq!(next.point(), (128, 96));
-        assert_eq!(
-            next.take_mission_entry_input(&mut sim),
-            camera.cell(96, 96).map(Input::A)
-        );
-        let cancel = MissionEntryInput {
-            button: Some(Button::B),
-            held: 16,
-        };
-        assert_eq!(
-            cold.reload_after_briefing(point, camera, cancel)
-                .take_mission_entry_input(&mut sim),
-            Some(Input::B)
-        );
-        let start = MissionEntryInput {
-            button: Some(Button::Start),
-            held: 128,
-        };
-        let mut next = cold.reload_after_briefing(point, camera, start);
-        assert!(next.settings_requested());
-        assert_eq!(next.take_mission_entry_input(&mut sim), None);
-        assert!(!next.settings_requested());
-    }
-
-    #[test]
-    fn navigation_mouse_and_relative_inputs_do_not_steal_each_other() {
-        let mut n = Navigation::new((160, 112));
-        let mut camera = Camera { x: 700, y: 700 };
-        n.mouse(Some((160, 112)), false);
-        n.step(&mut camera, Region::Full, CursorMode::Ordinary, 8, 0, 0);
-        assert!(n.relative());
-        assert_eq!(n.point(), (161, 112));
-        n.mouse(Some((160, 112)), false);
-        assert_eq!(n.point(), (161, 112));
-        n.mouse(Some((319, 223)), false);
-        assert!(!n.relative());
-        assert_eq!(n.point(), (319, 223));
-        n.mouse(Some((0, 0)), true);
-        assert_eq!(n.point(), (0, 0));
-        n.mouse(None, false);
-        assert_eq!(
-            n.step(&mut camera, Region::Full, CursorMode::Ordinary, 0, 0, 0)
-                .scroll,
-            (0, 0)
-        );
-    }
-
-    mod keyboard_pan;
-
-    #[test]
-    fn navigation_pan_acceleration_and_relative_grid_completion() {
-        let mut p = PanSpeed::default();
-        for _ in 0..60 {
-            assert_eq!(p.sample(32 | 8), 7);
-        }
-        assert_eq!(p.sample(32 | 8), 14);
-        p.sample(0);
-        assert_eq!(p.sample(32 | 8), 7);
-        let mut c = Camera { x: 640, y: 640 };
-        let mut n = RelativeCursor::new((128, 96));
-        n.set_mode(
-            c,
-            CursorMode::Grid {
-                limit: (256, 192),
-                extent: (32, 16),
-            },
-        );
-        for t in 0..100 {
-            let o = n.step(c, Region::Full, if t == 0 { 8 } else { 0 });
-            c.x += o.scroll.0;
-            c.y += o.scroll.1;
-        }
-        assert_eq!(c.x + n.point().0, 800);
-        assert_eq!(c.y + n.point().1, 736);
-    }
-
-}
+mod tests;
 
 #[cfg(test)]
 mod transition_tests;

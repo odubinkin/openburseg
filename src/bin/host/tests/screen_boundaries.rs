@@ -5,7 +5,12 @@ use super::*;
 #[test]
 fn menu_arrow_expires_three_seconds_after_motion_even_with_two_polls_per_frame() {
     let show = |mouse, elapsed, gamepad| {
-        let input = graphics::Frame { mouse, elapsed, gamepad, ..Default::default() };
+        let input = graphics::Frame {
+            mouse,
+            elapsed,
+            gamepad,
+            ..Default::default()
+        };
         let mut frame = pin!(async {
             FrameView::sample();
             FrameView::sample().finish_frame(false).await;
@@ -34,36 +39,91 @@ fn host_routes_menu_hover_without_overriding_keyboard_when_the_pointer_stops() {
     let mut host = authored_mission();
     let menu = PauseMenu::open(&host.assets, &mut host.simulation, 0).unwrap();
     host.pause_menu = Some(menu);
-    let frame = graphics::Frame { window: (400.0, 224.0), ..Default::default() };
-    let restart = graphics::Frame { mouse: (120.0, 100.0), ..frame };
+    let frame = graphics::Frame {
+        window: (400.0, 224.0),
+        ..Default::default()
+    };
+    let restart = graphics::Frame {
+        mouse: (120.0, 100.0),
+        ..frame
+    };
     // The first menu frame keeps the physical mouse position from mission entry.
-    observe(&mut host, graphics::Frame { elapsed: 0., mouse: (917., 29.), ..Default::default() });
+    observe(
+        &mut host,
+        graphics::Frame {
+            elapsed: 0.,
+            mouse: (917., 29.),
+            ..Default::default()
+        },
+    );
     assert_eq!(graphics::white_pointer_tip(), None);
-    observe(&mut host, graphics::Frame { elapsed: 0.0, ..restart });
+    observe(
+        &mut host,
+        graphics::Frame {
+            elapsed: 0.0,
+            ..restart
+        },
+    );
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 1);
     observe(&mut host, restart);
     assert_eq!(graphics::white_pointer_tip(), Some(restart.mouse));
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 4);
-    observe(&mut host, graphics::Frame { gamepad: 1 << 16, ..restart });
+    observe(
+        &mut host,
+        graphics::Frame {
+            gamepad: 1 << 16,
+            ..restart
+        },
+    );
     assert_eq!(graphics::white_pointer_tip(), None);
-    observe(&mut host, graphics::Frame { keys: &[KeyCode::Down], ..restart });
+    observe(
+        &mut host,
+        graphics::Frame {
+            keys: &[KeyCode::Down],
+            ..restart
+        },
+    );
     for _ in 0..8 {
         observe(&mut host, restart);
     }
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 5);
-    observe(&mut host, graphics::Frame { mouse: (20.0, 100.0), ..frame });
+    observe(
+        &mut host,
+        graphics::Frame {
+            mouse: (20.0, 100.0),
+            ..frame
+        },
+    );
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 5);
     observe(&mut host, restart);
     assert_eq!(graphics::white_pointer_tip(), Some(restart.mouse));
     assert_eq!(host.pause_menu.as_ref().unwrap().option, 4);
-    observe(&mut host, graphics::Frame { keys: &[KeyCode::Enter], ..restart });
+    observe(
+        &mut host,
+        graphics::Frame {
+            keys: &[KeyCode::Enter],
+            ..restart
+        },
+    );
     observe(&mut host, restart);
-    assert_eq!(host.pause_menu.as_ref().unwrap().screen, Screen::Confirmation(Confirmation::Restart));
+    assert_eq!(
+        host.pause_menu.as_ref().unwrap().screen,
+        Screen::Confirmation(Confirmation::Restart)
+    );
     assert_eq!(graphics::white_pointer_tip(), Some(restart.mouse));
-    let decline = graphics::Frame { mouse: (230.0, 135.0), ..frame };
+    let decline = graphics::Frame {
+        mouse: (230.0, 135.0),
+        ..frame
+    };
     observe(&mut host, decline);
     assert_eq!(host.pause_menu.as_ref().unwrap().confirmation_x, 180);
-    observe(&mut host, graphics::Frame { buttons: &[MouseButton::Left], ..decline });
+    observe(
+        &mut host,
+        graphics::Frame {
+            buttons: &[MouseButton::Left],
+            ..decline
+        },
+    );
     observe(&mut host, frame);
     assert_eq!(host.pause_menu.as_ref().unwrap().screen, Screen::Options);
 }
@@ -72,16 +132,43 @@ fn host_routes_menu_hover_without_overriding_keyboard_when_the_pointer_stops() {
 fn host_hover_moves_directly_between_houses_before_confirming() {
     let mut host = authored_mission();
     host.house_chooser = Some(HouseChooser::new(0));
-    let frame = graphics::Frame { window: (320.0, 224.0), ..Default::default() };
-    observe(&mut host, graphics::Frame { mouse: (245.0, 104.0), ..frame });
-    assert_eq!(host.house_chooser.as_ref().unwrap().x, HouseChooser::FIRST_X);
-    observe(&mut host, graphics::Frame { mouse: (246.0, 104.0), ..frame });
+    let frame = graphics::Frame {
+        window: (320.0, 224.0),
+        ..Default::default()
+    };
+    observe(
+        &mut host,
+        graphics::Frame {
+            mouse: (245.0, 104.0),
+            ..frame
+        },
+    );
+    assert_eq!(
+        host.house_chooser.as_ref().unwrap().x,
+        HouseChooser::FIRST_X
+    );
+    observe(
+        &mut host,
+        graphics::Frame {
+            mouse: (246.0, 104.0),
+            ..frame
+        },
+    );
     assert_eq!(host.house_chooser.as_ref().unwrap().x, 208);
     assert!(host.briefing_flow.is_none());
-    let ordos = graphics::Frame { mouse: (160.0, 104.0), ..frame };
+    let ordos = graphics::Frame {
+        mouse: (160.0, 104.0),
+        ..frame
+    };
     observe(&mut host, ordos);
     assert_eq!(host.house_chooser.as_ref().unwrap().x, 120);
-    observe(&mut host, graphics::Frame { buttons: &[MouseButton::Left], ..ordos });
+    observe(
+        &mut host,
+        graphics::Frame {
+            buttons: &[MouseButton::Left],
+            ..ordos
+        },
+    );
     assert!(host.house_chooser.is_none());
     assert_eq!(host.briefing_flow.as_ref().unwrap().house, House::Ordos);
 }
@@ -145,7 +232,10 @@ fn settings_fade_drains_the_deferred_sound_on_its_display_interrupt() {
         observe(&mut host, idle);
         assert_eq!(host.simulation.tick(), tick);
     }
-    assert!(host.settings_fade.as_ref().is_none_or(|(fade, _, _)| fade.finished()));
+    assert!(host
+        .settings_fade
+        .as_ref()
+        .is_none_or(|(fade, _, _)| fade.finished()));
 }
 
 #[test]
@@ -188,17 +278,25 @@ fn gameplay_restart_discards_the_old_texture_before_starting_a_new_frame() {
     for _ in 0..3 {
         assert!(!world.advance_radar(&host.assets.radar, 20));
     }
-    world.impact(
-        &host.assets,
-        1,
-        Position { x: 53 * 256 + 128, y: 65 * 256 + 128 },
-        host.assets.catalog.buildings[14].stats.max_health,
-        None,
-        &mut GameRandom::new([61, 89, 177]),
-    ).unwrap();
+    world
+        .impact(
+            &host.assets,
+            1,
+            Position {
+                x: 53 * 256 + 128,
+                y: 65 * 256 + 128,
+            },
+            host.assets.catalog.buildings[14].stats.max_health,
+            None,
+            &mut GameRandom::new([61, 89, 177]),
+        )
+        .unwrap();
     let tick = host.simulation.tick();
     let uploads = host.texture.upload_count();
-    let idle = graphics::Frame { elapsed: 0.080, ..Default::default() };
+    let idle = graphics::Frame {
+        elapsed: 0.080,
+        ..Default::default()
+    };
     {
         let mut frame = pin!(host.step_frame());
         let (flow, draw) = graphics::step(frame.as_mut(), idle);
@@ -221,11 +319,14 @@ fn one_second_stall_keeps_the_native_camera_and_display_clock_replayable() {
         host.clock.clear();
         let mut observations = Vec::new();
         for elapsed in [1.0, 0.0, 0.0, 0.0] {
-            observe(&mut host, graphics::Frame {
-                elapsed,
-                keys: &[KeyCode::Right],
-                ..Default::default()
-            });
+            observe(
+                &mut host,
+                graphics::Frame {
+                    elapsed,
+                    keys: &[KeyCode::Right],
+                    ..Default::default()
+                },
+            );
             observations.push((
                 host.simulation.tick() - start_tick,
                 host.simulation.display_tick() - start_display,
@@ -235,7 +336,10 @@ fn one_second_stall_keeps_the_native_camera_and_display_clock_replayable() {
         }
         assert_ne!(host.camera, start_camera);
         assert_eq!(
-            observations.iter().map(|&(tick, display, _, _)| (tick, display)).collect::<Vec<_>>(),
+            observations
+                .iter()
+                .map(|&(tick, display, _, _)| (tick, display))
+                .collect::<Vec<_>>(),
             [(5, 5), (10, 10), (12, 12), (12, 12)],
         );
         (observations, host.last_live.rgba)
@@ -252,13 +356,35 @@ fn password_accepts_text_events_and_reserves_escape_for_back() {
     menu.screen = Screen::Password;
     host.pause_menu = Some(menu);
     let idle = graphics::Frame::default();
-    observe(&mut host, graphics::Frame { keys: &[KeyCode::P], text: "pAx", ..idle });
+    observe(
+        &mut host,
+        graphics::Frame {
+            keys: &[KeyCode::P],
+            text: "pAx",
+            ..idle
+        },
+    );
     let menu = host.pause_menu.as_ref().unwrap();
     assert_eq!(menu.screen, Screen::Password);
     assert_eq!(&menu.password.buffer[..3], b"PAX");
-    observe(&mut host, graphics::Frame { keys: &[KeyCode::Backspace], ..idle });
-    assert_eq!(&host.pause_menu.as_ref().unwrap().password.buffer[..3], b"PA\0");
-    observe(&mut host, graphics::Frame { keys: &[KeyCode::Enter], ..idle });
+    observe(
+        &mut host,
+        graphics::Frame {
+            keys: &[KeyCode::Backspace],
+            ..idle
+        },
+    );
+    assert_eq!(
+        &host.pause_menu.as_ref().unwrap().password.buffer[..3],
+        b"PA\0"
+    );
+    observe(
+        &mut host,
+        graphics::Frame {
+            keys: &[KeyCode::Enter],
+            ..idle
+        },
+    );
     let editor = &host.pause_menu.as_ref().unwrap().password;
     assert!(editor.submit_selected());
     assert_eq!(&editor.buffer[..3], b"PA\0");

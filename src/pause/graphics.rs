@@ -92,8 +92,14 @@ pub(super) const CLASSIC: [Item; 7] = [
 ];
 /// Extended graphics focus order.
 pub(super) const EXTENDED: [Item; 8] = [
-    Item::Back, Display(View), Display(Interface), Display(Sampling),
-    Display(PixelFilter), Display(DisplayEffect), Item::Radar, Display(Reset),
+    Item::Back,
+    Display(View),
+    Display(Interface),
+    Display(Sampling),
+    Display(PixelFilter),
+    Display(DisplayEffect),
+    Item::Radar,
+    Display(Reset),
 ];
 /// Available output controls when the world device has failed.
 pub(super) const RECOVERY: [Item; 4] = [Item::Back, Display(Sampling), Item::Radar, Display(Reset)];
@@ -116,7 +122,10 @@ impl Graphics {
             ),
             Effect => ("EFFECT", EFFECTS[self.effect].into()),
             PixelFilter => ("PIXEL FILTER", PIXEL_FILTERS[self.pixel_filter].into()),
-            DisplayEffect => ("DISPLAY EFFECT", DISPLAY_EFFECTS[self.display_effect].into()),
+            DisplayEffect => (
+                "DISPLAY EFFECT",
+                DISPLAY_EFFECTS[self.display_effect].into(),
+            ),
             Reset => ("RESET DEFAULTS", String::new()),
         }
     }
@@ -137,7 +146,8 @@ impl Graphics {
                     DisplayEffect => (&mut self.display_effect, DISPLAY_EFFECTS.len()),
                     _ => (&mut self.effect, EFFECTS.len()),
                 };
-                *selection = (*selection as isize + step as isize).rem_euclid(count as isize) as usize;
+                *selection =
+                    (*selection as isize + step as isize).rem_euclid(count as isize) as usize;
                 self.warning = None;
             }
             Reset if key == Key::Accept => {
@@ -158,7 +168,9 @@ impl super::PauseMenu {
     ///
     /// Returns the active renderer warning, if present.
     pub(crate) fn graphics_hint(&self) -> Option<&'static str> {
-        self.graphics_menu.then_some(self.graphics.warning).flatten()
+        self.graphics_menu
+            .then_some(self.graphics.warning)
+            .flatten()
     }
 
     /// Refresh session preferences and discard a focus invalidated by device loss.

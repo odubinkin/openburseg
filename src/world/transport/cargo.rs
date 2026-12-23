@@ -43,9 +43,15 @@ impl World {
         self.units[id.0] = u;
         // Suspension resets execution, but retains script-local data and
         // the existing countdown. The later deployment order may reset it.
-        self.scripts.units.entry(id).or_insert_with(|| ScriptState {
-            vm: Vm::inactive(Module::Unit), delay: 0,
-        }).vm.deactivate();
+        self.scripts
+            .units
+            .entry(id)
+            .or_insert_with(|| ScriptState {
+                vm: Vm::inactive(Module::Unit),
+                delay: 0,
+            })
+            .vm
+            .deactivate();
         Ok(())
     }
 
@@ -137,7 +143,12 @@ impl World {
     /// - `c` The relevant map cell.
     ///
     /// Returns whether the vacant cargo test or action succeeded.
-    pub(in crate::world) fn deploy_vacant_cargo(&mut self, assets: &GameAssets, id: UnitId, c: Cell) -> bool {
+    pub(in crate::world) fn deploy_vacant_cargo(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        c: Cell,
+    ) -> bool {
         let allowed = self.cargo_placement_for(assets, &self.units[id.0], c);
         let unit = &mut self.units[id.0];
         let position = Position::center(c);
@@ -191,10 +202,8 @@ impl World {
                     return Ok(true);
                 };
                 let a = Self::traversal_actor_from(assets, cargo, cargo.movement_target);
-                Ok(
-                    super::super::traversal::building_entry(a, facility)
-                        != super::super::traversal::Entry::Denied,
-                )
+                Ok(super::super::traversal::building_entry(a, facility)
+                    != super::super::traversal::Entry::Denied)
             }
             _ => Ok(true),
         }
@@ -307,7 +316,9 @@ impl World {
         }
         match p.movement_target {
             Some(Target::Building(b)) => {
-                let f = self.allocated_building(b).ok_or(LiveError::InvalidPosition)?;
+                let f = self
+                    .allocated_building(b)
+                    .ok_or(LiveError::InvalidPosition)?;
                 if f.cargo_status != CargoStatus::Ready {
                     self.unlink_transport(assets, carrier);
                     self.unit_mut(carrier)?.movement_target = None;
@@ -436,7 +447,9 @@ impl World {
         let Some(&head) = p.transport.cargo.first() else {
             return Ok(false);
         };
-        let q = self.field_operand_record(head).ok_or(LiveError::MissingUnit)?;
+        let q = self
+            .field_operand_record(head)
+            .ok_or(LiveError::MissingUnit)?;
         let id = q.id;
         match p.movement_target {
             Some(Target::Unit(_)) => {
@@ -446,7 +459,9 @@ impl World {
                 Ok(false)
             }
             Some(Target::Building(b)) => {
-                let f = self.building_operand_record(b).ok_or(LiveError::InvalidPosition)?;
+                let f = self
+                    .building_operand_record(b)
+                    .ok_or(LiveError::InvalidPosition)?;
                 let b = f.id;
                 if f.kind.id() == 11 {
                     return self.unload_starport_chain(assets, carrier, b);
@@ -462,7 +477,9 @@ impl World {
                     self.unit_mut(carrier)?.movement_target = None;
                     return Ok(false);
                 }
-                let allied = assets.world_rules.related(self.mission.house, f.owner, q.owner);
+                let allied = assets
+                    .world_rules
+                    .related(self.mission.house, f.owner, q.owner);
                 let mut trial = self.clone();
                 let mut next_random = random.as_deref().copied();
                 trial.invalidate_field_selection(id);
@@ -474,7 +491,8 @@ impl World {
                 } else if !allied {
                     // Only the normal UNIT callback owns the shared RNG
                     // that may be consumed by sabotage's radial effect.
-                    let next = next_random.as_mut()
+                    let next = next_random
+                        .as_mut()
                         .ok_or(LiveError::Pending(PendingEffect::BuildingEntry))?;
                     trial.enter_hostile_building(assets, id, b, next)?;
                 } else {

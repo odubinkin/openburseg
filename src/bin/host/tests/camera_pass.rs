@@ -134,19 +134,29 @@ fn h_and_y_pan_to_the_same_yard_without_changing_selection() {
     use openburseg::world::control::Selection;
     let mut destinations = Vec::new();
     for shortcut in [
-        graphics::Frame { keys: &[KeyCode::H], ..Default::default() },
-        graphics::Frame { gamepad: 256, ..Default::default() },
+        graphics::Frame {
+            keys: &[KeyCode::H],
+            ..Default::default()
+        },
+        graphics::Frame {
+            gamepad: 256,
+            ..Default::default()
+        },
     ] {
         let mut host = authored_mission();
         let world = host.simulation.world();
-        let yard = world.buildings().iter()
-            .find(|b| b.owner == world.mission.house && b.kind.id() == 8).unwrap();
+        let yard = world
+            .buildings()
+            .iter()
+            .find(|b| b.owner == world.mission.house && b.kind.id() == 8)
+            .unwrap();
         let selected = Some(Selection::Building(yard.id));
         host.control.selection = selected;
         let mut target = host.camera;
         let right = yard.footprint.iter().map(|c| c.x).max().unwrap();
         let bottom = yard.footprint.iter().map(|c| c.y).max().unwrap();
-        target.pan(world.map.region,
+        target.pan(
+            world.map.region,
             (i32::from(yard.origin.x) + i32::from(right) + 1) * 16 - 160 - target.x,
             (i32::from(yard.origin.y) + i32::from(bottom) + 1) * 16 - 112 - target.y,
         );
@@ -173,12 +183,22 @@ fn h_and_y_pan_to_the_same_yard_without_changing_selection() {
 #[test]
 fn manual_pan_interrupts_return_and_held_y_does_not_restart_it() {
     let mut host = authored_mission();
-    host.camera.pan(host.simulation.world().map.region, 512, 512);
-    let held = graphics::Frame { gamepad: 256, ..Default::default() };
+    host.camera
+        .pan(host.simulation.world().map.region, 512, 512);
+    let held = graphics::Frame {
+        gamepad: 256,
+        ..Default::default()
+    };
     observe(&mut host, held);
     assert!(host.camera_mouse.base_pan.is_some());
     let x = host.camera.x;
-    observe(&mut host, graphics::Frame { keys: &[KeyCode::Right], ..held });
+    observe(
+        &mut host,
+        graphics::Frame {
+            keys: &[KeyCode::Right],
+            ..held
+        },
+    );
     assert!(host.camera_mouse.base_pan.is_none());
     assert!(host.camera.x > x);
     observe(&mut host, held);

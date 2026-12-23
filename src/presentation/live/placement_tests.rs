@@ -7,7 +7,9 @@ use super::{
     *,
 };
 use crate::{
-    mission::{BuildingKind, House, MissionDefinition, Region, Setup, StructureMode, StructureSpawn},
+    mission::{
+        BuildingKind, House, MissionDefinition, Region, Setup, StructureMode, StructureSpawn,
+    },
     world::{construction::Product, control::Selection, scripts::GameRandom},
 };
 
@@ -41,7 +43,8 @@ fn placement_region(
         let mut frame = crate::test_fixtures::sprite_frame(tile);
         frame.source_header = 3;
         let piece = frame.pieces[0];
-        frame.pieces = [(3, 3), (35, 3), (3, 35), (35, 35)].into_iter()
+        frame.pieces = [(3, 3), (35, 3), (3, 35), (35, 35)]
+            .into_iter()
             .map(|(x, y)| crate::battlefield::sprites::SpritePiece { x, y, ..piece })
             .collect();
         frame
@@ -58,9 +61,17 @@ fn placement_region(
     if region == Region::Centered {
         let side = region.side();
         let margin = usize::from(region.margin());
-        let cells = assets.battlefield.maps[0].cells.chunks_exact(64).skip(margin).take(side)
-            .flat_map(|row| row[margin..margin + side].iter().copied()).collect();
-        assets.battlefield.maps.push(crate::battlefield::MapTemplate { side, cells });
+        let cells = assets.battlefield.maps[0]
+            .cells
+            .chunks_exact(64)
+            .skip(margin)
+            .take(side)
+            .flat_map(|row| row[margin..margin + side].iter().copied())
+            .collect();
+        assets
+            .battlefield
+            .maps
+            .push(crate::battlefield::MapTemplate { side, cells });
         mission.region = region;
         mission.map_id = 2;
     }
@@ -75,8 +86,13 @@ fn placement_region(
         }
     }
     let base = World::initialize(
-        mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
-    ).unwrap();
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
     let yard = base
         .buildings()
         .iter()
@@ -129,7 +145,15 @@ fn placement_region(
             let mut descriptors = Vec::new();
             assert_eq!(outside.placement_cell(&assets, &w, &control, (0, 0)), None);
             cursor_descriptors(
-                &assets, &w, &control, outside, (0, 0), None, false, true, &mut descriptors,
+                &assets,
+                &w,
+                &control,
+                outside,
+                (0, 0),
+                None,
+                false,
+                true,
+                &mut descriptors,
             );
             assert_eq!(descriptors.len(), 2);
         }
@@ -148,8 +172,15 @@ fn placement_region(
                 y: i32::from(site.y) * 32 + 64,
             };
             let view = view::View::new(
-                (1920., 1080.), 1., origin, w.map.region, view::Mode::Extended(2.), false, 2.,
-            ).unwrap();
+                (1920., 1080.),
+                1.,
+                origin,
+                w.map.region,
+                view::Mode::Extended(2.),
+                false,
+                2.,
+            )
+            .unwrap();
             for (delta, point) in [(0.5, (37, 37)), (31.5, (69, 53))] {
                 let mut navigation = navigation::Navigation::new(point);
                 navigation.mouse(Some(point), false);
@@ -164,7 +195,12 @@ fn placement_region(
                 assert_eq!(frames.pointer_cell(), Some(site));
                 frames.seed_battlefield(&assets, &w, origin, &control, &navigation, 0, 1);
                 let expected = cursor::CursorRequest::for_world(
-                    &assets, &w, &control, origin, point, Some(site),
+                    &assets,
+                    &w,
+                    &control,
+                    origin,
+                    point,
+                    Some(site),
                 );
                 assert_eq!(frames.cursor_state().geometry()[0], expected.primary);
                 assert_eq!(frames.published().unwrap().placement, Some(site));
@@ -251,7 +287,10 @@ fn placement_region(
                         .iter()
                         .find(|d| d.id == DescriptorId::Ui(UiRole::Cursor))
                         .unwrap();
-                    let ordinary = assets.battlefield.sprites.slots[0].graphic.as_ref().unwrap();
+                    let ordinary = assets.battlefield.sprites.slots[0]
+                        .graphic
+                        .as_ref()
+                        .unwrap();
                     let graphic = pointer.graphic.as_deref().unwrap();
                     assert_eq!(graphic.first, 1980);
                     assert!(graphic.bytes == ordinary.bytes);

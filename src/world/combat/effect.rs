@@ -22,8 +22,7 @@ pub enum EffectTick {
 }
 
 /// The pulse used by the effect module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 struct Pulse {
     /// The period stored for this pulse.
     period: u8,
@@ -38,8 +37,7 @@ struct Pulse {
 /// One shared pulse/duration, with independent source action and target
 /// latches. Starting either purpose replaces the shared timer but does
 /// not discard the other latch.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct FieldEffect {
     /// Whether special applies to this field effect.
     special: bool,
@@ -227,7 +225,9 @@ impl World {
             u.position().is_some()
                 && !u.combat.body_hidden
                 && u.combat.effect.has_display_pulse()
-                && map.sprite_publication(crate::world::map::MissionSprite::Body(u.id)).is_some()
+                && map
+                    .sprite_publication(crate::world::map::MissionSprite::Body(u.id))
+                    .is_some()
         }) {
             u.combat.effect.advance_display(elapsed);
         }
@@ -357,7 +357,9 @@ mod tests {
         assert!(!world.unit(actor).unwrap().combat.effect.armed());
         assert_eq!(world.sound_cues, [Cue::Effect(71)]);
 
-        world.start_field_effect(actor, EffectPurpose::SpecialAction, 2, 3, 71).unwrap();
+        world
+            .start_field_effect(actor, EffectPurpose::SpecialAction, 2, 3, 71)
+            .unwrap();
         world.release_unit_slot(&assets, actor).unwrap();
         let cues = world.sound_cues.clone();
         world.tick_target_effect(actor, 1);

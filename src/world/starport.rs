@@ -14,8 +14,7 @@ use crate::{
 };
 
 /// The market row used by the starport module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct MarketRow {
     /// The entity, resource, or operation type.
     pub kind: FieldKind,
@@ -28,8 +27,7 @@ pub struct MarketRow {
     pub ordered: u8,
 }
 /// Source 0088D6 idle timers; retained map frame and sprite selectors.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct MarketAnimation {
     /// The clock stored for this market animation.
     pub clock: u32,
@@ -254,8 +252,7 @@ pub fn detail_text(assets: &GameAssets, row: Option<&MarketRow>, selection: i16)
 }
 
 /// The starport state maintained across observations.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, save_derive::Save)]
 pub struct StarportState {
     /// The rows stored for this starport state.
     pub rows: Vec<MarketRow>,
@@ -474,10 +471,18 @@ impl World {
     ///
     /// Returns the computed index or count, or a live-world error if the action cannot be resolved.
     pub(in crate::world) fn submit_market_orders(
-        &mut self, assets: &GameAssets, id: BuildingId, rng: &mut GameRandom,
+        &mut self,
+        assets: &GameAssets,
+        id: BuildingId,
+        rng: &mut GameRandom,
     ) -> Result<usize, LiveError> {
-        let mut orders: Vec<_> = self.starport.rows.iter().take(9)
-            .map(|row| (row.kind, row.ordered, row.price)).collect();
+        let mut orders: Vec<_> = self
+            .starport
+            .rows
+            .iter()
+            .take(9)
+            .map(|row| (row.kind, row.ordered, row.price))
+            .collect();
         let admitted = self.starport_order_batch_inner(assets, id, &mut orders, rng)?;
         for (row, (_, remaining, _)) in self.starport.rows.iter_mut().zip(orders) {
             row.ordered = remaining;
@@ -647,7 +652,8 @@ impl World {
         // retained status. The old chain survives outside the delivery.
         if let Some(old_head) = b.access.occupant {
             let old_chain: Vec<_> = std::iter::once(old_head)
-                .chain(b.construction.cargo_tail.iter().copied()).collect();
+                .chain(b.construction.cargo_tail.iter().copied())
+                .collect();
             w.detach_cargo_chain(&old_chain);
         }
         for &q in &p.transport.cargo {

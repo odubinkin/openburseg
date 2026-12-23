@@ -14,8 +14,7 @@ pub const ALTERNATE_FRAME_COUNT: usize = 4;
 /// Logical descriptor priority shared by allocation and raster publication.
 /// The vertical key is the source's unsigned coordinate plus the first
 /// piece offset; it is deliberately independent of the camera.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, save_derive::Save)]
 pub struct SpritePriority {
     /// The class stored for this sprite priority.
     class: u8,
@@ -102,7 +101,7 @@ impl SpritePiece {
     ///
     /// Returns the world if it is available.
     pub fn project_world(self, origin: (i32, i32), palette: u8, flips: u16) -> Option<Self> {
-        self.project_in(origin,palette,flips,None)
+        self.project_in(origin, palette, flips, None)
     }
 
     /// Preserve Classic admission while allowing additional visible pieces.
@@ -113,15 +112,25 @@ impl SpritePiece {
     /// - `bounds` Extra half-open clip rectangle.
     ///
     /// Returns the projected piece when it intersects either view.
-    pub(crate) fn project_in(self, origin:(i32,i32),palette:u8,flips:u16,bounds:Option<[i32;4]>)->Option<Self>{
+    pub(crate) fn project_in(
+        self,
+        origin: (i32, i32),
+        palette: u8,
+        flips: u16,
+        bounds: Option<[i32; 4]>,
+    ) -> Option<Self> {
         let x = origin.0 + i32::from(self.x);
         let y = origin.1 + i32::from(self.y);
         if (x > 319
             || y > 223
             || x + i32::from(self.cull_width) < 0
             || y + i32::from(self.cull_height) < 0)
-            && !bounds.is_some_and(|[l,t,r,b]| x<r && y<b &&
-                x+self.columns() as i32*8>l && y+self.rows() as i32*8>t)
+            && !bounds.is_some_and(|[l, t, r, b]| {
+                x < r
+                    && y < b
+                    && x + self.columns() as i32 * 8 > l
+                    && y + self.rows() as i32 * 8 > t
+            })
         {
             return None;
         }
@@ -187,7 +196,11 @@ impl SpritePiece {
             return None;
         }
         self.rgba_with(
-            |id| variant.and_then(|v| v.tile(id)).or_else(|| atlas.animated_tile(id, phases)),
+            |id| {
+                variant
+                    .and_then(|v| v.tile(id))
+                    .or_else(|| atlas.animated_tile(id, phases))
+            },
             |c| atlas.color(palette, c),
         )
     }
@@ -359,8 +372,7 @@ pub struct SpriteSlot {
 }
 
 /// The possible shared sprite bank values used by sprites.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, save_derive::Save)]
 pub(crate) enum SharedSpriteBank {
     /// The sandworm bite alternative for shared sprite bank.
     SandwormBite,
@@ -390,8 +402,7 @@ impl SharedSpriteBank {
 }
 
 /// The most recent extracted image selected for each shared bank.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub(crate) struct SharedSpriteImages([Option<u16>; 4]);
 
 impl SharedSpriteImages {
@@ -434,15 +445,15 @@ impl SharedSpriteImages {
 }
 
 /// An image request survives descriptor replacement or retirement.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub(crate) enum SpriteImageUpdate {
     /// The shared alternative for sprite image update.
     Shared {
         /// The resource or memory bank to use.
         bank: SharedSpriteBank,
         /// The slot index to inspect or use.
-        slot: u16 },
+        slot: u16,
+    },
     /// The frigate alternative for sprite image update.
     Frigate(u8),
     /// The periodic alternative for sprite image update.
@@ -450,7 +461,8 @@ pub(crate) enum SpriteImageUpdate {
         /// The group stored for this periodic.
         group: usize,
         /// The phase stored for this periodic.
-        phase: usize },
+        phase: usize,
+    },
     /// The credits alternative for sprite image update.
     Credits(u32),
     /// The radar image alternative for sprite image update.
@@ -460,15 +472,15 @@ pub(crate) enum SpriteImageUpdate {
         /// The vertical coordinate.
         y: usize,
         /// The packed stored for this radar row.
-        packed: [u8; 32] },
+        packed: [u8; 32],
+    },
     /// The radar clear alternative for sprite image update.
     RadarClear(House),
 }
 
 /// Pointer-free published field descriptor. The variant is retained until
 /// the next permitted source refresh; it is not recomputed by rendering.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum FieldImage {
     /// The slot alternative for field image.
     Slot(u16),
@@ -495,8 +507,7 @@ pub enum FieldImage {
 }
 
 /// The field sprite used by the sprites module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct FieldSprite {
     /// The image stored for this field sprite.
     pub image: FieldImage,
@@ -970,23 +981,7 @@ impl Sprites {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::assets::MemoryAssets;
-
-    #[test]
-    fn pixel_pairs_preserve_signed_coordinates_and_require_exact_size() {
-        let mut pack = MemoryAssets::default();
-        let name = "sprites/test.bin";
-        let missing = pixel_pairs::<2>(&pack, name).unwrap_err().to_string();
-        assert!(missing.contains(name) && missing.contains("openburseg-extractor"));
-        let bytes = [300i16, -7, -301, 5].into_iter().flat_map(i16::to_be_bytes).collect();
-        pack.insert(format!("battlefield/{name}"), bytes).unwrap();
-        assert_eq!(pixel_pairs::<2>(&pack, name).unwrap(), [(300, -7), (-301, 5)]);
-        assert!(pixel_pairs::<1>(&pack, name).is_err());
-        assert!(pixel_pairs::<3>(&pack, name).is_err());
-    }
-}
+mod tests;
 
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) mod fixture;

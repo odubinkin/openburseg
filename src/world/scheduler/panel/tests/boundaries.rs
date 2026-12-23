@@ -129,15 +129,13 @@ fn failed_factory_restore_keeps_the_confirmation_until_the_unit_program_returns(
         stale.suspended_panel.unwrap().continuation,
         PanelContinuation::Product(choice)
     );
-    assert!(
-        stale
-            .world()
-            .building(factory)
-            .unwrap()
-            .construction
-            .production
-            .is_none()
-    );
+    assert!(stale
+        .world()
+        .building(factory)
+        .unwrap()
+        .construction
+        .production
+        .is_none());
 
     let unit_program = assets.programs.remove(&Module::Unit).unwrap();
     let random = sim.random();
@@ -183,7 +181,11 @@ pub(super) fn reject_stale_starport_producer(
     let mut stale = sim.clone();
     stale.suspended_panel.as_mut().unwrap().producer = BuildingId(usize::MAX);
     let mut pending = *control;
-    let mut exit = ProductModal::new(stale.session_display_tick(), 0, assets.live.modal_positions(true)[0]);
+    let mut exit = ProductModal::new(
+        stale.session_display_tick(),
+        0,
+        assets.live.modal_positions(true)[0],
+    );
     assert_eq!(
         stale.advance_starport_panel(assets, &mut pending, &mut exit, 64, Some(0), viewport),
         Err(LiveError::InvalidPosition)

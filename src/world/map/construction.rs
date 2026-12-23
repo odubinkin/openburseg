@@ -19,17 +19,25 @@ impl WorldMap {
     /// - `c` The relevant map cell.
     /// - `battlefield` The terrain and battlefield art resources.
     /// - `rules` The world rules that govern this operation.
-    pub(super) fn connect_wall(&mut self, c: Cell, battlefield: &BattlefieldAssets, rules: &WorldRules) {
+    pub(super) fn connect_wall(
+        &mut self,
+        c: Cell,
+        battlefield: &BattlefieldAssets,
+        rules: &WorldRules,
+    ) {
         if self.class(c, battlefield) == 13 {
             return;
         }
-        let mask = wall_neighbors(c).iter().enumerate().fold(0, |mask, (i, n)| {
-            if n.is_some_and(|p| matches!(self.class(p, battlefield), 11 | 13)) {
-                mask | 1 << i
-            } else {
-                mask
-            }
-        });
+        let mask = wall_neighbors(c)
+            .iter()
+            .enumerate()
+            .fold(0, |mask, (i, n)| {
+                if n.is_some_and(|p| matches!(self.class(p, battlefield), 11 | 13)) {
+                    mask | 1 << i
+                } else {
+                    mask
+                }
+            });
         self.at_mut(c).ground = rules.wall_base + 1 + u16::from(rules.wall_variants[mask]);
     }
 
@@ -62,8 +70,8 @@ impl WorldMap {
                 if s.owner == selected {
                     self.reveal(c, 1, rules, Some(exterior));
                 }
-                let clear_overlay =
-                    (pass == 1 && s.owner == selected) || (pass == 0 && self.at(c).is_exposed(rules));
+                let clear_overlay = (pass == 1 && s.owner == selected)
+                    || (pass == 0 && self.at(c).is_exposed(rules));
                 self.finish_terrain_product(c, wall, clear_overlay, battlefield, rules);
             }
         }
@@ -99,7 +107,11 @@ impl WorldMap {
             return false;
         }
         let tile = self.at_mut(c);
-        tile.ground = if wall { rules.wall_base + 1 } else { rules.concrete };
+        tile.ground = if wall {
+            rules.wall_base + 1
+        } else {
+            rules.concrete
+        };
         tile.owner = Some(owner);
         true
     }
@@ -162,7 +174,12 @@ impl WorldMap {
         exterior: &ShroudExterior,
     ) {
         if let Some(center) = Self::building_sight_center(b.origin, shape) {
-            self.reveal(center, rules.buildings[b.kind.id()].sight, rules, Some(exterior));
+            self.reveal(
+                center,
+                rules.buildings[b.kind.id()].sight,
+                rules,
+                Some(exterior),
+            );
         }
     }
 
@@ -205,7 +222,11 @@ impl WorldMap {
     ///
     /// - `b` The second operand.
     /// - `fields` The fields used by this operation.
-    pub(in crate::world) fn paint_building_footprint(&mut self, b: &Building, fields: &FieldAllocations) {
+    pub(in crate::world) fn paint_building_footprint(
+        &mut self,
+        b: &Building,
+        fields: &FieldAllocations,
+    ) {
         for &c in &b.footprint {
             let t = self.at_mut(c);
             t.owner = Some(b.owner);
@@ -301,7 +322,9 @@ impl WorldMap {
             let prior = bank.phase;
             bank.advance(elapsed);
             if let Some(phase) = bank.phase.filter(|&phase| Some(phase) != prior) {
-                self.stage_mission_image(crate::battlefield::sprites::SpriteImageUpdate::Periodic { group, phase });
+                self.stage_mission_image(
+                    crate::battlefield::sprites::SpriteImageUpdate::Periodic { group, phase },
+                );
             }
         }
         // B1C2 uses the newest active tile's duration when elapsed is

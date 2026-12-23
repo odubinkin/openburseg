@@ -37,8 +37,10 @@ impl WorldMap {
                 .fold(0, |mask, (i, direction)| {
                     let revealed = packed_neighbor(c, direction.packed_step(SIDE as i16))
                         .map(|p| self.at(p).revealed)
-                        .unwrap_or(exterior_row_revealed
-                            && matches!(direction, Direction::North | Direction::South));
+                        .unwrap_or(
+                            exterior_row_revealed
+                                && matches!(direction, Direction::North | Direction::South),
+                        );
                     mask | (usize::from(!revealed) << i)
                 })
         };
@@ -87,7 +89,12 @@ impl WorldMap {
     pub(crate) fn shroud_refresh_cells(c: Cell) -> impl Iterator<Item = Cell> {
         // Unlike the linear mask probes, each refresh target is reduced
         // to a battlefield cell, including above row 0 and below row 63.
-        let neighbors = [Direction::East, Direction::West, Direction::North, Direction::South];
+        let neighbors = [
+            Direction::East,
+            Direction::West,
+            Direction::North,
+            Direction::South,
+        ];
         let offsets = neighbors.map(|direction| direction.packed_step(SIDE as i16));
         std::iter::once(0).chain(offsets).map(move |delta| {
             let delta = i32::from(delta);
@@ -104,7 +111,12 @@ impl WorldMap {
     /// - `c` The relevant map cell.
     /// - `rules` The world rules that govern this operation.
     /// - `exterior` The exterior, if supplied.
-    pub(super) fn reveal_cell(&mut self, c: Cell, rules: &WorldRules, exterior: Option<&ShroudExterior>) {
+    pub(super) fn reveal_cell(
+        &mut self,
+        c: Cell,
+        rules: &WorldRules,
+        exterior: Option<&ShroudExterior>,
+    ) {
         if self.begin_reveal(c, rules) {
             for n in Self::shroud_refresh_cells(c) {
                 let marked = exterior.is_some_and(|rows| match n.y {
@@ -112,9 +124,9 @@ impl WorldMap {
                     63 => rows[1][usize::from(n.x)],
                     _ => false,
                 });
-                if let Some(overlay) =
-                    self.plan_shroud_refresh(n, rules, exterior.is_some(), marked)
-                        .filter(|&overlay| overlay != self.at(n).overlay)
+                if let Some(overlay) = self
+                    .plan_shroud_refresh(n, rules, exterior.is_some(), marked)
+                    .filter(|&overlay| overlay != self.at(n).overlay)
                 {
                     self.at_mut(n).overlay = overlay;
                 }

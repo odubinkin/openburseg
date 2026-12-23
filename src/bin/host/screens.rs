@@ -59,7 +59,11 @@ impl Host {
                 self.settings_fade = None;
                 self.pause_clock.clear();
             }
-            let source = if refresh_picture { BattlefieldSource::Published } else { BattlefieldSource::Retained };
+            let source = if refresh_picture {
+                BattlefieldSource::Published
+            } else {
+                BattlefieldSource::Retained
+            };
             let game_cursor = match self.present_battlefield(view, source, steps, false) {
                 Ok(cursor) => cursor,
                 Err(e) => {
@@ -156,7 +160,10 @@ impl Host {
                         buttons,
                         pointer,
                     );
-                    self.settings.record(before, settings::Preferences::capture(menu, &self.simulation));
+                    self.settings.record(
+                        before,
+                        settings::Preferences::capture(menu, &self.simulation),
+                    );
                     self.settings.request_window_mode(menu.fullscreen);
                     #[cfg(not(test))]
                     self.renderer.configure(menu.graphics);
@@ -216,7 +223,10 @@ impl Host {
                         Ok(PauseOutcome::Save) => self.save_game(),
                         Ok(PauseOutcome::Load(id)) => {
                             if let Some(snapshot) = saves::load(&self.assets, id) {
-                                if self.restore(snapshot) { resumed = true; break; }
+                                if self.restore(snapshot) {
+                                    resumed = true;
+                                    break;
+                                }
                             }
                             self.pause_menu.as_mut().unwrap().message = Some("LOAD FAILED");
                         }
@@ -246,7 +256,8 @@ impl Host {
                             if let Err(e) = self
                                 .simulation
                                 .leave_control_mode(&self.assets, &mut self.control)
-                            { // coverage-exclude-start: Settings runs between actor passes and retains a live selection until the validated campaign reload.
+                            {
+                                // coverage-exclude-start: Settings runs between actor passes and retains a live selection until the validated campaign reload.
                                 eprintln!("OpenBurseg reload: {e}");
                                 return FrameFlow::Abort;
                                 // coverage-exclude-end
@@ -265,8 +276,7 @@ impl Host {
                                 Err(e) => {
                                     eprintln!("OpenBurseg briefing: {e}");
                                     return FrameFlow::Abort;
-                                }
-                                // coverage-exclude-end
+                                } // coverage-exclude-end
                             }
                             self.pause_clock.clear();
                             break;
@@ -275,7 +285,8 @@ impl Host {
                             if let Err(e) = self
                                 .simulation
                                 .leave_control_mode(&self.assets, &mut self.control)
-                            { // coverage-exclude-start: Settings runs between actor passes and retains a live selection until the validated password handoff.
+                            {
+                                // coverage-exclude-start: Settings runs between actor passes and retains a live selection until the validated password handoff.
                                 eprintln!("OpenBurseg finale: {e}");
                                 return FrameFlow::Abort;
                                 // coverage-exclude-end
@@ -290,8 +301,7 @@ impl Host {
                                 Err(e) => {
                                     eprintln!("OpenBurseg finale: {e}");
                                     return FrameFlow::Abort;
-                                }
-                                // coverage-exclude-end
+                                } // coverage-exclude-end
                             }
                             self.pause_menu = None;
                             self.pause_clock.clear();
@@ -312,7 +322,10 @@ impl Host {
                     }
                 } else if let Some(chooser) = self.house_chooser.as_mut() {
                     if let Some(house) = chooser.step_with_pointer(
-                        &self.assets, &mut self.simulation, buttons, pointer,
+                        &self.assets,
+                        &mut self.simulation,
+                        buttons,
+                        pointer,
                     ) {
                         self.house_cursor_x = chooser.x;
                         match BriefingFlow::begin_after_chooser(
@@ -335,7 +348,10 @@ impl Host {
                 } else if let Some(flow) = self.briefing_flow.as_mut() {
                     let gameplay = flow.retains_gameplay_callback();
                     let outcome = flow.step_with_pointer(
-                        &self.assets, &mut self.simulation, buttons, pointer,
+                        &self.assets,
+                        &mut self.simulation,
+                        buttons,
+                        pointer,
                     );
                     if gameplay && outcome.is_ok() {
                         self.sprite_frames.project_settings_battlefield(
@@ -448,7 +464,8 @@ impl Host {
                 .as_ref()
                 .filter(|menu| !menu.revealing_mission())
             {
-                openburseg::presentation::pause::pause(&self.assets, menu, &self.simulation).map(Some)
+                openburseg::presentation::pause::pause(&self.assets, menu, &self.simulation)
+                    .map(Some)
             } else if let Some(chooser) = &self.house_chooser {
                 openburseg::presentation::pause::house_choice(&self.assets, chooser).map(Some)
             } else if let Some(flow) = &self.briefing_flow {
@@ -457,8 +474,13 @@ impl Host {
                 #[cfg(not(test))]
                 self.refit_battlefield();
                 self.sprite_frames.seed_battlefield(
-                    &self.assets, self.simulation.world(), self.camera, &self.control, &self.navigation,
-                    self.simulation.credit().glyphs(), self.simulation.display_tick(),
+                    &self.assets,
+                    self.simulation.world(),
+                    self.camera,
+                    &self.control,
+                    &self.navigation,
+                    self.simulation.credit().glyphs(),
+                    self.simulation.display_tick(),
                 );
                 Ok(None)
             };

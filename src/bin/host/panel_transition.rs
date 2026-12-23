@@ -97,7 +97,10 @@ impl Host {
     /// Request the current window and settings before capturing a modal return.
     #[cfg(not(test))]
     pub(super) fn refit_battlefield(&mut self) {
-        self.renderer.refit(self.simulation.world().map.region, renderer::zoom::ZoomDelta::Wheel(0.));
+        self.renderer.refit(
+            self.simulation.world().map.region,
+            renderer::zoom::ZoomDelta::Wheel(0.),
+        );
         self.sprite_frames.request_view(self.renderer.preferences);
     }
 

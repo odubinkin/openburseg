@@ -13,8 +13,7 @@ pub const CELL_SIZE: i32 = 256;
 pub const WORLD_SIZE: i32 = 64 * CELL_SIZE;
 
 /// The position used by the geometry module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, save_derive::Save)]
 pub struct Position {
     /// The horizontal coordinate.
     pub x: i32,
@@ -23,8 +22,7 @@ pub struct Position {
 }
 
 /// The displacement used by the geometry module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, save_derive::Save)]
 pub struct Displacement {
     /// The horizontal coordinate.
     pub x: i32,
@@ -79,7 +77,10 @@ impl Position {
     /// Returns the wrapped script cell.
     pub(super) fn wrapped_script_cell(self) -> Cell {
         let packed = self.packed_script_cell();
-        Cell { x: (packed & 63) as u8, y: ((packed >> 6) & 63) as u8 }
+        Cell {
+            x: (packed & 63) as u8,
+            y: ((packed >> 6) & 63) as u8,
+        }
     }
 
     /// Obtain the packed script cell for the position.
@@ -476,8 +477,13 @@ impl Geometry {
         let route_offsets =
             words::<8>(&exact::<16>(root, "direction-cells.bin")?).map(|v| v as i16);
         validate_movement(
-            &thresholds, &quadrant_angles, &quadrant_mirror, &cell_angles, &adjacent,
-            &route_offsets, &route_turns,
+            &thresholds,
+            &quadrant_angles,
+            &quadrant_mirror,
+            &cell_angles,
+            &adjacent,
+            &route_offsets,
+            &route_turns,
         )?;
         let centers = words::<66>(&exact::<132>(root, "footprint-centers.bin")?);
         let offsets = words::<528>(&exact::<1056>(root, "footprint-offsets.bin")?);
@@ -512,7 +518,12 @@ impl Geometry {
         validate_spice_neighbors(&spice_neighbors)?;
         let selection_pairs = words::<16>(&exact::<32>(root, "spice-selection-offsets.bin")?);
         let spice_selection_offsets = pack_spice_offsets(
-            std::array::from_fn(|i| (selection_pairs[i * 2] as i16, selection_pairs[i * 2 + 1] as i16)),
+            std::array::from_fn(|i| {
+                (
+                    selection_pairs[i * 2] as i16,
+                    selection_pairs[i * 2 + 1] as i16,
+                )
+            }),
             1,
             "invalid spice selection offsets",
         )?;
@@ -576,7 +587,8 @@ impl Geometry {
             if width == 0 || position == Position::default() || position.cell().is_none() {
                 (Position::default(), &[][..])
             } else {
-                let region = &self.field_regions[usize::from(width.saturating_sub(1).clamp(15, 32) - 15)];
+                let region =
+                    &self.field_regions[usize::from(width.saturating_sub(1).clamp(15, 32) - 15)];
                 let x = position.x - region.center.x;
                 // Subtracting the center borrows across the packed axes at the west edge.
                 let base = Position {
@@ -786,25 +798,30 @@ pub(crate) mod tests {
         use crate::{
             mission::{FieldKind, House},
             test_fixtures,
-            world::{combat::Shot, live::MotionTick, motion::Orientation, traversal::Target, World},
+            world::{
+                combat::Shot, live::MotionTick, motion::Orientation, traversal::Target, World,
+            },
         };
         let mut assets = test_fixtures::assets();
         let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
         let mut random = GameRandom::new([79, 52, 143]);
         let origin = Position::center(Cell { x: 33, y: 31 });
-        let id = world.spawn_projectile(
-            &assets,
-            Shot {
-                origin,
-                kind: FieldKind::from_id(21).unwrap(),
-                owner: House::Atreides,
-                strength: 7,
-                target: Target::Cell(Cell { x: 38, y: 31 }),
-                source: None,
-                heavy_bullet: false,
-            },
-            &mut random,
-        ).unwrap().unwrap();
+        let id = world
+            .spawn_projectile(
+                &assets,
+                Shot {
+                    origin,
+                    kind: FieldKind::from_id(21).unwrap(),
+                    owner: House::Atreides,
+                    strength: 7,
+                    target: Target::Cell(Cell { x: 38, y: 31 }),
+                    source: None,
+                    heavy_bullet: false,
+                },
+                &mut random,
+            )
+            .unwrap()
+            .unwrap();
         let heading = Heading::from_byte(47);
         assets.geometry.sine[47] = 1;
         assets.geometry.cosine[47] = -1;
@@ -814,18 +831,29 @@ pub(crate) mod tests {
         unit.motion.speed.phase = 1;
         unit.motion.speed.cadence = 255;
         assert_eq!(assets.geometry.fixed_motion(origin, 16, heading), origin);
-        assert_eq!(world.tick_projectile(&assets, id, &mut random), Ok(MotionTick::Idle));
+        assert_eq!(
+            world.tick_projectile(&assets, id, &mut random),
+            Ok(MotionTick::Idle)
+        );
         assert_eq!(world.unit(id).unwrap().position(), Some(origin));
         assert_eq!(world.unit(id).unwrap().motion.speed.phase, 0);
     }
 
     fn selection(flags: &[u8], offsets: &[i16]) -> Result<SelectionTables> {
         let mut pack = MemoryAssets::default();
-        pack.insert("gameplay/movement/selection-overlay.bin".into(), flags.to_vec()).unwrap();
+        pack.insert(
+            "gameplay/movement/selection-overlay.bin".into(),
+            flags.to_vec(),
+        )
+        .unwrap();
         pack.insert(
             "gameplay/movement/selection-neighbors.bin".into(),
-            offsets.iter().flat_map(|delta| delta.to_be_bytes()).collect(),
-        ).unwrap();
+            offsets
+                .iter()
+                .flat_map(|delta| delta.to_be_bytes())
+                .collect(),
+        )
+        .unwrap();
         SelectionTables::load(&pack)
     }
 
@@ -845,7 +873,10 @@ pub(crate) mod tests {
     fn selection_rejects_missing_truncated_or_invalid_tables() {
         assert!(SelectionTables::load(&MemoryAssets::default()).is_err());
         assert!(selection(&[0; 15], &[0; 9]).is_err());
-        assert!(selection(&[2; 16], &[0; 9]).unwrap_err().to_string().contains("flag"));
+        assert!(selection(&[2; 16], &[0; 9])
+            .unwrap_err()
+            .to_string()
+            .contains("flag"));
         assert!(selection(&[0; 16], &[0; 8]).is_err());
         assert!(selection(&[0; 16], &[0; 9]).is_err());
         assert!(selection(&[0; 16], &[i16::MIN; 9]).is_err());
@@ -937,8 +968,15 @@ pub(crate) mod tests {
         ]);
         assert_eq!(
             geometry.field_region_cells(at, 40).collect::<Vec<_>>(),
-            [Cell { x: 1, y: 1 }, Cell { x: 0, y: 0 }, Cell { x: 1, y: 1 }],
+            [
+                Cell { x: 1, y: 1 },
+                Cell { x: 0, y: 0 },
+                Cell { x: 1, y: 1 }
+            ],
         );
-        assert!(geometry.field_region_cells(Position::default(), 40).next().is_none());
+        assert!(geometry
+            .field_region_cells(Position::default(), 40)
+            .next()
+            .is_none());
     }
 }

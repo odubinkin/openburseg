@@ -10,7 +10,10 @@ use crate::{
 };
 
 #[cfg(test)]
-use crate::{assets::AssetSource, mission::{Cell, MissionConditions, MissionDefinition, Region, Setup}};
+use crate::{
+    assets::AssetSource,
+    mission::{Cell, MissionConditions, MissionDefinition, Region, Setup},
+};
 
 mod presentation;
 #[cfg(test)]
@@ -472,8 +475,8 @@ pub(crate) const END_TRIAL_CODE: [u8; 10] = *b"ENDTRIALZZ";
 // provenance: Authored score covers control operand widths and the range boundary.
 #[cfg(test)]
 pub(crate) const SCORE_CONTROLS: &[u8] = &[
-    0x81, 0x85, 0xc7, 0x61, 3, 0x62, 4, 0x66, 1, 0x68, 232, 0x6a, 23, 0x6c, 71, 254,
-    0x6d, 0x6e, 6, 0x72, 4, 13, 0x72, 5, 19, 0x64, 2, 49, 0x63, 0x65, 0x60,
+    0x81, 0x85, 0xc7, 0x61, 3, 0x62, 4, 0x66, 1, 0x68, 232, 0x6a, 23, 0x6c, 71, 254, 0x6d, 0x6e, 6,
+    0x72, 4, 13, 0x72, 5, 19, 0x64, 2, 49, 0x63, 0x65, 0x60,
 ];
 #[cfg(test)]
 pub(crate) const SCORE_LOOP: &[u8] = &[0xcb, 0x64, 127, 42, 0x65, 0x60];
@@ -722,7 +725,9 @@ pub(crate) fn tutorial_resources() -> BTreeMap<String, Vec<u8>> {
 
 #[cfg(test)]
 pub(crate) fn oversized_tutorial_tiles() -> Vec<u8> {
-    (0..716 * 32).map(|i| ((i * 29 + i / 41 + 97) % 251) as u8).collect()
+    (0..716 * 32)
+        .map(|i| ((i * 29 + i / 41 + 97) % 251) as u8)
+        .collect()
 }
 
 #[cfg(test)]
@@ -735,9 +740,21 @@ pub(crate) fn bad_tutorial_resources(
     bad_palette[1] |= 1;
     let long_scene = format!("{SCENE_HEADER}\n{}end\n", "  wait 37\n".repeat(4096));
     vec![
-        ("tutorial/index.txt", b"Training version 47\n".to_vec(), "invalid tutorial index version"),
-        ("tutorial/sets/00/plane-0.frames", vec![0x45], "truncated frame header"),
-        ("tutorial/scene-0.txt", format!("{SCENE_HEADER}\n jump 291\nend\n").into_bytes(), "invalid command operand"),
+        (
+            "tutorial/index.txt",
+            b"Training version 47\n".to_vec(),
+            "invalid tutorial index version",
+        ),
+        (
+            "tutorial/sets/00/plane-0.frames",
+            vec![0x45],
+            "truncated frame header",
+        ),
+        (
+            "tutorial/scene-0.txt",
+            format!("{SCENE_HEADER}\n jump 291\nend\n").into_bytes(),
+            "invalid command operand",
+        ),
         (
             "tutorial/index.txt",
             format!("{INDEX_HEADER}\npalettes 0\ncaptions 1\n").into_bytes(),

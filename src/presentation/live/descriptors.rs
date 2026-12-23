@@ -1,17 +1,22 @@
 //! Mission descriptor collection and a single source-order projection.
 //! Geometry observations deliberately avoid generating dynamic tile images.
 pub(super) mod hud;
-pub(super) use hud::{credit_tile, credit_tiles, credit_graphic, retained_hud_graphic, hud_descriptors};
+pub(super) use hud::{
+    credit_graphic, credit_tile, credit_tiles, hud_descriptors, retained_hud_graphic,
+};
 pub(super) mod radar;
-pub(super) use radar::{radar_animation_frame, radar_graphic, radar_descriptors};
+pub(super) use radar::{radar_animation_frame, radar_descriptors, radar_graphic};
 
-use super::projection::{DescriptorId, DescriptorOrder, Priority, PulseSpec, SpritePass, UiRole};
 use super::hud::HudBarHistory;
+use super::projection::{DescriptorId, DescriptorOrder, Priority, PulseSpec, SpritePass, UiRole};
 use super::{bad, Camera, Point};
 use crate::{
     assets::{GameAssets, Result},
     battlefield::{
-        sprites::{FieldImage, SharedSpriteBank, SharedSpriteImages, SpriteFrame, SpriteKind, SpritePiece, SpriteSlot},
+        sprites::{
+            FieldImage, SharedSpriteBank, SharedSpriteImages, SpriteFrame, SpriteKind, SpritePiece,
+            SpriteSlot,
+        },
         TileChunk, TileRef, TILE_BYTES,
     },
     campaign::FlagMotion,
@@ -255,13 +260,23 @@ pub(super) fn marker_descriptors<'a>(
             y: i32::from(b.origin.y) * 256,
         };
         if let Some((marker, period, publication)) = world.published_building_indicator(b.id) {
-            let restored = world.restored_building_indicator_sprite(b.id).and_then(|sprite| {
-                assets.battlefield.sprites.field_frame(sprite)
-                    .map(|(frame, graphic)| (frame, graphic, sprite.palette, sprite.flips))
-            });
+            let restored = world
+                .restored_building_indicator_sprite(b.id)
+                .and_then(|sprite| {
+                    assets
+                        .battlefield
+                        .sprites
+                        .field_frame(sprite)
+                        .map(|(frame, graphic)| (frame, graphic, sprite.palette, sprite.flips))
+                });
             let Some((frame, graphic, palette, flips)) = restored.or_else(|| {
-                assets.live.indicator_frame(marker).map(|frame| (frame, None, 0, 0))
-            }) else { continue };
+                assets
+                    .live
+                    .indicator_frame(marker)
+                    .map(|frame| (frame, None, 0, 0))
+            }) else {
+                continue;
+            };
             let mut descriptor = WorldDescriptor::new(
                 DescriptorId::BuildingMarker(b.id, publication),
                 frame,
@@ -283,7 +298,6 @@ pub(super) fn marker_descriptors<'a>(
         }
     }
 }
-
 
 /// Obtain the cursor slot for the descriptors.
 ///
@@ -473,26 +487,50 @@ pub(super) fn cursor_descriptors<'a>(
 /// - `ceremony` Whether ceremony applies to this operation.
 /// - `out` The out to update.
 pub(super) fn retained_cursor_descriptors<'a>(
-    assets: &'a GameAssets, world: &World, control: &Control, camera: Camera,
-    cursor: Point, relative_grid: Option<Cell>, request: super::cursor::CursorRequest,
-    state: super::cursor::CursorPublication, ceremony: bool,
+    assets: &'a GameAssets,
+    world: &World,
+    control: &Control,
+    camera: Camera,
+    cursor: Point,
+    relative_grid: Option<Cell>,
+    request: super::cursor::CursorRequest,
+    state: super::cursor::CursorPublication,
+    ceremony: bool,
     out: &mut Vec<WorldDescriptor<'a>>,
 ) {
     let shapes = state.geometry();
     let anchor = if request.grid_limit.is_some() && relative_grid.is_none() {
-        camera.placement_cell(assets, world, control, cursor)
-            .map_or(cursor, |c| camera.screen(Position {
-                x: i32::from(c.x) * 256, y: i32::from(c.y) * 256,
-            }))
-    } else { cursor };
+        camera
+            .placement_cell(assets, world, control, cursor)
+            .map_or(cursor, |c| {
+                camera.screen(Position {
+                    x: i32::from(c.x) * 256,
+                    y: i32::from(c.y) * 256,
+                })
+            })
+    } else {
+        cursor
+    };
     if let Some(frame) = shapes[0].frame(assets) {
-        out.push(WorldDescriptor::ui(UiRole::Cursor, frame, None, anchor,
-            state.palette(), !ceremony && state.visible(0)));
+        out.push(WorldDescriptor::ui(
+            UiRole::Cursor,
+            frame,
+            None,
+            anchor,
+            state.palette(),
+            !ceremony && state.visible(0),
+        ));
     }
     if let Some(frame) = shapes[1].frame(assets) {
         let position = request.selected_position(world).map(|p| camera.screen(p));
-        out.push(WorldDescriptor::ui(UiRole::Selection, frame, None,
-            position.unwrap_or(cursor), 0, !ceremony && state.visible(1) && position.is_some()));
+        out.push(WorldDescriptor::ui(
+            UiRole::Selection,
+            frame,
+            None,
+            position.unwrap_or(cursor),
+            0,
+            !ceremony && state.visible(1) && position.is_some(),
+        ));
     }
 }
 
@@ -511,7 +549,9 @@ impl CeremonySprites<'_> {
     /// Returns the flag if it is available.
     fn flag(self) -> Option<(FlagMotion, [i16; 2], bool)> {
         match self {
-            Self::Published(flag) => flag.map(|f| (*f, f.published.unwrap_or(f.position), f.published.is_some())),
+            Self::Published(flag) => {
+                flag.map(|f| (*f, f.published.unwrap_or(f.position), f.published.is_some()))
+            }
             Self::Prepared(flag) => flag.map(|f| (*f, f.position, true)),
         }
     }
@@ -564,13 +604,22 @@ pub(super) fn mission_descriptors<'a>(
     for u in world.units() {
         let body_position = match u.location {
             UnitLocation::InBuilding(id)
-                if world.allocated_building(id).is_some_and(|b| b.kind.id() == 12) =>
+                if world
+                    .allocated_building(id)
+                    .is_some_and(|b| b.kind.id() == 12) =>
             {
                 Some(u.script_position())
             }
             _ => u.position(),
         };
-        unit_descriptors(assets, u, body_position, camera, shared_images, &mut residents);
+        unit_descriptors(
+            assets,
+            u,
+            body_position,
+            camera,
+            shared_images,
+            &mut residents,
+        );
     }
     let sprites = &assets.battlefield.sprites;
     for a in world.map.sprite_animations() {
@@ -626,8 +675,14 @@ pub(super) fn mission_descriptors<'a>(
             true,
         ));
     }
-    let rank: BTreeMap<_, _> = world.map.sprite_order().iter().copied()
-        .enumerate().map(|(rank, id)| (id, rank)).collect();
+    let rank: BTreeMap<_, _> = world
+        .map
+        .sprite_order()
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(rank, id)| (id, rank))
+        .collect();
     let resident_id = |id| match id {
         DescriptorId::BuildingMarker(id, _) => MissionSprite::Marker(id),
         DescriptorId::UnitBody(id) => MissionSprite::Body(id),
@@ -652,13 +707,18 @@ pub(super) fn prepare_mission_order(
     descriptors: &[WorldDescriptor<'_>],
     order: &mut DescriptorOrder<DescriptorId>,
 ) {
-    let ui: Vec<_> = descriptors.iter()
+    let ui: Vec<_> = descriptors
+        .iter()
         .filter(|d| matches!(d.id, DescriptorId::Ui(_)))
-        .map(|d| (d.id, d.priority)).collect();
+        .map(|d| (d.id, d.priority))
+        .collect();
     order.reconcile(&ui);
-    order.append_preordered(descriptors.iter()
-        .filter(|d| !matches!(d.id, DescriptorId::Ui(_)))
-        .map(|d| d.id));
+    order.append_preordered(
+        descriptors
+            .iter()
+            .filter(|d| !matches!(d.id, DescriptorId::Ui(_)))
+            .map(|d| d.id),
+    );
 }
 
 /// Both geometry-only observations and actual raster publication use
@@ -676,7 +736,7 @@ pub(super) fn project<'d, 'a>(
     visited: Option<&mut Vec<UnitId>>,
     emit: impl FnMut(&'d WorldDescriptor<'a>, SpritePiece, Point),
 ) {
-    project_view(descriptors,order,pass,visited,None,&[],emit)
+    project_view(descriptors, order, pass, visited, None, &[], emit)
 }
 
 /// Visit the admitted list once, advancing effects before view clipping.
@@ -689,10 +749,14 @@ pub(super) fn project<'d, 'a>(
 /// - `markers` Other units sharing the primary marker and its blink phase.
 /// - `emit` Accepted piece consumer.
 pub(super) fn project_view<'d, 'a>(
-    descriptors:&'d [WorldDescriptor<'a>],order:&mut DescriptorOrder<DescriptorId>,pass:&mut SpritePass,
-    mut visited:Option<&mut Vec<UnitId>>,bounds:Option<[i32;4]>, markers: &[Point],
-    mut emit:impl FnMut(&'d WorldDescriptor<'a>,SpritePiece,Point),
-){
+    descriptors: &'d [WorldDescriptor<'a>],
+    order: &mut DescriptorOrder<DescriptorId>,
+    pass: &mut SpritePass,
+    mut visited: Option<&mut Vec<UnitId>>,
+    bounds: Option<[i32; 4]>,
+    markers: &[Point],
+    mut emit: impl FnMut(&'d WorldDescriptor<'a>, SpritePiece, Point),
+) {
     let keys: Vec<_> = descriptors.iter().map(|d| (d.id, d.priority)).collect();
     let by_id: BTreeMap<_, _> = descriptors.iter().map(|d| (d.id, d)).collect();
     let admitted = order.reconcile(&keys);
@@ -719,7 +783,11 @@ pub(super) fn project_view<'d, 'a>(
             }
         }
         // Clip each marker independently, including when the primary is offscreen.
-        let extra = if d.id == DescriptorId::Ui(UiRole::Selection) { markers } else { &[] };
+        let extra = if d.id == DescriptorId::Ui(UiRole::Selection) {
+            markers
+        } else {
+            &[]
+        };
         for anchor in std::iter::once(d.anchor).chain(extra.iter().copied()) {
             for piece in &d.frame.pieces {
                 let Some(p) = piece.project_in(anchor, d.palette, d.flips, bounds) else {

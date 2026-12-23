@@ -15,23 +15,23 @@ use openburseg::presentation::live::{HEIGHT, WIDTH};
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "host/app_icon.rs"]
 mod app_icon;
-#[cfg(not(target_arch = "wasm32"))]
-#[path = "host/native_launch.rs"]
-mod native_launch;
 mod audio_output;
 mod frame_clock;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "host/test_graphics.rs"]
 mod graphics;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "host/native_launch.rs"]
+mod native_launch;
 /// Graphics and input for the host's frame loop.
 #[cfg(not(all(test, not(target_arch = "wasm32"))))]
 mod graphics {
     pub(super) use macroquad::prelude::*;
 }
 mod host;
-mod startup_host;
 #[cfg(not(test))]
 mod multiplayer;
+mod startup_host;
 #[cfg(target_arch = "wasm32")]
 mod web_pack;
 
@@ -122,10 +122,11 @@ async fn main() {
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
 
-    let mission = mission_args(std::env::args_os().skip(1)).and_then(|(path, house, stage, direct)| {
-        let assets = native_launch::load_assets(path.as_deref())?;
-        Ok((assets, house, stage, direct))
-    });
+    let mission =
+        mission_args(std::env::args_os().skip(1)).and_then(|(path, house, stage, direct)| {
+            let assets = native_launch::load_assets(path.as_deref())?;
+            Ok((assets, house, stage, direct))
+        });
     if let Err(error) = &mission {
         eprintln!("OpenBurseg: {error}");
         return ExitCode::FAILURE;
@@ -198,7 +199,9 @@ mod tests {
 
     #[test]
     fn native_window_uses_the_sand_horizon_icon() {
-        let icon = window_config(&Settings::default()).icon.expect("OpenBurseg has an application icon");
+        let icon = window_config(&Settings::default())
+            .icon
+            .expect("OpenBurseg has an application icon");
         for (pixels, side) in [
             (&icon.small[..], 16),
             (&icon.medium[..], 32),
@@ -292,7 +295,10 @@ mod tests {
         let mut assets = GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap();
         let scripted_boundary = EmcScript {
             order: vec![0; FIELD_COUNT],
-            bytecode: [0x4e02u16, 0x4801].into_iter().flat_map(u16::to_be_bytes).collect(),
+            bytecode: [0x4e02u16, 0x4801]
+                .into_iter()
+                .flat_map(u16::to_be_bytes)
+                .collect(),
         };
         assets.programs.insert(
             Module::Unit,
@@ -308,7 +314,11 @@ mod tests {
         for frame in 0..96 {
             let input = graphics::Frame {
                 elapsed: 0.080,
-                keys: if frame > 45 && frame % 2 == 0 { &[KeyCode::Escape] } else { &[] },
+                keys: if frame > 45 && frame % 2 == 0 {
+                    &[KeyCode::Escape]
+                } else {
+                    &[]
+                },
                 ..Default::default()
             };
             let (flow, draw) = graphics::step(task.as_mut(), input);
@@ -329,7 +339,12 @@ mod tests {
         );
         assert_eq!(
             mission_args(["custom assets"].into_iter().map(OsString::from)).unwrap(),
-            (Some(OsString::from("custom assets")), House::Atreides, 1, false)
+            (
+                Some(OsString::from("custom assets")),
+                House::Atreides,
+                1,
+                false
+            )
         );
 
         for (selector, house) in [
@@ -380,7 +395,7 @@ mod tests {
             let mut task = pin!(HostAudio::load(&assets.audio.game, &assets.audio.tuning));
             let Poll::Ready(audio) = graphics::step(task.as_mut(), graphics::Frame::default()).0
             else {
-        panic!("native audio did not initialize synchronously"); // coverage-exclude: This diagnostic runs only when the test fails.
+                panic!("native audio did not initialize synchronously"); // coverage-exclude: This diagnostic runs only when the test fails.
             };
             audio.unwrap()
         };
@@ -396,7 +411,13 @@ mod tests {
         let mut sim = startup::new_session(&assets, House::Atreides, 1).unwrap();
         let texture = graphics::Texture2D::from_rgba8(1, 1, &[0; 4]);
         let mut settings = host::settings::Settings::default();
-        let mut task = pin!(startup_host::run(&mut assets, &mut sim, &mut audio, &texture, &mut settings));
+        let mut task = pin!(startup_host::run(
+            &mut assets,
+            &mut sim,
+            &mut audio,
+            &texture,
+            &mut settings
+        ));
         let mut seen_color = false;
         for tick in 0..1600 {
             let frame = graphics::Frame {

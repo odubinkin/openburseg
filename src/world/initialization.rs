@@ -89,7 +89,16 @@ impl World {
         random: &mut scripts::GameRandom,
     ) -> Result<Self> {
         let map = WorldMap::from_template(&mission, battlefield, rules)?;
-        Self::initialize_map(mission, catalog, battlefield, rules, programs, random, map, None)
+        Self::initialize_map(
+            mission,
+            catalog,
+            battlefield,
+            rules,
+            programs,
+            random,
+            map,
+            None,
+        )
     }
 
     /// Construct a world from a prepared map and mission definitions.
@@ -106,9 +115,14 @@ impl World {
     /// Returns the initialized world or an error loading or placing its starting state.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn initialize_map(
-        mission: MissionDefinition, catalog: &TypeCatalog, battlefield: &BattlefieldAssets,
-        rules: &WorldRules, programs: &BTreeMap<Module, Program>, random: &mut scripts::GameRandom,
-        initial_map: WorldMap, skirmish: Option<Box<skirmish::MatchRules>>,
+        mission: MissionDefinition,
+        catalog: &TypeCatalog,
+        battlefield: &BattlefieldAssets,
+        rules: &WorldRules,
+        programs: &BTreeMap<Module, Program>,
+        random: &mut scripts::GameRandom,
+        initial_map: WorldMap,
+        skirmish: Option<Box<skirmish::MatchRules>>,
     ) -> Result<Self> {
         let mut rng = *random;
         let footprints = &battlefield.animations.footprints;
@@ -210,8 +224,14 @@ impl World {
                         animation_frame: 0,
                         animation_delay: 0,
                         sprite: crate::battlefield::sprites::FieldSprite::initial(
-                            battlefield, spawn.kind, spawn.owner, spawn.heading),
-                        sprite_priority_class: battlefield.sprites.constructor_class(battlefield, spawn.kind),
+                            battlefield,
+                            spawn.kind,
+                            spawn.owner,
+                            spawn.heading,
+                        ),
+                        sprite_priority_class: battlefield
+                            .sprites
+                            .constructor_class(battlefield, spawn.kind),
                         sprite_rough_marker: rules.field_sprite_markers[spawn.kind.id()],
                         air_frame_alternate: false,
                     });
@@ -241,13 +261,22 @@ impl World {
                     if spawn.kind.is_terrain() {
                         // Terrain products occupy a dedicated logical admission
                         // during the constructor; their metadata survives release.
-                        let rank = world.begin_terrain_placement(spawn.owner, spawn.kind, def.stats.max_health);
+                        let rank = world.begin_terrain_placement(
+                            spawn.owner,
+                            spawn.kind,
+                            def.stats.max_health,
+                        );
                         // E6CC's wall branch does not bypass a failed
                         // validator. Slabs retry the individual cells.
                         if spawn.kind.id() != 14 || placement.valid {
                             let exterior = world.exterior_shroud_rows();
                             world.map.terrain_structure(
-                                spawn, shape, world.mission.house, battlefield, rules, &exterior,
+                                spawn,
+                                shape,
+                                world.mission.house,
+                                battlefield,
+                                rules,
+                                &exterior,
                             );
                             world.publish_scenario_building_contacts();
                         }
@@ -262,15 +291,21 @@ impl World {
                     let maximum = def.stats.max_health;
                     let mut construction = construction::BuildingState::new(spawn.owner, maximum);
                     let initial = world.constructor_state(catalog, rules, spawn.owner, spawn.kind);
-                    construction.upgrade_level = if lookup && spawn.owner == world.mission.house
-                        && spawn.kind.id() == 8 && world.mission.stage >= 7 {
+                    construction.upgrade_level = if lookup
+                        && spawn.owner == world.mission.house
+                        && spawn.kind.id() == 8
+                        && world.mission.stage >= 7
+                    {
                         1
                     } else {
                         initial.upgrade_level
                     };
                     construction.upgrade_available = initial.upgrade_available;
                     construction.choice = construction::placed_constructor_choice(
-                        rules, spawn.kind, spawn.owner, initial.choice,
+                        rules,
+                        spawn.kind,
+                        spawn.owner,
+                        initial.choice,
                     );
                     construction.foundation_damage = !lookup && placement.source_word() < 0;
                     let health = if lookup {
@@ -301,13 +336,17 @@ impl World {
                         world.initial_previous_building = Some(id);
                     }
                     let building = &world.buildings[id.0];
-                    world.map.start_building_animation(building, shape, battlefield, rules)?;
+                    world
+                        .map
+                        .start_building_animation(building, shape, battlefield, rules)?;
                     if spawn.owner == world.mission.house {
                         let exterior = world.exterior_shroud_rows();
                         world.map.reveal_building(building, shape, rules, &exterior);
                         world.publish_scenario_building_contacts();
                     }
-                    world.map.paint_building_footprint(&world.buildings[id.0], &world.field_allocations);
+                    world
+                        .map
+                        .paint_building_footprint(&world.buildings[id.0], &world.field_allocations);
                     // E6CC publishes only this owner's new infrastructure bit.
                     // The finalizer later replaces these incremental masks with
                     // the relationship-group aggregate; constructor choices stay.
@@ -357,8 +396,14 @@ impl World {
                         animation_frame: 0,
                         animation_delay: 0,
                         sprite: crate::battlefield::sprites::FieldSprite::initial(
-                            battlefield, r.kind, r.owner, Heading::from_byte(0)),
-                        sprite_priority_class: battlefield.sprites.constructor_class(battlefield, r.kind),
+                            battlefield,
+                            r.kind,
+                            r.owner,
+                            Heading::from_byte(0),
+                        ),
+                        sprite_priority_class: battlefield
+                            .sprites
+                            .constructor_class(battlefield, r.kind),
                         sprite_rough_marker: rules.field_sprite_markers[r.kind.id()],
                         air_frame_alternate: false,
                     });
@@ -399,7 +444,9 @@ impl World {
         // hidden harvester terrain descriptor.
         for unit in world.units.iter() {
             let deferred = unit.location == UnitLocation::Reserve;
-            world.map.admit_field_sprites(battlefield, &world.units, unit, deferred);
+            world
+                .map
+                .admit_field_sprites(battlefield, &world.units, unit, deferred);
         }
         world.field_allocations.finalize_scenario();
         world.field_relation_order = world
@@ -421,7 +468,7 @@ impl World {
             battlefield,
             rules,
             &exterior,
-        // coverage-exclude-start: WorldMap::initialize only publishes the admitted roster and has no error path.
+            // coverage-exclude-start: WorldMap::initialize only publishes the admitted roster and has no error path.
         )?;
         // coverage-exclude-end
         world.publish_scenario_building_contacts();
@@ -436,9 +483,13 @@ impl World {
         );
         world.initialize_skirmish_houses();
         world.initialize_palace_origins();
-        world.scripts =
-            ScriptContexts::initialize(world.units.iter(), world.buildings.iter(), &world.teams, programs)
-                .map_err(|e| AssetError::invalid(format!("world scripts: {e}")))?;
+        world.scripts = ScriptContexts::initialize(
+            world.units.iter(),
+            world.buildings.iter(),
+            &world.teams,
+            programs,
+        )
+        .map_err(|e| AssetError::invalid(format!("world scripts: {e}")))?;
         world.initialize_visibility(catalog, rules);
         world.initialize_selection_cell(rules);
         *random = rng;

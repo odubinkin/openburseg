@@ -8,7 +8,10 @@ impl PauseMenu {
     /// - `simulation` The paused mission receiving selection feedback.
     /// - `point` The pointer in logical screen coordinates.
     pub(super) fn point_at(
-        &mut self, assets: &GameAssets, simulation: &mut MissionSimulation, point: (i32, i32),
+        &mut self,
+        assets: &GameAssets,
+        simulation: &mut MissionSimulation,
+        point: (i32, i32),
     ) {
         if self.confirmation_wait.is_some() || self.password.accepted_wait != 0 {
             return;

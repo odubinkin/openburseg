@@ -15,7 +15,8 @@ pub enum RamError {
         /// The memory address to read, write, or resolve.
         address: u32,
         /// The number of elements to read or process.
-        length: usize },
+        length: usize,
+    },
 }
 impl fmt::Display for RamError {
     /// Write the display representation to the supplied formatter.

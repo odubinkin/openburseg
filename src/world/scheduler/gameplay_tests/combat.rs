@@ -375,7 +375,8 @@ fn native_gameplay_chain_team_assault() {
             return;
         }
     }
-    panic!("TEAM assault timeout: members={has_members} target={acquired} assigned={assigned} fired={shot} defense={returned_fire} damage={damaged}; team={:?}", sim.world().team_state(TeamId(0))); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
+    panic!("TEAM assault timeout: members={has_members} target={acquired} assigned={assigned} fired={shot} defense={returned_fire} damage={damaged}; team={:?}", sim.world().team_state(TeamId(0)));
+    // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }
 
 #[test]
@@ -513,9 +514,7 @@ fn native_field_effect_clock_follows_live_sprite_visits() {
     use crate::{
         mission::{Cell, FieldKind, Heading, HealthRatio, Order, UnitSpawn},
         presentation::live::{
-            navigation::Navigation,
-            projection::DescriptorId,
-            Camera, MissionFrames,
+            navigation::Navigation, projection::DescriptorId, Camera, MissionFrames,
         },
         world::{combat::effect::EffectPurpose, control::Control, map::MissionSprite},
     };
@@ -524,9 +523,13 @@ fn native_field_effect_clock_follows_live_sprite_visits() {
     for frame in &mut assets.battlefield.sprites.tanks {
         let center = frame.pieces[0];
         frame.source_header = 3;
-        frame.pieces.extend([(8, 0), (0, 8), (8, 8)].map(|(x, y)| {
-            crate::battlefield::sprites::SpritePiece { x, y, ..center }
-        }));
+        frame.pieces.extend(
+            [(8, 0), (0, 8), (8, 8)].map(|(x, y)| crate::battlefield::sprites::SpritePiece {
+                x,
+                y,
+                ..center
+            }),
+        );
     }
     let house = House::Atreides;
     let mut mission = MissionDefinition::from_assets(&assets, house, 5).unwrap();
@@ -762,9 +765,19 @@ fn native_unit_effect_linked_confirmation_and_target_feedback() {
         y: 24 * 32,
     };
     let raster = |world: &World| {
-        render_battlefield(&a, world, camera, &Control::default(), (-1, -1), 0, None, None, None)
-            .unwrap()
-            .rgba
+        render_battlefield(
+            &a,
+            world,
+            camera,
+            &Control::default(),
+            (-1, -1),
+            0,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+        .rgba
     };
     let before = raster(&w);
     w.advance_field_effect_display(7);

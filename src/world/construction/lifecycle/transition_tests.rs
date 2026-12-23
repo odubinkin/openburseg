@@ -9,7 +9,9 @@ const OWNER: House = House::Atreides;
 fn animating_visible_refinery_tiles_reveals_partial_shroud() {
     let mut assets = test_fixtures::assets();
     assets.catalog.buildings[12].footprint_id = 6;
-    assets.battlefield.animations.footprints[6].cells.extend([(2, 0), (2, 1)]);
+    assets.battlefield.animations.footprints[6]
+        .cells
+        .extend([(2, 0), (2, 1)]);
     let mut world = World::from_assets(&assets, OWNER, 5).unwrap();
     let refinery = world.map.at(Cell { x: 37, y: 30 }).building.unwrap();
     let cell = Cell { x: 39, y: 30 };
@@ -21,10 +23,16 @@ fn animating_visible_refinery_tiles_reveals_partial_shroud() {
     b.cargo_status = CargoStatus::Reserved;
     b.construction.visual.initialized = true;
     b.construction.visual.facility_timer = 1;
-    let viewport = crate::world::scripts::Viewport { origin: Cell { x: 32, y: 25 } };
+    let viewport = crate::world::scripts::Viewport {
+        origin: Cell { x: 32, y: 25 },
+    };
     world
         .tick_building_visual(
-            &assets, refinery, 1, viewport, &mut GameRandom::new([43, 91, 175]),
+            &assets,
+            refinery,
+            1,
+            viewport,
+            &mut GameRandom::new([43, 91, 175]),
         )
         .unwrap();
     assert_eq!(
@@ -37,7 +45,11 @@ fn animating_visible_refinery_tiles_reveals_partial_shroud() {
     let previous_ground = world.map.at(former_tile).ground;
     world
         .tick_building_visual(
-            &assets, refinery, 20, viewport, &mut GameRandom::new([83, 199, 41]),
+            &assets,
+            refinery,
+            20,
+            viewport,
+            &mut GameRandom::new([83, 199, 41]),
         )
         .unwrap();
     assert_eq!(world.map.at(former_tile).ground, previous_ground);
@@ -82,7 +94,10 @@ fn low_power_writes_both_live_and_terrain_health_ceilings_before_wear() {
     let weakened_health = world.building(yard).unwrap().health;
     assets.world_rules.foundation_decay[OWNER.id()] = weakened_health;
     assets.programs.remove(&crate::emc::Module::Build);
-    assert_eq!(world.foundation_decay(&assets, yard), Err(LiveError::InvalidPosition));
+    assert_eq!(
+        world.foundation_decay(&assets, yard),
+        Err(LiveError::InvalidPosition)
+    );
     assert_eq!(world.building(yard).unwrap().health, weakened_health);
     world.buildings[yard.0].health = yard_limit;
     assert_eq!(world.foundation_decay(&assets, yard), Ok(false));
@@ -116,7 +131,10 @@ fn demolition_installs_rubble_then_registers_survivors_and_records_the_rebuild_s
         .collect::<Vec<_>>();
     assert!(!infantry.is_empty());
     for unit in infantry {
-        assert_eq!((unit.kind.id(), unit.owner, unit.order), (4, OWNER, Order::Retreat));
+        assert_eq!(
+            (unit.kind.id(), unit.owner, unit.order),
+            (4, OWNER, Order::Retreat)
+        );
     }
 }
 
@@ -254,8 +272,13 @@ fn direct_demolition_releases_ready_facility_cargo() {
     );
     let child = world.structure_child(yard).unwrap();
     assets.catalog.buildings[8].stats.flags |= 16;
-    world.receive_allied_building_payload(&assets, friendly, yard).unwrap();
-    assert_eq!(world.building(yard).unwrap().cargo_status, CargoStatus::Ready);
+    world
+        .receive_allied_building_payload(&assets, friendly, yard)
+        .unwrap();
+    assert_eq!(
+        world.building(yard).unwrap().cargo_status,
+        CargoStatus::Ready
+    );
     world.demolish_building(&assets, yard).unwrap();
     assert!(world.unit(friendly).is_none());
     assert!(world.building(yard).is_none());

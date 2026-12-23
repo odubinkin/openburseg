@@ -59,7 +59,10 @@ impl Battle {
     /// Returns indexed terrain and sprite surfaces before color resolve.
     #[cfg(feature = "test-support")]
     pub fn audit_layers(&self) -> (&Texture2D, &Texture2D) {
-        (&self.land.surface.target.texture, &self.sprites.target.texture)
+        (
+            &self.land.surface.target.texture,
+            &self.sprites.target.texture,
+        )
     }
 
     /// Initialize the three single-sample pass targets.
@@ -140,7 +143,11 @@ impl Battle {
             .configure(view.map_or(0, |_| settings.display_effect));
         self.linear_world = settings.linear;
         let size = view.map_or((WIDTH as u32, HEIGHT as u32), |v| {
-            if settings.linear || settings.pixel_filter != 0 { super::filter::world_source(v) } else { v.extent() }
+            if settings.linear || settings.pixel_filter != 0 {
+                super::filter::world_source(v)
+            } else {
+                v.extent()
+            }
         });
         let result = self.configure_targets(view, size);
         if result == Err("live texture budget exceeded") {
@@ -221,7 +228,11 @@ impl Battle {
             METRICS.with_borrow_mut(|stats| stats.hud_collections += 1);
         }
         let sprites = scene.sprites();
-        let outline = self.view.is_none().then(|| sprites.radar_outline()).flatten();
+        let outline = self
+            .view
+            .is_none()
+            .then(|| sprites.radar_outline())
+            .flatten();
         let order = sprites.radar_order();
         let placement = self.view.is_some() && sprites.placement_mode;
         self.radar = None;
@@ -229,7 +240,10 @@ impl Battle {
             if i + 1 == order {
                 self.radar = outline.map(|outline| (self.pending.len(), outline));
             }
-            if placement && item.id == DescriptorId::Ui(UiRole::Cursor) && !sprites.world_placement_visible() {
+            if placement
+                && item.id == DescriptorId::Ui(UiRole::Cursor)
+                && !sprites.world_placement_visible()
+            {
                 continue;
             }
             let p = item.piece;
@@ -294,7 +308,10 @@ impl Battle {
         let layers = || {
             bind_world_color(&self.world_copy, color, self.linear_world);
             draw_texture_ex(
-                color, view.offset.0 as f32, view.offset.1 as f32, WHITE,
+                color,
+                view.offset.0 as f32,
+                view.offset.1 as f32,
+                WHITE,
                 DrawTextureParams {
                     dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
                     ..Default::default()
@@ -336,12 +353,17 @@ impl Battle {
                     #[cfg(feature = "test-support")]
                     METRICS.with_borrow_mut(|stats| stats.overlay[0] += 1);
                     let p = view.hud().place(*role, *at);
-                    self.atlas.scaled(region, vec2(p.0 as f32, p.1 as f32), view.ui as f32, false);
+                    self.atlas
+                        .scaled(region, vec2(p.0 as f32, p.1 as f32), view.ui as f32, false);
                 }
             }
             gl_use_default_material();
         }
-        if self.last.as_ref().is_some_and(|scene| scene.sprites().radar_visible()) {
+        if self
+            .last
+            .as_ref()
+            .is_some_and(|scene| scene.sprites().radar_visible())
+        {
             draw_radar_rect(view, self.fade);
         }
     }
@@ -396,14 +418,21 @@ impl Battle {
             palette = palette.map(|word| openburseg::presentation::palette::color_step(word, 0));
         }
         if self.view.is_none() && scene.sprites().radar_visible() {
-            self.atlas.recolor_with_outline(palette, RadarOutline::intensity(steps));
+            self.atlas
+                .recolor_with_outline(palette, RadarOutline::intensity(steps));
         } else {
             self.atlas.recolor(palette);
         }
         let palette_changed = before != self.atlas.transfers;
         let same = self.last.as_ref().is_some_and(|last| last.same(scene));
         if same && !palette_changed {
-            self.hud_groups.prepare(&self.hud, (scene.generation, steps), &self.atlas, &self.hud_shader, fade_changed);
+            self.hud_groups.prepare(
+                &self.hud,
+                (scene.generation, steps),
+                &self.atlas,
+                &self.hud_shader,
+                fade_changed,
+            );
             return Ok(0);
         }
         let mut draws = 0;
@@ -431,12 +460,17 @@ impl Battle {
             }
             let previous_outline = self.radar;
             self.collect(assets, scene)?;
-            let bounds = self.view.map_or_else(|| Capture::logical(camera), View::capture);
+            let bounds = self
+                .view
+                .map_or_else(|| Capture::logical(camera), View::capture);
             let clip = (scene.capture() != bounds).then_some(Capture {
                 start: (bounds.start.0 - camera.x, bounds.start.1 - camera.y),
                 end: (bounds.end.0 - camera.x, bounds.end.1 - camera.y),
             });
-            if let Some(terrain) = self.land.render(&mut self.atlas, &self.index, assets, scene.terrain(), clip)? {
+            if let Some(terrain) =
+                self.land
+                    .render(&mut self.atlas, &self.index, assets, scene.terrain(), clip)?
+            {
                 world_changed = true;
                 draws += terrain;
             }
@@ -455,7 +489,8 @@ impl Battle {
                         indexed_outline(outline);
                     }
                 });
-                let sprites = self.pieces.len() + self.radar.map_or(0, |(_, outline)| outline.spans().count());
+                let sprites = self.pieces.len()
+                    + self.radar.map_or(0, |(_, outline)| outline.spans().count());
                 #[cfg(feature = "test-support")]
                 METRICS.with_borrow_mut(|stats| stats.indexed[1] += sprites);
                 draws += sprites;
@@ -463,8 +498,16 @@ impl Battle {
             self.pending.clear();
         }
         self.last = Some(scene.clone());
-        self.hud_groups.prepare(&self.hud, (scene.generation, steps), &self.atlas, &self.hud_shader, !same || fade_changed);
-        if !world_changed && !palette_changed { return Ok(0); }
+        self.hud_groups.prepare(
+            &self.hud,
+            (scene.generation, steps),
+            &self.atlas,
+            &self.hud_shader,
+            !same || fade_changed,
+        );
+        if !world_changed && !palette_changed {
+            return Ok(0);
+        }
         self.atlas.resolve(
             &self.resolve,
             &self.land.surface,
@@ -486,6 +529,10 @@ pub fn draw_radar_rect(view: View, steps: u8) {
         #[cfg(feature = "test-support")]
         METRICS.with_borrow_mut(|stats| stats.overlay[0] += outline.spans().count());
         let intensity = RadarOutline::intensity(steps);
-        draw_outline(outline, view.dpi.recip() as f32, Color::from_rgba(intensity, intensity, intensity, 255));
+        draw_outline(
+            outline,
+            view.dpi.recip() as f32,
+            Color::from_rgba(intensity, intensity, intensity, 255),
+        );
     }
 }

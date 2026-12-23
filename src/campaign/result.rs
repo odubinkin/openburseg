@@ -114,10 +114,7 @@ pub fn ending_music(world: &World, won: bool) -> Result<(Option<House>, u16)> {
             _ => opponent,
         };
     }
-    Ok((
-        Some(opponent),
-        if late { [3, 4, 2][h.id()] } else { 1 },
-    ))
+    Ok((Some(opponent), if late { [3, 4, 2][h.id()] } else { 1 }))
 }
 
 /// The banner state maintained across observations.
@@ -210,13 +207,15 @@ pub enum BannerTransition {
         /// The flag associated with this battlefield fade, when present.
         flag: Option<FlagMotion>,
         /// Whether saved radar applies to this battlefield fade.
-        saved_radar: bool },
+        saved_radar: bool,
+    },
     /// The blanking alternative for banner transition.
     Blanking {
         /// The remaining stored for this blanking.
         remaining: u16,
         /// The flag associated with this blanking, when present.
-        flag: Option<FlagMotion> },
+        flag: Option<FlagMotion>,
+    },
     /// The loading alternative for banner transition.
     Loading(u16),
     /// The reveal alternative for banner transition.
@@ -226,7 +225,8 @@ pub enum BannerTransition {
         /// The fade stored for this banner fade.
         fade: PaletteFade,
         /// The displayed stored for this banner fade.
-        displayed: Palette },
+        displayed: Palette,
+    },
 }
 
 /// The possible statistics transition values used by result.
@@ -243,7 +243,8 @@ pub(super) enum StatisticsTransition {
         /// The fade stored for this closing.
         fade: PaletteFade,
         /// The displayed stored for this closing.
-        displayed: Palette },
+        displayed: Palette,
+    },
 }
 
 /// The campaign ending used by the result module.
@@ -331,14 +332,20 @@ impl CampaignEnding {
     ///
     /// Returns the resulting `BriefingFlow`, or an error if the operation cannot complete.
     pub fn next_briefing(
-        &self, assets: &GameAssets, sim: &mut MissionSimulation, held: u8,
+        &self,
+        assets: &GameAssets,
+        sim: &mut MissionSimulation,
+        held: u8,
     ) -> Result<briefing::BriefingFlow> {
         let ResultPhase::Returned(Transition::Reload(stage)) = self.phase else {
             return Err(bad("mission results have not returned to the campaign"));
         };
         // The resumed caller checks music before consuming the elapsed
         // display waits since the ceremony's last actor pass.
-        sim.resume_result_music(assets, (self.display_tick - self.last_ceremony_observation) as u16)?;
+        sim.resume_result_music(
+            assets,
+            (self.display_tick - self.last_ceremony_observation) as u16,
+        )?;
         briefing::BriefingFlow::begin(assets, sim, self.report.house, stage, false, held)
     }
 
@@ -402,7 +409,13 @@ impl CampaignEnding {
                 if let Some(flag) = &mut flag {
                     flag.step();
                 }
-                sim.advance_result_ceremony(assets, self.display_tick, ceremony.viewport, flag.as_ref(), observe)?;
+                sim.advance_result_ceremony(
+                    assets,
+                    self.display_tick,
+                    ceremony.viewport,
+                    flag.as_ref(),
+                    observe,
+                )?;
                 ceremony.flag = flag;
                 if ceremony.remaining == Ceremony::DURATION {
                     sim.start_result_track(assets, ceremony.track);
@@ -411,7 +424,11 @@ impl CampaignEnding {
                 if ceremony.remaining == 0 {
                     self.last_ceremony_observation = self.display_tick;
                     self.banner_transition = Some(BannerTransition::BattlefieldFade {
-                        fade: PaletteFade::new(assets.battlefield.atlas.palette, [0; 64], MISSION_FADE_DELAY),
+                        fade: PaletteFade::new(
+                            assets.battlefield.atlas.palette,
+                            [0; 64],
+                            MISSION_FADE_DELAY,
+                        ),
                         flag: ceremony.flag,
                         saved_radar: ceremony.saved_radar,
                     });
@@ -420,7 +437,11 @@ impl CampaignEnding {
             }
             ResultPhase::Banner(banner) => {
                 match self.banner_transition.as_mut() {
-                    Some(BannerTransition::BattlefieldFade { fade, flag, saved_radar }) => {
+                    Some(BannerTransition::BattlefieldFade {
+                        fade,
+                        flag,
+                        saved_radar,
+                    }) => {
                         if let Some(flag) = flag {
                             flag.step();
                         }
@@ -458,7 +479,8 @@ impl CampaignEnding {
                     Some(BannerTransition::Loading(remaining)) => {
                         *remaining -= 1;
                         if *remaining == 0 {
-                            self.banner_transition = Some(BannerTransition::Reveal(MISSION_FADE_DELAY));
+                            self.banner_transition =
+                                Some(BannerTransition::Reveal(MISSION_FADE_DELAY));
                         }
                     }
                     Some(BannerTransition::Reveal(remaining)) => {
@@ -475,13 +497,14 @@ impl CampaignEnding {
                                 assets,
                                 self.report.won && self.report.stage == 9,
                             );
-                            self.phase = ResultPhase::Message(Box::new(briefing::ResultMessage::begin(
-                                &assets.campaign.briefing,
-                                self.report.house,
-                                self.report.stage,
-                                self.report.won,
-                                sim.session_display_tick(),
-                            )?));
+                            self.phase =
+                                ResultPhase::Message(Box::new(briefing::ResultMessage::begin(
+                                    &assets.campaign.briefing,
+                                    self.report.house,
+                                    self.report.stage,
+                                    self.report.won,
+                                    sim.session_display_tick(),
+                                )?));
                         }
                     }
                     None => {
@@ -501,7 +524,8 @@ impl CampaignEnding {
                                 displayed = *fade.colors();
                                 fade.observe();
                             }
-                            self.banner_transition = Some(BannerTransition::BannerFade { fade, displayed });
+                            self.banner_transition =
+                                Some(BannerTransition::BannerFade { fade, displayed });
                         }
                     }
                 }
@@ -536,15 +560,19 @@ impl CampaignEnding {
                         StatisticsTransition::Loading(remaining) => {
                             *remaining -= 1;
                             if *remaining == 0 {
-                                self.statistics_transition = Some(StatisticsTransition::Reveal(
-                                    PaletteFade::new([0; 64], assets.campaign.statistics_palette, MISSION_FADE_DELAY),
-                                ));
+                                self.statistics_transition =
+                                    Some(StatisticsTransition::Reveal(PaletteFade::new(
+                                        [0; 64],
+                                        assets.campaign.statistics_palette,
+                                        MISSION_FADE_DELAY,
+                                    )));
                             }
                         }
                         StatisticsTransition::Reveal(fade) => {
                             if fade.observe() {
                                 // Font and summary window follow the backdrop reveal.
-                                self.statistics_transition = Some(StatisticsTransition::Uploading(2));
+                                self.statistics_transition =
+                                    Some(StatisticsTransition::Uploading(2));
                             }
                         }
                         StatisticsTransition::Uploading(remaining) => {
@@ -558,11 +586,15 @@ impl CampaignEnding {
                             if fade.observe() {
                                 sim.finish_result_music(assets);
                                 self.statistics_transition = None;
-                                self.phase = ResultPhase::Returned(if self.report.won && self.report.stage == 9 {
-                                    Transition::EnterFinale
-                                } else {
-                                    Transition::Reload(self.report.stage + u8::from(self.report.won))
-                                });
+                                self.phase = ResultPhase::Returned(
+                                    if self.report.won && self.report.stage == 9 {
+                                        Transition::EnterFinale
+                                    } else {
+                                        Transition::Reload(
+                                            self.report.stage + u8::from(self.report.won),
+                                        )
+                                    },
+                                );
                             }
                         }
                     }
@@ -633,7 +665,10 @@ mod tests {
                 world.set_result_rival(rival);
                 assert_eq!(world.has_rival_structure_record(rival), with_rival);
                 let opponent = if with_rival { rival } else { fallback };
-                assert_eq!(ending_music(&world, false).unwrap(), (Some(opponent), music));
+                assert_eq!(
+                    ending_music(&world, false).unwrap(),
+                    (Some(opponent), music)
+                );
                 if let Some(id) = world.map.at(colony).building {
                     world.demolish_building(&assets, id).unwrap();
                     assert!(world.building(id).is_none());
@@ -648,7 +683,8 @@ mod tests {
     fn mission_results_require_a_finished_pass_and_reserve_the_final_rank_for_victory() {
         let assets = test_fixtures::assets();
         let world = World::from_assets(&assets, House::Atreides, 8).unwrap();
-        let simulation = MissionSimulation::new(world, GameRandom::new([121, 65, 137]), 0, u64::MAX);
+        let simulation =
+            MissionSimulation::new(world, GameRandom::new([121, 65, 137]), 0, u64::MAX);
         assert!(MissionReport::capture(&assets.campaign, &simulation)
             .unwrap_err()
             .to_string()
@@ -761,7 +797,8 @@ mod tests {
         let tick = simulation.session_display_tick();
         let mut projected = false;
         ending
-            .step_projected(&assets, &mut simulation, true, |_, _, _, _| { // coverage-exclude-start: A returned result never requests another projection.
+            .step_projected(&assets, &mut simulation, true, |_, _, _, _| {
+                // coverage-exclude-start: A returned result never requests another projection.
                 projected = true
             })
             // coverage-exclude-end

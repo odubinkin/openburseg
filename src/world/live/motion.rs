@@ -115,9 +115,9 @@ impl World {
         // branch, regardless of its upgrade stage.
         if unit.kind.id() == 0
             && matches!(unit.transport.link, Some(Target::Unit(id))
-                if self.field_operand_record(id).is_some_and(|record| {
-                    matches!(record.order, crate::mission::Order::Move | crate::mission::Order::Deploy)
-                }))
+            if self.field_operand_record(id).is_some_and(|record| {
+                matches!(record.order, crate::mission::Order::Move | crate::mission::Order::Deploy)
+            }))
         {
             let id = unit.id;
             self.units[id.0] = unit;
@@ -271,7 +271,10 @@ impl World {
                     self.units[id.0] = unit;
                     self.release_unit(assets, id)?;
                     *random = rng;
-                    return Ok(MoveResult { arrived: true, ..unchanged });
+                    return Ok(MoveResult {
+                        arrived: true,
+                        ..unchanged
+                    });
                 }
             }
             if unit.kind.id() != 25 {
@@ -288,7 +291,13 @@ impl World {
         self.register_field_at(assets, id, to)?;
         if restored_ground {
             let owner = self.units[id.0].owner;
-            self.bloom(assets, c, Some(owner), super::super::combat::BloomMode::Burst, &mut rng)?;
+            self.bloom(
+                assets,
+                c,
+                Some(owner),
+                super::super::combat::BloomMode::Burst,
+                &mut rng,
+            )?;
         }
         *random = rng;
         Ok(MoveResult {

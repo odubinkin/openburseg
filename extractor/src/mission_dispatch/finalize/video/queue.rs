@@ -27,12 +27,14 @@ pub enum TransferKind {
     /// device's subsequent byte fill is deliberately not simulated.
     Fill {
         /// The seed stored for this fill.
-        seed: u16 },
+        seed: u16,
+    },
     /// The original writes the low 16-bit VRAM address to R95/R96.
     /// No source bytes are available without an external device.
     VramCopy {
         /// The source record or origin of the operation.
-        source: u16 },
+        source: u16,
+    },
 }
 
 /// The descriptor used by the queue module.
@@ -198,9 +200,18 @@ mod tests {
         let mut ram = GenesisRam::zeroed_test_fixture();
         ram.write(ALIGNED, &PAYLOAD).unwrap();
         let kinds = [
-            TransferKind::Memory { target: MemoryDestination::Vram, aligned_source: ALIGNED },
-            TransferKind::Memory { target: MemoryDestination::Cram, aligned_source: 2 },
-            TransferKind::Memory { target: MemoryDestination::Vsram, aligned_source: ALIGNED },
+            TransferKind::Memory {
+                target: MemoryDestination::Vram,
+                aligned_source: ALIGNED,
+            },
+            TransferKind::Memory {
+                target: MemoryDestination::Cram,
+                aligned_source: 2,
+            },
+            TransferKind::Memory {
+                target: MemoryDestination::Vsram,
+                aligned_source: ALIGNED,
+            },
             TransferKind::Fill { seed: 0xfa32 },
             TransferKind::VramCopy { source: 0xfa32 },
         ];
@@ -224,18 +235,39 @@ mod tests {
         let [valid, ..] = descriptors();
         let mut ram = GenesisRam::zeroed_test_fixture();
         for (descriptor, reason) in [
-            (Descriptor { mode: 0x0510, ..valid }, "DMA class outside source jump table"),
-            (Descriptor { count: 0, ..valid }, "unsupported DMA count"),
-            (Descriptor { count: 0x8000, ..valid }, "unsupported DMA count"),
             (
-                Descriptor { mode: 0x0210, source: 0x0100_a000, ..valid },
+                Descriptor {
+                    mode: 0x0510,
+                    ..valid
+                },
+                "DMA class outside source jump table",
+            ),
+            (Descriptor { count: 0, ..valid }, "unsupported DMA count"),
+            (
+                Descriptor {
+                    count: 0x8000,
+                    ..valid
+                },
+                "unsupported DMA count",
+            ),
+            (
+                Descriptor {
+                    mode: 0x0210,
+                    source: 0x0100_a000,
+                    ..valid
+                },
                 "DMA source outside producer address domain",
             ),
         ] {
             ram.write(TABLE, &descriptor.encode()).unwrap();
-            assert!(matches!(Descriptor::read(&ram, TABLE), Err(Error::Invalid(msg)) if msg == reason));
+            assert!(
+                matches!(Descriptor::read(&ram, TABLE), Err(Error::Invalid(msg)) if msg == reason)
+            );
         }
-        let invalid_source = Descriptor { source: 0xff_ffff, ..valid };
+        let invalid_source = Descriptor {
+            source: 0xff_ffff,
+            ..valid
+        };
         let rom = Cartridge::from_test_bytes(PAYLOAD.to_vec());
         assert!(invalid_source.receipt(&rom, &ram).is_err());
         assert!(guard_queue(&rom).is_err());
@@ -245,8 +277,14 @@ mod tests {
     #[ignore = "requires the locally extracted stock asset manifest to audit fixture bytes"]
     fn generated_transfer_fixtures_are_distinct_from_stock_resources() {
         crate::cartridge::assert_distinct_from_stock(
-            descriptors().into_iter().map(|entry| entry.encode().to_vec())
-                .chain([PAYLOAD.to_vec(), PAYLOAD[..6].to_vec(), PAYLOAD[2..].to_vec()]),
+            descriptors()
+                .into_iter()
+                .map(|entry| entry.encode().to_vec())
+                .chain([
+                    PAYLOAD.to_vec(),
+                    PAYLOAD[..6].to_vec(),
+                    PAYLOAD[2..].to_vec(),
+                ]),
         );
     }
 

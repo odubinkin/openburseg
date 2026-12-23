@@ -10,8 +10,7 @@ use crate::{
 use std::collections::BTreeMap;
 
 /// The script state maintained across observations.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
 pub struct ScriptState {
     /// The vm stored for this script state.
     pub vm: Vm,
@@ -110,13 +109,15 @@ pub enum PassPolicy {
         /// The selected stored for this unit.
         selected: House,
         /// Whether long budget applies to this unit.
-        long_budget: bool },
+        long_budget: bool,
+    },
     /// The building alternative for pass policy.
     Building {
         /// The record to process.
         entry: usize,
         /// Whether turret applies to this building.
-        turret: bool },
+        turret: bool,
+    },
     /// The team alternative for pass policy.
     Team,
 }
@@ -198,7 +199,8 @@ pub enum PassStep {
         /// The executed stored for this finished.
         executed: u8,
         /// The reason stored for this finished.
-        reason: PassEnd },
+        reason: PassEnd,
+    },
 }
 /// The callback reply used by the scripts module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -391,8 +393,7 @@ impl ScriptPass {
 }
 
 /// The viewport used by the scripts module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct Viewport {
     /// The origin relative to which coordinates are interpreted.
     pub origin: Cell,
@@ -412,8 +413,7 @@ impl Viewport {
 }
 
 /// The script contexts used by the scripts module.
-#[derive(Debug, Default, Clone)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Default, Clone, save_derive::Save)]
 pub struct ScriptContexts {
     /// The units stored for this script contexts.
     pub units: BTreeMap<UnitId, ScriptState>,
@@ -473,8 +473,7 @@ mod random;
 pub use random::GameRandom;
 
 /// The team clock maintained across observations.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct TeamClock {
     /// The deadline stored for this team clock.
     pub deadline: u64,
@@ -557,7 +556,10 @@ mod tests {
             ),
             (
                 Module::Unit,
-                PassPolicy::Unit { selected: House::Ordos, long_budget: true },
+                PassPolicy::Unit {
+                    selected: House::Ordos,
+                    long_budget: true,
+                },
                 49,
             ),
             (

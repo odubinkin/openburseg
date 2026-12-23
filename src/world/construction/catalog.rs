@@ -284,8 +284,15 @@ fn can_upgrade(
     tech: u8,
     owned: u32,
 ) -> bool {
-    upgrade_eligible(catalog, rules, b.kind, b.construction.faction,
-        b.construction.upgrade_level, tech, owned)
+    upgrade_eligible(
+        catalog,
+        rules,
+        b.kind,
+        b.construction.faction,
+        b.construction.upgrade_level,
+        tech,
+        owned,
+    )
 }
 
 /// Source 010D9E: current production kind, faction and available
@@ -456,7 +463,12 @@ pub fn enemy_upgrade_level(kind: BuildingKind, faction: House, tech: u8, prior: 
 /// - `prior` The prior used by this operation.
 ///
 /// Returns the first catalog choice.
-pub(super) fn first_catalog_choice(catalog: &TypeCatalog, kind: BuildingKind, mask: u32, prior: u16) -> u16 {
+pub(super) fn first_catalog_choice(
+    catalog: &TypeCatalog,
+    kind: BuildingKind,
+    mask: u32,
+    prior: u16,
+) -> u16 {
     if catalog.buildings[kind.id()].stats.flags & 2 == 0 {
         prior
     } else if mask == 0 {
@@ -477,8 +489,18 @@ pub(super) fn first_catalog_choice(catalog: &TypeCatalog, kind: BuildingKind, ma
 /// - `prior` The prior used by this operation.
 ///
 /// Returns the placed constructor choice.
-pub(in crate::world) fn placed_constructor_choice(rules: &WorldRules, kind: BuildingKind, owner: House, prior: u16) -> u16 {
-    if kind.id() == 2 && matches!(owner, House::Harkonnen | House::Atreides | House::Ordos | House::Sardaukar) {
+pub(in crate::world) fn placed_constructor_choice(
+    rules: &WorldRules,
+    kind: BuildingKind,
+    owner: House,
+    prior: u16,
+) -> u16 {
+    if kind.id() == 2
+        && matches!(
+            owner,
+            House::Harkonnen | House::Atreides | House::Ordos | House::Sardaukar
+        )
+    {
         rules.palace_weapon[owner.id()].field_kind()
     } else {
         prior
@@ -559,7 +581,11 @@ impl World {
     /// Returns the building counts values in the order shown by the signature.
     pub fn building_counts(&self, h: House) -> [u16; 19] {
         let mut counts = self.building_count_adjustments[h.id()];
-        for b in self.buildings.iter().filter(|b| b.allocated() && b.owner == h) {
+        for b in self
+            .buildings
+            .iter()
+            .filter(|b| b.allocated() && b.owner == h)
+        {
             let count = &mut counts[b.kind.id()];
             *count = count.wrapping_add(1);
         }
@@ -725,18 +751,40 @@ mod tests {
             assert_eq!((defaults.kind.id(), defaults.upgrade), (kind, level));
             assert_eq!(factory_default(kind, house, house, level, 1 << 18), choice);
         }
-        assert_eq!(factory_default(3, House::Atreides, House::Atreides, 0, 0), 15);
+        assert_eq!(
+            factory_default(3, House::Atreides, House::Atreides, 0, 0),
+            15
+        );
         assert_eq!(factory_default(4, House::Ordos, House::Harkonnen, 1, 0), 16);
-        assert_eq!(factory_default(5, House::Harkonnen, House::Harkonnen, 0, 0), 0);
+        assert_eq!(
+            factory_default(5, House::Harkonnen, House::Harkonnen, 0, 0),
+            0
+        );
         assert_eq!(factory_default(5, House::Ordos, House::Ordos, 0, 0), 1);
-        assert_eq!(factory_default(7, House::Harkonnen, House::Harkonnen, 0, 0), 3);
+        assert_eq!(
+            factory_default(7, House::Harkonnen, House::Harkonnen, 0, 0),
+            3
+        );
         assert_eq!(factory_default(10, House::Ordos, House::Ordos, 1, 0), 5);
-        assert_eq!(factory_default(10, House::Atreides, House::Atreides, 1, 0), 2);
-        assert_eq!(factory_default(9, House::Atreides, House::Atreides, 0, 0), 0);
+        assert_eq!(
+            factory_default(10, House::Atreides, House::Atreides, 1, 0),
+            2
+        );
+        assert_eq!(
+            factory_default(9, House::Atreides, House::Atreides, 0, 0),
+            0
+        );
 
         let refinery = BuildingKind::from_id(5).unwrap();
         let defaults = placed_defaults(refinery, House::Ordos, 7, 1);
-        assert_eq!((defaults.kind, defaults.upgrade, defaults.choose_factory_default), (refinery, 2, true));
+        assert_eq!(
+            (
+                defaults.kind,
+                defaults.upgrade,
+                defaults.choose_factory_default
+            ),
+            (refinery, 2, true)
+        );
         let untouched = placed_defaults(refinery, House::Harkonnen, 8, 2);
         assert_eq!(untouched.upgrade, 2);
         assert!(untouched.choose_factory_default);
@@ -764,8 +812,13 @@ mod tests {
         ] {
             assert_eq!(
                 upgrade_eligible(
-                    &assets.catalog, &assets.world_rules, BuildingKind::from_id(kind).unwrap(),
-                    faction, level, tech, 0,
+                    &assets.catalog,
+                    &assets.world_rules,
+                    BuildingKind::from_id(kind).unwrap(),
+                    faction,
+                    level,
+                    tech,
+                    0,
                 ),
                 eligible
             );
@@ -795,11 +848,17 @@ mod tests {
         };
         assert_eq!(availability_mask(&assets.catalog, query), 1 << 2);
         query.owned = (1 << 9) | (1 << 18);
-        assert_eq!(availability_mask(&assets.catalog, query), (1 << 2) | (1 << 3) | (1 << 14));
+        assert_eq!(
+            availability_mask(&assets.catalog, query),
+            (1 << 2) | (1 << 3) | (1 << 14)
+        );
         query.kind = BuildingKind::from_id(10).unwrap();
         assert_eq!(availability_mask(&assets.catalog, query), 1 << 14);
         query.upgrade = 9;
-        assert_eq!(availability_mask(&assets.catalog, query), (1 << 5) | (1 << 14));
+        assert_eq!(
+            availability_mask(&assets.catalog, query),
+            (1 << 5) | (1 << 14)
+        );
     }
 
     #[test]
@@ -830,7 +889,10 @@ mod tests {
         ] {
             query.faction = faction;
             query.selected = selected;
-            assert_eq!(availability_mask(&assets.catalog, query), normal_products | mask(extra));
+            assert_eq!(
+                availability_mask(&assets.catalog, query),
+                normal_products | mask(extra)
+            );
         }
         query.technology = 9;
         assert_eq!(availability_mask(&assets.catalog, query), 1 << 15);
@@ -864,7 +926,10 @@ mod tests {
         query.counts[11] = 1;
         assert_eq!(availability_mask(&assets.catalog, query), base & !special);
         query.limited = true;
-        assert_eq!(availability_mask(&assets.catalog, query), (1 << 1) | (1 << 14));
+        assert_eq!(
+            availability_mask(&assets.catalog, query),
+            (1 << 1) | (1 << 14)
+        );
         assert_eq!(placed_defaults(query.kind, query.owner, 8, 0).upgrade, 1);
     }
 

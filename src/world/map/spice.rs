@@ -1,12 +1,12 @@
 //! Native resource layer: the visible metatile and its restoration backing
 //! are updated together except for the source's thick-to-thin transition.
 use super::{WorldMap, CELL_COUNT};
-use std::sync::Arc;
 use crate::{
     assets::GameAssets,
     mission::{Cell, Region},
     world::{geometry::cell_distance, scripts::GameRandom},
 };
+use std::sync::Arc;
 
 // Logical metatile identifiers in the extracted battlefield pattern atlas.
 // The source ground palette maps indices 0, 49..64 and 65..80 to these
@@ -58,10 +58,18 @@ impl WorldMap {
     /// - `projected_index` The projected index used to locate, size, or bound the operation.
     ///
     /// Returns the northern restoration material if it is available.
-    pub(in crate::world) fn northern_restoration_material(&self, projected_index: u16) -> Option<u16> {
+    pub(in crate::world) fn northern_restoration_material(
+        &self,
+        projected_index: u16,
+    ) -> Option<u16> {
         let samples_from_end = usize::from((255u16 * 64 - 1).checked_sub(projected_index)?);
         let start = CELL_COUNT.checked_sub(samples_from_end * 4)?;
-        Some(u16::from_be_bytes(self.original_ground.get(start..start + 2)?.try_into().ok()?))
+        Some(u16::from_be_bytes(
+            self.original_ground
+                .get(start..start + 2)?
+                .try_into()
+                .ok()?,
+        ))
     }
 
     /// Paint the spice.

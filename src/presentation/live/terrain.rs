@@ -121,8 +121,11 @@ mod tests {
 
         let mut assets = crate::test_fixtures::mission_return_assets();
         let owner = House::Atreides;
-        assets.live.relocate_synthetic_radar(OWNER_MARKER_RADAR_TILE - 15);
-        assets.world_rules.building_marker_tiles[owner.id()][3] = TileRef(0x8000 | OWNER_MARKER_RADAR_TILE);
+        assets
+            .live
+            .relocate_synthetic_radar(OWNER_MARKER_RADAR_TILE - 15);
+        assets.world_rules.building_marker_tiles[owner.id()][3] =
+            TileRef(0x8000 | OWNER_MARKER_RADAR_TILE);
         let radar_ink: [u8; 32] = std::array::from_fn(|i| {
             let row = assets.radar.initial_row(owner, 24 + i / 4);
             let x = 24 + i % 4 * 2;
@@ -152,7 +155,10 @@ mod tests {
             let terrain = TerrainSnapshot::capture_view(&assets, world, camera, Some(crop));
             let pattern = terrain.pattern(marker).unwrap();
             assert_eq!(pattern.marker, Some(owner));
-            assert!(terrain.marker_radar() == Some(&radar_ink), "missing lower-right marker source");
+            assert!(
+                terrain.marker_radar() == Some(&radar_ink),
+                "missing lower-right marker source"
+            );
             for (slot, tile) in [8, 9, 12, 13].into_iter().enumerate() {
                 assert_eq!(
                     pattern.overlay_tile(&assets, tile, TileRef(0)),
@@ -423,7 +429,12 @@ impl TerrainSnapshot {
                 .iter()
                 .any(|tile| tile.id() == OWNER_MARKER_RADAR_TILE)
         };
-        if self.cells.iter().filter_map(|cell| cell.marker).any(uses_radar) {
+        if self
+            .cells
+            .iter()
+            .filter_map(|cell| cell.marker)
+            .any(uses_radar)
+        {
             self.marker_radar = super::descriptors::radar_graphic(assets, world)
                 .tile(OWNER_MARKER_RADAR_TILE)
                 .copied();

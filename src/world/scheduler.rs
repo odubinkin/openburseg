@@ -4,12 +4,14 @@
 //! are anchored to the observed tick (not a catch-up loop). A pending actor
 //! transaction stops the pass without replaying already committed actors.
 mod clocks;
-pub(super) use clocks::{DeadlineOrder, deadline};
-pub use clocks::{BuildingClock, BuildingDue, HouseClock, HouseDue, CreditCounter, CreditChange, OutcomeClock};
-mod session;
-mod results;
-mod panel;
+pub(super) use clocks::{deadline, DeadlineOrder};
+pub use clocks::{
+    BuildingClock, BuildingDue, CreditChange, CreditCounter, HouseClock, HouseDue, OutcomeClock,
+};
 mod frame;
+mod panel;
+mod results;
+mod session;
 
 use super::{
     allocation::{ActiveRosterCursor, BuildVisit, BuildingPresence},
@@ -28,8 +30,7 @@ use crate::{
 };
 
 /// Rotating secondary actor passes that follow the field-unit pass.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum Phase {
     /// Observe active team scripts.
     #[default]
@@ -60,7 +61,6 @@ impl Phase {
         }
     }
 }
-
 
 /// The simulation participant or world service associated with an observed pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,7 +201,8 @@ pub enum Progress {
         /// The accumulated report of the operation.
         report: FrameReport,
         /// The at stored for this blocked.
-        at: Blocked },
+        at: Blocked,
+    },
     /// The requested operation completed.
     Completed(FrameReport),
     /// The ended alternative for progress.
@@ -260,8 +261,7 @@ struct Frame {
 
 /// The input caller is suspended after its elapsed-clock and display
 /// observation. The window owns display time, not a second gameplay pass.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 enum PanelContinuation {
     /// The opening starport alternative for panel continuation.
     OpeningStarport,
@@ -276,8 +276,7 @@ enum PanelContinuation {
 }
 
 /// The suspended panel pass used by the scheduler module.
-#[derive(Debug, Clone, Copy)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, save_derive::Save)]
 struct SuspendedPanelPass {
     /// The facility producing or offering the selected item.
     producer: super::BuildingId,
@@ -292,8 +291,7 @@ struct SuspendedPanelPass {
 }
 
 /// The possible gameplay callback values used by scheduler.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 enum GameplayCallback {
     /// The operation is waiting to complete.
     Pending,
@@ -306,8 +304,7 @@ enum GameplayCallback {
 /// Session gameplay time advances only when a gameplay or ceremony
 /// callback is active. Local host passes and display observations are
 /// separate clocks; the first hover installs the ordinary callback.
-#[derive(Debug, Clone, Copy)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, save_derive::Save)]
 struct RuntimeClock {
     /// The current tick on this operation's clock.
     now: u64,
@@ -362,8 +359,7 @@ pub struct MissionTiming {
 /// stream are owned here. UI input/rendering and audio are not synthesized.
 /// Automation is a latched world-state gate, with explicit caller control
 /// for test fixtures; non-human ownership alone does not enable it.
-#[derive(Debug, Clone)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, save_derive::Save)]
 pub struct MissionSimulation {
     /// The mission world with the current entity and terrain state.
     world: World,
@@ -423,8 +419,6 @@ pub struct MissionSimulation {
 }
 
 impl MissionSimulation {
-
-
     /// Obtain the world for the mission simulation.
     ///
     /// Returns the world.
@@ -435,18 +429,25 @@ impl MissionSimulation {
     ///
     /// Returns the world mut if it is available.
     pub fn world_mut(&mut self) -> Option<&mut World> {
-        (self.frame.is_none() && self.suspended_panel.is_none() && self.result == MissionOutcome::Running).then_some(&mut self.world)
+        (self.frame.is_none()
+            && self.suspended_panel.is_none()
+            && self.result == MissionOutcome::Running)
+            .then_some(&mut self.world)
     }
 
     /// Commit selected HUD status and the cursor's FIELD write gate before actor work.
     ///
     /// - `control` The player's selection and input state.
     pub fn observe_selected_hud(&mut self, control: &super::control::Control) {
-        if self.frame.is_none() && self.result == MissionOutcome::Running
-            && self.suspended_panel.is_none_or(|p| p.continuation == PanelContinuation::Restored)
+        if self.frame.is_none()
+            && self.result == MissionOutcome::Running
+            && self
+                .suspended_panel
+                .is_none_or(|p| p.continuation == PanelContinuation::Restored)
         {
             self.world.observe_selected_production_status(control);
-            self.world.observe_selection_marker_motion(control.selection);
+            self.world
+                .observe_selection_marker_motion(control.selection);
         }
     }
 
@@ -455,8 +456,11 @@ impl MissionSimulation {
     ///
     /// - `y` The vertical coordinate.
     pub fn observe_battlefield_cursor_y(&mut self, y: i32) {
-        if self.frame.is_none() && self.result == MissionOutcome::Running
-            && self.suspended_panel.is_none_or(|p| p.continuation == PanelContinuation::Restored)
+        if self.frame.is_none()
+            && self.result == MissionOutcome::Running
+            && self
+                .suspended_panel
+                .is_none_or(|p| p.continuation == PanelContinuation::Restored)
         {
             self.world.battlefield_cursor_y = Some(y as u16);
         }
@@ -474,13 +478,15 @@ impl MissionSimulation {
     ///
     /// - `pan` The pan, if supplied.
     pub fn observe_battlefield_grid_pan(&mut self, pan: Option<super::camera::GridPanState>) {
-        if self.frame.is_none() && self.result == MissionOutcome::Running
-            && self.suspended_panel.is_none_or(|p| p.continuation == PanelContinuation::Restored)
+        if self.frame.is_none()
+            && self.result == MissionOutcome::Running
+            && self
+                .suspended_panel
+                .is_none_or(|p| p.continuation == PanelContinuation::Restored)
         {
             self.world.battlefield_grid_pan = pan;
         }
     }
-
 
     /// Exclusive interactive display motion. Ordinary gameplay samples it
     /// inside the observation, after music and before actor work.
@@ -498,8 +504,14 @@ impl MissionSimulation {
         if self.frame.is_some() || self.result != MissionOutcome::Running {
             return None;
         }
-        let rng = self.world.skirmish.as_mut().map_or(&mut self.random, |net| &mut net.cosmetic);
-        self.world.camera_effects.step_gameplay(origin, pan_request, rng)
+        let rng = self
+            .world
+            .skirmish
+            .as_mut()
+            .map_or(&mut self.random, |net| &mut net.cosmetic);
+        self.world
+            .camera_effects
+            .step_gameplay(origin, pan_request, rng)
     }
 
     /// Read the random recorded in the mission simulation.
@@ -532,7 +544,6 @@ impl MissionSimulation {
     pub fn outcome(&self) -> MissionOutcome {
         self.result
     }
-
 }
 
 #[cfg(test)]

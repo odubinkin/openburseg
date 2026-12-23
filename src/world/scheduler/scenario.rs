@@ -104,8 +104,10 @@ impl Scenario {
     /// Apply a host coverage request without changing the logical camera.
     ///
     /// - `view` Projection for upcoming observations.
-    pub fn request_view(&mut self,view:crate::presentation::live::view::View){
-        self.frames.request_view(Some(crate::presentation::live::view::ViewPreferences::for_extended(view)));
+    pub fn request_view(&mut self, view: crate::presentation::live::view::View) {
+        self.frames.request_view(Some(
+            crate::presentation::live::view::ViewPreferences::for_extended(view),
+        ));
     }
 
     /// Advance once and expose a single immutable observation to all renderers.
@@ -129,7 +131,12 @@ impl Scenario {
     pub fn audit_observe(&mut self, assets: &GameAssets, tick: u64) -> Observation {
         let mut passes = Vec::new();
         let (report, input) = self.step(
-            assets, tick, false, false, &mut Duration::default(), |boundary| passes.push(boundary),
+            assets,
+            tick,
+            false,
+            false,
+            &mut Duration::default(),
+            |boundary| passes.push(boundary),
         );
         let sound = self.simulation.take_sound_commands();
         let mut state = Vec::new();
@@ -137,7 +144,11 @@ impl Scenario {
         self.control.write(&mut state);
         self.navigation.write(&mut state);
         Observation {
-            report, input, passes, sound, state,
+            report,
+            input,
+            passes,
+            sound,
+            state,
             logical_camera: self.camera,
             region: self.simulation.world.map.region,
             stage: self.simulation.world.mission.stage,
@@ -202,7 +213,12 @@ impl Scenario {
             "display observation stopped before tick {tick}"
         );
         let margin = self.simulation.world.map.region.margin();
-        let action = |x| Input::A(Cell { x: x + margin, y: 26 + margin });
+        let action = |x| {
+            Input::A(Cell {
+                x: x + margin,
+                y: 26 + margin,
+            })
+        };
         let command = match tick {
             2 => Some(action(23)),
             3 => Some(action(25)),

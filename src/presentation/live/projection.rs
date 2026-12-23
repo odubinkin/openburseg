@@ -2,7 +2,10 @@
 use super::hud::{Bar, BarKind, HudBarHistory};
 use crate::{
     assets::GameAssets,
-    world::{control::{Control, Selection}, BuildingId, UnitId, World},
+    world::{
+        control::{Control, Selection},
+        BuildingId, UnitId, World,
+    },
 };
 
 use std::collections::BTreeMap;
@@ -313,7 +316,10 @@ impl SpriteTimeline {
     ///
     /// Returns the constructed sprite timeline.
     pub(super) fn reload(&self) -> Self {
-        Self { hud: self.hud.map(HudBarHistory::reload), ..Self::default() }
+        Self {
+            hud: self.hud.map(HudBarHistory::reload),
+            ..Self::default()
+        }
     }
 
     /// Complete the logical selected-object HUD refresh. A raster replay
@@ -341,7 +347,8 @@ impl SpriteTimeline {
         // The first selected status observation of a completed order
         // publishes its full bar. The input tail commits the announcement
         // on the order itself, so repainting cannot change gameplay.
-        let completed = world.selected_active_production(control)
+        let completed = world
+            .selected_active_production(control)
             .filter(|(_, order)| order.remaining == 0)
             .and_then(|(_, order)| {
                 use crate::world::construction::Product;
@@ -351,9 +358,9 @@ impl SpriteTimeline {
                 };
                 Bar::new(duration, duration, BarKind::Production)
             });
-        self.hud.get_or_insert_with(HudBarHistory::default).refresh_world_with_completion(
-            assets, world, control, reset_secondary, completed,
-        );
+        self.hud
+            .get_or_insert_with(HudBarHistory::default)
+            .refresh_world_with_completion(assets, world, control, reset_secondary, completed);
         self.hud_selection = control.selection;
     }
 
@@ -382,7 +389,8 @@ impl SpriteTimeline {
     ///
     /// Returns the selection blink if it is available.
     pub fn selection_blink(&self) -> Option<(u8, bool)> {
-        self.latest.get(&DescriptorId::Ui(UiRole::Selection))
+        self.latest
+            .get(&DescriptorId::Ui(UiRole::Selection))
             .map(|pulse| (pulse.delay, pulse.suppressed))
     }
 
@@ -440,7 +448,9 @@ impl SpriteTimeline {
         } else {
             &self.latest
         };
-        SpritePass { pulses: state.clone() }
+        SpritePass {
+            pulses: state.clone(),
+        }
     }
     /// Apply the commit operation to the sprite timeline.
     ///
@@ -491,9 +501,7 @@ mod tests {
     #[test]
     fn modal_reconciliation_keeps_all_descriptors_and_stable_order() {
         let mut order = DescriptorOrder::default();
-        let mut descriptors: Vec<_> = (0..40)
-            .map(|i| (i, Priority::new(i as u8, 0, 0)))
-            .collect();
+        let mut descriptors: Vec<_> = (0..40).map(|i| (i, Priority::new(i as u8, 0, 0))).collect();
         let retained = order.reconcile(&descriptors).to_vec();
         assert_eq!(retained.len(), 40);
         assert!(retained.contains(&39));
@@ -505,8 +513,15 @@ mod tests {
         let updated = order.reconcile(&descriptors);
         assert!(updated.contains(&41));
         assert_eq!(
-            updated.iter().copied().filter(|&id| id != 41).collect::<Vec<_>>(),
-            retained.into_iter().filter(|&id| id != 1).collect::<Vec<_>>(),
+            updated
+                .iter()
+                .copied()
+                .filter(|&id| id != 41)
+                .collect::<Vec<_>>(),
+            retained
+                .into_iter()
+                .filter(|&id| id != 1)
+                .collect::<Vec<_>>(),
         );
     }
 
@@ -532,12 +547,10 @@ mod tests {
         assert!(modal.latest.is_empty());
         assert_eq!(modal.selection_blink(), None);
         let mut modal_order = modal.retained_order();
-        modal_order.reconcile(
-            &[(
-                DescriptorId::Modal(ModalRole::Cursor),
-                Priority::new(255, 0, 0),
-            )],
-        );
+        modal_order.reconcile(&[(
+            DescriptorId::Modal(ModalRole::Cursor),
+            Priority::new(255, 0, 0),
+        )]);
         let modal_pass = modal.begin(3);
         modal.commit_order(3, modal_pass, modal_order);
         assert_eq!(mission, saved);
@@ -551,7 +564,11 @@ mod tests {
     fn repaint_observes_the_same_pulse_phase() {
         let mut timeline = SpriteTimeline::default();
         let id = DescriptorId::Ui(UiRole::Selection);
-        let spec = PulseSpec { initial_delay: 1, period: 3, toggle: true };
+        let spec = PulseSpec {
+            initial_delay: 1,
+            period: 3,
+            toggle: true,
+        };
         let mut first = timeline.begin(1);
         assert!(first.descriptor_visible(id, true, Some(spec)));
         timeline.commit(1, first);

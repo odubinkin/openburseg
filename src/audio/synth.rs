@@ -9,7 +9,9 @@ pub use psg::PsgPatch;
 
 use super::{
     dispatch::Command,
-    playback::{note_pitch, pal_pcm_period, AudioSink, PcmCue, ScoreScheduler, SynthCue, PAL_MASTER_HZ},
+    playback::{
+        note_pitch, pal_pcm_period, AudioSink, PcmCue, ScoreScheduler, SynthCue, PAL_MASTER_HZ,
+    },
     AudioBank, Instrument, Tuning,
 };
 use fm::FmVoice;
@@ -281,7 +283,12 @@ impl Mixer {
         self.lfo_phase = (self.lfo_phase + self.lfo_step).fract();
         let lfo = (self.lfo_step != 0.0).then_some(1.0 - 4.0 * (self.lfo_phase - 0.5).abs());
         // Even a silent envelope can retain its logical channel age.
-        for voice in self.fm.iter_mut().flatten().filter(|voice| !voice.finished()) {
+        for voice in self
+            .fm
+            .iter_mut()
+            .flatten()
+            .filter(|voice| !voice.finished())
+        {
             for (step, bus) in fm.iter_mut().enumerate() {
                 self.tables.substep = step;
                 let stereo = voice.sample(lfo, &self.tables);
@@ -313,21 +320,26 @@ impl Mixer {
                     // Speech and gameplay effects use later game sequences.
                     music_pcm = voice.cue.sequence <= 17;
                     pcm = self.reconstruction.sample(
-                        data, index, voice.phase % voice.sample_period, voice.sample_period,
+                        data,
+                        index,
+                        voice.phase % voice.sample_period,
+                        voice.sample_period,
                     );
                     voice.phase += PAL_MASTER_HZ;
                 }
                 if voice.phase >= data.len() as u64 * voice.sample_period {
                     self.pcm = None;
                 }
-            } else { // coverage-exclude: Mixer::start verifies the sample against the immutable audio bank before storing a voice.
+            } else {
+                // coverage-exclude: Mixer::start verifies the sample against the immutable audio bank before storing a voice.
                 self.pcm = None; // coverage-exclude: An active PCM voice always has a sample in the retained bank.
             } // coverage-exclude: The missing-sample path cannot return for a voice admitted by Mixer::start.
         }
         // Output headroom; the analogue relative gains are not a source
         // waveform measurement. Both stereo channels share PCM and PSG.
         let shared = psg * 0.07 + pcm * 0.30;
-        self.output.mix(fm, shared, if music_pcm { pcm * 0.30 } else { 0.0 })
+        self.output
+            .mix(fm, shared, if music_pcm { pcm * 0.30 } else { 0.0 })
     }
 
     /// Release the PSG owner.
@@ -441,7 +453,12 @@ impl AudioSink for Mixer {
                 }
                 self.release_psg_owner(cue.slot);
                 let previous = self.noise.take();
-                let voice = PsgVoice::start(cue, PsgPatch::decode(&parameters, true), &self.tuning, previous);
+                let voice = PsgVoice::start(
+                    cue,
+                    PsgPatch::decode(&parameters, true),
+                    &self.tuning,
+                    previous,
+                );
                 if let Some(tone) = self.tones[2].as_mut().filter(|_| voice.uses_tone_three()) {
                     // The noise note writes the shared pitch now, but
                     // the previous tone's volume clears on the next pulse.
@@ -477,7 +494,11 @@ impl AudioSink for Mixer {
                 voice.set_pitch(pitch, &self.tuning);
             }
         }
-        if let Some(noise) = self.noise.as_mut().filter(|voice| voice.cue.slot == slot && !voice.released) {
+        if let Some(noise) = self
+            .noise
+            .as_mut()
+            .filter(|voice| voice.cue.slot == slot && !voice.released)
+        {
             noise.set_pitch(pitch, &self.tuning);
             if let Some(tone) = self.tones[2].as_mut().filter(|_| noise.uses_tone_three()) {
                 tone.set_pitch(pitch, &self.tuning);
@@ -516,7 +537,12 @@ impl AudioSink for Mixer {
             voice.pulse(display, tempo);
         }
         if display {
-            for voice in self.tones.iter_mut().chain(std::iter::once(&mut self.noise)).flatten() {
+            for voice in self
+                .tones
+                .iter_mut()
+                .chain(std::iter::once(&mut self.noise))
+                .flatten()
+            {
                 voice.tick();
             }
         }
@@ -602,10 +628,10 @@ impl AudioEngine {
 use crate::audio;
 #[cfg(any(test, feature = "test-support"))]
 mod test_fixtures;
-#[cfg(test)]
-use test_fixtures::synthetic_tuning;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use test_fixtures::audio_fixture;
+#[cfg(test)]
+use test_fixtures::synthetic_tuning;
 
 #[cfg(test)]
 mod tests {
@@ -617,7 +643,8 @@ mod tests {
         use crate::audio::AudioAssets;
         use std::path::Path;
 
-        let assets = AudioAssets::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/assets"))).unwrap();
+        let assets =
+            AudioAssets::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/assets"))).unwrap();
         let mut bank = assets.game;
         let track = bank.sequences[9].tracks[2].clone();
         bank.sequences[9].tracks = vec![track];
@@ -634,9 +661,13 @@ mod tests {
             engine.render(&mut samples);
             let fm = &engine.mixer.fm;
             if channels.is_none() {
-                let keyed = |note| fm.iter().position(|slot| slot.as_ref().is_some_and(|voice|
-                    voice.cue.instrument == 32 && voice.cue.note == note && !voice.released
-                ));
+                let keyed = |note| {
+                    fm.iter().position(|slot| {
+                        slot.as_ref().is_some_and(|voice| {
+                            voice.cue.instrument == 32 && voice.cue.note == note && !voice.released
+                        })
+                    })
+                };
                 if let (Some(older), Some(newer)) = (keyed(70), keyed(69)) {
                     assert_eq!(display, 2110);
                     channels = Some((older, newer));
@@ -653,7 +684,11 @@ mod tests {
                     released = true;
                 }
                 if old.released && new.cue.pitch % 256 != 0 {
-                    assert_eq!(old.cue.pitch - new.cue.pitch, 256, "release-tail retune at display {display}");
+                    assert_eq!(
+                        old.cue.pitch - new.cue.pitch,
+                        256,
+                        "release-tail retune at display {display}"
+                    );
                     if new.cue.pitch % 256 == 10 {
                         let word = |voice: &FmVoice| {
                             let pitch = fm_pitch(&assets.tuning, voice.cue.pitch);
@@ -664,7 +699,8 @@ mod tests {
                     }
                     retunes += 1;
                     assert!(samples.chunks_exact(2).all(|frame| frame[1] == 0.0));
-                    audible += usize::from(samples.chunks_exact(2).any(|frame| frame[0].abs() > 0.001));
+                    audible +=
+                        usize::from(samples.chunks_exact(2).any(|frame| frame[0].abs() > 0.001));
                 }
             } // coverage-exclude: The preceding is_none branch already handled an absent channel pair.
         }
@@ -804,9 +840,9 @@ mod tests {
         mix.synth_start(cue(7, 0));
         assert_eq!(mix.fm[1].as_ref().unwrap().cue.slot, 7);
         assert!(mix.fm[2].as_ref().unwrap().released);
-        assert!((0..4 * FRAMES_PER_DISPLAY).any(|_| {
-            mix.frame().iter().any(|v| v.abs() > 0.001)
-        }));
+        assert!(
+            (0..4 * FRAMES_PER_DISPLAY).any(|_| { mix.frame().iter().any(|v| v.abs() > 0.001) })
+        );
     }
 
     #[test]

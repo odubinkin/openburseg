@@ -36,7 +36,15 @@ impl ViewPreferences {
     ///
     /// Returns a view when the window is available.
     pub fn project(self, camera: Camera, region: Region) -> Option<View> {
-        View::new(self.window, self.dpi, camera, region, self.mode, self.integer, self.ui)
+        View::new(
+            self.window,
+            self.dpi,
+            camera,
+            region,
+            self.mode,
+            self.integer,
+            self.ui,
+        )
     }
 
     /// Repeat an Extended audit's window and sampling settings.
@@ -87,7 +95,8 @@ impl RadarOutline {
             (a.1.min(b.1) * dpi).floor() as i32,
             (a.0.max(b.0) * dpi).ceil() as i32,
             (a.1.max(b.1) * dpi).ceil() as i32,
-            ui, dpi,
+            ui,
+            dpi,
         )
     }
 
@@ -109,10 +118,30 @@ impl RadarOutline {
         let left = line.min(w);
         let edge = line.min(w - left);
         Self([
-            PixelRect { x, y, width: w, height: top },
-            PixelRect { x, y: bottom - base, width: w, height: base },
-            PixelRect { x, y: y + top, width: left, height: h - top - base },
-            PixelRect { x: right - edge, y: y + top, width: edge, height: h - top - base },
+            PixelRect {
+                x,
+                y,
+                width: w,
+                height: top,
+            },
+            PixelRect {
+                x,
+                y: bottom - base,
+                width: w,
+                height: base,
+            },
+            PixelRect {
+                x,
+                y: y + top,
+                width: left,
+                height: h - top - base,
+            },
+            PixelRect {
+                x: right - edge,
+                y: y + top,
+                width: edge,
+                height: h - top - base,
+            },
         ])
     }
 
@@ -174,7 +203,10 @@ impl Capture {
     /// Returns their smallest common bounding rectangle.
     pub fn union(self, other: Self) -> Self {
         Self {
-            start: (self.start.0.min(other.start.0), self.start.1.min(other.start.1)),
+            start: (
+                self.start.0.min(other.start.0),
+                self.start.1.min(other.start.1),
+            ),
             end: (self.end.0.max(other.end.0), self.end.1.max(other.end.1)),
         }
     }
@@ -184,8 +216,10 @@ impl Capture {
     ///
     /// Returns true when every requested world sample is available.
     pub fn contains(self, other: Self) -> bool {
-        self.start.0 <= other.start.0 && self.start.1 <= other.start.1
-            && self.end.0 >= other.end.0 && self.end.1 >= other.end.1
+        self.start.0 <= other.start.0
+            && self.start.1 <= other.start.1
+            && self.end.0 >= other.end.0
+            && self.end.1 >= other.end.1
     }
 }
 
@@ -400,7 +434,9 @@ impl View {
         };
         let (x, right) = range(x, w, image.0);
         let (y, bottom) = range(y, h, image.1);
-        Some(RadarOutline::from_edges(x, y, right, bottom, self.ui, self.dpi))
+        Some(RadarOutline::from_edges(
+            x, y, right, bottom, self.ui, self.dpi,
+        ))
     }
 
     /// Convert a radar hit to the center of the represented world area.
@@ -425,7 +461,10 @@ impl View {
         let (margin, stride) = self.region.radar_grid();
         let start = (margin * 32) as f64;
         let scale = self.ui * stride as f64 / 32.;
-        (start + (point.0 - origin.0) / scale, start + (point.1 - origin.1) / scale)
+        (
+            start + (point.0 - origin.0) / scale,
+            start + (point.1 - origin.1) / scale,
+        )
     }
 
     /// Project a world anchor into window points.
@@ -598,9 +637,7 @@ impl Hud {
         let bottom = self.window.1 - 224. * self.scale;
         match role {
             // Leave the upper-right status stack clear at larger HUD sizes.
-            Radar if self.window.1 < 208. * self.scale => {
-                (x - 224. * self.scale, bottom + y)
-            }
+            Radar if self.window.1 < 208. * self.scale => (x - 224. * self.scale, bottom + y),
             Radar => (right + x, bottom + y),
             Notice => (right * 0.5 + x, bottom * 0.5 + y),
             _ => (right + x, y),
@@ -644,7 +681,10 @@ fn radar_clips_to_playable_bounds_and_fills_narrow_spans_once() {
     let raw: Vec<_> = narrow.radar_outline(true).unwrap().spans().collect();
     assert_eq!(raw.iter().map(|r| r.width * r.height).sum::<i32>(), 1);
     for step in 0..=7 {
-        assert_eq!(RadarOutline::intensity(step), ((7 - u16::from(step)) * 255 / 7) as u8);
+        assert_eq!(
+            RadarOutline::intensity(step),
+            ((7 - u16::from(step)) * 255 / 7) as u8
+        );
     }
 }
 
@@ -655,14 +695,29 @@ fn radar_projection_uses_the_current_view_and_one_inverse_for_both_regions() {
         let min = if region == Region::Full { 32 } else { 512 };
         let max = if region == Region::Full { 2016 } else { 1536 };
         let first = View::logical(Camera { x: min, y: min }, region);
-        let moved = View::logical(Camera { x: max - 320, y: max - 224 }, region);
+        let moved = View::logical(
+            Camera {
+                x: max - 320,
+                y: max - 224,
+            },
+            region,
+        );
         assert_ne!(first.radar_outline(true), moved.radar_outline(true));
         assert_eq!(first.radar_world((239.99, 150.), true), None);
         assert_eq!(first.radar_world((304., 150.), true), None);
-        assert_eq!(first.radar_world((243.5, 149.5), true), moved.radar_world((243.5, 149.5), true));
-        let (step, margin) = if region == Region::Full { (32, 0) } else { (16, 512) };
-        assert_eq!(first.radar_world((243.5, 149.5), true),
-            Some((margin + 3 * step + step / 2, margin + 5 * step + step / 2)));
+        assert_eq!(
+            first.radar_world((243.5, 149.5), true),
+            moved.radar_world((243.5, 149.5), true)
+        );
+        let (step, margin) = if region == Region::Full {
+            (32, 0)
+        } else {
+            (16, 512)
+        };
+        assert_eq!(
+            first.radar_world((243.5, 149.5), true),
+            Some((margin + 3 * step + step / 2, margin + 5 * step + step / 2))
+        );
     }
 }
 
@@ -759,7 +814,13 @@ fn drag_and_radar_share_drawable_stroke_at_fractional_scales() {
         view.ui = ui;
         let radar = view.radar_outline(true).unwrap();
         let drag = RadarOutline::drag((98., 77.), (5., 10.), ui, dpi);
-        assert_eq!(drag.spans().next().unwrap().height, radar.spans().next().unwrap().height);
-        assert_eq!(drag.spans().nth(2).unwrap().width, radar.spans().nth(2).unwrap().width);
+        assert_eq!(
+            drag.spans().next().unwrap().height,
+            radar.spans().next().unwrap().height
+        );
+        assert_eq!(
+            drag.spans().nth(2).unwrap().width,
+            radar.spans().nth(2).unwrap().width
+        );
     }
 }

@@ -363,20 +363,30 @@ mod tests {
         let len = data.len();
         let mut ram = GenesisRam::zeroed_test_fixture();
         let decoded = decode_c32_stream(
-            &Cartridge::from_test_bytes(data), &mut ram, 0, RAM_START, 32, 3, 5,
-        ).unwrap();
+            &Cartridge::from_test_bytes(data),
+            &mut ram,
+            0,
+            RAM_START,
+            32,
+            3,
+            5,
+        )
+        .unwrap();
         assert_eq!(ram.slice(RAM_START, 16).unwrap(), b"qV9qV9qV9qVV9ZZZ");
         assert_eq!(decoded.destination_bytes_written, 16);
         assert_eq!(decoded.source_rom_end_exclusive, len);
         assert_eq!(decoded.original_d0_returned, 65534);
-        assert_eq!(decoded.token_counts, OriginalDecompTokenCounts {
-            short_relative_copies: 1,
-            raw_literals: 1,
-            short_absolute_copies: 1,
-            extended_absolute_copies: 1,
-            repeated_byte_fills: 1,
-            terminators: 1,
-        });
+        assert_eq!(
+            decoded.token_counts,
+            OriginalDecompTokenCounts {
+                short_relative_copies: 1,
+                raw_literals: 1,
+                short_absolute_copies: 1,
+                extended_absolute_copies: 1,
+                repeated_byte_fills: 1,
+                terminators: 1,
+            }
+        );
     }
 
     #[test]
@@ -401,9 +411,18 @@ mod tests {
         let data = stream();
         let mut ram = GenesisRam::zeroed_test_fixture();
         let decoded = decode_c32_stream(
-            &Cartridge::from_test_bytes(data.clone()), &mut ram, 0, RAM_START, 32, 3, 5,
-        ).unwrap();
-        let output = ram.slice(RAM_START, decoded.destination_bytes_written).unwrap();
+            &Cartridge::from_test_bytes(data.clone()),
+            &mut ram,
+            0,
+            RAM_START,
+            32,
+            3,
+            5,
+        )
+        .unwrap();
+        let output = ram
+            .slice(RAM_START, decoded.destination_bytes_written)
+            .unwrap();
         crate::cartridge::assert_distinct_from_stock([data, output.to_vec()]);
     }
 }

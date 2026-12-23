@@ -28,7 +28,9 @@ impl World {
             let visible = |c: Cell| net.sight[c.index()] & (1 << owner.id()) != 0;
             return match target {
                 Target::Unit(id) => self.unit(id).and_then(|u| u.cell()).is_some_and(visible),
-                Target::Building(id) => self.building(id).is_some_and(|b| b.footprint.iter().copied().any(visible)),
+                Target::Building(id) => self
+                    .building(id)
+                    .is_some_and(|b| b.footprint.iter().copied().any(visible)),
                 _ => false,
             };
         }
@@ -57,9 +59,8 @@ impl World {
         let mut pos = self.script_target_position(assets, target)?;
         if let Target::Building(id) = target {
             let b = self.allocated_building(id)?;
-            let shape = &assets.battlefield.animations.footprints[usize::from(
-                assets.catalog.buildings[b.kind.id()].footprint_id,
-            )];
+            let shape = &assets.battlefield.animations.footprints
+                [usize::from(assets.catalog.buildings[b.kind.id()].footprint_id)];
             let w = shape.cells.iter().map(|c| c.0).max()? + 1;
             let h = shape.cells.iter().map(|c| c.1).max()? + 1;
             let direction =
@@ -177,7 +178,9 @@ impl World {
         let (weight, dist, field) = match target {
             Target::Unit(id) => {
                 let Some(q) = self.unit(id) else { return 0 };
-                let Some(to) = self.script_target_position(assets, target) else { return 0 };
+                let Some(to) = self.script_target_position(assets, target) else {
+                    return 0;
+                };
                 let m = &assets.catalog.fields[q.kind.id()];
                 let source = &assets.catalog.fields[p.kind.id()];
                 if id == actor
@@ -190,7 +193,8 @@ impl World {
                     || !from.cell().is_some_and(|c| self.map.active(c))
                     || (m.movement_class == 4
                         && (source.stats.flags & 0x1000 == 0
-                            || (self.skirmish.is_none() && q.owner == self.mission.house
+                            || (self.skirmish.is_none()
+                                && q.owner == self.mission.house
                                 && !self.exposed(assets, to.cell().unwrap()))))
                 {
                     return 0;
@@ -286,7 +290,9 @@ impl World {
         let u = self.unit(actor).ok_or(LiveError::MissingUnit)?.clone();
         let from = u.script_position();
         let range = u32::from(assets.catalog.fields[u.kind.id()].attack_range) * 256;
-        let group = assets.world_rules.related(self.mission.house, u.owner, self.mission.house);
+        let group = assets
+            .world_rules
+            .related(self.mission.house, u.owner, self.mission.house);
         let home = if let Some(h) = u.home {
             self.script_target_position(assets, h).unwrap_or_default()
         } else {
@@ -301,18 +307,35 @@ impl World {
         };
         // The source field score's boolean-as-cell check yields one in
         // both stock active rectangles. Preserve first eligible head.
-        let field = self.field_relation_order.iter().rev().filter_map(|&id| self.unit(id))
-            .filter(|q| if self.skirmish.is_some() { !assets.world_rules.related(self.mission.house, q.owner, u.owner) } else {
-                assets.world_rules.related(self.mission.house, q.owner, self.mission.house) != group
+        let field = self
+            .field_relation_order
+            .iter()
+            .rev()
+            .filter_map(|&id| self.unit(id))
+            .filter(|q| {
+                if self.skirmish.is_some() {
+                    !assets
+                        .world_rules
+                        .related(self.mission.house, q.owner, u.owner)
+                } else {
+                    assets
+                        .world_rules
+                        .related(self.mission.house, q.owner, self.mission.house)
+                        != group
+                }
             })
             .filter(|q| {
                 !q.combat.target_disabled && self.combat_visible(u.owner, Target::Unit(q.id))
             })
             .find(|q| {
-                self.script_target_position(assets, Target::Unit(q.id)).is_some_and(|p| {
-                    p.cell().is_some_and(|c| self.map.active(c)) && from.rounded_cells(p) != 0 && eligible(p)
-                }) && (assets.catalog.fields[q.kind.id()].movement_class != 4
-                    || assets.catalog.fields[u.kind.id()].stats.flags & 0x1000 != 0)
+                self.script_target_position(assets, Target::Unit(q.id))
+                    .is_some_and(|p| {
+                        p.cell().is_some_and(|c| self.map.active(c))
+                            && from.rounded_cells(p) != 0
+                            && eligible(p)
+                    })
+                    && (assets.catalog.fields[q.kind.id()].movement_class != 4
+                        || assets.catalog.fields[u.kind.id()].stats.flags & 0x1000 != 0)
             })
             .map(|q| Target::Unit(q.id));
         Ok(field)
@@ -335,31 +358,54 @@ impl World {
         let u = self.unit(actor)?;
         let from = u.script_position();
         let range = u32::from(assets.catalog.fields[u.kind.id()].attack_range) * 256;
-        let group = assets.world_rules.related(self.mission.house, u.owner, self.mission.house);
+        let group = assets
+            .world_rules
+            .related(self.mission.house, u.owner, self.mission.house);
         // The building scan rereads the stored (centered) home rather
         // than the first field scan's original subcell position.
-        let home = u.home
+        let home = u
+            .home
             .and_then(|h| self.script_target_position(assets, h))
             .unwrap_or_default();
         let mut building = None;
         let mut score = 0;
-        for b in self.building_relation_order.iter().rev().filter_map(|&id| self.allocated_building(id)) {
+        for b in self
+            .building_relation_order
+            .iter()
+            .rev()
+            .filter_map(|&id| self.allocated_building(id))
+        {
             if self.skirmish.is_some() {
-                if assets.world_rules.related(self.mission.house, b.owner, u.owner) || !b.placed() { continue; }
-            } else if assets.world_rules.related(self.mission.house, b.owner, self.mission.house) == group {
+                if assets
+                    .world_rules
+                    .related(self.mission.house, b.owner, u.owner)
+                    || !b.placed()
+                {
+                    continue;
+                }
+            } else if assets
+                .world_rules
+                .related(self.mission.house, b.owner, self.mission.house)
+                == group
+            {
                 continue;
             }
             let t = Target::Building(b.id);
-            if !self.script_target_position(assets, t).is_some_and(|p| match mode {
-                0 | 4 => true,
-                1 => i32::from(from.source_word_distance(p) as i16) <= range as i32,
-                2 => i32::from(home.source_word_distance(p) as i16) <= (2 * range) as i32,
-                _ => false,
-            }) {
+            if !self
+                .script_target_position(assets, t)
+                .is_some_and(|p| match mode {
+                    0 | 4 => true,
+                    1 => i32::from(from.source_word_distance(p) as i16) <= range as i32,
+                    2 => i32::from(home.source_word_distance(p) as i16) <= (2 * range) as i32,
+                    _ => false,
+                })
+            {
                 continue;
             }
             let s = self.target_score(assets, actor, t);
-            if self.skirmish.is_some() && s == 0 { continue; }
+            if self.skirmish.is_some() && s == 0 {
+                continue;
+            }
             if s >= score {
                 score = s;
                 building = Some(t);

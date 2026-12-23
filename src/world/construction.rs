@@ -8,19 +8,18 @@ mod placement;
 mod production;
 pub mod status;
 mod technology;
-pub use technology::{dependency_transition, DependencyTransition};
+pub(super) use catalog::placed_constructor_choice;
 pub use catalog::{
     availability_mask, enemy_upgrade_level, factory_default, placed_defaults, upgrade_eligible,
     CatalogAvailability, PlacedDefaults,
 };
-pub(super) use catalog::placed_constructor_choice;
+pub use technology::{dependency_transition, DependencyTransition};
 
 use super::{traversal::Target, BuildingId, UnitId};
 use crate::mission::{BuildingKind, Cell, FieldKind, House};
 
 /// The possible product values used by construction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum Product {
     /// The structure alternative for product.
     Structure(BuildingKind),
@@ -41,8 +40,7 @@ impl Product {
 
 /// Constructor state of a reserved map product, captured when the order
 /// is accepted rather than recomputed after production finishes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct DeferredStructure {
     /// The upgrade level stored for this deferred structure.
     pub upgrade_level: u8,
@@ -57,8 +55,7 @@ pub struct DeferredStructure {
 }
 
 /// The production order used by the construction module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct ProductionOrder {
     /// The unit, structure, or terrain product under production.
     pub product: Product,
@@ -82,8 +79,7 @@ pub struct ProductionOrder {
     pub paused: bool,
 }
 /// The upgrade used by the construction module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct Upgrade {
     /// The remaining stored for this upgrade.
     pub remaining: u8,
@@ -94,8 +90,7 @@ pub struct Upgrade {
 }
 /// Timers advance on BUILD actor passes, not render frames. The common
 /// marker timer shares initialization ordering with special facility art.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct BuildingVisual {
     /// Whether initialized applies to this building visual.
     pub initialized: bool,
@@ -110,8 +105,7 @@ pub struct BuildingVisual {
 }
 
 /// The building state maintained across observations.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
 pub struct BuildingState {
     /// The faction stored for this building state.
     pub faction: House,
@@ -208,8 +202,7 @@ impl BuildingState {
     }
 }
 /// The rebuild order used by the construction module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct RebuildOrder {
     /// The entity, resource, or operation type.
     pub kind: BuildingKind,
@@ -217,8 +210,7 @@ pub struct RebuildOrder {
     pub cell: Cell,
 }
 /// The placement used by the construction module.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct Placement {
     /// Whether valid applies to this placement.
     pub valid: bool,
@@ -259,11 +251,11 @@ impl Placement {
         if !self.valid || self.missing_foundation == 0 {
             return maximum;
         }
-        let ratio = crate::mission::HealthRatio::scaled_fraction(
-            cells as u16,
-            self.missing_foundation,
-        );
-        maximum.saturating_sub(crate::mission::HealthRatio::from_raw(ratio).initial_health(maximum / 2))
+        let ratio =
+            crate::mission::HealthRatio::scaled_fraction(cells as u16, self.missing_foundation);
+        maximum.saturating_sub(
+            crate::mission::HealthRatio::from_raw(ratio).initial_health(maximum / 2),
+        )
     }
 }
 /// The possible placement result values used by construction.
@@ -286,17 +278,20 @@ pub enum EconomyTick {
     /// The repair alternative for economy tick.
     Repair {
         /// The amount to debit or test for affordability.
-        cost: u16 },
+        cost: u16,
+    },
     /// The upgrade alternative for economy tick.
     Upgrade {
         /// The amount to debit or test for affordability.
         cost: u16,
         /// Whether complete applies to this upgrade.
-        complete: bool },
+        complete: bool,
+    },
     /// The production alternative for economy tick.
     Production {
         /// The amount to debit or test for affordability.
         cost: u16,
         /// Whether complete applies to this production.
-        complete: bool },
+        complete: bool,
+    },
 }

@@ -65,9 +65,7 @@ impl World {
             1 => {
                 let command = arg()? as u16;
                 let u = self.unit(id).ok_or(LiveError::MissingUnit)?;
-                if !(self.manual_owner(u.owner)
-                    && command == 5
-                    && u.combat.queued_order.is_some())
+                if !(self.manual_owner(u.owner) && command == 5 && u.combat.queued_order.is_some())
                 {
                     self.request_combat_order(assets, id, command)?;
                 }
@@ -109,7 +107,8 @@ impl World {
             6 => {
                 let operand = arg()? as u16;
                 let u = self.unit(id).ok_or(LiveError::MissingUnit)?;
-                let target = words.decode(self, operand)
+                let target = words
+                    .decode(self, operand)
                     .filter(|t| self.script_target_exists(*t))
                     .and_then(|t| self.script_target_position(assets, t));
                 target.map_or_else(
@@ -135,7 +134,8 @@ impl World {
                 request.slot == 17,
             )?), // coverage-exclude: The ownership predicate only errors for a missing actor, which the callback already rejected.
             12 => {
-                let outcome = self.route_unit(assets, id, words.decode(self, arg()? as u16), random)?;
+                let outcome =
+                    self.route_unit(assets, id, words.decode(self, arg()? as u16), random)?;
                 return Ok(Some(HostReply {
                     reply: CallbackReply {
                         value: outcome.script_result(),
@@ -154,11 +154,15 @@ impl World {
                 // An actor entering a facility can still execute the UNIT
                 // suffix of that visit. Both geometry callbacks read the
                 // retained script coordinate after its map marker clears.
-                let from = self.unit(id).ok_or(LiveError::MissingUnit)?.script_position();
+                let from = self
+                    .unit(id)
+                    .ok_or(LiveError::MissingUnit)?
+                    .script_position();
                 let target = words
                     .decode(self, arg()? as u16)
                     .filter(|t| self.script_target_exists(*t));
-                target.and_then(|t| self.script_target_position(assets, t))
+                target
+                    .and_then(|t| self.script_target_position(assets, t))
                     .map_or(-1, |to| from.source_word_distance(to) as i16)
             }
             20 => i16::from(self.unload_carrier_for_unit(assets, id, Some(random))?),
@@ -172,7 +176,8 @@ impl World {
                 match words.decode(self, operand) {
                     Some(Target::Building(b)) => {
                         i16::from(self.building_operand_record(b).is_some_and(|b| {
-                            b.owner == owner && b.cargo_status == super::super::refinery::CargoStatus::Empty
+                            b.owner == owner
+                                && b.cargo_status == super::super::refinery::CargoStatus::Empty
                         }))
                     }
                     None if operand_class(operand) == OperandClass::None => words.encode(
@@ -194,7 +199,8 @@ impl World {
             }
             27 => i16::from(self.set_script_speed(assets, id, arg()?)?),
             28 => words.encode(self.choose_combat_target(assets, id, arg()? as u16)?, self),
-            29 => words.decode(self, arg()? as u16)
+            29 => words
+                .decode(self, arg()? as u16)
                 .map_or(0, |target| self.target_score(assets, id, target) as i16),
             30 => words.encode(
                 self.reserve_cargo_facility(assets, id, arg()? as u16)?
@@ -311,8 +317,10 @@ impl World {
                         .has_admission_index(usize::from(operand_index(operand))),
                     _ => match words.decode(self, operand) {
                         Some(Target::Unit(q)) => self.issued_unit(q).is_none(),
-                        Some(Target::Building(q)) =>
-                            q.dormant_admission_rank().is_none() && self.buildings.get(q.0).is_none(),
+                        Some(Target::Building(q)) => {
+                            q.dormant_admission_rank().is_none()
+                                && self.buildings.get(q.0).is_none()
+                        }
                         _ => true,
                     },
                 };
@@ -323,7 +331,6 @@ impl World {
         };
         Ok(Some(HostReply::value(value)))
     }
-
 
     /// Obtain the building callback with words for the mission world.
     ///
@@ -433,10 +440,13 @@ impl World {
                 )?, // coverage-exclude: The defensive search only errors for a missing building, which the callback already rejected.
                 self,
             ),
-            9 => i16::from(
-                self.turret_turn(assets, id, words.decode(self, vm.argument(0)? as u16))?,
-            ),
-            10 => self.turret_direction(assets, id, words.decode(self, vm.argument(0)? as u16))? as i16,
+            9 => i16::from(self.turret_turn(
+                assets,
+                id,
+                words.decode(self, vm.argument(0)? as u16),
+            )?),
+            10 => self.turret_direction(assets, id, words.decode(self, vm.argument(0)? as u16))?
+                as i16,
             11 => {
                 self.turret_fire(
                     assets,

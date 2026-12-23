@@ -169,8 +169,7 @@ fn native_gameplay_chain_atreides_first_mission_return() {
             carried |= matches!(u.location, UnitLocation::InCarrier(_));
             if !entered {
                 if let Some(cell) = u.cell() {
-                    ground_steps +=
-                        usize::from(last_full_cell.is_some_and(|old| old != cell));
+                    ground_steps += usize::from(last_full_cell.is_some_and(|old| old != cell));
                     last_full_cell = Some(cell);
                 }
             }
@@ -201,10 +200,14 @@ fn native_gameplay_chain_atreides_first_mission_return() {
             }
         }
         // Exercise a real user order once after first deployment.
-        let harvest_order = u.cell()
-            .filter(|&c| !commanded && u.spice.load < 100
-                && crate::world::control::selectable(&assets, w, c)
-                && w.map.at(c).unit == Some(u.id))
+        let harvest_order = u
+            .cell()
+            .filter(|&c| {
+                !commanded
+                    && u.spice.load < 100
+                    && crate::world::control::selectable(&assets, w, c)
+                    && w.map.at(c).unit == Some(u.id)
+            })
             .and_then(|c| w.map.find_spice(&assets, c, 32).map(|patch| (c, patch)));
         if let Some((c, patch)) = harvest_order {
             control.selection = None;
@@ -220,7 +223,8 @@ fn native_gameplay_chain_atreides_first_mission_return() {
             eprintln!("harvest order {c:?} -> {patch:?} at {tick}");
         }
     }
-    panic!("stock cycle incomplete: full={full:?}, carried={carried}, entered={entered}, unloaded={unloaded}"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
+    panic!("stock cycle incomplete: full={full:?}, carried={carried}, entered={entered}, unloaded={unloaded}");
+    // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }
 
 fn verify_campaign_continuation(

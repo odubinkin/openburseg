@@ -1,10 +1,10 @@
 use super::*;
 use crate::mission::House;
 
-mod selection;
 mod modal_callbacks;
 mod paint_cache;
 mod radar;
+mod selection;
 
 #[test]
 fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
@@ -27,24 +27,30 @@ fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
     let mut frames = MissionFrames::default();
     frames.seed_battlefield(&assets, sim.world(), camera, &control, &navigation, 0, 17);
     let start_point = navigation.point();
-    let mut fade = RasterFade::battlefield(assets.battlefield.atlas.palette, FadeDirection::Black, MISSION_FADE_DELAY);
+    let mut fade = RasterFade::battlefield(
+        assets.battlefield.atlas.palette,
+        FadeDirection::Black,
+        MISSION_FADE_DELAY,
+    );
     let finished_at = (1..=32)
         .find(|_| {
-            frames
-                .advance_settings_fade(
-                    &mut fade,
-                    &assets,
-                    &mut sim,
-                    &control,
-                    &mut camera,
-                    &mut navigation,
-                    [8, 0],
-                )
+            frames.advance_settings_fade(
+                &mut fade,
+                &assets,
+                &mut sim,
+                &control,
+                &mut camera,
+                &mut navigation,
+                [8, 0],
+            )
         })
         .unwrap();
     assert!(finished_at >= 25);
     let scene = frames.scene(0).unwrap();
-    let black = BattlefieldPaint::default().paint_faded(&assets, &scene, false, fade.blackening_steps()).unwrap().unwrap();
+    let black = BattlefieldPaint::default()
+        .paint_faded(&assets, &scene, false, fade.blackening_steps())
+        .unwrap()
+        .unwrap();
     assert!(black
         .rgba
         .chunks_exact(4)
@@ -671,7 +677,7 @@ fn frigate_raster_uses_the_image_bank_saved_with_the_sprite_snapshot() {
 #[test]
 fn observed_sprite_banks_change_images_while_preserving_prepared_geometry() {
     use crate::{
-        battlefield::{TileChunk, sprites::SharedSpriteBank},
+        battlefield::{sprites::SharedSpriteBank, TileChunk},
         mission::{FieldKind, Heading, HealthRatio, MissionDefinition, Order, Setup, UnitSpawn},
         test_fixtures,
         world::{combat::Shot, geometry::Position, scripts::GameRandom, traversal::Target},
@@ -873,7 +879,10 @@ fn a_boundary_impact_does_not_leave_a_paint_on_the_aliased_cell() {
     frames.observe_battlefield(&assets, &mut world, 210);
     let terrain = frames.published_terrain().unwrap();
     let pat = terrain.pattern(wrapped).unwrap();
-    assert_eq!((pat.ground, pat.overlay), (original.ground, original.overlay));
+    assert_eq!(
+        (pat.ground, pat.overlay),
+        (original.ground, original.overlay)
+    );
     assert!(world.impact_cues.iter().any(|cue| cue.effect == 1));
 
     let misaligned = TerrainSnapshot::capture(

@@ -132,7 +132,8 @@ fn tutorial_renders_cursor_and_caption_overlays() {
     let mut caption = false;
 
     let mut remaining = 40_000;
-    while remaining != 0 && !(cursor && caption) && player.step(Some(0)).unwrap() != Wait::Complete {
+    while remaining != 0 && !(cursor && caption) && player.step(Some(0)).unwrap() != Wait::Complete
+    {
         remaining -= 1;
         let need_frame = player.overlays().iter().any(|overlay| match overlay {
             Overlay::Cursor(_) => !cursor,

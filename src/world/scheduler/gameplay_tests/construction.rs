@@ -4,7 +4,8 @@ use super::*;
 fn failed_terrain_transaction_restores_both_shared_layers_and_rng() {
     let assets = crate::test_fixtures::assets();
     let world = World::from_assets(&assets, House::Atreides, 5).unwrap();
-    let cell = (0..64u8).flat_map(|y| (0..64u8).map(move |x| crate::mission::Cell { x, y }))
+    let cell = (0..64u8)
+        .flat_map(|y| (0..64u8).map(move |x| crate::mission::Cell { x, y }))
         .find(|&cell| world.map.active(cell) && world.map.spice_class(&assets, cell) == 0)
         .unwrap();
     let cells = world.map.cells().as_ptr();
@@ -40,27 +41,39 @@ fn building_credit_block_commits_only_after_a_returned_script() {
     let mut assets = test_fixtures::assets();
     let owner = House::Atreides;
     let cell = Cell { x: 31, y: 30 };
-    let mission = test_fixtures::mission(owner, 5, vec![Setup::Structure(StructureSpawn {
+    let mission = test_fixtures::mission(
         owner,
-        kind: BuildingKind::from_id(8).unwrap(),
-        cell,
-        mode: StructureMode::FindOrCreate {
-            scenario_id: 67,
-            declared_health: HealthRatio::from_raw(256),
-        },
-    })]);
+        5,
+        vec![Setup::Structure(StructureSpawn {
+            owner,
+            kind: BuildingKind::from_id(8).unwrap(),
+            cell,
+            mode: StructureMode::FindOrCreate {
+                scenario_id: 67,
+                declared_health: HealthRatio::from_raw(256),
+            },
+        })],
+    );
     let product_kind = BuildingKind::from_id(9).unwrap();
     let stats = &mut assets.catalog.buildings[product_kind.id()].stats;
     stats.cost = 259;
     stats.build_duration = 17;
     let mut world = World::initialize(
-        mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
-    ).unwrap();
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
     world.mission.conditions.ending_flags = 0;
     world.house_automation.fill(false);
     let yard = world.map.building_at(cell).unwrap();
     let mut random = GameRandom::new([48, 167, 93]);
-    assert_eq!(world.request_production(&assets, yard, Product::Structure(product_kind), &mut random), Ok(true));
+    assert_eq!(
+        world.request_production(&assets, yard, Product::Structure(product_kind), &mut random),
+        Ok(true)
+    );
     world.houses[owner.id()].credits = 0;
     let original_order = world.building(yard).unwrap().construction.production;
     let viewport = Camera::new(&world).viewport();
@@ -85,7 +98,13 @@ fn building_credit_block_commits_only_after_a_returned_script() {
         WORLD_CLONES.with(|count| count.get()) - before
     };
     assert_eq!(clones_for(&mut sim), clones_for(&mut no_economy));
-    assert!(!sim.world().building(yard).unwrap().construction.credit_blocked);
+    assert!(
+        !sim.world()
+            .building(yard)
+            .unwrap()
+            .construction
+            .credit_blocked
+    );
     assert!(sim.world().map == no_economy.world().map);
     assert_eq!(sim.random(), random);
 
@@ -100,7 +119,10 @@ fn building_credit_block_commits_only_after_a_returned_script() {
     let production = &sim.world().building(yard).unwrap().construction;
     assert!(production.credit_blocked);
     assert_eq!(production.production, original_order);
-    assert_eq!(uninterrupted.advance(&assets, 1, viewport), Progress::Completed(report));
+    assert_eq!(
+        uninterrupted.advance(&assets, 1, viewport),
+        Progress::Completed(report)
+    );
     assert_eq!(sim.random(), uninterrupted.random());
     assert!(sim.world().map == uninterrupted.world().map);
 }
@@ -308,7 +330,10 @@ fn native_gameplay_chain_mcv_player_deployment() {
         .unit_callback(
             &assets,
             id,
-            CallbackRequest { module: Module::Unit, slot: 9 },
+            CallbackRequest {
+                module: Module::Unit,
+                slot: 9,
+            },
             &Vm::inactive(Module::Unit),
             &mut GameRandom::new([89, 37, 149]),
         )
@@ -535,8 +560,7 @@ fn native_gameplay_chain_construct_and_air_delivery() {
         carried.is_some() && unloaded && released,
         // coverage-exclude-start: These diagnostics run only when the gameplay test fails.
         "carried={carried:?}, unloaded={unloaded}, released={released}; units={:?}",
-        sim.world().units()
-        // coverage-exclude-end
+        sim.world().units() // coverage-exclude-end
     );
     assert!(sim.world().spice_income[0] >= 7);
 }
@@ -700,8 +724,7 @@ fn factory_order_and_release(blocked: bool) {
     // coverage-exclude-start: These diagnostics run only when the gameplay test fails.
     panic!(
         "factory did not release ordered unit; blocked={blocked}, carried={carried}, unit={:?}",
-        sim.world().unit(unit)
-    // coverage-exclude-end
+        sim.world().unit(unit) // coverage-exclude-end
     );
 }
 

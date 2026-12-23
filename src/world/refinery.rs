@@ -77,7 +77,8 @@ impl World {
         // without retiring this building. Status writes repaint the entire
         // live footprint; only actual retirement or deferred admission gates it.
         if building.placed() && !building.construction.footprint_retired {
-            self.map.paint_building_footprint(building, &self.field_allocations);
+            self.map
+                .paint_building_footprint(building, &self.field_allocations);
         }
     }
 
@@ -94,7 +95,10 @@ impl World {
         id: UnitId,
         building: BuildingId,
     ) -> Result<Position, LiveError> {
-        let b = self.buildings.get(building.0).ok_or(LiveError::InvalidPosition)?;
+        let b = self
+            .buildings
+            .get(building.0)
+            .ok_or(LiveError::InvalidPosition)?;
         let inner = Position {
             x: i32::from(b.origin.x) * 256 + 640,
             y: i32::from(b.origin.y) * 256 + 384,
@@ -227,7 +231,9 @@ impl World {
         let Some(id) = b.access.occupant else {
             return Ok(None);
         };
-        let u = self.field_operand_record(id).ok_or(LiveError::MissingUnit)?;
+        let u = self
+            .field_operand_record(id)
+            .ok_or(LiveError::MissingUnit)?;
         let id = u.id;
         let movement_class = assets.catalog.fields[u.kind.id()].movement_class;
         let origin = b.origin;
@@ -325,7 +331,11 @@ impl World {
                 y: i32::from(origin.y) * 256,
             };
             let heading = Heading::from_byte(
-                assets.geometry.bearing(corner, Position::center(cell)).units() & 0xe0,
+                assets
+                    .geometry
+                    .bearing(corner, Position::center(cell))
+                    .units()
+                    & 0xe0,
             );
             self.merge_facility_visibility(id, building);
             if !self.deploy_payload(assets, id, cell, heading)? {

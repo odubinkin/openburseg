@@ -1,8 +1,7 @@
 //! Versioned deterministic gameplay byte stream and its inclusive range mapping.
 
 /// A per-session SplitMix64 stream with explicit seed and byte order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct GameRandom {
     /// SplitMix64 state before the next word is generated.
     state: u64,

@@ -139,7 +139,10 @@ pub(super) fn initial_card_tail(assets: &GameAssets) -> Result<[u8; CardArt::SHA
     // larger card publishes over it. Mission restoration reloads this art.
     /// Shared card tile used by initial card tail.
     const SHARED_CARD_TILE: u16 = 980;
-    let tile = assets.battlefield.atlas.tile(SHARED_CARD_TILE, None)
+    let tile = assets
+        .battlefield
+        .atlas
+        .tile(SHARED_CARD_TILE, None)
         .ok_or_else(|| bad("shared card tile"))?;
     Ok(tile[12..].try_into().unwrap())
 }
@@ -257,9 +260,13 @@ impl ModalProjection {
         // Only the construction yard can visit the Barracks card before
         // the shorter refinery card. Observe every card even when the host
         // renders only the last of several display steps.
-        if world.building(self.producer).is_some_and(|b| b.kind.id() == 8) {
+        if world
+            .building(self.producer)
+            .is_some_and(|b| b.kind.id() == 8)
+        {
             let slot = world.ordinary_product_grid(assets, self.producer)[selected];
-            let detail = world.product_detail(assets, self.producer, slot)
+            let detail = world
+                .product_detail(assets, self.producer, slot)
                 .ok_or_else(|| bad("product card detail"))?;
             if let Some(card) = assets.production.card(detail.family, detail.picture) {
                 card.retain_shared_pixels(&mut self.card_tail);
@@ -267,13 +274,7 @@ impl ModalProjection {
         }
         let mut order = self.timeline.retained_order();
         let mut pass = self.timeline.begin(tick);
-        project(
-            &descriptors,
-            &mut order,
-            &mut pass,
-            None,
-            |_, _, _| {},
-        );
+        project(&descriptors, &mut order, &mut pass, None, |_, _, _| {});
         self.timeline.commit_order(tick, pass, order);
         Ok(())
     }
@@ -592,24 +593,18 @@ pub fn modal_piece_trace(
     let mut order = projection.timeline.retained_order();
     let mut pass = projection.timeline.begin(tick);
     let mut pieces = Vec::new();
-    project(
-        &descriptors,
-        &mut order,
-        &mut pass,
-        None,
-        |d, p, xy| {
-            let DescriptorId::Modal(role) = d.id else {
-                unreachable!() // coverage-exclude: The modal collector constructs every descriptor with a modal role.
-            };
-            pieces.push(ModalPiece {
-                role,
-                x: xy.0,
-                y: xy.1,
-                size: p.size,
-                attribute: p.tile.0,
-            });
-        },
-    );
+    project(&descriptors, &mut order, &mut pass, None, |d, p, xy| {
+        let DescriptorId::Modal(role) = d.id else {
+            unreachable!() // coverage-exclude: The modal collector constructs every descriptor with a modal role.
+        };
+        pieces.push(ModalPiece {
+            role,
+            x: xy.0,
+            y: xy.1,
+            size: p.size,
+            attribute: p.tile.0,
+        });
+    });
     projection.timeline.commit_order(tick, pass, order);
     Ok(pieces)
 }
@@ -633,36 +628,32 @@ pub(super) fn paint(
     let mut order = state.timeline.retained_order();
     let mut pass = state.timeline.begin(tick);
     let mut occupied = vec![false; WIDTH * HEIGHT];
-    project(
-        descriptors,
-        &mut order,
-        &mut pass,
-        None,
-        |d, p, xy| {
-            if let Some(g) = d.graphic.as_deref() {
-                if let Some(list)=out.record(palette){
-                    list.piece(p,xy,|id|g.tile(id));
-                    return;
-                }
-                if let Some(rgba) = p.rgba_with(
-                    |id| g.tile(id),
-                    |c| color_rgb(palette[usize::from(p.tile.palette()) * 16 + usize::from(c)]),
-                ) {
-                    blit_world_piece(
-                        out,
-                        xy,
-                        &rgba,
-                        p.columns() * 8,
-                        p.rows() * 8,
-                        priority,
-                        &mut occupied,
-                        p.tile.priority(),
-                    );
-                }
+    project(descriptors, &mut order, &mut pass, None, |d, p, xy| {
+        if let Some(g) = d.graphic.as_deref() {
+            if let Some(list) = out.record(palette) {
+                list.piece(p, xy, |id| g.tile(id));
+                return;
             }
-        },
-    );
-    if let Some(list)=out.record(palette){list.sprites.reverse();}
+            if let Some(rgba) = p.rgba_with(
+                |id| g.tile(id),
+                |c| color_rgb(palette[usize::from(p.tile.palette()) * 16 + usize::from(c)]),
+            ) {
+                blit_world_piece(
+                    out,
+                    xy,
+                    &rgba,
+                    p.columns() * 8,
+                    p.rows() * 8,
+                    priority,
+                    &mut occupied,
+                    p.tile.priority(),
+                );
+            }
+        }
+    });
+    if let Some(list) = out.record(palette) {
+        list.sprites.reverse();
+    }
     state.timeline.commit_order(tick, pass, order);
 }
 

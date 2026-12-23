@@ -148,7 +148,11 @@ fn usage_errors_fail_with_the_relevant_command_syntax() {
 fn extraction_hint_is_for_missing_resources_only() {
     let scratch = Scratch::new("missing-resources");
     let error = || {
-        let result = Command::new(CHECK).arg("verify-assets").arg(&scratch.0).output().unwrap();
+        let result = Command::new(CHECK)
+            .arg("verify-assets")
+            .arg(&scratch.0)
+            .output()
+            .unwrap();
         assert_eq!(result.status.code(), Some(2));
         String::from_utf8(result.stderr).unwrap()
     };
@@ -157,7 +161,9 @@ fn extraction_hint_is_for_missing_resources_only() {
     assert!(missing.contains("asset-format.txt") && missing.contains("openburseg-extractor"));
     fs::write(&marker, "unknown").unwrap();
     let invalid = error();
-    assert!(invalid.contains("unsupported asset format") && !invalid.contains("openburseg-extractor"));
+    assert!(
+        invalid.contains("unsupported asset format") && !invalid.contains("openburseg-extractor")
+    );
     fs::write(&marker, openburseg::assets::FORMAT).unwrap();
     let incomplete = error();
     assert!(incomplete.contains("SCENA001.INI") && incomplete.contains("openburseg-extractor"));
@@ -391,10 +397,17 @@ fn tutorial_cli_bounds_a_generated_scene_that_keeps_waiting() {
     assert!(!manifest.lines().any(|row| row.ends_with(&digest)));
     fs::write(tutorial.join("scene-0.txt"), scene).unwrap();
 
-    let result = Command::new(CHECK).arg("tutorial").arg(&scratch.0).output().unwrap();
+    let result = Command::new(CHECK)
+        .arg("tutorial")
+        .arg(&scratch.0)
+        .output()
+        .unwrap();
     let stderr = String::from_utf8(result.stderr).unwrap();
     assert_eq!(result.status.code(), Some(2), "{stderr}");
-    assert!(stderr.contains("tutorial did not terminate within smoke-test budget"), "{stderr}");
+    assert!(
+        stderr.contains("tutorial did not terminate within smoke-test budget"),
+        "{stderr}"
+    );
 }
 
 #[test]

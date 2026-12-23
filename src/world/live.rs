@@ -183,8 +183,7 @@ pub fn collision_window(first: Position, second: Position) -> bool {
 }
 
 /// The six field deadlines are independent game clocks, not render frames.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct FieldClock {
     /// The deadlines stored for this field clock.
     deadlines: [u64; 6],
@@ -344,7 +343,9 @@ impl World {
                 self.buildings.get(building.0)?.admission
             });
             let marker = match rank {
-                Some(rank) => self.field_allocations.retained_field_at_index(rank)
+                Some(rank) => self
+                    .field_allocations
+                    .retained_field_at_index(rank)
                     .and_then(|id| self.issued_unit(id)),
                 None => self.field_marker_actor(goal),
             };
@@ -428,7 +429,6 @@ impl World {
         }
         Ok(outcome)
     }
-
 }
 
 /// One visited FIELD actor, including its motion, turn and script results.
@@ -460,18 +460,21 @@ impl World {
             let mut aim = u.motion.destination.unwrap_or_default();
             if let Some(Target::Unit(target)) = u.attack_target {
                 // The saved operand reads its FIELD admission even after reuse.
-                if let Some(aircraft) = self.field_operand_record(target)
+                if let Some(aircraft) = self
+                    .field_operand_record(target)
                     .filter(|record| assets.catalog.fields[record.kind.id()].movement_class == 4)
                 {
                     aim = aircraft.marker_position();
                 }
             }
             let angle = assets.geometry.bearing(u.marker_position(), aim);
-            self.units[id.0].motion.primary.request(angle, false, meta.turn_rate_base);
+            self.units[id.0]
+                .motion
+                .primary
+                .request(angle, false, meta.turn_rate_base);
         }
         self.units[id.0].combat.reload -= 1;
     }
-
 
     /// Source FIELD phase order: reaction, target feedback, aim, motion,
     /// turning, ownership, registration, animation, UNIT, queued order,
@@ -503,7 +506,8 @@ impl World {
             script: None,
         };
         if actor.position().is_none()
-            || (actor.kind.id() == 26 && actor.transport.frigate_waiting
+            || (actor.kind.id() == 26
+                && actor.transport.frigate_waiting
                 && self.starport.outstanding != 0)
         {
             return Ok(report);
@@ -532,7 +536,10 @@ impl World {
                     .and_then(|u| u.attack_target)
                     .and_then(|target| self.retained_operand_position(assets, target))
                 {
-                    let from = self.unit(id).ok_or(LiveError::MissingUnit)?.script_position();
+                    let from = self
+                        .unit(id)
+                        .ok_or(LiveError::MissingUnit)?
+                        .script_position();
                     self.request_turn(assets, id, assets.geometry.bearing(from, to), true)?;
                     self.refresh_unit_sprite(assets, id)?;
                     self.unit_mut(id)?.combat.firing = false;
@@ -576,7 +583,9 @@ impl World {
                     // FIELD's combined lookup can name a valid admission
                     // before it has ever held a live actor.
                     if position == Position::OFF_MAP
-                        || position.cell().is_some_and(|c| !self.map.at(c).has_registered_object())
+                        || position
+                            .cell()
+                            .is_some_and(|c| !self.map.at(c).has_registered_object())
                     {
                         self.register_field_at(assets, id, position)?;
                     }

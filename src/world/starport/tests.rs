@@ -322,7 +322,10 @@ fn starport_repair_commands_close_the_menu_but_disabled_choices_do_not() {
             Ok(InputResult::Panel)
         );
         for input in [Input::Product(31), Input::Product(32), Input::A(cell)] {
-            assert_eq!(sim.apply_input(&assets, &mut control, input, viewport), Ok(InputResult::Rejected));
+            assert_eq!(
+                sim.apply_input(&assets, &mut control, input, viewport),
+                Ok(InputResult::Rejected)
+            );
             assert_eq!(control.panel, Some(producer));
         }
         assert_eq!(
@@ -330,7 +333,14 @@ fn starport_repair_commands_close_the_menu_but_disabled_choices_do_not() {
             Ok(InputResult::Changed)
         );
         assert!(control.panel.is_none());
-        assert_eq!(sim.world().building(producer).unwrap().construction.repairing, repairing);
+        assert_eq!(
+            sim.world()
+                .building(producer)
+                .unwrap()
+                .construction
+                .repairing,
+            repairing
+        );
     }
 }
 
@@ -709,7 +719,9 @@ fn native_starport_lethal_damage_releases_chain_and_waiting_frigate() {
 #[test]
 #[ignore = "requires extracted stock assets"]
 fn native_starport_stock_emc_delivery() {
-    let (a, mut w, id, viewport) = fixture(crate::assets::GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap());
+    let (a, mut w, id, viewport) = fixture(
+        crate::assets::GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap(),
+    );
     let h = House::Atreides;
     let mut rng = GameRandom::new([147, 91, 130]);
     w.open_starport(&a, id, &mut rng).unwrap();
@@ -740,8 +752,7 @@ fn native_starport_stock_emc_delivery() {
         "delivery timeout: {:?}, ship {:?}, port {:?}",
         w.starport,
         w.starport.frigate.and_then(|q| w.unit(q)),
-        w.building(id)
-    // coverage-exclude-end
+        w.building(id) // coverage-exclude-end
     );
 }
 #[test]

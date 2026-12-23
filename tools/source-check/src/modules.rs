@@ -289,17 +289,28 @@ mod tests {
             #[cfg(test)] #[path = "common.rs"] mod fake;
             #[path = "common.rs"] mod real;
             "#,
-        ).unwrap();
+        )
+        .unwrap();
         let sources = BTreeMap::from([
             (binary, root),
-            ("src/bin/client/driver.rs".into(), syn::parse_file("").unwrap()),
-            ("src/bin/client/common.rs".into(), syn::parse_file("").unwrap()),
+            (
+                "src/bin/client/driver.rs".into(),
+                syn::parse_file("").unwrap(),
+            ),
+            (
+                "src/bin/client/common.rs".into(),
+                syn::parse_file("").unwrap(),
+            ),
         ]);
-        assert_eq!(test_only_sources(Path::new("."), &sources), BTreeSet::from([
-            "src/bin/client/driver.rs".into(),
-        ]));
+        assert_eq!(
+            test_only_sources(Path::new("."), &sources),
+            BTreeSet::from(["src/bin/client/driver.rs".into(),])
+        );
         assert_eq!(path_override(&syn::parse_quote!(#[path = 17])), None);
-        assert_eq!(path_override(&syn::parse_quote!(#[path = concat!("file.rs")])), None);
+        assert_eq!(
+            path_override(&syn::parse_quote!(#[path = concat!("file.rs")])),
+            None
+        );
     }
 
     #[test]
@@ -311,7 +322,10 @@ mod tests {
         ] {
             assert_eq!(possibilities(&cfg), (true, true));
         }
-        assert_eq!(path_override(&syn::parse_quote!(#[doc = "sample.rs"])), None);
+        assert_eq!(
+            path_override(&syn::parse_quote!(#[doc = "sample.rs"])),
+            None
+        );
 
         let driver = syn::parse_file(
             r#"

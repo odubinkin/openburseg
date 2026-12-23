@@ -311,7 +311,13 @@ pub(crate) async fn run(mut assets: GameAssets) {
             &target,
             view,
         );
-        let has_role = |role| scene.sprites().pieces().iter().any(|item| item.id == DescriptorId::Ui(role));
+        let has_role = |role| {
+            scene
+                .sprites()
+                .pieces()
+                .iter()
+                .any(|item| item.id == DescriptorId::Ui(role))
+        };
         if has_role(UiRole::Primary) && has_role(UiRole::PrimaryBar) {
             selection_hud[0] += usize::from((4..14).contains(&n));
             selection_hud[1] += usize::from((42..58).contains(&n));
@@ -394,7 +400,10 @@ pub(crate) async fn run(mut assets: GameAssets) {
         notice[5..31].contains(&true) && !notice[63],
         "low credit pulse and expiry"
     );
-    assert!(selection_hud[0] > 0 && selection_hud[1] > 0, "missing selected unit or building HUD");
+    assert!(
+        selection_hud[0] > 0 && selection_hud[1] > 0,
+        "missing selected unit or building HUD"
+    );
     let label = if region == Region::Full {
         "full"
     } else {

@@ -22,7 +22,8 @@ fn simulation_progress_message(
         Progress::Blocked { at, report } => Err(format!(
             "tick {} after {} completed ticks: {at:?}",
             report.tick, completed
-        ).into()),
+        )
+        .into()),
         Progress::Ended(result) => Ok(Some(format!("Mission ended: {result:?}"))),
         Progress::RestartRequested => Ok(Some("Mission requested a restart".into())),
         Progress::Completed(_) | Progress::Waiting => Ok(None),
@@ -37,14 +38,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.first().and_then(|arg| arg.to_str()) == Some("simulate") {
         use openburseg::{
             presentation::{live::Camera, palette::MissionEntry},
-            world::{
-                scheduler::MissionSimulation,
-                scripts::GameRandom,
-            },
+            world::{scheduler::MissionSimulation, scripts::GameRandom},
         };
         if args.len() != 5 {
             return Err(
-                "usage: openburseg-check simulate <ASSET-DIRECTORY> <a|h|o> <MISSION> <TICKS>".into(),
+                "usage: openburseg-check simulate <ASSET-DIRECTORY> <a|h|o> <MISSION> <TICKS>"
+                    .into(),
             );
         }
         let assets = GameAssets::load(&args[1])?;
@@ -56,7 +55,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         };
         let stage = args[3].to_str().ok_or("invalid mission")?.parse::<u8>()?;
         let ticks = args[4].to_str().ok_or("invalid ticks")?.parse::<u64>()?;
-        let mut sim = MissionSimulation::load_scenario(&assets, house, stage, GameRandom::cold_start())?;
+        let mut sim =
+            MissionSimulation::load_scenario(&assets, house, stage, GameRandom::cold_start())?;
         let mut entry = MissionEntry::new(assets.battlefield.atlas.palette, true);
         while !entry.observe(&assets, &mut sim)? {}
         let camera = Camera::new(sim.world());
@@ -108,7 +108,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.first().and_then(|arg| arg.to_str()) == Some("map-preview") {
         if args.len() != 4 {
             return Err(
-                "usage: openburseg-check map-preview <ASSET-DIRECTORY> <MAP-ID> <NEW-PPM-FILE>".into(),
+                "usage: openburseg-check map-preview <ASSET-DIRECTORY> <MAP-ID> <NEW-PPM-FILE>"
+                    .into(),
             );
         }
         let assets = GameAssets::load(&args[1])?;
@@ -219,9 +220,14 @@ mod tests {
 
     #[test]
     fn restart_progress_produces_the_simulation_stop_message() {
-        assert_eq!(simulation_progress_message(Progress::Waiting, 3).unwrap(), None);
         assert_eq!(
-            simulation_progress_message(Progress::RestartRequested, 3).unwrap().as_deref(),
+            simulation_progress_message(Progress::Waiting, 3).unwrap(),
+            None
+        );
+        assert_eq!(
+            simulation_progress_message(Progress::RestartRequested, 3)
+                .unwrap()
+                .as_deref(),
             Some("Mission requested a restart")
         );
     }

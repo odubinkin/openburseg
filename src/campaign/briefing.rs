@@ -2,7 +2,7 @@
 //! enter through the extracted asset interface; display time is independent
 //! of the suspended mission clock.
 mod text;
-pub use text::{TextKind, wrap_text, Speech, TextPhase, Portrait, MentatText, Choice, ChoiceEvent};
+pub use text::{wrap_text, Choice, ChoiceEvent, MentatText, Portrait, Speech, TextKind, TextPhase};
 mod result;
 pub use result::{ResultMessage, ResultMessageStep};
 
@@ -29,7 +29,6 @@ pub use art::{
 };
 pub use deployment::{scale_region, Deployment, DeploymentPhase, MovingRegion, Zoom};
 
-
 /// Stages of the phase sequence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -42,7 +41,8 @@ pub enum Phase {
     /// The choice loading stage of the sequence.
     ChoiceLoading {
         /// The remaining stored for this choice loading.
-        remaining: u8 },
+        remaining: u8,
+    },
     /// The choice stage of the sequence.
     Choice(Choice),
     /// The introduction fade stage of the sequence.
@@ -54,7 +54,8 @@ pub enum Phase {
         /// The remaining stored for this deployment wait.
         remaining: u16,
         /// Whether second applies to this deployment wait.
-        second: bool },
+        second: bool,
+    },
     /// The territory stage of the sequence.
     Territory,
 }
@@ -70,7 +71,8 @@ pub enum Outcome {
         /// The house selected for this operation.
         house: House,
         /// The campaign mission number.
-        stage: u8 },
+        stage: u8,
+    },
 }
 
 /// The introduction fade used by the briefing module.
@@ -280,7 +282,9 @@ impl BriefingFlow {
         let palette = *house_choice_palette(assets)?;
         let mut state = Self::begin(assets, sim, house, 1, true, held)?;
         state.entry = Some(MentatEntry::Outgoing(RasterFade::new(
-            picture, palette, FadeDirection::Black,
+            picture,
+            palette,
+            FadeDirection::Black,
         )));
         Ok(state)
     }
@@ -462,7 +466,10 @@ impl BriefingFlow {
     /// - `pointer` The new pointer position in logical screen coordinates.
     /// Returns the briefing outcome or an error from the campaign flow.
     pub fn step_with_pointer(
-        &mut self, assets: &GameAssets, sim: &mut MissionSimulation, held: u8,
+        &mut self,
+        assets: &GameAssets,
+        sim: &mut MissionSimulation,
+        held: u8,
         pointer: Option<(i32, i32)>,
     ) -> Result<Outcome> {
         let data = &assets.campaign.briefing;
@@ -471,7 +478,10 @@ impl BriefingFlow {
         match self.phase {
             Phase::Closing => {
                 self.now = self.now.wrapping_add(1);
-                let entry = self.entry.as_mut().ok_or_else(|| bad("missing Mentat entry"))?;
+                let entry = self
+                    .entry
+                    .as_mut()
+                    .ok_or_else(|| bad("missing Mentat entry"))?;
                 let finished = match entry {
                     MentatEntry::Outgoing(fade) => fade.observe(),
                     MentatEntry::Black(remaining) => {
@@ -524,7 +534,9 @@ impl BriefingFlow {
                 // The marker and buttons are uploaded separately. The
                 // next display observation publishes the revealed sprites.
                 self.phase = if remaining > 1 {
-                    Phase::ChoiceLoading { remaining: remaining - 1 }
+                    Phase::ChoiceLoading {
+                        remaining: remaining - 1,
+                    }
                 } else {
                     Phase::Choice(Choice::default())
                 };
@@ -575,7 +587,9 @@ impl BriefingFlow {
                             )?; // coverage-exclude: Briefing assets accept only nonempty phrase lists containing nonempty phrases.
                             self.colors = data.colors(self.house, self.stage)?;
                             self.load = Some(MentatLoad::Reveal(PaletteFade::new(
-                                self.colors, self.colors, MISSION_FADE_DELAY,
+                                self.colors,
+                                self.colors,
+                                MISSION_FADE_DELAY,
                             )));
                             self.phase = Phase::Loading;
                         } else {
@@ -593,7 +607,9 @@ impl BriefingFlow {
                 return Ok(Outcome::Active);
             }
             Phase::IntroductionFade => {
-                let mut transition = self.introduction_fade.take()
+                let mut transition = self
+                    .introduction_fade
+                    .take()
                     .ok_or_else(|| bad("missing introduction fade"))?;
                 if self.observe_black_fade(data, &mut transition.palette) {
                     if transition.return_to_chooser {
@@ -663,7 +679,13 @@ impl BriefingFlow {
                     };
                 } else if previous == (DeploymentPhase::Finish { remaining: 1 }) {
                     sim.pause_cue(assets, Cue::DirectUngated(41));
-                    sim.pause_cue(assets, Cue::MuteTrack { sequence: 7, track: 2 });
+                    sim.pause_cue(
+                        assets,
+                        Cue::MuteTrack {
+                            sequence: 7,
+                            track: 2,
+                        },
+                    );
                 }
                 return Ok(outcome);
             }
@@ -672,7 +694,6 @@ impl BriefingFlow {
         Ok(outcome)
     }
 }
-
 
 #[cfg(test)]
 mod tests;

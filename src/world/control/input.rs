@@ -3,7 +3,6 @@
 use super::*;
 
 impl Control {
-
     /// Apply the with panel entry.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -15,12 +14,20 @@ impl Control {
     ///
     /// Returns the logical outcome of the input action, or a live-world error if the action cannot be resolved.
     pub(in crate::world) fn apply_with_panel_entry(
-        &mut self, assets: &GameAssets, world: &mut World, rng: &mut GameRandom,
-        input: Input, viewport: Viewport, open_market: bool,
+        &mut self,
+        assets: &GameAssets,
+        world: &mut World,
+        rng: &mut GameRandom,
+        input: Input,
+        viewport: Viewport,
+        open_market: bool,
     ) -> Result<InputResult, LiveError> {
         let result = self.apply_inner(assets, world, rng, input, viewport, true)?;
         if open_market && result == InputResult::Panel {
-            if let Some(id) = self.panel.filter(|&id| world.building(id).is_some_and(|b| b.kind.id() == 11)) {
+            if let Some(id) = self
+                .panel
+                .filter(|&id| world.building(id).is_some_and(|b| b.kind.id() == 11))
+            {
                 world.open_starport(assets, id, rng)?;
             }
         }
@@ -42,10 +49,15 @@ impl Control {
     ///
     /// Returns the logical outcome of the input action, or a live-world error if the action cannot be resolved.
     pub(in crate::world) fn apply_restored_product(
-        &mut self, assets: &GameAssets, world: &mut World, rng: &mut GameRandom,
-        choice: i16, viewport: Viewport,
+        &mut self,
+        assets: &GameAssets,
+        world: &mut World,
+        rng: &mut GameRandom,
+        choice: i16,
+        viewport: Viewport,
     ) -> Result<InputResult, LiveError> {
-        let result = self.apply_inner(assets, world, rng, Input::Product(choice), viewport, false)?;
+        let result =
+            self.apply_inner(assets, world, rng, Input::Product(choice), viewport, false)?;
         if self.panel.is_none() {
             world.refresh_control_placement(assets);
         }
@@ -131,7 +143,9 @@ impl Control {
                 Input::B | Input::Product(-1) => {
                     self.panel = None;
                     if closing_cue {
-                        world.sound_cues.push(crate::audio::dispatch::Cue::Effect(38));
+                        world
+                            .sound_cues
+                            .push(crate::audio::dispatch::Cue::Effect(38));
                     }
                     Ok(InputResult::Changed)
                 }
@@ -156,7 +170,9 @@ impl Control {
                         && b.construction.choice == choice as u16;
                     let retain_yard_upgrade = b.kind.id() == 8 && b.construction.upgrade.is_some();
                     if closing_cue {
-                        world.sound_cues.push(crate::audio::dispatch::Cue::Effect(38));
+                        world
+                            .sound_cues
+                            .push(crate::audio::dispatch::Cue::Effect(38));
                     }
                     let changed = match choice {
                         -2 if b.health < assets.catalog.buildings[b.kind.id()].stats.max_health => {
@@ -181,7 +197,8 @@ impl Control {
                                 self.panel = None;
                                 return Ok(InputResult::Changed);
                             }
-                            let child = world.panel_upgrade_product(assets, id)
+                            let child = world
+                                .panel_upgrade_product(assets, id)
                                 .ok_or(LiveError::InvalidPosition)?;
                             world.cancel_production(assets, id)?;
                             world.set_building_repair(assets, id, false)?;
@@ -234,7 +251,9 @@ impl Control {
                 // only a retained, charged Palace can clear the latch.
                 if !matches!(self.selection, Some(Selection::Unit(_)))
                     && world.palace.targeting.is_some()
-                    && self.retained_building.and_then(|id| world.charged_palace(id))
+                    && self
+                        .retained_building
+                        .and_then(|id| world.charged_palace(id))
                         .is_some_and(|b| b.owner == world.mission.house)
                 {
                     world.palace.targeting = None;
@@ -295,7 +314,9 @@ impl Control {
                                 self.set_production_gate(true);
                                 (47, InputResult::Rejected)
                             };
-                            world.sound_cues.push(crate::audio::dispatch::Cue::Effect(cue));
+                            world
+                                .sound_cues
+                                .push(crate::audio::dispatch::Cue::Effect(cue));
                             return Ok(result);
                         }
                     }
@@ -316,12 +337,16 @@ impl Control {
                     hit_building != Some(id)
                         && (Self::ready_yard_product(world, id).is_some()
                             || (world.palace.targeting.is_some()
-                                && world.charged_palace(id).is_some_and(|b| b.owner == world.mission.house)))
+                                && world
+                                    .charged_palace(id)
+                                    .is_some_and(|b| b.owner == world.mission.house)))
                 });
-                if (hit_building.is_none() || suppress_building) && world.palace.targeting.is_some() {
+                if (hit_building.is_none() || suppress_building) && world.palace.targeting.is_some()
+                {
                     if let Some((id, owner)) = match self.selection {
-                        Some(Selection::Building(id)) =>
-                            world.usable_palace_charge(id).map(|b| (id, b.owner)),
+                        Some(Selection::Building(id)) => {
+                            world.usable_palace_charge(id).map(|b| (id, b.owner))
+                        }
                         _ => None,
                     } {
                         world.palace_action(assets, id, Some(c), viewport, rng)?;
@@ -342,7 +367,9 @@ impl Control {
                     .filter(|(id, _)| hit_building != Some(*id))
                 {
                     if !world.check_control_placement(assets, kind, c) {
-                        world.sound_cues.push(crate::audio::dispatch::Cue::Effect(47));
+                        world
+                            .sound_cues
+                            .push(crate::audio::dispatch::Cue::Effect(47));
                         return Ok(InputResult::Rejected);
                     }
                     world.control_cells.selected = c;
@@ -358,14 +385,19 @@ impl Control {
                             order.structure = None;
                             order.completion_observed = true;
                         }
-                        world.sound_cues.push(crate::audio::dispatch::Cue::Effect(20));
+                        world
+                            .sound_cues
+                            .push(crate::audio::dispatch::Cue::Effect(20));
                         return Ok(InputResult::PlacementRejected);
                     }
                     if let PlacementResult::Building(refinery) = placed {
                         if kind.id() == 12 {
                             // A newly placed Refinery orders its own delivery
                             // before FIELD or the periodic replacement check.
-                            let entrance = Cell { x: origin.x + 2, y: origin.y + 1 };
+                            let entrance = Cell {
+                                x: origin.x + 2,
+                                y: origin.y + 1,
+                            };
                             if let Some(harvester) = world.spawn_transport(
                                 assets,
                                 world.mission.house,
@@ -400,11 +432,14 @@ impl Control {
                         }
                         // Own worms suppress the hit building just like
                         // other owned units, but cannot be commanded.
-                        if u.owner == world.mission.house || hit_building.is_none() || suppress_building {
+                        if u.owner == world.mission.house
+                            || hit_building.is_none()
+                            || suppress_building
+                        {
                             self.choose_unit(assets, world, c, true);
                             return Ok(InputResult::Changed);
                         }
-                    // coverage-exclude-start: Reconciliation clears absent units before dispatch, and the preceding targeting and placement paths either return or leave the unit unchanged.
+                        // coverage-exclude-start: Reconciliation clears absent units before dispatch, and the preceding targeting and placement paths either return or leave the unit unchanged.
                     }
                     // coverage-exclude-end
                 }

@@ -8,13 +8,22 @@ use super::*;
 /// - `glyph` The glyph used by this operation.
 ///
 /// Returns the credit tile.
-pub(in crate::presentation::live) fn credit_tile(assets: &GameAssets, glyph: u8) -> &[u8; TILE_BYTES] {
+pub(in crate::presentation::live) fn credit_tile(
+    assets: &GameAssets,
+    glyph: u8,
+) -> &[u8; TILE_BYTES] {
     let h = &assets.live;
     if glyph == b'-' {
         return h.minus.as_slice().try_into().unwrap();
     }
-    let i = if glyph == b' ' { 0 } else { usize::from(glyph - b'0') + 1 };
-    h.credit[i * TILE_BYTES..(i + 1) * TILE_BYTES].try_into().unwrap()
+    let i = if glyph == b' ' {
+        0
+    } else {
+        usize::from(glyph - b'0') + 1
+    };
+    h.credit[i * TILE_BYTES..(i + 1) * TILE_BYTES]
+        .try_into()
+        .unwrap()
 }
 
 /// Obtain the credit tiles for the HUD.
@@ -40,7 +49,10 @@ pub(in crate::presentation::live) fn credit_tiles(assets: &GameAssets, credits: 
 /// - `credits` The current credit amount.
 ///
 /// Returns the credit graphic.
-pub(in crate::presentation::live) fn credit_graphic(assets: &GameAssets, credits: u32) -> TileChunk {
+pub(in crate::presentation::live) fn credit_graphic(
+    assets: &GameAssets,
+    credits: u32,
+) -> TileChunk {
     local_graphic(&assets.live.credits_frame, credit_tiles(assets, credits)).into_owned()
 }
 
@@ -88,11 +100,18 @@ pub(in crate::presentation::live) fn retained_hud_graphic(
         UiRole::Primary | UiRole::Secondary => {
             let second = role == UiRole::Secondary;
             let frame = if second { &h.secondary } else { &h.primary };
-            Some(portrait_graphic(frame, portrait_slot(assets, history.portrait(second).0)))
+            Some(portrait_graphic(
+                frame,
+                portrait_slot(assets, history.portrait(second).0),
+            ))
         }
         UiRole::PrimaryBar | UiRole::SecondaryBar => {
             let second = role == UiRole::SecondaryBar;
-            let frame = if second { &h.secondary_bar } else { &h.primary_bar };
+            let frame = if second {
+                &h.secondary_bar
+            } else {
+                &h.primary_bar
+            };
             let bar = history.last_bar(second)?;
             Some(local_graphic(frame, h.bar_graphic(bar).to_vec()).into_owned())
         }
@@ -143,7 +162,11 @@ pub(in crate::presentation::live) fn hud_descriptors<'a>(
         0,
         world.credit_warning.visible(),
     );
-    notice.pulse = Some(PulseSpec { initial_delay: 0, period: 8, toggle: false });
+    notice.pulse = Some(PulseSpec {
+        initial_delay: 0,
+        period: 8,
+        toggle: false,
+    });
     out.push(notice);
     let portrait = |role, frame: &'a SpriteFrame, xy, icon: Option<u16>| {
         let (image, shown) = history.map_or((icon, icon.is_some()), |history| {

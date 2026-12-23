@@ -400,7 +400,8 @@ fn refinery_delivery_and_harvest(blocked: bool) {
         }
     }
     assert!(gathered && entered && paid && released && resumed,
-        "gathered={gathered}, entered={entered}, paid={paid}, released={released}, resumed={resumed}; {:?}",sim.world().unit(harvester)); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
+        "gathered={gathered}, entered={entered}, paid={paid}, released={released}, resumed={resumed}; {:?}",sim.world().unit(harvester));
+    // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }
 
 /// Real EMC contention: three full harvesters, two carriers, and one
@@ -616,8 +617,7 @@ fn native_gameplay_chain_contending_harvesters() {
                     u.transport.link,
                     u.movement_target
                 ))
-                .collect::<Vec<_>>()
-            // coverage-exclude-end
+                .collect::<Vec<_>>() // coverage-exclude-end
         );
     }
 }

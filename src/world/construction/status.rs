@@ -25,8 +25,7 @@ pub struct Capacity {
 /// The selected-owner restriction is separate from funds and from
 /// whether an already allocated order can finish. No retroactive
 /// cancellation of paid production is implied.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum Restriction {
     /// The structures alternative for restriction.
     Structures,
@@ -165,8 +164,7 @@ pub fn production_message(
 }
 
 /// The possible marker values used by status.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum Marker {
     /// The state is ready for the next operation.
     Ready(u16),
@@ -192,7 +190,11 @@ impl IndicatorMode {
     ///
     /// Returns the index.
     fn index(self) -> usize {
-        match self { Self::Power => 0, Self::Ready => 1, Self::Repair => 2 }
+        match self {
+            Self::Power => 0,
+            Self::Ready => 1,
+            Self::Repair => 2,
+        }
     }
 }
 impl Marker {
@@ -218,8 +220,7 @@ impl Marker {
     }
 }
 /// The indicator state maintained across observations.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct IndicatorState {
     /// The latches stored for this indicator state.
     latches: [bool; 3],
@@ -270,7 +271,8 @@ impl World {
         let key = SpritePriority::for_frame(3, i32::from(b.origin.y) * 256, frame);
         let state = &mut self.buildings[id.0].construction.indicator;
         if state.image.is_none() {
-            self.map.refresh_field_keys(&assets.battlefield, &self.units);
+            self.map
+                .refresh_field_keys(&assets.battlefield, &self.units);
             self.map.admit_building_marker(id, key);
             state.period = marker.period();
         } else {
@@ -287,7 +289,9 @@ impl World {
     /// - `id` The identity of the structure involved in the operation.
     /// - `mode` The active mode that selects the processing rules.
     pub fn clear_building_indicator_mode(&mut self, id: BuildingId, mode: IndicatorMode) {
-        let Some(b) = self.buildings.get_mut(id.0) else { return };
+        let Some(b) = self.buildings.get_mut(id.0) else {
+            return;
+        };
         let state = &mut b.construction.indicator;
         if std::mem::take(&mut state.latches[mode.index()]) {
             state.image = None;
@@ -310,7 +314,11 @@ impl World {
     /// A reset record has ordinal zero but no descriptor of its own.
     pub(in crate::world) fn clear_reset_building_indicator_latches(&mut self) {
         if let Some(id) = self.structure_at_admission(0) {
-            self.buildings[id.0].construction.indicator.latches.fill(false);
+            self.buildings[id.0]
+                .construction
+                .indicator
+                .latches
+                .fill(false);
         }
     }
 
@@ -321,7 +329,9 @@ impl World {
     /// Returns the published building indicator if it is available.
     pub fn published_building_indicator(&self, id: BuildingId) -> Option<(Marker, u8, u64)> {
         let state = self.building(id)?.construction.indicator;
-        let publication = self.map.sprite_publication(super::super::map::MissionSprite::Marker(id))?;
+        let publication = self
+            .map
+            .sprite_publication(super::super::map::MissionSprite::Marker(id))?;
         Some((state.image?, state.period, publication))
     }
 
@@ -340,10 +350,15 @@ impl World {
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `id` The identity of the structure involved in the operation.
-    pub(in crate::world) fn refresh_panel_indicator(&mut self, assets: &GameAssets, id: BuildingId) {
+    pub(in crate::world) fn refresh_panel_indicator(
+        &mut self,
+        assets: &GameAssets,
+        id: BuildingId,
+    ) {
         // The neighboring BUILD admission's resident marker can suppress
         // this update; a released resident does not participate.
-        if self.building(id)
+        if self
+            .building(id)
             .and_then(|building| building.admission)
             .and_then(|rank| self.structure_at_admission(rank + 1))
             .is_some_and(|next| self.map.marker_blocks_adjacent_panel_refresh(next))
@@ -358,7 +373,9 @@ impl World {
     /// - `assets` The loaded game assets and tables.
     /// - `id` The producer whose panel is returning.
     fn refresh_resident_panel_marker(&mut self, assets: &GameAssets, id: BuildingId) {
-        let Some(building) = self.building(id) else { return };
+        let Some(building) = self.building(id) else {
+            return;
+        };
         if self.published_building_indicator(id).is_none() {
             return;
         }
@@ -366,9 +383,14 @@ impl World {
         // All stock neighboring owner selectors quantize to the same
         // base orientation for this stationary indicator refresh.
         let sprite = FieldSprite::initial(
-            &assets.battlefield, kind, building.owner, Heading::from_byte(0),
+            &assets.battlefield,
+            kind,
+            building.owner,
+            Heading::from_byte(0),
         );
-        let Some((frame, _)) = assets.battlefield.sprites.field_frame(sprite) else { return };
+        let Some((frame, _)) = assets.battlefield.sprites.field_frame(sprite) else {
+            return;
+        };
         let key = SpritePriority::for_frame(3, i32::from(building.origin.y) * 256, frame);
         self.map.update_building_marker_key(id, key);
         self.buildings[id.0].construction.indicator.restored_sprite = Some(sprite);
@@ -387,13 +409,18 @@ impl World {
         let kind = b.kind.id();
         let repairing = b.construction.repairing;
         let restriction = production_restriction(
-            kind, b.owner, b.construction.upgrade.is_some(), self.production_capacity(assets, b.owner),
+            kind,
+            b.owner,
+            b.construction.upgrade.is_some(),
+            self.production_capacity(assets, b.owner),
         );
         match kind {
             8 | 2 => {
                 let ready = if kind == 8 {
                     self.indicator_selection != Some(id)
-                        && b.construction.production.is_some_and(|p| matches!(p.product, Product::Structure(_)) && p.remaining == 0)
+                        && b.construction.production.is_some_and(|p| {
+                            matches!(p.product, Product::Structure(_)) && p.remaining == 0
+                        })
                 } else {
                     b.construction.palace.cooldown == 0
                         && self.palace.targeting.is_none()
@@ -521,7 +548,8 @@ impl World {
     ///
     /// Returns the building marker if it is available.
     pub fn building_marker(&self, id: BuildingId) -> Option<Marker> {
-        self.published_building_indicator(id).map(|(marker, _, _)| marker)
+        self.published_building_indicator(id)
+            .map(|(marker, _, _)| marker)
     }
 }
 

@@ -37,7 +37,10 @@ fn transport_rolls_back_an_edge_spawn_when_the_actor_cannot_be_constructed() {
     assert_eq!(random, seed);
 
     let unit_scripts = assets.programs.remove(&Module::Unit).unwrap();
-    assert_eq!(world.create_rescue_carrier(&assets, owner, &mut random), Err(LiveError::InvalidPosition));
+    assert_eq!(
+        world.create_rescue_carrier(&assets, owner, &mut random),
+        Err(LiveError::InvalidPosition)
+    );
     assert_eq!(
         world.spawn_transport(&assets, owner, tank, None, view, &mut random),
         Err(LiveError::InvalidPosition)
@@ -45,7 +48,10 @@ fn transport_rolls_back_an_edge_spawn_when_the_actor_cannot_be_constructed() {
     assert_eq!(world.units().len(), before);
     assert_eq!(random, seed);
     world.houses[owner.id()].harvester_retry = 1;
-    assert_eq!(world.retry_harvester(&assets, owner, view, &mut random), Err(LiveError::InvalidPosition));
+    assert_eq!(
+        world.retry_harvester(&assets, owner, view, &mut random),
+        Err(LiveError::InvalidPosition)
+    );
     assert_eq!(world.houses[owner.id()].harvester_retry, 1);
     assert_eq!(world.units().len(), before);
     assert_eq!(random, seed);
@@ -258,7 +264,9 @@ fn transport_scan_wraps_after_the_last_reject_and_consumes_no_extra_draws() {
     let assets = crate::test_fixtures::assets();
     let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
     world.map.region = Region::Full;
-    let view = Viewport { origin: Cell { x: 28, y: 33 } };
+    let view = Viewport {
+        origin: Cell { x: 28, y: 33 },
+    };
     let occupant = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
     let free = Cell { x: 2, y: 1 };
     for x in 1..=62 {
@@ -268,12 +276,24 @@ fn transport_scan_wraps_after_the_last_reject_and_consumes_no_extra_draws() {
         }
     }
     let mut random = GameRandom::controlled(61, 0, 61);
-    assert_eq!(world.spawn_cell(&assets, 0, view, &mut random), Ok(Some(free)));
+    assert_eq!(
+        world.spawn_cell(&assets, 0, view, &mut random),
+        Ok(Some(free))
+    );
     assert_eq!(random.controlled_draws(), 32);
     let mut last_draw = GameRandom::controlled(0, 31, 1);
     let mut probe = last_draw;
-    assert_eq!(world.transport_region(0).unwrap().probe(&world.map, &mut probe), Ok(free));
-    assert_eq!(world.spawn_cell(&assets, 0, view, &mut last_draw), Ok(Some(free)));
+    assert_eq!(
+        world
+            .transport_region(0)
+            .unwrap()
+            .probe(&world.map, &mut probe),
+        Ok(free)
+    );
+    assert_eq!(
+        world.spawn_cell(&assets, 0, view, &mut last_draw),
+        Ok(Some(free))
+    );
     assert_eq!(last_draw.controlled_draws(), 32);
 
     world.map.at_mut(free).unit = Some(occupant);
@@ -284,7 +304,10 @@ fn transport_scan_wraps_after_the_last_reject_and_consumes_no_extra_draws() {
     );
     assert_eq!(random, before);
     world.map.at_mut(free).unit = None;
-    assert_eq!(world.spawn_cell(&assets, 0, view, &mut random), Ok(Some(free)));
+    assert_eq!(
+        world.spawn_cell(&assets, 0, view, &mut random),
+        Ok(Some(free))
+    );
     assert_eq!(random.controlled_draws(), 64);
 }
 
@@ -293,18 +316,26 @@ fn coordinate_modes_carry_their_axis_draw_counts_to_the_scan() {
     let assets = crate::test_fixtures::assets();
     let base = World::from_assets(&assets, House::Atreides, 5).unwrap();
     let occupant = base.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
-    let view = Viewport { origin: Cell { x: 24, y: 25 } };
+    let view = Viewport {
+        origin: Cell { x: 24, y: 25 },
+    };
     for mode in 0..=5 {
         let mut world = base.clone();
         let region = world.transport_region(mode).unwrap();
         let x = *region.x.start();
         let y = *region.y.start();
         let packed = region.base + 64 * u16::from(y) + u16::from(x);
-        let first = Cell { x: (packed % 64) as u8, y: (packed / 64) as u8 };
+        let first = Cell {
+            x: (packed % 64) as u8,
+            y: (packed / 64) as u8,
+        };
         world.map.at_mut(first).unit = Some(occupant);
         let expected = region.scan(&world.map, Some((x, y)), |_| true).unwrap();
         let mut random = GameRandom::controlled(0, 0, 0);
-        assert_eq!(world.spawn_cell(&assets, mode, view, &mut random), Ok(Some(expected)));
+        assert_eq!(
+            world.spawn_cell(&assets, mode, view, &mut random),
+            Ok(Some(expected))
+        );
         assert_eq!(random.controlled_draws(), if mode < 4 { 32 } else { 64 });
         assert_ne!(expected, first);
     }
@@ -314,10 +345,16 @@ fn coordinate_modes_carry_their_axis_draw_counts_to_the_scan() {
 fn nearby_building_modes_keep_their_five_pass_budget_and_rng_commit() {
     let assets = crate::test_fixtures::assets();
     let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
-    let view = Viewport { origin: Cell { x: 24, y: 25 } };
+    let view = Viewport {
+        origin: Cell { x: 24, y: 25 },
+    };
     let occupant = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
     let count = world.related_buildings(&assets.world_rules, true).count();
-    let first = world.related_buildings(&assets.world_rules, true).next().unwrap().origin;
+    let first = world
+        .related_buildings(&assets.world_rules, true)
+        .next()
+        .unwrap()
+        .origin;
     for y in 0..64 {
         for x in 0..64 {
             world.map.at_mut(Cell { x, y }).unit = Some(occupant);
@@ -331,7 +368,10 @@ fn nearby_building_modes_keep_their_five_pass_budget_and_rng_commit() {
     world.map.clear_registration_target(first);
     for mode in [6, 7] {
         let mut random = GameRandom::controlled(0, 0, 0);
-        assert_eq!(world.spawn_cell(&assets, mode, view, &mut random), Ok(Some(first)));
+        assert_eq!(
+            world.spawn_cell(&assets, mode, view, &mut random),
+            Ok(Some(first))
+        );
         assert_eq!(random.controlled_draws(), 4);
     }
 }
@@ -384,24 +424,35 @@ fn a_single_source_scan_matches_every_combination_on_small_rectangles() {
     let assets = crate::test_fixtures::assets();
     let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
     world.map.region = Region::Full;
-    let region = SpawnRegion { x: 1..=3, y: 1..=3, base: 0, require_active: true };
+    let region = SpawnRegion {
+        x: 1..=3,
+        y: 1..=3,
+        base: 0,
+        require_active: true,
+    };
     let occupant = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
-    let grid: Vec<_> = (1..=3).flat_map(|y| (1..=3).map(move |x| Cell { x, y })).collect();
+    let grid: Vec<_> = (1..=3)
+        .flat_map(|y| (1..=3).map(move |x| Cell { x, y }))
+        .collect();
     for mask in 0..(1u16 << grid.len()) {
         for (index, &cell) in grid.iter().enumerate() {
             world.map.at_mut(cell).unit = (mask & (1 << index) == 0).then_some(occupant);
         }
-        let eligible: Vec<_> = grid.iter().copied().enumerate()
+        let eligible: Vec<_> = grid
+            .iter()
+            .copied()
+            .enumerate()
             .filter_map(|(index, cell)| (mask & (1 << index) != 0).then_some(cell))
             .collect();
         for x0 in 1..=3 {
             for x1 in x0..=3 {
                 for y0 in 1..=3 {
                     for y1 in y0..=3 {
-                        let inside = |cell: Cell| (x0..=x1).contains(&cell.x) && (y0..=y1).contains(&cell.y);
-                        let paired = eligible.iter().any(|x| {
-                            eligible.iter().any(|y| !inside(Cell { x: x.x, y: y.y }))
-                        });
+                        let inside =
+                            |cell: Cell| (x0..=x1).contains(&cell.x) && (y0..=y1).contains(&cell.y);
+                        let paired = eligible
+                            .iter()
+                            .any(|x| eligible.iter().any(|y| !inside(Cell { x: x.x, y: y.y })));
                         let source = region.scan(&world.map, None, |cell| !inside(cell));
                         assert_eq!(source.is_some(), paired);
                         assert!(source.is_none_or(|cell| !inside(cell) && eligible.contains(&cell)));

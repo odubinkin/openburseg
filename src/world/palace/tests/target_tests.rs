@@ -1,7 +1,11 @@
 //! Palace readiness and independently authored command targets.
 
 use super::*;
-use crate::{audio::dispatch::Cue, test_fixtures, world::{construction::status::Restriction, live::PendingEffect}};
+use crate::{
+    audio::dispatch::Cue,
+    test_fixtures,
+    world::{construction::status::Restriction, live::PendingEffect},
+};
 
 #[test]
 fn a_hostile_palace_fires_on_recharge_only_after_its_owner_is_automated() {
@@ -133,12 +137,10 @@ fn palace_recharge_releases_a_saboteur_even_when_the_explosion_leaves_it_alive()
     world
         .palace_tick(&assets, palace, view, &mut random)
         .unwrap();
-    assert!(
-        world
-            .impact_cues
-            .iter()
-            .any(|cue| cue.effect == 4 && cue.position == position)
-    );
+    assert!(world
+        .impact_cues
+        .iter()
+        .any(|cue| cue.effect == 4 && cue.position == position));
     assert!(world.unit(actor).is_none());
     assert!(world.palace_ready(palace));
 }
@@ -158,7 +160,10 @@ fn palace_recharge_accepts_a_saboteur_already_released_by_a_spice_bloom() {
     world.unit_mut(actor).unwrap().health = 1;
     // Lethal ground damage passes the packed cell as a subcell X
     // coordinate. That top-row read can reach a shared FIELD marker.
-    let aftermath = Cell { x: (cell.index() / 256) as u8, y: 0 };
+    let aftermath = Cell {
+        x: (cell.index() / 256) as u8,
+        y: 0,
+    };
     let tile = world.map.at_mut(aftermath);
     tile.ground = 143;
     tile.overlay = 0;
@@ -169,7 +174,10 @@ fn palace_recharge_accepts_a_saboteur_already_released_by_a_spice_bloom() {
     charge.delay = 0;
     charge.cooldown = 1;
 
-    assert_eq!(world.palace_tick(&assets, palace, view, &mut random), Ok(()));
+    assert_eq!(
+        world.palace_tick(&assets, palace, view, &mut random),
+        Ok(())
+    );
 
     assert!(world.unit(actor).is_none());
     assert_eq!(world.map.at(cell).unit, None);
@@ -269,19 +277,17 @@ fn fremen_consume_the_charge_when_the_troop_pool_is_full() {
     let view = Camera::new(&world).viewport();
     let mut rng = GameRandom::new([147, 91, 130]);
     while world.field_capacity_available(kind) {
-        assert!(
-            world
-                .create_transport_actor(
-                    &assets,
-                    house,
-                    kind,
-                    UnitLocation::Reserve,
-                    Heading::from_byte(0),
-                    &mut rng,
-                )
-                .unwrap()
-                .is_some()
-        );
+        assert!(world
+            .create_transport_actor(
+                &assets,
+                house,
+                kind,
+                UnitLocation::Reserve,
+                Heading::from_byte(0),
+                &mut rng,
+            )
+            .unwrap()
+            .is_some());
     }
     world.buildings[palace.0].construction.palace.ready = true;
     world.buildings[palace.0].construction.palace.cooldown = 0;
@@ -336,11 +342,17 @@ fn fremen_nested_probes_fall_back_after_the_last_visible_origin() {
     world.map.region = crate::mission::Region::Full;
     let obstruction = Cell { x: 1, y: 1 };
     world.map.at_mut(obstruction).building = Some(palace);
-    let view = Viewport { origin: obstruction };
+    let view = Viewport {
+        origin: obstruction,
+    };
     // Each cell probe rejects 31 pairs before it selects the visible
     // second cell. Every outer attempt therefore spends both budgets.
     let mut random = GameRandom::controlled_period(0, 62, 1, 2);
-    let origin = world.fremen_spawn_origin(view, &mut random).unwrap().cell().unwrap();
+    let origin = world
+        .fremen_spawn_origin(view, &mut random)
+        .unwrap()
+        .cell()
+        .unwrap();
     assert!(!view.contains(origin));
     assert!(!world.map.at(origin).has_registered_object());
     assert_eq!(random.controlled_draws(), 32 * 2 * 32 * 2);
@@ -353,9 +365,14 @@ fn fremen_random_origin_combines_axes_without_another_occupancy_test() {
     world.map.region = crate::mission::Region::Full;
     let crossed = Cell { x: 1, y: 2 };
     world.map.at_mut(crossed).building = Some(palace);
-    let view = Viewport { origin: Cell { x: 24, y: 24 } };
+    let view = Viewport {
+        origin: Cell { x: 24, y: 24 },
+    };
     let mut random = GameRandom::controlled(0, 2, 1);
-    assert_eq!(world.fremen_spawn_origin(view, &mut random), Ok(Position::center(crossed)));
+    assert_eq!(
+        world.fremen_spawn_origin(view, &mut random),
+        Ok(Position::center(crossed))
+    );
     assert_eq!(random.controlled_draws(), 4);
 }
 
@@ -364,7 +381,9 @@ fn fremen_failures_preserve_rng_and_charge_in_visible_or_empty_domains() {
     let assets = test_fixtures::assets();
     let (mut world, palace) = fixture(&assets, House::Atreides);
     world.map.region = crate::mission::Region::Full;
-    let view = Viewport { origin: Cell { x: 1, y: 1 } };
+    let view = Viewport {
+        origin: Cell { x: 1, y: 1 },
+    };
     let mut random = GameRandom::controlled(0, 0, 0);
     let seed = random;
     let charge = world.building(palace).unwrap().construction.palace;
@@ -375,7 +394,10 @@ fn fremen_failures_preserve_rng_and_charge_in_visible_or_empty_domains() {
             world.map.at_mut(cell).unit = Some(crate::world::UnitId(0));
         }
     }
-    for (free, reason) in [(None, PendingEffect::Transport), (Some(view.origin), PendingEffect::Palace)] {
+    for (free, reason) in [
+        (None, PendingEffect::Transport),
+        (Some(view.origin), PendingEffect::Palace),
+    ] {
         if let Some(cell) = free {
             world.map.at_mut(cell).unit = None;
         }
@@ -390,7 +412,10 @@ fn fremen_failures_preserve_rng_and_charge_in_visible_or_empty_domains() {
 
     let free = Cell { x: 57, y: 55 };
     world.map.at_mut(free).unit = None;
-    assert_eq!(world.fremen_spawn_origin(view, &mut random), Ok(Position::center(free)));
+    assert_eq!(
+        world.fremen_spawn_origin(view, &mut random),
+        Ok(Position::center(free))
+    );
     assert_eq!(random.controlled_draws(), 32 * 2 * 2);
 }
 
@@ -457,12 +482,10 @@ fn ai_palace_fires_only_when_the_roster_contains_a_hostile_structure() {
         Ok(true)
     );
     assert!(allied.palace.missile.is_none());
-    assert!(
-        allied
-            .units()
-            .iter()
-            .all(|unit| unit.kind.id() != 18 || unit.position().is_none())
-    );
+    assert!(allied
+        .units()
+        .iter()
+        .all(|unit| unit.kind.id() != 18 || unit.position().is_none()));
 
     let mut random = GameRandom::new([147, 91, 130]);
     assert_eq!(

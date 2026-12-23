@@ -79,10 +79,20 @@ fn run_replay(
     let mut timing = Measurements::default();
     for tick in 1..=120 {
         let mut actor_order = Digest::default();
-        let (report, input) = scenario.step(&assets, tick, extra_draw == Some(tick),
-            omit_input == Some(tick), &mut timing.actor,
-            |boundary| actor_order.words(actor_key(boundary)));
-        let scenario::Scenario { ref mut simulation, camera, ref frames, .. } = scenario;
+        let (report, input) = scenario.step(
+            &assets,
+            tick,
+            extra_draw == Some(tick),
+            omit_input == Some(tick),
+            &mut timing.actor,
+            |boundary| actor_order.words(actor_key(boundary)),
+        );
+        let scenario::Scenario {
+            ref mut simulation,
+            camera,
+            ref frames,
+            ..
+        } = scenario;
         let picture = (direct_entry || tick % 10 == 0).then(|| {
             let start = (!direct_entry).then(Instant::now);
             let raster = frames.raster(&assets).unwrap();
@@ -360,7 +370,14 @@ fn dropped_command_diverges_at_first_input() {
     };
     let baseline = record(None);
     let altered = record(Some(2));
-    assert_eq!(baseline.iter().zip(&altered).position(|(a,b)| a != b).map(|i| i+1), Some(2));
+    assert_eq!(
+        baseline
+            .iter()
+            .zip(&altered)
+            .position(|(a, b)| a != b)
+            .map(|i| i + 1),
+        Some(2)
+    );
 }
 
 #[test]
@@ -373,7 +390,10 @@ fn retained_frame_survives_modal_and_save_boundaries() {
     assert!(paint.update(&assets, frames, true).unwrap().is_none());
     assert_eq!(scenario.panel(&assets).width, reference.width);
     assert_eq!(scenario.pause_restore(&assets, 1).width, reference.width);
-    let restored = paint.update(&assets, &scenario.frames, false).unwrap().unwrap();
+    let restored = paint
+        .update(&assets, &scenario.frames, false)
+        .unwrap()
+        .unwrap();
     assert!(reference.rgba == restored.rgba);
 }
 
@@ -403,7 +423,10 @@ fn retained_scene_never_observes_future_banks() {
 
 #[test]
 fn resized_views_keep_semantic_replay_and_script_budgets() {
-    use crate::{presentation::live::view::{Mode, View}, world::scripts::PassPolicy};
+    use crate::{
+        presentation::live::view::{Mode, View},
+        world::scripts::PassPolicy,
+    };
     let assets = crate::test_fixtures::mission_return_assets();
     let sample = |resize: bool| {
         let mut samples = Vec::new();
@@ -412,22 +435,46 @@ fn resized_views_keep_semantic_replay_and_script_budgets() {
             let logical = step.camera.viewport();
             let n = samples.len();
             let (window, mode) = if resize {
-                ([(1280.,720.), (480.,900.), (1920.,1080.)][n%3],
-                    Mode::Extended(1. + (n%6) as f64))
+                (
+                    [(1280., 720.), (480., 900.), (1920., 1080.)][n % 3],
+                    Mode::Extended(1. + (n % 6) as f64),
+                )
             } else {
-                ((960.,672.), Mode::Classic)
+                ((960., 672.), Mode::Classic)
             };
-            let view = View::new(window, 1.25, step.camera, world.map.region, mode, true, 2.).unwrap();
+            let view =
+                View::new(window, 1.25, step.camera, world.map.region, mode, true, 2.).unwrap();
             let center = (step.camera.x as f64 + 160., step.camera.y as f64 + 112.);
-            assert_eq!(view.cell(view.project(center)), step.camera.cell(160,112));
+            assert_eq!(view.cell(view.project(center)), step.camera.cell(160, 112));
             let origin = logical.origin;
-            assert!(logical.contains(Cell { x: origin.x+10, y: origin.y+7 }));
-            assert!(!logical.contains(Cell { x: origin.x+11, y: origin.y }));
-            assert!(!logical.contains(Cell { x: origin.x, y: origin.y+8 }));
-            let budgets: Vec<_> = world.units().iter().map(|u|
-                PassPolicy::unit(u, &assets.catalog, House::Atreides, logical).budget()).collect();
-            samples.push((step.report, step.input, step.simulation.random(), step.actor_order,
-                step.sound, step.camera, budgets, world.units().to_vec(), world.buildings().to_vec()));
+            assert!(logical.contains(Cell {
+                x: origin.x + 10,
+                y: origin.y + 7
+            }));
+            assert!(!logical.contains(Cell {
+                x: origin.x + 11,
+                y: origin.y
+            }));
+            assert!(!logical.contains(Cell {
+                x: origin.x,
+                y: origin.y + 8
+            }));
+            let budgets: Vec<_> = world
+                .units()
+                .iter()
+                .map(|u| PassPolicy::unit(u, &assets.catalog, House::Atreides, logical).budget())
+                .collect();
+            samples.push((
+                step.report,
+                step.input,
+                step.simulation.random(),
+                step.actor_order,
+                step.sound,
+                step.camera,
+                budgets,
+                world.units().to_vec(),
+                world.buildings().to_vec(),
+            ));
         });
         samples
     };
@@ -442,26 +489,52 @@ fn extended_coverage_preserves_classic_history_and_extra_clicks() {
     let mut wide = scenario::Scenario::new(&assets, true);
     for tick in 1..=24 {
         let camera = wide.camera;
-        let view = View::new((1920.,1080.),1.,camera,wide.simulation.world().map.region,
-            Mode::Extended(3.),true,2.).unwrap();
+        let view = View::new(
+            (1920., 1080.),
+            1.,
+            camera,
+            wide.simulation.world().map.region,
+            Mode::Extended(3.),
+            true,
+            2.,
+        )
+        .unwrap();
         wide.request_view(view);
-        let a = normal.observe(&assets,tick);
-        let b = wide.observe(&assets,tick);
+        let a = normal.observe(&assets, tick);
+        let b = wide.observe(&assets, tick);
         assert!(a.raster(&assets).unwrap().rgba == b.raster(&assets).unwrap().rgba);
-        let mut count=0;
-        b.published_terrain().unwrap().ground(&assets, |_| count+=1).unwrap();
-        assert!(count > 40*28);
+        let mut count = 0;
+        b.published_terrain()
+            .unwrap()
+            .ground(&assets, |_| count += 1)
+            .unwrap();
+        assert!(count > 40 * 28);
         assert_eq!(wide.simulation.random(), normal.simulation.random());
-        assert_eq!(wide.camera,normal.camera);
+        assert_eq!(wide.camera, normal.camera);
     }
-    let camera = Camera{x:800,y:800};
-    for region in [crate::mission::Region::Full,crate::mission::Region::Centered] {
-        let view = View::new((1920.,1080.),1.,camera,region,Mode::Extended(3.),true,2.).unwrap();
-        for (x,y) in [(-15,110),(351,110),(150,-25),(150,265)] {
-            let point = ((camera.x+x) as f64, (camera.y+y) as f64);
+    let camera = Camera { x: 800, y: 800 };
+    for region in [
+        crate::mission::Region::Full,
+        crate::mission::Region::Centered,
+    ] {
+        let view = View::new(
+            (1920., 1080.),
+            1.,
+            camera,
+            region,
+            Mode::Extended(3.),
+            true,
+            2.,
+        )
+        .unwrap();
+        for (x, y) in [(-15, 110), (351, 110), (150, -25), (150, 265)] {
+            let point = ((camera.x + x) as f64, (camera.y + y) as f64);
             let picked = view.cell(view.project(point)).unwrap();
-            assert_eq!((picked.x,picked.y),(((camera.x+x)/32) as u8,((camera.y+y)/32) as u8));
-            assert!(camera.cell(x,y).is_none());
+            assert_eq!(
+                (picked.x, picked.y),
+                (((camera.x + x) / 32) as u8, ((camera.y + y) / 32) as u8)
+            );
+            assert!(camera.cell(x, y).is_none());
         }
     }
 }

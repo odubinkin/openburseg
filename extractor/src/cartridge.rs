@@ -52,7 +52,8 @@ pub enum RomError {
         /// Absolute byte offset in the ROM.
         offset: usize,
         /// Length of the available ROM image in bytes.
-        len: usize },
+        len: usize,
+    },
 }
 impl fmt::Display for RomError {
     /// Write the display representation to the supplied formatter.
@@ -195,32 +196,59 @@ mod tests {
 
     #[test]
     fn reads_big_endian_values_and_rejects_out_of_bounds_ranges() {
-        let cart = Cartridge { bytes: vec![0x01, 0x23, 0x45, 0x67] };
+        let cart = Cartridge {
+            bytes: vec![0x01, 0x23, 0x45, 0x67],
+        };
         assert_eq!(cart.byte(3).unwrap(), 0x67);
         assert_eq!(cart.word(2).unwrap(), 0x4567);
         assert_eq!(cart.long(0).unwrap(), 0x0123_4567);
         assert_eq!(cart.slice(4, 0).unwrap(), &[]);
-        assert!(matches!(cart.byte(4), Err(RomError::OutOfBounds { offset: 4, len: 4 })));
-        assert!(matches!(cart.word(3), Err(RomError::OutOfBounds { offset: 3, len: 4 })));
-        assert!(matches!(cart.long(usize::MAX), Err(RomError::OutOfBounds { offset: usize::MAX, len: 4 })));
+        assert!(matches!(
+            cart.byte(4),
+            Err(RomError::OutOfBounds { offset: 4, len: 4 })
+        ));
+        assert!(matches!(
+            cart.word(3),
+            Err(RomError::OutOfBounds { offset: 3, len: 4 })
+        ));
+        assert!(matches!(
+            cart.long(usize::MAX),
+            Err(RomError::OutOfBounds {
+                offset: usize::MAX,
+                len: 4
+            })
+        ));
     }
 
     #[test]
     fn checks_only_the_requested_region_and_rejects_truncation() {
-        let cart = Cartridge { bytes: b"-abc+".to_vec() };
+        let cart = Cartridge {
+            bytes: b"-abc+".to_vec(),
+        };
         let expected = sha256_hex(b"abc");
         assert!(cart.matches_region(1, 3, &expected).unwrap());
         assert!(!cart.matches_region(2, 3, &expected).unwrap());
-        assert!(matches!(cart.matches_region(3, 3, &expected), Err(RomError::OutOfBounds { .. })));
+        assert!(matches!(
+            cart.matches_region(3, 3, &expected),
+            Err(RomError::OutOfBounds { .. })
+        ));
     }
 
     #[test]
     fn revision_digest_matches_standard_single_and_multiple_block_vectors() {
         for (data, expected) in [
-            (&b""[..], "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-            (&b"abc"[..], "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
-            (&b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"[..],
-             "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"),
+            (
+                &b""[..],
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            ),
+            (
+                &b"abc"[..],
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            ),
+            (
+                &b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"[..],
+                "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+            ),
         ] {
             assert_eq!(sha256_hex(data), expected);
         }

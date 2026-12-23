@@ -28,8 +28,7 @@ fn verify_original_fe4(rom: &Cartridge) -> Result<(), MissionIntroError> {
         ORIGINAL_WAIT_PC,
         28,
         "8c41df9579571fa7a8f7259757d24441e2a41576ea39788d804f7b5a64aecd60",
-    )?
-    {
+    )? {
         return Err(MissionIntroError::Invalid(
             "source 68000 FE4 wait instructions changed",
         ));

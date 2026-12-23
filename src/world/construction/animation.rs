@@ -7,7 +7,10 @@ use super::super::{
     scripts::{GameRandom, Viewport},
     BuildingId, World,
 };
-use crate::{assets::GameAssets, mission::{Cell, House}};
+use crate::{
+    assets::GameAssets,
+    mission::{Cell, House},
+};
 
 impl World {
     /// Resolve visible ownership stamps against the current building roster.
@@ -22,7 +25,10 @@ impl World {
             let shape = usize::from(assets.catalog.buildings[building.kind.id()].footprint_id);
             let cell = packed_neighbor(building.origin, if shape >= 6 { 128 } else { 64 })?;
             self.map.owner_marker_stamp(cell)?;
-            let check = packed_neighbor(building.origin, assets.world_rules.building_marker_offsets[shape])?;
+            let check = packed_neighbor(
+                building.origin,
+                assets.world_rules.building_marker_offsets[shape],
+            )?;
             let visible = building.owner == self.mission.house
                 || self.hide_shroud
                 || self.map.at(check).overlay < assets.world_rules.fog[15];
@@ -124,7 +130,8 @@ impl World {
                             self.map.at_mut(c).ground = assets.world_rules.facility_animation_tiles
                                 [row][usize::from(visual.facility_frame)];
                             let overlay = self.map.at(c).overlay;
-                            if self.skirmish.is_none() && viewport.contains(c)
+                            if self.skirmish.is_none()
+                                && viewport.contains(c)
                                 && overlay > 0
                                 && overlay < assets.world_rules.fog[15]
                             {
@@ -148,7 +155,10 @@ impl World {
                     .ok_or(LiveError::InvalidPosition)?;
             let overlay = self.map.at(check).overlay;
             let mark = b.owner == self.mission.house || overlay < assets.world_rules.fog[15];
-            if self.skirmish.is_none() && b.owner != self.mission.house && overlay > 0 && overlay < assets.world_rules.fog[15]
+            if self.skirmish.is_none()
+                && b.owner != self.mission.house
+                && overlay > 0
+                && overlay < assets.world_rules.fog[15]
             {
                 self.reveal_radius(assets, check, 1)?;
             }
@@ -176,13 +186,31 @@ fn a_published_owner_marker_uses_the_current_building_owner() {
     let origin = Cell { x: 27, y: 24 };
     let marker = Cell { x: 27, y: 25 };
     let building = world.map.building_at(origin).unwrap();
-    let viewport = Viewport { origin: Cell { x: 22, y: 23 } };
-    assert!(!world.visible_owner_markers(&assets).any(|(cell, _)| cell == marker));
-    world.tick_building_visual(&assets, building, 95, viewport, &mut GameRandom::new([11, 93, 15])).unwrap();
-    assert!(world.visible_owner_markers(&assets).any(|entry| entry == (marker, old_owner)));
+    let viewport = Viewport {
+        origin: Cell { x: 22, y: 23 },
+    };
+    assert!(!world
+        .visible_owner_markers(&assets)
+        .any(|(cell, _)| cell == marker));
+    world
+        .tick_building_visual(
+            &assets,
+            building,
+            95,
+            viewport,
+            &mut GameRandom::new([11, 93, 15]),
+        )
+        .unwrap();
+    assert!(world
+        .visible_owner_markers(&assets)
+        .any(|entry| entry == (marker, old_owner)));
     let new_owner = House::Ordos;
     world.buildings[building.0].owner = new_owner;
     world.hide_shroud = true;
-    assert!(world.visible_owner_markers(&assets).any(|entry| entry == (marker, new_owner)));
-    assert!(!world.visible_owner_markers(&assets).any(|entry| entry == (marker, old_owner)));
+    assert!(world
+        .visible_owner_markers(&assets)
+        .any(|entry| entry == (marker, new_owner)));
+    assert!(!world
+        .visible_owner_markers(&assets)
+        .any(|entry| entry == (marker, old_owner)));
 }

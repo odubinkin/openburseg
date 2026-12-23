@@ -17,7 +17,8 @@ pub enum ScoreAction {
         /// The gate stored for this note.
         gate: u16,
         /// Whether flag3 applies to this note.
-        flag3: bool },
+        flag3: bool,
+    },
     /// The instrument alternative for score action.
     Instrument(u8),
     /// The pitch envelope alternative for score action.
@@ -29,7 +30,8 @@ pub enum ScoreAction {
     /// The loop end alternative for score action.
     LoopEnd {
         /// Whether repeats applies to this loop end.
-        repeats: bool },
+        repeats: bool,
+    },
     /// The flag6 alternative for score action.
     Flag6(bool),
     /// The tempo step alternative for score action.
@@ -287,7 +289,11 @@ impl<'a> ScorePlayer<'a> {
                 self.active.remove(&id);
             }
             Command::MuteTrack { sequence, track } => {
-                if let Some(cursor) = self.active.get_mut(&sequence).and_then(|tracks| tracks.get_mut(usize::from(track))) {
+                if let Some(cursor) = self
+                    .active
+                    .get_mut(&sequence)
+                    .and_then(|tracks| tracks.get_mut(usize::from(track)))
+                {
                     cursor.mute();
                 }
             }

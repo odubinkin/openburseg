@@ -1,7 +1,10 @@
 //! Sample pointer gestures in the displayed view and consume them on simulation ticks.
 use super::*;
 use live::view::{Pair, View};
-use openburseg::{mission::Cell, world::control::{MouseGroup, Selection}};
+use openburseg::{
+    mission::Cell,
+    world::control::{MouseGroup, Selection},
+};
 use std::collections::VecDeque;
 
 /// A point in battlefield pixels.
@@ -103,7 +106,10 @@ impl BattleMouse {
     /// Use the displayed game cursor for both the box and its arrow.
     /// - `frame` Battlefield snapshot being drawn.
     /// Returns the anchor and moving corner in world pixels for a visible drag.
-    pub(super) fn pad_rectangle(&self, frame: &live::SpriteFrameSnapshot) -> Option<(Point, Point)> {
+    pub(super) fn pad_rectangle(
+        &self,
+        frame: &live::SpriteFrameSnapshot,
+    ) -> Option<(Point, Point)> {
         let press = self.pad_press?;
         let end = frame.relative_cursor?;
         Some((press.rectangle(end)?, end))
@@ -128,7 +134,14 @@ impl BattleMouse {
     /// - `secondary` Whether the secondary button was just pressed.
     /// - `held` Whether the primary button remains down.
     /// - `ordering` Whether a unit is selected at the time of the press.
-    fn sample(&mut self, hit: Option<(Point, Vec2)>, primary: bool, secondary: bool, held: bool, ordering: bool) {
+    fn sample(
+        &mut self,
+        hit: Option<(Point, Vec2)>,
+        primary: bool,
+        secondary: bool,
+        held: bool,
+        ordering: bool,
+    ) {
         if secondary {
             let dragging = self.drag.is_some() || self.pad_press.is_some();
             self.cancel();
@@ -140,7 +153,9 @@ impl BattleMouse {
         if primary {
             self.pad_press = None;
             self.drag = hit.map(|(start, pointer)| MousePress {
-                start, pointer, ordering,
+                start,
+                pointer,
+                ordering,
             });
         }
         if !held {
@@ -182,8 +197,11 @@ impl BasePan {
     /// Returns no move if the player has no yard or is already there.
     pub(super) fn new(world: &openburseg::world::World, start: Camera) -> Option<Self> {
         let yard = world.buildings().iter().find(|b| {
-            b.owner == world.mission.house && b.kind.id() == 8 && b.placed()
-                && b.health > 0 && !b.destroying
+            b.owner == world.mission.house
+                && b.kind.id() == 8
+                && b.placed()
+                && b.health > 0
+                && !b.destroying
         })?;
         Self::focus(world, start, Selection::Building(yard.id))
     }
@@ -211,11 +229,16 @@ impl BasePan {
             }
         };
         let mut end = start;
-        end.pan(world.map.region,
+        end.pan(
+            world.map.region,
             x - WIDTH as i32 / 2 - start.x,
             y - HEIGHT as i32 / 2 - start.y,
         );
-        (start != end).then_some(Self { start, end, tick: 0 })
+        (start != end).then_some(Self {
+            start,
+            end,
+            tick: 0,
+        })
     }
 
     /// Ease in and out over 320 ms, interpolating from fixed endpoints.
@@ -371,7 +394,11 @@ impl Host {
     /// Returns controller actions without duplicating Modern gamepad gestures.
     /// - `pressed` Select new presses instead of held buttons.
     pub(super) fn field_actions(&self, pressed: bool) -> u8 {
-        if self.modern_field() { keyboard_actions(pressed) } else { gameplay_actions(pressed) }
+        if self.modern_field() {
+            keyboard_actions(pressed)
+        } else {
+            gameplay_actions(pressed)
+        }
     }
 
     /// Resolve the game cursor in world pixels for both ends of a gamepad drag.
@@ -380,7 +407,10 @@ impl Host {
     /// Returns the displayed cursor position or its logical fallback.
     fn gamepad_point(&self, view: FrameView, camera: Camera) -> Point {
         if self.navigation.relative() {
-            if let Some(point) = self.renderer.presented.as_ref()
+            if let Some(point) = self
+                .renderer
+                .presented
+                .as_ref()
                 .and_then(|scene| scene.sprites().relative_cursor)
             {
                 return point;
@@ -441,29 +471,41 @@ impl Host {
 
     /// Apply one queued shoulder press without activating the selected actor.
     pub(super) fn cycle_focus(&mut self) {
-        let Some(forward) = self.camera_mouse.cycles.pop_front() else { return };
-        let Some(world) = self.simulation.world_mut() else { return };
+        let Some(forward) = self.camera_mouse.cycles.pop_front() else {
+            return;
+        };
+        let Some(world) = self.simulation.world_mut() else {
+            return;
+        };
         if self.control.ready_placement(world).is_some() || world.palace.targeting.is_some() {
             return;
         }
         let previous = self.control.selection;
         if let Some(target) = self.mouse.group.cycle(world, &mut self.control, forward) {
             self.camera_mouse.base_pan = BasePan::focus(world, self.camera, target);
-            self.sprite_frames.observe_cursor_action(previous, self.control.selection);
+            self.sprite_frames
+                .observe_cursor_action(previous, self.control.selection);
         }
     }
 
     /// Restore field selection without consuming a placement or palace target.
     pub(super) fn recall_focus(&mut self) {
-        let Some(world) = self.simulation.world_mut() else { return };
+        let Some(world) = self.simulation.world_mut() else {
+            return;
+        };
         if self.control.ready_placement(world).is_some() || world.palace.targeting.is_some() {
             return;
         }
         let previous = self.control.selection;
-        if let Err(error) = self.mouse.group.recall(&self.assets, world, &mut self.control) {
+        if let Err(error) = self
+            .mouse
+            .group
+            .recall(&self.assets, world, &mut self.control)
+        {
             eprintln!("OpenBurseg selection recall: {error}");
         }
-        self.sprite_frames.observe_cursor_action(previous, self.control.selection);
+        self.sprite_frames
+            .observe_cursor_action(previous, self.control.selection);
     }
 
     /// Consume the next Modern gesture at a gameplay tick.
@@ -476,11 +518,18 @@ impl Host {
         match gesture {
             Gesture::Click(c) => {
                 if !self.settings.attack_own_base()
-                    && self.mouse.group.prepare_own_building_click(world, &mut self.control, c)
+                    && self
+                        .mouse
+                        .group
+                        .prepare_own_building_click(world, &mut self.control, c)
                 {
                     return Some(Input::A(c));
                 }
-                match self.mouse.group.click(&self.assets, world, &mut self.control, c) {
+                match self
+                    .mouse
+                    .group
+                    .click(&self.assets, world, &mut self.control, c)
+                {
                     Ok(Some(input)) => return Some(input),
                     Ok(None) => {}
                     Err(error) => eprintln!("OpenBurseg mouse action: {error}"),

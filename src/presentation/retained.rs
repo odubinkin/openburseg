@@ -1,6 +1,6 @@
 //! Device-independent screen descriptions. Only the graphical host opts in.
-use super::{bad, Raster, TileRef};
 use super::live::view::RadarOutline;
+use super::{bad, Raster, TileRef};
 use crate::{assets::Result, battlefield::sprites::SpritePiece};
 use std::{cell::Cell, sync::Arc};
 

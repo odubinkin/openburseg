@@ -398,7 +398,10 @@ mod tests {
             "#,
         )
         .unwrap();
-        let issues: Vec<_> = find_missing(&file).into_iter().map(|issue| issue.message).collect();
+        let issues: Vec<_> = find_missing(&file)
+            .into_iter()
+            .map(|issue| issue.message)
+            .collect();
         assert_eq!(
             issues,
             ["LIMIT", "Value", "Value", "Word", "unsigned", "Alias", "COUNTER", "Context"]
@@ -415,6 +418,8 @@ mod tests {
         ];
         assert_eq!(doc_text(&attributes), "# Returns\n\nThe output.");
         assert!(describes_return(&doc_text(&attributes)));
-        assert!(!describes_return("# Returns\n\n# Errors\nAn error when invalid."));
+        assert!(!describes_return(
+            "# Returns\n\n# Errors\nAn error when invalid."
+        ));
     }
 }

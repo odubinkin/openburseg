@@ -120,7 +120,9 @@ pub async fn run(assets: &GameAssets) {
                     .zip(wide.bytes.chunks_exact(4))
                     .enumerate()
                 {
-                    a[..3].iter_mut().for_each(|channel| *channel = parity::darken(*channel, steps));
+                    a[..3]
+                        .iter_mut()
+                        .for_each(|channel| *channel = parity::darken(*channel, steps));
                     assert!(
                         a == b,
                         "ceremony observation {n}, world color {},{}",
@@ -130,8 +132,11 @@ pub async fn run(assets: &GameAssets) {
                 }
                 let composed = parity::composed(assets, &scene, view, pointer, expected, steps);
                 let actual = parity::draw(&mut extended, &output, pointer);
-                let difference = composed.chunks_exact(4).zip(actual.bytes.chunks_exact(4))
-                    .position(|(a, b)| a != b).map(|i| (i % 480, i / 480));
+                let difference = composed
+                    .chunks_exact(4)
+                    .zip(actual.bytes.chunks_exact(4))
+                    .position(|(a, b)| a != b)
+                    .map(|i| (i % 480, i / 480));
                 assert_eq!(difference, None, "ceremony observation {n}, final HUD");
                 classic.render_faded(assets, &scene, steps).unwrap();
                 let native = classic.color.target.texture.get_texture_data();

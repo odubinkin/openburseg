@@ -1,15 +1,15 @@
 //! Source EMC movement host operations. Script words carry logical handles
 //! for entities; native identities and coordinates remain typed in World.
-mod orders;
 mod callbacks;
+mod orders;
 
 use super::{
     geometry::{Displacement, Position},
     live::{LiveError, PendingEffect},
     motion::Speed,
     scripts::{
-        common_callback, CallbackReply, GameRandom, PassEnd, PassPolicy, PassStep, ScriptPass, ScriptState,
-        Viewport,
+        common_callback, CallbackReply, GameRandom, PassEnd, PassPolicy, PassStep, ScriptPass,
+        ScriptState, Viewport,
     },
     traversal::Target,
     BuildingId, UnitId, UnitLocation, World,
@@ -352,7 +352,6 @@ impl World {
         })
     }
 
-
     /// A released terrain admission can still be visited through a second
     /// queue entry. Run its BUILD context at the unpositioned origin without
     /// making the retired handle selectable or attaching a footprint.
@@ -372,11 +371,26 @@ impl World {
     ) -> Result<ScriptRun, HostError> {
         use super::refinery::CargoStatus;
 
-        let program = assets.programs.get(&Module::Build).ok_or(HostError::MissingContext)?;
-        let mut state = self.terrain_admission_mut(kind).script.take()
-            .unwrap_or_else(|| ScriptState { vm: Vm::inactive(Module::Build), delay: 0 });
+        let program = assets
+            .programs
+            .get(&Module::Build)
+            .ok_or(HostError::MissingContext)?;
+        let mut state = self
+            .terrain_admission_mut(kind)
+            .script
+            .take()
+            .unwrap_or_else(|| ScriptState {
+                vm: Vm::inactive(Module::Build),
+                delay: 0,
+            });
         let origin = Cell { x: 0, y: 0 };
-        let mut pass = state.begin_pass(program, PassPolicy::Building { entry: kind.id(), turret: false })?;
+        let mut pass = state.begin_pass(
+            program,
+            PassPolicy::Building {
+                entry: kind.id(),
+                turret: false,
+            },
+        )?;
         loop {
             match pass.advance(&mut state, program)? {
                 PassStep::Finished { executed, reason } => {
@@ -398,12 +412,18 @@ impl World {
                                 CargoStatus::from_word(requested)
                             };
                             let Some(status) = status else {
-                                return Ok(ScriptRun::Pending { request, pass, effect: None });
+                                return Ok(ScriptRun::Pending {
+                                    request,
+                                    pass,
+                                    effect: None,
+                                });
                             };
                             self.terrain_admission_mut(kind).cargo_status = status;
                             CallbackReply::value(0)
                         }
-                        13 => CallbackReply::value(self.terrain_admission_mut(kind).cargo_status as i16),
+                        13 => CallbackReply::value(
+                            self.terrain_admission_mut(kind).cargo_status as i16,
+                        ),
                         15 => {
                             self.reveal_building_sight(assets, owner, kind, origin, None)?;
                             CallbackReply::value(0)
@@ -416,7 +436,13 @@ impl World {
                             self.finish_retained_terrain_demolition(assets, owner, kind, random)?;
                             CallbackReply::value(0)
                         }
-                        _ => return Ok(ScriptRun::Pending { request, pass, effect: None }),
+                        _ => {
+                            return Ok(ScriptRun::Pending {
+                                request,
+                                pass,
+                                effect: None,
+                            })
+                        }
                     };
                     if let Some(live) = self.terrain_admission_mut(kind).script.take() {
                         state = live;
@@ -510,37 +536,50 @@ impl World {
                         // call, then take back its actual post-call state.
                         self.scripts.buildings.insert(id, state.clone());
                         let response = self.building_callback_with_words(
-                            assets, id, request, &state.vm, random, words, sight_at_visit,
+                            assets,
+                            id,
+                            request,
+                            &state.vm,
+                            random,
+                            words,
+                            sight_at_visit,
                         );
                         if let Some(live) = self.scripts.buildings.remove(&id) {
                             state = live;
                         }
-                        let response =
-                            match response {
-                                Ok(Some(reply)) => reply,
-                                Ok(None) => {
-                                    return Ok(ScriptRun::Pending {
-                                        request,
-                                        pass,
-                                        effect: None,
-                                    })
-                                }
-                                Err(HostError::Live(LiveError::Pending(effect))) => {
-                                    return Ok(ScriptRun::Pending {
-                                        request,
-                                        pass,
-                                        effect: Some(effect),
-                                    })
-                                }
-                                Err(error) => return Err(error),
-                            };
-                        pass.reply_live(&mut state, response.reply, response.retry, response.argument0)?;
+                        let response = match response {
+                            Ok(Some(reply)) => reply,
+                            Ok(None) => {
+                                return Ok(ScriptRun::Pending {
+                                    request,
+                                    pass,
+                                    effect: None,
+                                })
+                            }
+                            Err(HostError::Live(LiveError::Pending(effect))) => {
+                                return Ok(ScriptRun::Pending {
+                                    request,
+                                    pass,
+                                    effect: Some(effect),
+                                })
+                            }
+                            Err(error) => return Err(error),
+                        };
+                        pass.reply_live(
+                            &mut state,
+                            response.reply,
+                            response.retry,
+                            response.argument0,
+                        )?;
                         if self.building(id).is_none() {
                             // The completed callback still consumes one instruction.
                             // If another call is due, the released context is empty.
                             state.vm.deactivate();
-                            let PassStep::Finished { executed, reason } = pass.advance(&mut state, program)? else {
-                                unreachable!("released context cannot request another callback") // coverage-exclude: Reply consumed the pending request and deactivation cleared the instruction pointer.
+                            let PassStep::Finished { executed, reason } =
+                                pass.advance(&mut state, program)?
+                            else {
+                                unreachable!("released context cannot request another callback")
+                                // coverage-exclude: Reply consumed the pending request and deactivation cleared the instruction pointer.
                             };
                             return Ok(ScriptRun::Finished { executed, reason });
                         }
@@ -579,7 +618,10 @@ impl World {
             .get(&Module::Unit)
             .ok_or(HostError::MissingContext)?;
         let policy = if self.skirmish.is_some() {
-            PassPolicy::Unit { selected: actor.owner, long_budget: true }
+            PassPolicy::Unit {
+                selected: actor.owner,
+                long_budget: true,
+            }
         } else {
             PassPolicy::unit(actor, &assets.catalog, self.mission.house, viewport)
         };
@@ -601,7 +643,8 @@ impl World {
                 if state.vm.registers[4] != link {
                     // UNIT register 4 and the object's transport link are
                     // one logical field, including ordinary EMC stores.
-                    self.unit_mut(id)?.transport.link = words.decode(self, state.vm.registers[4] as u16);
+                    self.unit_mut(id)?.transport.link =
+                        words.decode(self, state.vm.registers[4] as u16);
                 }
                 match step {
                     PassStep::Finished { executed, reason } => {
@@ -618,32 +661,39 @@ impl World {
                         if let Some(live) = self.scripts.units.remove(&id) {
                             state = live;
                         }
-                        let response =
-                            match response {
-                                Ok(Some(reply)) => reply,
-                                Ok(None) => {
-                                    return Ok(ScriptRun::Pending {
-                                        request,
-                                        pass,
-                                        effect: None,
-                                    })
-                                }
-                                Err(HostError::Live(LiveError::Pending(effect))) => {
-                                    return Ok(ScriptRun::Pending {
-                                        request,
-                                        pass,
-                                        effect: Some(effect),
-                                    })
-                                }
-                                Err(error) => return Err(error),
-                            };
-                        pass.reply_live(&mut state, response.reply, response.retry, response.argument0)?;
+                        let response = match response {
+                            Ok(Some(reply)) => reply,
+                            Ok(None) => {
+                                return Ok(ScriptRun::Pending {
+                                    request,
+                                    pass,
+                                    effect: None,
+                                })
+                            }
+                            Err(HostError::Live(LiveError::Pending(effect))) => {
+                                return Ok(ScriptRun::Pending {
+                                    request,
+                                    pass,
+                                    effect: Some(effect),
+                                })
+                            }
+                            Err(error) => return Err(error),
+                        };
+                        pass.reply_live(
+                            &mut state,
+                            response.reply,
+                            response.retry,
+                            response.argument0,
+                        )?;
                         if self.unit(id).is_none() {
                             // The completed callback still consumes one instruction.
                             // If another call is due, the released context is empty.
                             state.vm.deactivate();
-                            let PassStep::Finished { executed, reason } = pass.advance(&mut state, program)? else {
-                                unreachable!("released context cannot request another callback") // coverage-exclude: Reply consumed the pending request and deactivation cleared the instruction pointer.
+                            let PassStep::Finished { executed, reason } =
+                                pass.advance(&mut state, program)?
+                            else {
+                                unreachable!("released context cannot request another callback")
+                                // coverage-exclude: Reply consumed the pending request and deactivation cleared the instruction pointer.
                             };
                             return Ok(ScriptRun::Finished { executed, reason });
                         }

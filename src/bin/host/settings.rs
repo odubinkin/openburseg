@@ -49,7 +49,10 @@ impl Preferences {
     /// - `menu` Current display and control preferences.
     /// - `simulation` Mission with the current sound and radar settings.
     /// Returns the current values without runtime display state.
-    pub(crate) fn capture(menu: &openburseg::pause::PauseMenu, simulation: &MissionSimulation) -> Self {
+    pub(crate) fn capture(
+        menu: &openburseg::pause::PauseMenu,
+        simulation: &MissionSimulation,
+    ) -> Self {
         let graphics = menu.graphics;
         let sound = simulation.sound_preferences();
         Self {
@@ -78,20 +81,24 @@ impl Preferences {
         for (key, value) in text.lines().filter_map(|line| line.split_once('=')) {
             let value = value.trim();
             match key.trim() {
-                "mouse_mode" => settings.modern_mouse = match value {
-                    "modern" => Some(true),
-                    "classic" => Some(false),
-                    _ => None,
-                },
+                "mouse_mode" => {
+                    settings.modern_mouse = match value {
+                        "modern" => Some(true),
+                        "classic" => Some(false),
+                        _ => None,
+                    }
+                }
                 "left_hand" => settings.left_hand = value.parse().ok(),
                 "attack_own_base" => settings.attack_own_base = value.parse().ok(),
                 "radar" => settings.radar = value.parse().ok(),
                 "extended" => settings.extended = value.parse().ok(),
-                "window_mode" => settings.fullscreen = match value {
-                    "windowed" => Some(false),
-                    "fullscreen" => Some(true),
-                    _ => None,
-                },
+                "window_mode" => {
+                    settings.fullscreen = match value {
+                        "windowed" => Some(false),
+                        "fullscreen" => Some(true),
+                        _ => None,
+                    }
+                }
                 "ui_scale" => {
                     settings.ui_scale = value.parse().ok().filter(|n| (50..=150).contains(n))
                 }
@@ -101,7 +108,8 @@ impl Preferences {
                     settings.pixel_filter = named(&PIXEL_FILTERS, value).or(settings.pixel_filter);
                 }
                 "graphics_display_effect" => {
-                    settings.display_effect = named(&DISPLAY_EFFECTS, value).or(settings.display_effect);
+                    settings.display_effect =
+                        named(&DISPLAY_EFFECTS, value).or(settings.display_effect);
                 }
                 "music" => settings.music = value.parse().ok(),
                 "sound_effects" => settings.sound_effects = value.parse().ok(),
@@ -128,14 +136,22 @@ impl Preferences {
             SoundMode::Warm => "warm",
         });
         let fields = [
-            ("mouse_mode", self.modern_mouse.map(|v| if v { "modern" } else { "classic" }.to_owned())),
+            (
+                "mouse_mode",
+                self.modern_mouse
+                    .map(|v| if v { "modern" } else { "classic" }.to_owned()),
+            ),
             ("left_hand", self.left_hand.map(|v| v.to_string())),
-            ("attack_own_base", self.attack_own_base.map(|v| v.to_string())),
+            (
+                "attack_own_base",
+                self.attack_own_base.map(|v| v.to_string()),
+            ),
             ("radar", self.radar.map(|v| v.to_string())),
             ("extended", self.extended.map(|v| v.to_string())),
             (
                 "window_mode",
-                self.fullscreen.map(|v| if v { "fullscreen" } else { "windowed" }.to_owned()),
+                self.fullscreen
+                    .map(|v| if v { "fullscreen" } else { "windowed" }.to_owned()),
             ),
             ("ui_scale", self.ui_scale.map(|v| v.to_string())),
             ("linear", self.linear.map(|v| v.to_string())),
@@ -143,8 +159,16 @@ impl Preferences {
                 "graphics_effect",
                 self.effect.map(|v| EFFECTS[v].to_ascii_lowercase()),
             ),
-            ("graphics_pixel_filter", self.pixel_filter.map(|v| PIXEL_FILTERS[v].to_ascii_lowercase())),
-            ("graphics_display_effect", self.display_effect.map(|v| DISPLAY_EFFECTS[v].to_ascii_lowercase())),
+            (
+                "graphics_pixel_filter",
+                self.pixel_filter
+                    .map(|v| PIXEL_FILTERS[v].to_ascii_lowercase()),
+            ),
+            (
+                "graphics_display_effect",
+                self.display_effect
+                    .map(|v| DISPLAY_EFFECTS[v].to_ascii_lowercase()),
+            ),
             ("music", self.music.map(|v| v.to_string())),
             ("sound_effects", self.sound_effects.map(|v| v.to_string())),
             ("sound_mix", mix.map(str::to_owned)),
@@ -161,7 +185,11 @@ impl Preferences {
     fn update(&mut self, before: Self, after: Self) {
         self.modern_mouse = changed(self.modern_mouse, before.modern_mouse, after.modern_mouse);
         self.left_hand = changed(self.left_hand, before.left_hand, after.left_hand);
-        self.attack_own_base = changed(self.attack_own_base, before.attack_own_base, after.attack_own_base);
+        self.attack_own_base = changed(
+            self.attack_own_base,
+            before.attack_own_base,
+            after.attack_own_base,
+        );
         self.radar = changed(self.radar, before.radar, after.radar);
         self.extended = changed(self.extended, before.extended, after.extended);
         self.fullscreen = changed(self.fullscreen, before.fullscreen, after.fullscreen);
@@ -174,7 +202,11 @@ impl Preferences {
         }
         self.effect = changed(self.effect, before.effect, after.effect);
         self.pixel_filter = changed(self.pixel_filter, before.pixel_filter, after.pixel_filter);
-        self.display_effect = changed(self.display_effect, before.display_effect, after.display_effect);
+        self.display_effect = changed(
+            self.display_effect,
+            before.display_effect,
+            after.display_effect,
+        );
         self.music = changed(self.music, before.music, after.music);
         self.sound_effects = changed(
             self.sound_effects,
@@ -192,7 +224,9 @@ impl Preferences {
 ///
 /// Returns the index of the first matching name, if any.
 fn named(names: &[&str], value: &str) -> Option<usize> {
-    names.iter().position(|name| name.eq_ignore_ascii_case(value))
+    names
+        .iter()
+        .position(|name| name.eq_ignore_ascii_case(value))
 }
 
 /// Keep the saved override unless the corresponding menu value changed.
@@ -285,7 +319,11 @@ impl Settings {
     #[cfg(any(target_os = "macos", test))]
     fn observe_window_mode(&mut self, fullscreen: bool) {
         // Establish a baseline while the initial fullscreen animation may still be running.
-        if self.observed_fullscreen.replace(fullscreen).is_some_and(|old| old != fullscreen) {
+        if self
+            .observed_fullscreen
+            .replace(fullscreen)
+            .is_some_and(|old| old != fullscreen)
+        {
             self.save_window_mode(fullscreen);
         }
     }
@@ -295,8 +333,14 @@ impl Settings {
     #[cfg(any(not(target_arch = "wasm32"), test))]
     fn save_window_mode(&mut self, fullscreen: bool) {
         self.record(
-            Preferences { fullscreen: self.preferences.fullscreen, ..Preferences::default() },
-            Preferences { fullscreen: Some(fullscreen), ..Preferences::default() },
+            Preferences {
+                fullscreen: self.preferences.fullscreen,
+                ..Preferences::default()
+            },
+            Preferences {
+                fullscreen: Some(fullscreen),
+                ..Preferences::default()
+            },
         );
     }
 
@@ -365,7 +409,11 @@ impl Settings {
                 }
             })
             .unwrap_or_default();
-        Self { path, preferences, ..Self::default() }
+        Self {
+            path,
+            preferences,
+            ..Self::default()
+        }
     }
 
     /// Overlay the user's settings on a new or loaded mission.
@@ -387,17 +435,33 @@ impl Settings {
     /// Returns display preferences supported by the current renderer.
     pub(super) fn graphics(&self, current: Graphics) -> Graphics {
         let settings = self.preferences;
-        let seeded_pixel = settings.effect.map(|effect| if effect < PIXEL_FILTERS.len() { effect } else { 0 });
+        let seeded_pixel = settings.effect.map(|effect| {
+            if effect < PIXEL_FILTERS.len() {
+                effect
+            } else {
+                0
+            }
+        });
         let seeded_display = settings.effect.map(|effect| {
-            if effect < PIXEL_FILTERS.len() { 0 } else { effect - PIXEL_FILTERS.len() + 1 }
+            if effect < PIXEL_FILTERS.len() {
+                0
+            } else {
+                effect - PIXEL_FILTERS.len() + 1
+            }
         });
         Graphics {
             extended: current.native && settings.extended.unwrap_or(current.extended),
             ui: settings.ui_scale.unwrap_or(current.ui),
             linear: settings.linear.unwrap_or(current.linear),
             effect: settings.effect.unwrap_or(current.effect),
-            pixel_filter: settings.pixel_filter.or(seeded_pixel).unwrap_or(current.pixel_filter),
-            display_effect: settings.display_effect.or(seeded_display).unwrap_or(current.display_effect),
+            pixel_filter: settings
+                .pixel_filter
+                .or(seeded_pixel)
+                .unwrap_or(current.pixel_filter),
+            display_effect: settings
+                .display_effect
+                .or(seeded_display)
+                .unwrap_or(current.display_effect),
             ..current
         }
     }
@@ -450,7 +514,10 @@ mod tests {
     use super::*;
 
     fn loaded(text: &str) -> Settings {
-        Settings { preferences: Preferences::parse(text), ..Settings::default() }
+        Settings {
+            preferences: Preferences::parse(text),
+            ..Settings::default()
+        }
     }
 
     #[test]
@@ -487,31 +554,86 @@ mod tests {
         }
         let defaults = Graphics::default();
         assert_eq!(loaded("").graphics(defaults), defaults);
-        assert_eq!(loaded("graphics_effect=unknown\ngraphics_pixel_filter=none\ngraphics_display_effect=none").graphics(defaults), defaults);
+        assert_eq!(
+            loaded(
+                "graphics_effect=unknown\ngraphics_pixel_filter=none\ngraphics_display_effect=none"
+            )
+            .graphics(defaults),
+            defaults
+        );
         let mixed = loaded("graphics_effect=crt\ngraphics_pixel_filter=Scale3x\ngraphics_display_effect=unknown\nui_scale=115");
         let graphics = mixed.graphics(defaults);
-        assert_eq!((graphics.effect, graphics.pixel_filter, graphics.display_effect, graphics.ui), (6, 2, 2, 115));
-        let explicit = loaded("graphics_effect=sharpen\ngraphics_pixel_filter=off\ngraphics_display_effect=scanlines");
+        assert_eq!(
+            (
+                graphics.effect,
+                graphics.pixel_filter,
+                graphics.display_effect,
+                graphics.ui
+            ),
+            (6, 2, 2, 115)
+        );
+        let explicit = loaded(
+            "graphics_effect=sharpen\ngraphics_pixel_filter=off\ngraphics_display_effect=scanlines",
+        );
         let graphics = explicit.graphics(defaults);
-        assert_eq!((graphics.effect, graphics.pixel_filter, graphics.display_effect), (3, 0, 1));
+        assert_eq!(
+            (
+                graphics.effect,
+                graphics.pixel_filter,
+                graphics.display_effect
+            ),
+            (3, 0, 1)
+        );
     }
 
     #[test]
     fn changing_classic_freezes_an_implicit_extended_pair() {
         let mut session = loaded("graphics_effect=crt\nui_scale=115\nmusic=false");
-        let before = Preferences { effect: Some(6), pixel_filter: Some(0), display_effect: Some(2), ..Default::default() };
-        let after = Preferences { effect: Some(1), ..before };
+        let before = Preferences {
+            effect: Some(6),
+            pixel_filter: Some(0),
+            display_effect: Some(2),
+            ..Default::default()
+        };
+        let after = Preferences {
+            effect: Some(1),
+            ..before
+        };
         session.record(before, after);
         let settings = &session.preferences.encode();
         assert!(settings.contains("music=false"));
         let restarted = loaded(settings);
-        let graphics = restarted.graphics(Graphics { zoom: 92, ..Default::default() });
-        assert_eq!((graphics.effect, graphics.pixel_filter, graphics.display_effect, graphics.ui, graphics.zoom), (1, 0, 2, 115, 92));
+        let graphics = restarted.graphics(Graphics {
+            zoom: 92,
+            ..Default::default()
+        });
+        assert_eq!(
+            (
+                graphics.effect,
+                graphics.pixel_filter,
+                graphics.display_effect,
+                graphics.ui,
+                graphics.zoom
+            ),
+            (1, 0, 2, 115, 92)
+        );
 
-        let reset = Preferences { effect: Some(0), pixel_filter: Some(0), display_effect: Some(0), ..after };
+        let reset = Preferences {
+            effect: Some(0),
+            pixel_filter: Some(0),
+            display_effect: Some(0),
+            ..after
+        };
         session.record(after, reset);
         let graphics = session.graphics(Graphics::default());
-        assert_eq!((graphics.effect, graphics.pixel_filter, graphics.display_effect), (0, 0, 0));
+        assert_eq!(
+            (
+                graphics.effect,
+                graphics.pixel_filter,
+                graphics.display_effect
+            ),
+            (0, 0, 0)
+        );
         assert!(session.path.is_none());
     }
 }

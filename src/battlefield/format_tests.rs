@@ -10,7 +10,12 @@ fn authored_periodic_layout() -> [(u16, u16); 4] {
     let dust_count = DUST_TILES.len() as u16;
     let terrain_count = (TERRAIN_ANIMATION_TILES.len() / 3) as u16;
     // Independent starts for a deliberately invalid bank, with valid file sizes.
-    [(1440, dust_count), (982, terrain_count), (1041, terrain_count), (1097, terrain_count)]
+    [
+        (1440, dust_count),
+        (982, terrain_count),
+        (1041, terrain_count),
+        (1097, terrain_count),
+    ]
 }
 
 pub(crate) fn authored_atlas_resources() -> BTreeMap<String, Vec<u8>> {

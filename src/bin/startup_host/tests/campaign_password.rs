@@ -32,7 +32,13 @@ fn the_startup_password_opens_a_briefing_for_the_requested_house_and_stage() {
     }
     assert!(keyboard.submit_selected());
     let destination = {
-        let mut task = pin!(run(&mut assets, &mut simulation, &mut audio, &texture, &mut settings));
+        let mut task = pin!(run(
+            &mut assets,
+            &mut simulation,
+            &mut audio,
+            &texture,
+            &mut settings
+        ));
         assert!((0..800).any(|_| {
             let (state, draw) = graphics::step(task.as_mut(), idle);
             assert!(state.is_pending());

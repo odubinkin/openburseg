@@ -4,8 +4,7 @@ use super::{Delivery, SoundMaps};
 use crate::world::scripts::GameRandom;
 
 /// The possible cue values used by dispatch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum Cue {
     /// The effect alternative for cue.
     Effect(u16),
@@ -22,12 +21,12 @@ pub enum Cue {
         /// The ordered sequence to process.
         sequence: u8,
         /// The track stored for this mute track.
-        track: u8 },
+        track: u8,
+    },
 }
 
 /// Output voicing, independent of score timing and channel allocation.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub enum SoundMode {
     /// Uncolored output.
     Clear,
@@ -51,8 +50,7 @@ impl SoundMode {
 }
 
 /// The possible command values used by dispatch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum Command {
     /// Select an output profile without interrupting playback.
     SetMode(SoundMode),
@@ -65,12 +63,12 @@ pub enum Command {
         /// The ordered sequence to process.
         sequence: u8,
         /// The track stored for this mute track.
-        track: u8 },
+        track: u8,
+    },
 }
 
 /// The preferences used by the dispatch module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct Preferences {
     /// Selected output profile.
     pub mode: SoundMode,
@@ -94,8 +92,7 @@ impl Default for Preferences {
 }
 
 /// Logical state of the gameplay audio selectors, not device or CPU state.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
 pub struct Dispatcher {
     /// The preferences stored for this dispatcher.
     pub preferences: Preferences,
@@ -281,7 +278,10 @@ mod tests {
     #[test]
     fn music_redraw_commits_only_if_it_changes_by_the_last_allowed_byte() {
         let mut assets = test_fixtures::assets();
-        assets.audio.maps.music[9] = MusicChoice { sequence: Some(23), deadline: Some(67) };
+        assets.audio.maps.music[9] = MusicChoice {
+            sequence: Some(23),
+            deadline: Some(67),
+        };
         let mut audio = Dispatcher::default();
         audio.last_random_music = 8;
         let saved = audio.clone();
@@ -296,18 +296,27 @@ mod tests {
         assert_eq!(last.controlled_draws(), 4096);
         assert_eq!(audio.last_random_music, 9);
         assert_eq!(audio.music_deadline, 67);
-        assert_eq!(audio.take_commands(), [Command::Stop(0), Command::Start(23)]);
+        assert_eq!(
+            audio.take_commands(),
+            [Command::Stop(0), Command::Start(23)]
+        );
     }
 
     #[test]
     fn disabling_music_stops_a_playing_sequence_once_without_drawing_randomness() {
         let mut assets = test_fixtures::assets();
-        assets.audio.maps.music[4] = MusicChoice { sequence: Some(23), deadline: Some(61) };
+        assets.audio.maps.music[4] = MusicChoice {
+            sequence: Some(23),
+            deadline: Some(61),
+        };
         let mut audio = Dispatcher::default();
         let mut random = GameRandom::new([61, 123, 181]);
         let seed = random;
         assert!(audio.music(&assets.audio.maps, 4, &mut random));
-        assert_eq!(audio.take_commands(), [Command::Stop(0), Command::Start(23)]);
+        assert_eq!(
+            audio.take_commands(),
+            [Command::Stop(0), Command::Start(23)]
+        );
         assert_eq!(audio.music_deadline, 61);
         audio.preferences.music = false;
         assert!(audio.music(&assets.audio.maps, 4, &mut random));

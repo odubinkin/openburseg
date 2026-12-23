@@ -20,7 +20,9 @@ impl World {
     ///
     /// Returns the building operand rank if it is available.
     pub(in crate::world) fn building_operand_rank(&self, issued: BuildingId) -> Option<usize> {
-        issued.dormant_admission_rank().or_else(|| self.buildings.get(issued.0)?.admission)
+        issued
+            .dormant_admission_rank()
+            .or_else(|| self.buildings.get(issued.0)?.admission)
     }
 
     /// Obtain the building operand at rank for the mission world.
@@ -30,8 +32,11 @@ impl World {
     /// Returns the building operand at rank if it is available.
     pub(in crate::world) fn building_operand_at_rank(&self, rank: usize) -> Option<BuildingId> {
         let admission = *self.map_admissions.get(rank)?;
-        Some(admission.and_then(MapAdmission::retained_identity)
-            .unwrap_or_else(|| BuildingId::dormant_admission(rank)))
+        Some(
+            admission
+                .and_then(MapAdmission::retained_identity)
+                .unwrap_or_else(|| BuildingId::dormant_admission(rank)),
+        )
     }
 
     /// Obtain the building operand record for the mission world.
@@ -39,9 +44,16 @@ impl World {
     /// - `issued` The issued used by this operation.
     ///
     /// Returns the building operand record if it is available.
-    pub(in crate::world) fn building_operand_record(&self, issued: BuildingId) -> Option<&Building> {
+    pub(in crate::world) fn building_operand_record(
+        &self,
+        issued: BuildingId,
+    ) -> Option<&Building> {
         let rank = self.building_operand_rank(issued)?;
-        let record = self.map_admissions.get(rank)?.as_ref()?.retained_identity()?;
+        let record = self
+            .map_admissions
+            .get(rank)?
+            .as_ref()?
+            .retained_identity()?;
         self.buildings.get(record.0)
     }
 
@@ -50,7 +62,10 @@ impl World {
     /// - `issued` The issued used by this operation.
     ///
     /// Returns the building operand geometry if it is available.
-    pub(in crate::world) fn building_operand_geometry(&self, issued: BuildingId) -> Option<(BuildingKind, crate::mission::Cell)> {
+    pub(in crate::world) fn building_operand_geometry(
+        &self,
+        issued: BuildingId,
+    ) -> Option<(BuildingKind, crate::mission::Cell)> {
         if let Some(record) = self.building_operand_record(issued) {
             return Some((record.kind, record.origin));
         }
@@ -106,7 +121,10 @@ impl World {
         let Ok(previous) = self.field_allocations.reserve(kind, id) else {
             return false;
         };
-        let rank = self.field_allocations.global_rank(id).expect("reserved field admission");
+        let rank = self
+            .field_allocations
+            .global_rank(id)
+            .expect("reserved field admission");
         self.map.rebind_field_markers(previous, rank, id);
         self.clear_reused_field_visibility(rank, previous);
         true
@@ -121,7 +139,9 @@ impl World {
         match self.map_admissions[rank] {
             Some(MapAdmission::Placed(id)) => self.building(id).is_some(),
             Some(MapAdmission::Reserved { id, .. }) => self.allocated_building(id).is_some(),
-            Some(MapAdmission::Retired { .. } | MapAdmission::HitBeforeIssue { .. }) | None => false,
+            Some(MapAdmission::Retired { .. } | MapAdmission::HitBeforeIssue { .. }) | None => {
+                false
+            }
         }
     }
 
@@ -190,7 +210,12 @@ impl World {
     /// - `health` The health value to set or compare.
     ///
     /// Returns the terrain placement.
-    pub(in crate::world) fn begin_terrain_placement(&mut self, owner: House, kind: BuildingKind, health: u16) -> usize {
+    pub(in crate::world) fn begin_terrain_placement(
+        &mut self,
+        owner: House,
+        kind: BuildingKind,
+        health: u16,
+    ) -> usize {
         let rank = terrain_admission(kind).expect("terrain admission");
         self.begin_terrain_constructor(rank, owner, health);
         self.initialize_unplaced_admission(rank, owner, kind, health);
@@ -203,14 +228,17 @@ impl World {
     ///
     /// - `rank` The rank used by this operation.
     pub(in crate::world) fn release_terrain_admission(&mut self, rank: usize) {
-        let (owner, kind) = self.structure_admission_metadata(rank).expect("terrain admission");
+        let (owner, kind) = self
+            .structure_admission_metadata(rank)
+            .expect("terrain admission");
         let slot = rank - GENERAL_BUILD_ADMISSIONS;
         let count = &mut self.terrain_type_counts[owner.id()][slot];
         *count = count.wrapping_sub(1);
         if let Some(id) = self.structure_at_admission(rank) {
             self.buildings[id.0].construction.released = true;
             self.terrain_admissions[slot].health = self.buildings[id.0].health;
-            self.terrain_admissions[slot].health_limit = self.buildings[id.0].construction.health_limit;
+            self.terrain_admissions[slot].health_limit =
+                self.buildings[id.0].construction.health_limit;
             self.terrain_admissions[slot].cargo_status = self.buildings[id.0].cargo_status;
             self.terrain_admissions[slot].script = self.scripts.buildings.remove(&id);
             self.retire_structure_admission(rank, id, owner, kind);
@@ -227,7 +255,10 @@ impl World {
     /// - `kind` The entity, resource, or operation type.
     ///
     /// Returns the terrain admission mut.
-    pub(in crate::world) fn terrain_admission_mut(&mut self, kind: BuildingKind) -> &mut TerrainAdmission {
+    pub(in crate::world) fn terrain_admission_mut(
+        &mut self,
+        kind: BuildingKind,
+    ) -> &mut TerrainAdmission {
         let rank = terrain_admission(kind).expect("terrain kind");
         &mut self.terrain_admissions[rank - GENERAL_BUILD_ADMISSIONS]
     }
@@ -240,8 +271,11 @@ impl World {
     pub fn retained_terrain_health(&self, kind: BuildingKind) -> Option<(u16, u16)> {
         let rank = terrain_admission(kind)?;
         let state = &self.terrain_admissions[rank - GENERAL_BUILD_ADMISSIONS];
-        matches!(self.map_admissions[rank], Some(MapAdmission::Retired { .. }))
-            .then_some((state.health, state.health_limit))
+        matches!(
+            self.map_admissions[rank],
+            Some(MapAdmission::Retired { .. })
+        )
+        .then_some((state.health, state.health_limit))
     }
 
     /// Obtain the terrain type count for the mission world.
@@ -250,7 +284,11 @@ impl World {
     /// - `kind` The entity, resource, or operation type.
     ///
     /// Returns the terrain type count if it is available.
-    pub(in crate::world) fn terrain_type_count(&self, owner: House, kind: BuildingKind) -> Option<u8> {
+    pub(in crate::world) fn terrain_type_count(
+        &self,
+        owner: House,
+        kind: BuildingKind,
+    ) -> Option<u8> {
         let rank = terrain_admission(kind)?;
         Some(self.terrain_type_counts[owner.id()][rank - GENERAL_BUILD_ADMISSIONS])
     }
@@ -263,11 +301,19 @@ impl World {
     /// - `kind` The entity, resource, or operation type.
     /// - `health` The health value to set or compare.
     pub(in crate::world) fn initialize_unplaced_admission(
-        &mut self, rank: usize, owner: House, kind: BuildingKind, health: u16,
+        &mut self,
+        rank: usize,
+        owner: House,
+        kind: BuildingKind,
+        health: u16,
     ) {
         self.reset_building_admission_visibility(rank, self.structure_at_admission(rank));
         self.map_admissions[rank] = Some(MapAdmission::Retired {
-            owner, kind, previous: None, health, destroying: false,
+            owner,
+            kind,
+            previous: None,
+            health,
+            destroying: false,
         });
         self.map.rebind_structure_markers(rank, None);
     }
@@ -279,12 +325,22 @@ impl World {
     /// - `id` The identity of the structure involved in the operation.
     /// - `owner` The house that owns or controls the entity.
     /// - `kind` The entity, resource, or operation type.
-    pub(in crate::world) fn retire_structure_admission(&mut self, rank: usize, id: BuildingId, owner: House, kind: BuildingKind) {
+    pub(in crate::world) fn retire_structure_admission(
+        &mut self,
+        rank: usize,
+        id: BuildingId,
+        owner: House,
+        kind: BuildingKind,
+    ) {
         self.remove_build_roster_admission(rank);
         self.retire_building_marker_visibility(rank, id);
         let building = &self.buildings[id.0];
         self.map_admissions[rank] = Some(MapAdmission::Retired {
-            owner, kind, previous: Some(id), health: building.health, destroying: building.destroying,
+            owner,
+            kind,
+            previous: Some(id),
+            health: building.health,
+            destroying: building.destroying,
         });
         self.map.rebind_structure_markers(rank, None);
     }
@@ -297,7 +353,10 @@ impl World {
         if self.structure_at_admission(rank) != Some(id) {
             self.build_roster.push(rank);
         }
-        self.reset_building_admission_visibility(rank, self.structure_at_admission(rank).filter(|&old| old != id));
+        self.reset_building_admission_visibility(
+            rank,
+            self.structure_at_admission(rank).filter(|&old| old != id),
+        );
         self.map_admissions[rank] = Some(MapAdmission::Placed(id));
         self.map.rebind_structure_markers(rank, Some(id));
         self.rebind_building_operands(rank, id);
@@ -331,8 +390,10 @@ impl World {
                 return false;
             };
             previous != current
-                && previous.dormant_admission_rank()
-                    .or_else(|| buildings.get(previous.0)?.admission) == Some(rank)
+                && previous
+                    .dormant_admission_rank()
+                    .or_else(|| buildings.get(previous.0)?.admission)
+                    == Some(rank)
         };
         let rebind = |target: &mut Option<Target>| {
             if should_rebind(*target) {
@@ -341,9 +402,13 @@ impl World {
         };
         for unit in self.units.matching_mut(|unit| {
             unit.allocated()
-                && [unit.movement_target, unit.attack_target, unit.transport.link]
-                    .into_iter()
-                    .any(should_rebind)
+                && [
+                    unit.movement_target,
+                    unit.attack_target,
+                    unit.transport.link,
+                ]
+                .into_iter()
+                .any(should_rebind)
         }) {
             rebind(&mut unit.movement_target);
             rebind(&mut unit.attack_target);
@@ -376,10 +441,15 @@ impl World {
     pub(in crate::world) fn retained_structure_target(&self, rank: usize) -> Option<BuildingId> {
         match self.map_admissions.get(rank).copied()? {
             Some(MapAdmission::Placed(id) | MapAdmission::Reserved { id, .. }) => Some(id),
-            Some(MapAdmission::Retired { previous, .. }) =>
-                Some(previous.unwrap_or_else(|| BuildingId::dormant_admission(rank))),
-            Some(MapAdmission::HitBeforeIssue { .. }) | None if rank != 0 => self.retained_structure_target(0),
-            Some(MapAdmission::HitBeforeIssue { .. }) | None => Some(BuildingId::dormant_admission(0)),
+            Some(MapAdmission::Retired { previous, .. }) => {
+                Some(previous.unwrap_or_else(|| BuildingId::dormant_admission(rank)))
+            }
+            Some(MapAdmission::HitBeforeIssue { .. }) | None if rank != 0 => {
+                self.retained_structure_target(0)
+            }
+            Some(MapAdmission::HitBeforeIssue { .. }) | None => {
+                Some(BuildingId::dormant_admission(0))
+            }
         }
     }
 
@@ -395,8 +465,10 @@ impl World {
                 self.buildings.get(id.0).map(|b| (b.owner, b.kind))
             }
             Some(MapAdmission::Retired { owner, kind, .. }) => Some((owner, kind)),
-            Some(MapAdmission::HitBeforeIssue { .. }) | None =>
-                Some((House::Harkonnen, BuildingKind::from_id(0).expect("default BUILD kind"))),
+            Some(MapAdmission::HitBeforeIssue { .. }) | None => Some((
+                House::Harkonnen,
+                BuildingKind::from_id(0).expect("default BUILD kind"),
+            )),
         }
     }
 
@@ -405,13 +477,18 @@ impl World {
     /// - `rank` The rank used by this operation.
     ///
     /// Returns the structure admission access if it is available.
-    pub(in crate::world) fn structure_admission_access(&self, rank: usize) -> Option<BuildingAccess> {
+    pub(in crate::world) fn structure_admission_access(
+        &self,
+        rank: usize,
+    ) -> Option<BuildingAccess> {
         let record = *self.map_admissions.get(rank)?.as_ref()?;
         match record {
             MapAdmission::HitBeforeIssue { health } if health != 0 => None,
-            _ => Some(record.retained_identity().map_or_else(
-                BuildingAccess::default, |id| self.buildings[id.0].access,
-            )),
+            _ => Some(
+                record
+                    .retained_identity()
+                    .map_or_else(BuildingAccess::default, |id| self.buildings[id.0].access),
+            ),
         }
     }
 
@@ -442,7 +519,8 @@ impl World {
     ///
     /// Returns the building marker origin if it is available.
     pub(in crate::world) fn building_marker_origin(
-        &self, cell: crate::mission::Cell,
+        &self,
+        cell: crate::mission::Cell,
     ) -> Option<crate::mission::Cell> {
         let tile = self.map.at(cell);
         if let Some(id) = tile.building {
@@ -457,7 +535,9 @@ impl World {
             Some(MapAdmission::Retired { previous, .. }) => *previous,
             Some(MapAdmission::HitBeforeIssue { .. }) | None => None,
         };
-        Some(id.map_or(crate::mission::Cell { x: 0, y: 0 }, |id| self.buildings[id.0].origin))
+        Some(id.map_or(crate::mission::Cell { x: 0, y: 0 }, |id| {
+            self.buildings[id.0].origin
+        }))
     }
 
     /// Obtain the building marker owner for the mission world.
@@ -470,8 +550,11 @@ impl World {
         if let Some(id) = tile.building {
             return self.buildings.get(id.0).map(|b| b.owner);
         }
-        if !tile.has_building_object() { return None; }
-        self.structure_admission_metadata(tile.shared_admission()?).map(|(owner, _)| owner)
+        if !tile.has_building_object() {
+            return None;
+        }
+        self.structure_admission_metadata(tile.shared_admission()?)
+            .map(|(owner, _)| owner)
     }
 
     /// Health readback through the map-only selector, including a retained
@@ -490,9 +573,10 @@ impl World {
         }
         let rank = tile.shared_admission()?;
         match *self.map_admissions.get(rank)? {
-            Some(MapAdmission::Retired { kind, health, .. }) => {
-                Some(self.retained_terrain_health(kind).map_or(health, |(hp, _)| hp))
-            }
+            Some(MapAdmission::Retired { kind, health, .. }) => Some(
+                self.retained_terrain_health(kind)
+                    .map_or(health, |(hp, _)| hp),
+            ),
             Some(MapAdmission::HitBeforeIssue { health }) => Some(health),
             None => Some(0),
             _ => None,
@@ -551,7 +635,12 @@ impl World {
     /// - `owner` The house that owns or controls the entity.
     pub(in crate::world) fn stagger_build_scripts(&mut self, owner: House) {
         let mut delay = 16;
-        for admission in self.map_admissions.iter().take(GENERAL_BUILD_ADMISSIONS).copied() {
+        for admission in self
+            .map_admissions
+            .iter()
+            .take(GENERAL_BUILD_ADMISSIONS)
+            .copied()
+        {
             let (last_owner, refinery, live) = match admission {
                 Some(MapAdmission::Placed(id)) => {
                     let b = &self.buildings[id.0];

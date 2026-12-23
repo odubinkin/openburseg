@@ -1,8 +1,8 @@
 //! Source damage is separate from final release. Suspended cargo retains
 //! its logical identity; no raw pool slot is reused after removal.
+mod impact;
 mod release;
 mod structure;
-mod impact;
 
 use super::super::{
     allocation::{ActiveRosterCursor, FieldPresence, MapAdmission},
@@ -58,7 +58,8 @@ impl World {
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `cue` The cue used by this operation.
     fn push_impact(&mut self, assets: &GameAssets, cue: ImpactCue) {
-        self.map.refresh_field_keys(&assets.battlefield, &self.units);
+        self.map
+            .refresh_field_keys(&assets.battlefield, &self.units);
         self.map.start_sprite_animation(&assets.battlefield, cue);
         self.impact_cues.push(cue);
     }
@@ -113,9 +114,14 @@ impl World {
             .programs
             .get(&Module::Unit)
             .ok_or(LiveError::InvalidPosition)?;
-        let mut vm = self.scripts.units.get(&id)
-            .map(|s| s.vm.clone()).unwrap_or_else(|| Vm::inactive(Module::Unit));
-        vm.restart(program, kind).map_err(|_| LiveError::InvalidPosition)?;
+        let mut vm = self
+            .scripts
+            .units
+            .get(&id)
+            .map(|s| s.vm.clone())
+            .unwrap_or_else(|| Vm::inactive(Module::Unit));
+        vm.restart(program, kind)
+            .map_err(|_| LiveError::InvalidPosition)?;
         vm.registers[0] = order as i16;
         Ok(ScriptState { vm, delay: 0 })
     }
@@ -164,8 +170,8 @@ impl World {
         // A zero-class command is deferred while a short movement is
         // retained. Orders 10 and 13 always enter immediately. Prepare
         // a replacement context only for the immediate branch.
-        let deferred = !matches!(order, Order::Hunt | Order::ScriptOnly)
-            && u.motion.destination.is_some();
+        let deferred =
+            !matches!(order, Order::Hunt | Order::ScriptOnly) && u.motion.destination.is_some();
         let replacement = if deferred {
             None
         } else {
@@ -206,10 +212,7 @@ impl World {
         assets: &GameAssets,
         id: UnitId,
     ) -> Result<(), LiveError> {
-        let Some(u) = self
-            .unit(id)
-            .filter(|u| u.motion.destination.is_none())
-        else {
+        let Some(u) = self.unit(id).filter(|u| u.motion.destination.is_none()) else {
             return Ok(());
         };
         if let Some(order) = u.combat.queued_order {
@@ -332,7 +335,8 @@ impl World {
             self.disable_owned_dying_target(assets, id)?;
             if k == 16 {
                 if let Some(cell) = pos.impact_cell() {
-                    self.map.spread_spice(assets, cell, i16::from(u.spice.load >> 5), rng);
+                    self.map
+                        .spread_spice(assets, cell, i16::from(u.spice.load >> 5), rng);
                 }
             }
             match meta.movement_class {
@@ -377,13 +381,24 @@ impl World {
             // degradation cue, type-count changes and random draw,
             // but its stale record must not become a live native actor.
             if (meta.stats.max_health as i16 >> 1) > hp as i16 && matches!(k, 2 | 3) {
-                self.push_impact(assets, ImpactCue {
-                    effect: 21, position: pos, owner: u.owner, duration: None,
-                });
+                self.push_impact(
+                    assets,
+                    ImpactCue {
+                        effect: 21,
+                        position: pos,
+                        owner: u.owner,
+                        duration: None,
+                    },
+                );
                 self.adjust_field_type_tally(u.owner, u.kind, -1);
-                self.adjust_field_type_tally(u.owner, FieldKind::from_id((k + 2) as u16).unwrap(), 1);
+                self.adjust_field_type_tally(
+                    u.owner,
+                    FieldKind::from_id((k + 2) as u16).unwrap(),
+                    1,
+                );
                 rng.next_byte();
-            } else if k == 25 && (meta.stats.max_health as i16 >> 1) <= hp as i16
+            } else if k == 25
+                && (meta.stats.max_health as i16 >> 1) <= hp as i16
                 && u.attack_target.is_none()
             {
                 self.worm_reaction_cell(assets, pos, rng);
@@ -467,15 +482,23 @@ impl World {
     ///
     /// Returns the worm reaction cell if it is available.
     fn worm_reaction_cell(
-        &self, assets: &GameAssets, pos: Position, rng: &mut GameRandom,
+        &self,
+        assets: &GameAssets,
+        pos: Position,
+        rng: &mut GameRandom,
     ) -> Option<Cell> {
         let center = i32::from(pos.source_cell_index());
         for attempt in 0..10 {
             let y = i32::from(rng.range(0, 15)) - 8;
             let x = i32::from(rng.range(0, 15)) - 8;
             let index = center + y * 64 + x;
-            if !(1..4096).contains(&index) { continue; }
-            let c = crate::mission::Cell { x: (index % 64) as u8, y: (index / 64) as u8 };
+            if !(1..4096).contains(&index) {
+                continue;
+            }
+            let c = crate::mission::Cell {
+                x: (index % 64) as u8,
+                y: (index / 64) as u8,
+            };
             if self.map.active(c) && self.map.spice_class(assets, c) == 0 {
                 return (attempt < 9).then_some(c);
             }
@@ -518,9 +541,15 @@ impl World {
                 *random = rng;
                 return Ok(false);
             }
-            if let Some(q) =
-                w.create_positioned_ground(assets, parent.owner, kind, dest, heading, FieldPresence::Deployed, &mut rng)?
-            {
+            if let Some(q) = w.create_positioned_ground(
+                assets,
+                parent.owner,
+                kind,
+                dest,
+                heading,
+                FieldPresence::Deployed,
+                &mut rng,
+            )? {
                 // The child inherits the parent's control timer, not its original owner.
                 w.unit_mut(q)?.control_timer = parent.control_timer;
                 w.request_combat_order(assets, q, order)?;
@@ -558,7 +587,6 @@ impl World {
         Ok(())
     }
 }
-
 
 #[cfg(test)]
 mod tests;

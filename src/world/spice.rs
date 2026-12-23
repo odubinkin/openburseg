@@ -8,8 +8,7 @@ use crate::{
 };
 
 /// The harvester state maintained across observations.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct HarvesterState {
     /// Stock cargo is measured on the 0..=100 scale.
     pub load: u8,
@@ -26,8 +25,7 @@ pub struct HarvesterState {
 
 /// The constructor starts with the hidden base descriptor. Once a terrain
 /// frame is selected, hiding preserves it for subsequent priority queries.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum TerrainSprite {
     /// The hidden base alternative for terrain sprite.
     #[default]

@@ -309,7 +309,9 @@ mod tests {
         fs::create_dir_all(&target).unwrap();
         let scratch = Scratch(staging_directory(&target).unwrap());
         let mut files = Files::default();
-        files.add("nested/item.bin", b"abc".to_vec(), "fixture").unwrap();
+        files
+            .add("nested/item.bin", b"abc".to_vec(), "fixture")
+            .unwrap();
         let manifest = concat!(
             "asset\tbytes\tsha256\n",
             "nested/item.bin\t3\tba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n",
@@ -325,9 +327,18 @@ mod tests {
             assert!(!destination.join("nested/item.bin").exists());
             publish(&staging, &destination).unwrap();
             assert!(!staging.exists());
-            assert_eq!(fs::read(destination.join("nested/item.bin")).unwrap(), b"abc");
-            assert_eq!(fs::read_to_string(destination.join("asset-format.txt")).unwrap(), FORMAT);
-            assert_eq!(fs::read_to_string(destination.join("asset-manifest.tsv")).unwrap(), manifest);
+            assert_eq!(
+                fs::read(destination.join("nested/item.bin")).unwrap(),
+                b"abc"
+            );
+            assert_eq!(
+                fs::read_to_string(destination.join("asset-format.txt")).unwrap(),
+                FORMAT
+            );
+            assert_eq!(
+                fs::read_to_string(destination.join("asset-manifest.tsv")).unwrap(),
+                manifest
+            );
         }
     }
 }

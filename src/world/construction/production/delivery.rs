@@ -43,9 +43,8 @@ impl World {
         w.buildings[yard.0].construction.production = None;
         let selected = w.manual_owner(b.owner);
         let tech = w.mission.stage.saturating_sub(1);
-        let defaults = selected.then(|| {
-            super::super::placed_defaults(k, b.owner, tech, snapshot.upgrade_level)
-        });
+        let defaults = selected
+            .then(|| super::super::placed_defaults(k, b.owner, tech, snapshot.upgrade_level));
         if selected {
             // The selected yard acknowledges before revealing any cells.
             w.sound_cues.push(crate::audio::dispatch::Cue::Effect(20));
@@ -100,7 +99,10 @@ impl World {
             p.unit
         };
         let Some(unit) = unit else { return Ok(None) };
-        let u = self.field_operand_record(unit).ok_or(LiveError::MissingUnit)?.clone();
+        let u = self
+            .field_operand_record(unit)
+            .ok_or(LiveError::MissingUnit)?
+            .clone();
         let unit = u.id;
         let vacant = !u.allocated();
         let air = assets.catalog.fields[u.kind.id()].movement_class == 4;
@@ -215,7 +217,11 @@ impl World {
         id: BuildingId,
     ) -> Result<Position, LiveError> {
         let u = self.unit(actor).ok_or(LiveError::MissingUnit)?;
-        let target = if u.kind.id() == 16 { u.attack_target } else { None };
+        let target = if u.kind.id() == 16 {
+            u.attack_target
+        } else {
+            None
+        };
         let stats = &assets.catalog.fields[u.kind.id()].stats;
         let duration = scale(
             stats.build_duration.wrapping_shl(6),

@@ -18,8 +18,7 @@ use crate::{
 use std::collections::BTreeMap;
 
 /// The observers used by the visibility module.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct Observers([bool; 6]);
 
 impl Observers {
@@ -94,8 +93,7 @@ impl Observers {
 /// forgetting. They are not the count of allocated actors. Direct mask
 /// replacement and the Atreides/Fremen alias can make their net values
 /// differ from a census of the current visibility sets.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct ContactCounts {
     /// The hostile stored for this contact counts.
     pub hostile: i32,
@@ -104,8 +102,7 @@ pub struct ContactCounts {
 }
 
 /// The visibility used by the visibility module.
-#[derive(Debug, Clone, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Default, save_derive::Save)]
 pub(super) struct Visibility {
     // A surviving marker can still observe an empty field admission.
     // Its last mask stays here until that admission is reused.
@@ -238,7 +235,8 @@ impl Visibility {
         if observation.increment {
             self.count(observer, observation.hostile, 1);
         }
-        self.fields.insert(FieldMarker::Issued(id), observation.next);
+        self.fields
+            .insert(FieldMarker::Issued(id), observation.next);
     }
 }
 
@@ -385,12 +383,16 @@ impl World {
         marker: FieldMarker,
         observer: House,
     ) -> Result<bool, LiveError> {
-        let Some((owner, kind)) = self.field_marker_metadata(marker) else { return Ok(false); };
+        let Some((owner, kind)) = self.field_marker_metadata(marker) else {
+            return Ok(false);
+        };
         let actor = match marker {
             FieldMarker::Issued(id) => Some(id),
             FieldMarker::Unissued(_) => None,
         };
-        let responds_to_order = actor.and_then(|id| self.unit(id)).is_some_and(|u| u.order == Order::Sabotage);
+        let responds_to_order = actor
+            .and_then(|id| self.unit(id))
+            .is_some_and(|u| u.order == Order::Sabotage);
         let kind = kind.id();
         let selected = self.mission.house;
         let Some(observation) = self.visibility.plan(
@@ -408,7 +410,8 @@ impl World {
         if observation.increment {
             self.visibility.count(observer, observation.hostile, 1);
         }
-        let changed = self.skirmish.is_none() && observation.ground_contact
+        let changed = self.skirmish.is_none()
+            && observation.ground_contact
             && (!self.house_automation[owner.id()] || !self.house_automation[observer.id()]);
         if self.skirmish.is_none() && observation.ground_contact {
             if !self.house_automation[owner.id()] {
@@ -434,7 +437,7 @@ impl World {
         if observation.effects && observation.hostile && responds_to_order {
             if let Some(id) = actor {
                 self.request_combat_order(assets, id, 11)?;
-            // coverage-exclude-start: responds_to_order is true only when actor names an allocated unit in the sabotage order.
+                // coverage-exclude-start: responds_to_order is true only when actor names an allocated unit in the sabotage order.
             }
             // coverage-exclude-end
         }
@@ -448,7 +451,9 @@ impl World {
     /// - `rules` The world rules that govern this operation.
     /// - `id` The identity of the field unit involved in the operation.
     pub(super) fn forget_field_visibility(&mut self, rules: &WorldRules, id: UnitId) {
-        if self.unit(id).is_none() { return; }
+        if self.unit(id).is_none() {
+            return;
+        }
         self.forget_marker_visibility(rules, FieldMarker::Issued(id));
     }
 
@@ -457,7 +462,9 @@ impl World {
     /// - `rules` The world rules that govern this operation.
     /// - `marker` The marker used by this operation.
     pub(super) fn forget_marker_visibility(&mut self, rules: &WorldRules, marker: FieldMarker) {
-        let Some((owner, _)) = self.field_marker_metadata(marker) else { return; };
+        let Some((owner, _)) = self.field_marker_metadata(marker) else {
+            return;
+        };
         let actor = match marker {
             FieldMarker::Issued(id) => Some(id),
             FieldMarker::Unissued(_) => None,
@@ -486,7 +493,11 @@ impl World {
     ///
     /// - `id` The identity of the field unit involved in the operation.
     pub(super) fn invalidate_field_selection(&mut self, id: UnitId) {
-        let revision = self.visibility.field_selection_revisions.entry(id).or_default();
+        let revision = self
+            .visibility
+            .field_selection_revisions
+            .entry(id)
+            .or_default();
         *revision = revision.wrapping_add(1);
     }
 
@@ -553,7 +564,11 @@ impl World {
     ///
     /// - `rank` The rank used by this operation.
     /// - `previous` The previous, if supplied.
-    pub(super) fn reset_building_admission_visibility(&mut self, rank: usize, previous: Option<BuildingId>) {
+    pub(super) fn reset_building_admission_visibility(
+        &mut self,
+        rank: usize,
+        previous: Option<BuildingId>,
+    ) {
         self.visibility.vacant_buildings.remove(&rank);
         if let Some(id) = previous {
             self.visibility.buildings.remove(&id);
@@ -593,7 +608,10 @@ impl World {
     ///
     /// Returns the field marker observers.
     pub fn field_marker_observers(&self, cell: Cell) -> Observers {
-        self.map.at(cell).field_marker().map_or(Observers::default(), |m| self.visibility.marker(m))
+        self.map
+            .at(cell)
+            .field_marker()
+            .map_or(Observers::default(), |m| self.visibility.marker(m))
     }
 
     /// Direct source owner changes overwrite the mask without replaying the
@@ -602,9 +620,10 @@ impl World {
     /// - `id` The identity of the field unit involved in the operation.
     pub(super) fn reset_field_visibility(&mut self, id: UnitId) {
         if let Some(u) = self.unit(id) {
-            self.visibility
-                .fields
-                .insert(FieldMarker::Issued(id), Observers::owner(u.owner, self.mission.house));
+            self.visibility.fields.insert(
+                FieldMarker::Issued(id),
+                Observers::owner(u.owner, self.mission.house),
+            );
         }
     }
     /// Merge the facility visibility.
@@ -614,7 +633,9 @@ impl World {
     pub(super) fn merge_facility_visibility(&mut self, id: UnitId, building: BuildingId) {
         let mut flags = self.visibility.field(id);
         flags.union(self.visibility.building(building));
-        self.visibility.fields.insert(FieldMarker::Issued(id), flags);
+        self.visibility
+            .fields
+            .insert(FieldMarker::Issued(id), flags);
     }
     /// Register the building visibility.
     ///
@@ -627,7 +648,7 @@ impl World {
                 flags.union(Observers::observation(self.mission.house, false));
             }
             self.visibility.buildings.insert(id, flags);
-        // coverage-exclude-start: Placement and capture register a building only after committing its placed allocation. Their intervening reveal callbacks do not demolish it.
+            // coverage-exclude-start: Placement and capture register a building only after committing its placed allocation. Their intervening reveal callbacks do not demolish it.
         }
         // coverage-exclude-end
     }
@@ -660,8 +681,15 @@ impl World {
         let mask = Observers::observation(self.mission.house, false);
         if let Some(id) = tile.building {
             self.visibility.buildings.entry(id).or_default().union(mask);
-        } else if let Some(rank) = tile.shared_admission().filter(|_| tile.has_building_object()) {
-            self.visibility.vacant_buildings.entry(rank).or_default().union(mask);
+        } else if let Some(rank) = tile
+            .shared_admission()
+            .filter(|_| tile.has_building_object())
+        {
+            self.visibility
+                .vacant_buildings
+                .entry(rank)
+                .or_default()
+                .union(mask);
         }
     }
 
@@ -699,7 +727,8 @@ impl World {
         position: Position,
     ) -> Result<(), LiveError> {
         let actor = self.unit(id).ok_or(LiveError::MissingUnit)?;
-        let (actual, owner, kind, history) = (actor.cell(), actor.owner, actor.kind, actor.motion.history);
+        let (actual, owner, kind, history) =
+            (actor.cell(), actor.owner, actor.kind, actor.motion.history);
         self.refresh_field_visibility(assets, id)?;
         let Some(actual) = actual else {
             return Ok(());
@@ -718,15 +747,14 @@ impl World {
         {
             self.reveal_radius(assets, actual, 1)?;
         }
-        let admission = self.field_allocations.global_rank(id).map(|rank| (rank, self.structure_at_admission(rank)));
+        let admission = self
+            .field_allocations
+            .global_rank(id)
+            .map(|rank| (rank, self.structure_at_admission(rank)));
         self.map.place_field_marker(cell, id, admission);
         if owner == selected {
             let width = (u16::from(rules.fields[kind.id()].width) + 3).min(32);
-            let trail = if kind.id() == 25 {
-                history
-            } else {
-                [None; 2]
-            };
+            let trail = if kind.id() == 25 { history } else { [None; 2] };
             for p in std::iter::once(position).chain(trail.into_iter().flatten()) {
                 for c in assets.geometry.field_region_cells(p, width) {
                     self.reveal_hidden_cell(assets, c)?;
@@ -757,7 +785,8 @@ impl World {
             let shape = &assets.battlefield.animations.footprints
                 [usize::from(assets.catalog.buildings[kind.id()].footprint_id)];
             if let Some(center) = WorldMap::building_sight_center(origin, shape) {
-                let radius = sight_at_visit.unwrap_or(assets.world_rules.buildings[kind.id()].sight);
+                let radius =
+                    sight_at_visit.unwrap_or(assets.world_rules.buildings[kind.id()].sight);
                 self.reveal_radius(assets, center, radius)?;
             }
         }
@@ -840,8 +869,6 @@ impl World {
     ///
     /// Returns the exterior shroud rows.
     pub(super) fn exterior_shroud_rows(&self) -> super::map::ShroudExterior {
-        [0, 63].map(|y| {
-            std::array::from_fn(|x| self.exterior_shroud_mark(Cell { x: x as u8, y }))
-        })
+        [0, 63].map(|y| std::array::from_fn(|x| self.exterior_shroud_mark(Cell { x: x as u8, y })))
     }
 }

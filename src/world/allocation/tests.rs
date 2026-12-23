@@ -345,24 +345,34 @@ fn cancelled_product_words_resolve_to_new_residents_only_after_readmission() {
     let marker = Cell { x: 31, y: 39 };
     world.map.at_mut(marker).building = Some(yard);
     world.map.clear_registration_target(marker);
-    world.map.restore_registration_target(marker, rank, courier, None);
+    world
+        .map
+        .restore_registration_target(marker, rank, courier, None);
     world.unit_mut(courier).unwrap().movement_target = None;
-    world.request_unit_destination(&assets, courier, Some(Target::Cell(marker))).unwrap();
+    world
+        .request_unit_destination(&assets, courier, Some(Target::Cell(marker)))
+        .unwrap();
     assert_eq!(world.unit(courier).unwrap().movement_target, old);
 
     let shared = world.clone();
     world.rebind_building_operands(rank, first);
-    assert!(std::ptr::eq(world.unit(courier).unwrap(), shared.unit(courier).unwrap()));
+    assert!(std::ptr::eq(
+        world.unit(courier).unwrap(),
+        shared.unit(courier).unwrap()
+    ));
 
     let reserve = |world: &mut World, random: &mut GameRandom| {
-        world.create_transport_actor(
-            &assets,
-            owner,
-            FieldKind::from_id(0).unwrap(),
-            UnitLocation::Reserve,
-            Heading::from_byte(87),
-            random,
-        ).unwrap().unwrap()
+        world
+            .create_transport_actor(
+                &assets,
+                owner,
+                FieldKind::from_id(0).unwrap(),
+                UnitLocation::Reserve,
+                Heading::from_byte(87),
+                random,
+            )
+            .unwrap()
+            .unwrap()
     };
     // Advance past the courier's page while keeping the live population fixed.
     for _ in 0..32 {
@@ -388,7 +398,10 @@ fn cancelled_product_words_resolve_to_new_residents_only_after_readmission() {
     assert_eq!(actor.transport.link, updated);
     assert_eq!(actor.home, old);
     assert!(!std::ptr::eq(actor, shared.unit(courier).unwrap()));
-    assert!(std::ptr::eq(world.unit(unrelated).unwrap(), shared.unit(unrelated).unwrap()));
+    assert!(std::ptr::eq(
+        world.unit(unrelated).unwrap(),
+        shared.unit(unrelated).unwrap()
+    ));
     assert_eq!(
         world.remembered_structure_record(first),
         Some((owner, refinery, Some(second)))
@@ -485,8 +498,14 @@ fn staggered_build_scripts_count_retired_nonrefineries_without_interrupting_refi
     let yard = world.map.at(Cell { x: 27, y: 24 }).building.unwrap();
     let product = crate::world::construction::Product::Structure(BuildingKind::from_id(9).unwrap());
     let mut random = crate::world::scripts::GameRandom::new([17, 124, 191]);
-    assert_eq!(world.request_production(&assets, yard, product, &mut random), Ok(true));
-    assert_eq!(world.building_operand_rank(world.structure_child(yard).unwrap()), Some(rank));
+    assert_eq!(
+        world.request_production(&assets, yard, product, &mut random),
+        Ok(true)
+    );
+    assert_eq!(
+        world.building_operand_rank(world.structure_child(yard).unwrap()),
+        Some(rank)
+    );
     world.stagger_build_scripts(owner);
     assert_eq!(world.scripts.buildings[&turret].delay, baseline);
 }
@@ -497,8 +516,13 @@ fn vacant_building_operands_fall_back_to_the_first_unissued_admission() {
     let owner = House::Atreides;
     let mission = crate::test_fixtures::mission(owner, 5, vec![crate::mission::Setup::Map(1)]);
     let world = World::initialize(
-        mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
-    ).unwrap();
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
     let first = BuildingId::dormant_admission(0);
     assert_eq!(world.retained_structure_target(0), Some(first));
     assert_eq!(world.retained_structure_target(7), Some(first));

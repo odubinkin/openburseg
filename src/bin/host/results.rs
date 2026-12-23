@@ -39,9 +39,9 @@ impl Host {
                     return FrameFlow::Abort;
                 }
             };
-            update_screen(&self.texture,&raster);
+            update_screen(&self.texture, &raster);
             clear_background(BLACK);
-            draw_screen(&self.texture,left,top,scale);
+            draw_screen(&self.texture, left, top, scale);
             view.finish_frame(false).await;
             return FrameFlow::Next;
         }
@@ -155,12 +155,19 @@ impl Host {
                 return FrameFlow::Next;
             } else {
                 let battlefield = match result.banner_transition() {
-                    Some(BannerTransition::BattlefieldFade { fade, .. }) => Some(fade.blackening_steps()),
+                    Some(BannerTransition::BattlefieldFade { fade, .. }) => {
+                        Some(fade.blackening_steps())
+                    }
                     _ if matches!(result.phase, ResultPhase::Ceremony(_)) => Some(0),
                     _ => None,
                 };
                 if let Some(steps) = battlefield {
-                    let cursor = match self.present_battlefield(view, BattlefieldSource::Published, steps, false) {
+                    let cursor = match self.present_battlefield(
+                        view,
+                        BattlefieldSource::Published,
+                        steps,
+                        false,
+                    ) {
                         Ok(cursor) => cursor,
                         Err(e) => {
                             eprintln!("OpenBurseg result battlefield: {e}");
@@ -171,13 +178,14 @@ impl Host {
                     return FrameFlow::Next;
                 }
                 if !matches!(result.phase, ResultPhase::Returned(_)) {
-                    let raster = match openburseg::presentation::campaign::result(&self.assets, result) {
-                        Ok(v) => v,
-                        Err(e) => {
-                            eprintln!("OpenBurseg campaign presentation: {e}");
-                            return FrameFlow::Stop;
-                        }
-                    };
+                    let raster =
+                        match openburseg::presentation::campaign::result(&self.assets, result) {
+                            Ok(v) => v,
+                            Err(e) => {
+                                eprintln!("OpenBurseg campaign presentation: {e}");
+                                return FrameFlow::Stop;
+                            }
+                        };
                     update_screen(&self.texture, &raster);
                 } // coverage-exclude: Both returned transitions go through their handoff branches and leave before rendering.
                 clear_background(BLACK);

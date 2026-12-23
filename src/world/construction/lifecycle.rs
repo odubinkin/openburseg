@@ -111,7 +111,9 @@ impl World {
         let protected = w.damage_protected && owner == w.mission.house;
         let mut cursor = ActiveRosterCursor::default();
         let mut visited = 0;
-        while let Some(visit) = cursor.next_build_visit(&w, BuildingPresence::Placed, Some(owner), None) {
+        while let Some(visit) =
+            cursor.next_build_visit(&w, BuildingPresence::Placed, Some(owner), None)
+        {
             let kind = match visit {
                 BuildVisit::Building(id) => w.building(id).expect("placed roster entry").kind,
                 BuildVisit::RetainedTerrain { kind, .. } => kind,
@@ -135,7 +137,10 @@ impl World {
                     // half-health floor, but stops once death was scheduled.
                     let state = w.terrain_admission_mut(kind);
                     state.health_limit = limit;
-                    let dying = state.script.as_ref().is_some_and(|s| s.vm.registers[0] == 1);
+                    let dying = state
+                        .script
+                        .as_ref()
+                        .is_some_and(|s| s.vm.registers[0] == 1);
                     if !protected && !dying && limit < state.health {
                         state.health -= ((state.health - limit) >> 3) + 1;
                     }
@@ -305,11 +310,19 @@ impl World {
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
     fn start_demolition_rubble(
-        &mut self, assets: &GameAssets, origin: Cell, shape: usize, footprint: &[Cell],
+        &mut self,
+        assets: &GameAssets,
+        origin: Cell,
+        shape: usize,
+        footprint: &[Cell],
     ) -> Result<(), LiveError> {
         let animation = usize::from(assets.world_rules.rubble_animations[shape]);
-        let frame = assets.battlefield.animations.tile_variant(animation, 0)
-            .and_then(|v| v.first()).ok_or(LiveError::InvalidPosition)?;
+        let frame = assets
+            .battlefield
+            .animations
+            .tile_variant(animation, 0)
+            .and_then(|v| v.first())
+            .ok_or(LiveError::InvalidPosition)?;
         for &cell in footprint {
             // Clear the BUILD class and shared admission even if another
             // object took over the footprint. Preserve the FIELD class.
@@ -317,7 +330,11 @@ impl World {
         }
         let count = usize::from(assets.battlefield.animations.footprints[shape].animation_count);
         self.map.start_tile_animation(
-            &assets.battlefield, origin, footprint.iter().take(count).copied().collect(), animation, *frame,
+            &assets.battlefield,
+            origin,
+            footprint.iter().take(count).copied().collect(),
+            animation,
+            *frame,
         );
         Ok(())
     }
@@ -328,7 +345,10 @@ impl World {
     /// - `kind` The entity, resource, or operation type.
     /// - `cell` The map cell to inspect or update.
     fn record_demolished_site(&mut self, owner: House, kind: BuildingKind, cell: Cell) {
-        if let Some(slot) = self.rebuild_orders[owner.id()].iter_mut().find(|s| s.is_none()) {
+        if let Some(slot) = self.rebuild_orders[owner.id()]
+            .iter_mut()
+            .find(|s| s.is_none())
+        {
             *slot = Some(RebuildOrder { kind, cell });
         }
     }
@@ -407,7 +427,8 @@ impl World {
                 strength = strength.wrapping_add(u16::from(rng.range(10, 25)));
             }
         }
-        self.sound_cues.push(crate::audio::dispatch::Cue::Effect(51));
+        self.sound_cues
+            .push(crate::audio::dispatch::Cue::Effect(51));
         Ok(())
     }
     /// `BUILD[23]` removes the footprint before testing each survivor.
@@ -442,11 +463,16 @@ impl World {
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
     pub(in crate::world) fn finish_retained_terrain_demolition(
-        &mut self, assets: &GameAssets, owner: House, kind: BuildingKind, rng: &mut GameRandom,
+        &mut self,
+        assets: &GameAssets,
+        owner: House,
+        kind: BuildingKind,
+        rng: &mut GameRandom,
     ) -> Result<(), LiveError> {
         let origin = Cell { x: 0, y: 0 };
         let shape = usize::from(assets.catalog.buildings[kind.id()].footprint_id);
-        let footprint = assets.world_rules.demolition_waves[shape][0].iter()
+        let footprint = assets.world_rules.demolition_waves[shape][0]
+            .iter()
             .map(|&offset| packed_neighbor(origin, offset).ok_or(LiveError::InvalidPosition))
             .collect::<Result<Vec<_>, _>>()?;
         self.start_demolition_rubble(assets, origin, shape, &footprint)?;
@@ -473,7 +499,11 @@ impl World {
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
     fn demolition_survivors(
-        &mut self, assets: &GameAssets, owner: House, kind: BuildingKind, footprint: &[Cell],
+        &mut self,
+        assets: &GameAssets,
+        owner: House,
+        kind: BuildingKind,
+        footprint: &[Cell],
         rng: &mut GameRandom,
     ) -> Result<(), LiveError> {
         let chance = assets.world_rules.buildings[kind.id()].survivor_chance;
@@ -486,7 +516,15 @@ impl World {
             if !self.ordinary_allocation_allowed(assets, owner, kind) {
                 continue;
             }
-            let Some(u) = self.create_positioned_ground(assets, owner, kind, c, heading, FieldPresence::Deployed, rng)?
+            let Some(u) = self.create_positioned_ground(
+                assets,
+                owner,
+                kind,
+                c,
+                heading,
+                FieldPresence::Deployed,
+                rng,
+            )?
             else {
                 continue;
             };
@@ -524,10 +562,13 @@ impl World {
         arrival: Position,
         random: &mut GameRandom,
     ) -> Result<Position, LiveError> {
-        let b = self.allocated_building(id).ok_or(LiveError::InvalidPosition)?;
-        if !arrival.cell().is_some_and(|c| {
-            self.map.building_at(c) == Some(id) || b.footprint.contains(&c)
-        }) {
+        let b = self
+            .allocated_building(id)
+            .ok_or(LiveError::InvalidPosition)?;
+        if !arrival
+            .cell()
+            .is_some_and(|c| self.map.building_at(c) == Some(id) || b.footprint.contains(&c))
+        {
             return Err(LiveError::InvalidPosition);
         }
         let u = self.unit(actor).ok_or(LiveError::MissingUnit)?;
@@ -535,7 +576,9 @@ impl World {
             return Err(LiveError::InvalidPosition);
         }
         let released = u.combat.target_disabled || b.health == 0;
-        let allied = assets.world_rules.related(self.mission.house, b.owner, u.owner);
+        let allied = assets
+            .world_rules
+            .related(self.mission.house, b.owner, u.owner);
         let mut w = self.clone();
         let mut rng = *random;
         w.invalidate_field_selection(actor);
@@ -609,7 +652,10 @@ impl World {
         rng: &mut GameRandom,
     ) -> Result<(), LiveError> {
         let u = self.unit(actor).ok_or(LiveError::MissingUnit)?.clone();
-        let b = self.allocated_building(id).ok_or(LiveError::InvalidPosition)?.clone();
+        let b = self
+            .allocated_building(id)
+            .ok_or(LiveError::InvalidPosition)?
+            .clone();
         // Hostile entry follows the same visibility merge and suspension
         // prefix as allied entry. All subsequent effects run with the
         // attacker detached, and retire its slot without a second public
@@ -707,7 +753,8 @@ impl World {
         ) {
             return Err(error); // coverage-exclude: Reveal visits allocated actors whose order restarts use the validated UNIT program.
         }
-        self.map.paint_building_footprint(&self.buildings[id.0], &self.field_allocations);
+        self.map
+            .paint_building_footprint(&self.buildings[id.0], &self.field_allocations);
         self.register_building_visibility(id);
         self.release_unit_slot(assets, actor)?;
         Ok(())
@@ -735,8 +782,13 @@ mod tests {
             },
         }));
         let world = World::initialize(
-            mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
-        ).unwrap();
+            mission,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+        )
+        .unwrap();
         let facility = world.map.at(origin).building.unwrap();
         let actor = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
         (world, facility, actor, origin)
@@ -756,21 +808,33 @@ mod tests {
             Err(LiveError::InvalidPosition)
         );
         let arrival = Position::center(origin);
-        assert_eq!(strong.enter_building_at(&assets, actor, facility, arrival, &mut random), Ok(arrival));
+        assert_eq!(
+            strong.enter_building_at(&assets, actor, facility, arrival, &mut random),
+            Ok(arrival)
+        );
         assert!(strong.unit(actor).is_none());
         assert_eq!(strong.building(facility).unwrap().owner, House::Ordos);
-        assert_eq!(strong.building(facility).unwrap().health, health - health / 2);
+        assert_eq!(
+            strong.building(facility).unwrap().health,
+            health - health / 2
+        );
 
         let mut damaged = world;
         damaged.buildings[facility.0].health = health / 4 - 1;
-        assert_eq!(damaged.enter_building_at(&assets, actor, facility, arrival, &mut random), Ok(arrival));
+        assert_eq!(
+            damaged.enter_building_at(&assets, actor, facility, arrival, &mut random),
+            Ok(arrival)
+        );
         assert!(damaged.unit(actor).is_none());
         let captured = damaged.building(facility).unwrap();
         assert_eq!(captured.owner, House::Atreides);
         assert_eq!(captured.construction.faction, House::Ordos);
         assert_eq!(captured.construction.choice, 14);
         assert_eq!(damaged.map.at(origin).owner, Some(House::Atreides));
-        assert_eq!(damaged.houses[House::Atreides.id()].technology & (1 << 4), 1 << 4);
+        assert_eq!(
+            damaged.houses[House::Atreides.id()].technology & (1 << 4),
+            1 << 4
+        );
         assert_eq!(damaged.houses[House::Ordos.id()].technology & (1 << 4), 0);
     }
 
@@ -809,22 +873,35 @@ mod tests {
         for kind in [4, 13] {
             let (mut world, facility, actor, origin) = opposing_facility(&assets, kind);
             let mut random = GameRandom::new([19, 141, 58]);
-            let cargo = world.create_transport_actor(
-                &assets, House::Ordos, FieldKind::from_id(9).unwrap(),
-                UnitLocation::InBuilding(facility), Heading::from_byte(0), &mut random,
-            ).unwrap().unwrap();
+            let cargo = world
+                .create_transport_actor(
+                    &assets,
+                    House::Ordos,
+                    FieldKind::from_id(9).unwrap(),
+                    UnitLocation::InBuilding(facility),
+                    Heading::from_byte(0),
+                    &mut random,
+                )
+                .unwrap()
+                .unwrap();
             world.buildings[facility.0].prepend_cargo(cargo);
             world.set_building_cargo_status(facility, CargoStatus::Ready);
             world.buildings[facility.0].health = 1;
             let arrival = Position::center(origin);
-            assert_eq!(world.enter_building_at(&assets, actor, facility, arrival, &mut random), Ok(arrival));
+            assert_eq!(
+                world.enter_building_at(&assets, actor, facility, arrival, &mut random),
+                Ok(arrival)
+            );
             let captured = world.building(facility).unwrap();
             assert_eq!(captured.owner, House::Atreides);
             if kind == 13 {
                 assert_eq!(captured.access.occupant, Some(cargo));
                 assert_eq!(captured.cargo_status, CargoStatus::Ready);
                 assert_eq!(world.unit(cargo).unwrap().owner, House::Atreides);
-                assert_eq!(world.unit(cargo).unwrap().location, UnitLocation::InBuilding(facility));
+                assert_eq!(
+                    world.unit(cargo).unwrap().location,
+                    UnitLocation::InBuilding(facility)
+                );
             } else {
                 assert!(captured.access.occupant.is_none());
                 assert_eq!(captured.cargo_status, CargoStatus::Empty);

@@ -198,13 +198,25 @@ fn failed_initial_battlefield_projection_closes_before_the_first_host_frame() {
         (assets, simulation, audio)
     };
     let (assets, simulation, audio) = missing_terrain();
-    let mut boot = pin!(start(assets, simulation, audio, true, settings::Settings::default()));
+    let mut boot = pin!(start(
+        assets,
+        simulation,
+        audio,
+        true,
+        settings::Settings::default()
+    ));
     let (outcome, draw) = graphics::step(boot.as_mut(), graphics::Frame::default());
     assert!(matches!(outcome, Poll::Ready(None)));
     assert!(draw.is_none());
 
     let (assets, simulation, audio) = missing_terrain();
-    let mut launch = pin!(run(assets, simulation, audio, true, settings::Settings::default()));
+    let mut launch = pin!(run(
+        assets,
+        simulation,
+        audio,
+        true,
+        settings::Settings::default()
+    ));
     let (outcome, draw) = graphics::step(launch.as_mut(), graphics::Frame::default());
     assert!(matches!(outcome, Poll::Ready(())));
     assert!(draw.is_none());
@@ -260,7 +272,7 @@ fn unreadable_battlefield_stops_both_directions_of_the_panel_transition() {
 #[ignore = "requires locally extracted settings and finale graphics and a native audio device"]
 fn submitting_a_practice_finale_password_leaves_the_mission_paused() {
     use openburseg::{
-        assets::{AssetSource, FileAssets, Result, sha256_hex},
+        assets::{sha256_hex, AssetSource, FileAssets, Result},
         campaign::CampaignAssets,
         pause::Screen,
     };
@@ -307,11 +319,9 @@ fn submitting_a_practice_finale_password_leaves_the_mission_paused() {
     let stock_passwords = stock.resource("campaign/statistics/passwords.tsv").unwrap();
     for row in table.lines().skip(1) {
         let (code, _) = row.split_once('\t').unwrap();
-        assert!(
-            !stock_passwords
-                .windows(code.len())
-                .any(|bytes| bytes == code.as_bytes())
-        );
+        assert!(!stock_passwords
+            .windows(code.len())
+            .any(|bytes| bytes == code.as_bytes()));
     }
     let mut host = direct_mission();
     host.assets.campaign = CampaignAssets::load(&PracticePasswords {
@@ -468,7 +478,12 @@ fn an_unconfirmed_panel_reveal_halts_without_resuming_the_actor_pass() {
     host.shown_panel = None;
     host.panel_fade = Some(panel_transition::PanelFade {
         phase: panel_transition::PanelFadePhase::Revealing,
-        fade: RasterFade::with_delay(host.last_live.clone(), host.last_palette, FadeDirection::Reveal, 1),
+        fade: RasterFade::with_delay(
+            host.last_live.clone(),
+            host.last_palette,
+            FadeDirection::Reveal,
+            1,
+        ),
     });
     let frame = graphics::Frame {
         elapsed: 0.080,
@@ -749,12 +764,10 @@ fn a_missing_chooser_cursor_aborts_before_opening_the_selected_briefing() {
         observe(&mut host, idle);
     }
     assert!(host.house_chooser.as_ref().unwrap().tick > 0);
-    assert!(
-        host.assets.battlefield.sprites.slots[27]
-            .graphic
-            .take()
-            .is_some()
-    );
+    assert!(host.assets.battlefield.sprites.slots[27]
+        .graphic
+        .take()
+        .is_some());
     {
         let mut task = pin!(host.step_frame());
         let choose = graphics::Frame {
@@ -833,7 +846,13 @@ fn gameplay_stops_if_the_completed_mission_score_has_no_rank() {
     let initial = simulation.tick();
     let frame = graphics::Frame::default();
     let mut host = {
-        let mut task = pin!(start(assets, simulation, audio, true, settings::Settings::default()));
+        let mut task = pin!(start(
+            assets,
+            simulation,
+            audio,
+            true,
+            settings::Settings::default()
+        ));
         let Poll::Ready(host) = graphics::step(task.as_mut(), frame).0 else {
             panic!("direct entry did not initialize the completed mission"); // coverage-exclude: This diagnostic runs only when the test fails.
         };
@@ -860,12 +879,20 @@ fn gameplay_stops_if_the_completed_mission_score_has_no_rank() {
 #[test]
 #[ignore = "requires locally extracted campaign and battlefield graphics and a native audio device"]
 fn results_reject_an_invalid_campaign_handoff_without_loading_another_mission() {
-    use openburseg::{campaign::briefing::ResultMessage, presentation::palette::MISSION_FADE_DELAY};
+    use openburseg::{
+        campaign::briefing::ResultMessage, presentation::palette::MISSION_FADE_DELAY,
+    };
 
     let (assets, simulation, audio) = won_mission(2);
     let frame = graphics::Frame::default();
     let mut host = {
-        let mut task = pin!(start(assets, simulation, audio, true, settings::Settings::default()));
+        let mut task = pin!(start(
+            assets,
+            simulation,
+            audio,
+            true,
+            settings::Settings::default()
+        ));
         let Poll::Ready(host) = graphics::step(task.as_mut(), frame).0 else {
             panic!("the finished mission must initialize its host"); // coverage-exclude: This diagnostic runs only when the test fails.
         };

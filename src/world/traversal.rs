@@ -13,8 +13,7 @@ use crate::{
 };
 
 /// The possible target values used by traversal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum Target {
     /// The cell alternative for target.
     Cell(Cell),
@@ -28,8 +27,7 @@ pub enum Target {
 }
 
 /// The inline point used by the traversal module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct InlinePoint(Position);
 
 impl Target {
@@ -103,8 +101,7 @@ impl Actor {
 }
 
 /// The building access used by the traversal module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, save_derive::Save)]
 pub struct BuildingAccess {
     /// The occupant associated with this building access, when present.
     pub occupant: Option<UnitId>,
@@ -214,7 +211,9 @@ impl BuildingOccupant {
     ///
     /// Returns the entry.
     pub fn entry(self, actor: Actor) -> Entry {
-        let targeted = self.encoded_target.is_some_and(|id| actor.target == Some(Target::Building(id)));
+        let targeted = self
+            .encoded_target
+            .is_some_and(|id| actor.target == Some(Target::Building(id)));
         if actor.effective_owner() != self.owner {
             if actor.kind.id() == 6 && targeted {
                 return Entry::Requested;
@@ -222,7 +221,11 @@ impl BuildingOccupant {
             if actor.movement_class != 0 || !self.capturable {
                 return Entry::Denied;
             }
-            return if targeted { Entry::Requested } else { Entry::Available };
+            return if targeted {
+                Entry::Requested
+            } else {
+                Entry::Available
+            };
         }
         if self.allowed_cargo & (1u32 << actor.kind.id()) == 0 {
             return Entry::Denied;
@@ -523,7 +526,11 @@ impl World {
     /// - `origin` The origin relative to which coordinates are interpreted.
     ///
     /// Returns the building aim position if it is available.
-    fn building_aim_position(assets: &GameAssets, kind: BuildingKind, origin: Cell) -> Option<Position> {
+    fn building_aim_position(
+        assets: &GameAssets,
+        kind: BuildingKind,
+        origin: Cell,
+    ) -> Option<Position> {
         let footprint = assets.battlefield.animations.footprints.get(usize::from(
             assets.catalog.buildings[kind.id()].footprint_id,
         ))?;
@@ -564,7 +571,11 @@ impl World {
     /// - `target` The selected entity, cell, or other target.
     ///
     /// Returns the retained operand position if it is available.
-    pub(super) fn retained_operand_position(&self, assets: &GameAssets, target: Target) -> Option<Position> {
+    pub(super) fn retained_operand_position(
+        &self,
+        assets: &GameAssets,
+        target: Target,
+    ) -> Option<Position> {
         match target {
             Target::Unit(id) => Some(self.field_operand_record(id)?.marker_position()),
             Target::Building(id) => {
@@ -643,7 +654,8 @@ impl World {
         let t = self.map.at(cell);
         let class = assets.battlefield.terrain_class(t.ground, t.overlay)?;
         let occupant = match t.field_marker() {
-            Some(super::map::FieldMarker::Issued(id)) => self.issued_unit(id)
+            Some(super::map::FieldMarker::Issued(id)) => self
+                .issued_unit(id)
                 .map(|unit| Self::traversal_actor_from(assets, unit, None).into()),
             Some(marker @ super::map::FieldMarker::Unissued(_)) => {
                 let (owner, kind) = self.field_marker_metadata(marker)?;

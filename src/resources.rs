@@ -341,16 +341,34 @@ mod tests {
 
         let mut grouped = s;
         grouped.records.extend([
-            ScenarioRecord { key: 0x0242, values: vec![37] },
-            ScenarioRecord { key: 0x0243, values: vec![811] },
-            ScenarioRecord { key: 0x0241, values: vec![] },
-            ScenarioRecord { key: 0x0251, values: vec![1947] },
+            ScenarioRecord {
+                key: 0x0242,
+                values: vec![37],
+            },
+            ScenarioRecord {
+                key: 0x0243,
+                values: vec![811],
+            },
+            ScenarioRecord {
+                key: 0x0241,
+                values: vec![],
+            },
+            ScenarioRecord {
+                key: 0x0251,
+                values: vec![1947],
+            },
         ]);
-        assert_eq!(Scenario::decode(&grouped.encode().unwrap()).unwrap(), grouped);
+        assert_eq!(
+            Scenario::decode(&grouped.encode().unwrap()).unwrap(),
+            grouped
+        );
         let misplaced = grouped.records[2].values.pop().unwrap();
         let key = std::mem::replace(&mut grouped.records[3].key, misplaced);
         grouped.records[3].values.insert(0, key);
-        assert_eq!(grouped.encode().unwrap_err().to_string(), "invalid scenario record shape");
+        assert_eq!(
+            grouped.encode().unwrap_err().to_string(),
+            "invalid scenario record shape"
+        );
     }
     #[test]
     fn emc_container_validates_its_exact_file_length() {

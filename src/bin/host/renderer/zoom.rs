@@ -261,7 +261,13 @@ pub fn projection(
         display.zoom = (percent.round() as u8).max(display.minimum_zoom + 1);
         input.fraction = percent - f64::from(display.zoom);
     }
-    Some(zoom_preferences(*display, window, dpi, classic.scale, percent))
+    Some(zoom_preferences(
+        *display,
+        window,
+        dpi,
+        classic.scale,
+        percent,
+    ))
 }
 
 /// Prepare two extra simulation ticks of terrain during outward trigger travel.
@@ -269,7 +275,8 @@ pub fn projection(
 /// Returns a wider capture request without changing the visible zoom or HUD.
 pub fn outward_coverage(mut requested: ViewPreferences) -> ViewPreferences {
     if let (Mode::Extended(scale), Some(classic)) = (
-        requested.mode, View::classic(requested.window, requested.dpi, false),
+        requested.mode,
+        View::classic(requested.window, requested.dpi, false),
     ) {
         requested.mode = Mode::Extended((scale - classic.scale * requested.dpi * 0.02).max(0.));
     }
@@ -322,7 +329,10 @@ fn inward_zoom_keeps_the_sampled_world_point_under_the_mouse() {
         };
         let camera = Camera { x: 880, y: 928 };
         let displayed = settings.project(camera, region).unwrap();
-        let requested = ViewPreferences { mode: Mode::Extended(2.4), ..settings };
+        let requested = ViewPreferences {
+            mode: Mode::Extended(2.4),
+            ..settings
+        };
         let mouse = (245., 475.);
         let anchor = displayed.world(mouse).unwrap();
         let center = inward_zoom_center(displayed, requested, camera, region, mouse).unwrap();
@@ -336,11 +346,16 @@ fn inward_zoom_keeps_the_sampled_world_point_under_the_mouse() {
         let anchored = zoomed.project(anchor);
         assert!((anchored.0 - mouse.0).abs() <= zoomed.scale / 2.);
         assert!((anchored.1 - mouse.1).abs() <= zoomed.scale / 2.);
-        assert_eq!(inward_zoom_center(displayed, settings, camera, region, mouse), None);
-        assert_eq!(inward_zoom_center(displayed, requested, camera, region, (-1., 475.)), None);
+        assert_eq!(
+            inward_zoom_center(displayed, settings, camera, region, mouse),
+            None
+        );
+        assert_eq!(
+            inward_zoom_center(displayed, requested, camera, region, (-1., 475.)),
+            None
+        );
     }
 }
-
 
 #[test]
 fn trigger_coverage_and_limits_keep_the_hud_fixed() {
@@ -349,24 +364,36 @@ fn trigger_coverage_and_limits_keep_the_hud_fixed() {
     let camera = Camera { x: 720, y: 800 };
     let region = Region::Full;
     let window = (960., 672.);
-    let mut sample = |delta| {
-        projection(&mut display, &mut input, delta, window, 2., region, None).unwrap()
-    };
+    let mut sample =
+        |delta| projection(&mut display, &mut input, delta, window, 2., region, None).unwrap();
     let first = sample(ZoomDelta::Trigger(-0.5));
     let ahead = outward_coverage(first).project(camera, region).unwrap();
     let mut previous = first.project(camera, region).unwrap();
     for _ in 0..4 {
-        let next = sample(ZoomDelta::Trigger(-0.5)).project(camera, region).unwrap();
+        let next = sample(ZoomDelta::Trigger(-0.5))
+            .project(camera, region)
+            .unwrap();
         assert!(next.scale < previous.scale);
         assert_eq!(next.ui, ahead.ui);
         assert!(ahead.capture().contains(next.capture()));
         previous = next;
     }
-    let fit = sample(ZoomDelta::Trigger(-100.)).project(camera, region).unwrap();
+    let fit = sample(ZoomDelta::Trigger(-100.))
+        .project(camera, region)
+        .unwrap();
     assert_eq!(fit.scale, View::map_fit(window, region));
-    let above_fit = sample(ZoomDelta::Trigger(0.25)).project(camera, region).unwrap();
+    let above_fit = sample(ZoomDelta::Trigger(0.25))
+        .project(camera, region)
+        .unwrap();
     assert!(above_fit.scale > fit.scale);
-    assert_eq!(sample(ZoomDelta::Wheel(0.)).project(camera, region).unwrap(), above_fit);
-    let full = sample(ZoomDelta::Trigger(100.)).project(camera, region).unwrap();
+    assert_eq!(
+        sample(ZoomDelta::Wheel(0.))
+            .project(camera, region)
+            .unwrap(),
+        above_fit
+    );
+    let full = sample(ZoomDelta::Trigger(100.))
+        .project(camera, region)
+        .unwrap();
     assert_eq!(full.scale, View::classic(window, 2., false).unwrap().scale);
 }

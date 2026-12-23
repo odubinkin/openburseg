@@ -2,7 +2,10 @@
 //! No ROM or memory-image dependency: all maps, glyphs and sprite frames
 //! are the individually exported resources.
 mod result;
-pub use result::{MissionReport, ending_music, BannerState, Transition, ResultPhase, BannerTransition, CampaignEnding};
+pub use result::{
+    ending_music, BannerState, BannerTransition, CampaignEnding, MissionReport, ResultPhase,
+    Transition,
+};
 
 pub mod briefing;
 mod ceremony;
@@ -119,7 +122,9 @@ impl BannerAssets {
         let PaletteSource::Fixed(bank) = selector.palette else {
             return Err(bad("banner background palette"));
         };
-        screens.palettes.get(&bank)
+        screens
+            .palettes
+            .get(&bank)
             .and_then(|colors| colors.as_slice().try_into().ok())
             .ok_or_else(|| bad("banner background colors"))
     }
@@ -206,7 +211,9 @@ impl CampaignAssets {
                 _ => return Err(bad("banner palette length")),
             };
             let color_line = |bytes: &[u8]| {
-                std::array::from_fn(|i| u16::from_be_bytes([bytes[2 * i], bytes[2 * i + 1]]) & 0x0eee)
+                std::array::from_fn(|i| {
+                    u16::from_be_bytes([bytes[2 * i], bytes[2 * i + 1]]) & 0x0eee
+                })
             };
             Ok(BannerAssets {
                 maps: maps.try_into().unwrap(),
@@ -419,7 +426,8 @@ impl CampaignAssets {
                 (CREDITS_TRIAL_CODE, SpecialPassword::Credits),
                 (VERSION_TRIAL_CODE, SpecialPassword::Version),
                 (DEBUG_TRIAL_CODE, SpecialPassword::Debug),
-            ].into(),
+            ]
+            .into(),
             house_labels: [*b"RED    \0\0", *b"BLUE   \0\0", *b"GREEN  \0\0"],
         }
     }

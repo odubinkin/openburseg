@@ -42,7 +42,10 @@ impl World {
         let u = self.unit(id).ok_or(LiveError::MissingUnit)?;
         if u.combat.target_disabled
             || u.animation_frame >= 128
-            || self.map.sprite_publication(MissionSprite::Body(id)).is_none()
+            || self
+                .map
+                .sprite_publication(MissionSprite::Body(id))
+                .is_none()
             || (matches!(u.kind.id(), 9 | 10) && u.combat.firing)
         {
             return Ok(());
@@ -56,8 +59,12 @@ impl World {
         ) {
             sprite.palette = u.sprite.palette;
         }
-        let secondary = if u.kind.id() == 16 && u.position().is_some()
-            && self.map.sprite_publication(MissionSprite::Secondary(id)).is_some()
+        let secondary = if u.kind.id() == 16
+            && u.position().is_some()
+            && self
+                .map
+                .sprite_publication(MissionSprite::Secondary(id))
+                .is_some()
         {
             Some(
                 if u.order == Order::Return
@@ -98,7 +105,11 @@ impl World {
         id: UnitId,
     ) -> Result<(), LiveError> {
         let u = self.unit(id).ok_or(LiveError::MissingUnit)?;
-        if self.map.sprite_publication(MissionSprite::Body(id)).is_none() {
+        if self
+            .map
+            .sprite_publication(MissionSprite::Body(id))
+            .is_none()
+        {
             return Ok(());
         }
         let sprite = FieldSprite::select(&assets.battlefield, u.visual_pose());
@@ -111,7 +122,9 @@ impl World {
 mod tests {
     use super::*;
     use crate::{
-        mission::{Cell, FieldKind, Heading, HealthRatio, House, MissionDefinition, Setup, UnitSpawn},
+        mission::{
+            Cell, FieldKind, Heading, HealthRatio, House, MissionDefinition, Setup, UnitSpawn,
+        },
         presentation::live::{projection::DescriptorId, Camera, MissionFrames},
     };
 
@@ -121,7 +134,9 @@ mod tests {
         let house = House::Ordos;
         let origin = Cell { x: 24, y: 24 };
         let mut scenario = MissionDefinition::from_assets(&assets, house, 5).unwrap();
-        scenario.setup.retain(|record| matches!(record, Setup::Map(_) | Setup::House(_)));
+        scenario
+            .setup
+            .retain(|record| matches!(record, Setup::Map(_) | Setup::House(_)));
         scenario.setup.push(Setup::Unit(UnitSpawn {
             owner: house,
             kind: FieldKind::from_id(6).unwrap(),
@@ -131,8 +146,13 @@ mod tests {
             order: Order::Guard,
         }));
         let mut world = World::initialize(
-            scenario, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
-        ).unwrap();
+            scenario,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+        )
+        .unwrap();
         world.hide_shroud = true;
         let id = world.units()[0].id;
         let identity = MissionSprite::Body(id);
@@ -160,19 +180,32 @@ mod tests {
         assert!(world.unit(id).unwrap().combat.body_hidden);
         assert_eq!(world.map.sprite_publication(identity), Some(publication));
 
-        let camera = Camera { x: 20 * 32, y: 21 * 32 };
+        let camera = Camera {
+            x: 20 * 32,
+            y: 21 * 32,
+        };
         let mut frames = MissionFrames::default();
         let body = DescriptorId::UnitBody(id);
         frames.prepare_ceremony(&assets, &world, camera, 0, None, 0);
         frames.publish_prepared(&assets, &world, 0);
-        assert!(frames.published().unwrap().pieces().iter().all(|piece| piece.id != body));
+        assert!(frames
+            .published()
+            .unwrap()
+            .pieces()
+            .iter()
+            .all(|piece| piece.id != body));
         let hidden = frames.raster(&assets).unwrap();
 
         world.unit_mut(id).unwrap().combat.body_hidden = false;
         frames.prepare_ceremony(&assets, &world, camera, 0, None, 1);
         frames.publish_prepared(&assets, &world, 0);
         assert_eq!(world.map.sprite_publication(identity), Some(publication));
-        assert!(frames.published().unwrap().pieces().iter().any(|piece| piece.id == body));
+        assert!(frames
+            .published()
+            .unwrap()
+            .pieces()
+            .iter()
+            .any(|piece| piece.id == body));
         let visible = frames.raster(&assets).unwrap();
         assert_ne!(visible, hidden);
 

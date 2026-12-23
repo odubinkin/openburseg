@@ -104,7 +104,10 @@ impl World {
                 self.script_target_exists(target).then_some(target)
             }
             Some(FieldMarker::Unissued(_)) => self.unissued_field_target().map(Target::Unit),
-            None => self.building_marker_target(cell).map(Target::Building).or(Some(target)),
+            None => self
+                .building_marker_target(cell)
+                .map(Target::Building)
+                .or(Some(target)),
         }
     }
 
@@ -152,7 +155,8 @@ impl World {
                     .script_facility(assets, b)
                     .ok_or(LiveError::InvalidPosition)?;
                 let entry = super::super::traversal::building_entry(a, f);
-                if (actor.owner == building.owner && entry == super::super::traversal::Entry::Available)
+                if (actor.owner == building.owner
+                    && entry == super::super::traversal::Entry::Available)
                     || a.movement_class == 4
                 {
                     self.link_facility(assets, id, b)?;
@@ -287,7 +291,6 @@ impl World {
         Ok(())
     }
 
-
     /// Obtain the query unit with words for the mission world.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -327,15 +330,19 @@ impl World {
             2 => meta.attack_range.wrapping_shl(8) as i16,
             3 => match words {
                 OperandWords::Entity => id.0 as i16,
-                OperandWords::Admission => self
-                    .field_allocations
-                    .issued_global_rank(id)
-                    .expect("an allocated unit has an admission") as i16,
+                OperandWords::Admission => {
+                    self.field_allocations
+                        .issued_global_rank(id)
+                        .expect("an allocated unit has an admission") as i16
+                }
             },
             4 => i16::from(u.heading().units()),
             5 => words.encode(u.attack_target, self),
             7 => u.kind.id() as i16,
-            8 => words.encode((!u.combat.target_disabled).then_some(Target::Unit(id)), self),
+            8 => words.encode(
+                (!u.combat.target_disabled).then_some(Target::Unit(id)),
+                self,
+            ),
             9 => i16::from(u.motion.speed.throttle),
             10 => i16::from(
                 u.motion
@@ -461,7 +468,6 @@ impl World {
         Ok(1)
     }
 
-
     /// Set the script attack target.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -551,7 +557,10 @@ impl World {
             // The short step adds signed X to the combined coordinate.
             // Crossing zero borrows one subcell from Y.
             let y = step(current.y, to.y) + x.div_euclid(1 << 16);
-            let next = Position { x: i32::from(x as i16), y: i32::from(y as i16) };
+            let next = Position {
+                x: i32::from(x as i16),
+                y: i32::from(y as i16),
+            };
             // Mode-two refresh observes the position without moving map
             // occupancy, including when the script position is off-map.
             let u = self.unit_mut(id)?;
@@ -649,7 +658,10 @@ impl World {
             && u.cell()
                 .is_some_and(|c| matches!(self.map.spice_class(assets, c), 8 | 9));
         let heading = u.heading().octant() as u8;
-        let secondary_admitted = self.map.sprite_publication(super::super::map::MissionSprite::Secondary(id)).is_some();
+        let secondary_admitted = self
+            .map
+            .sprite_publication(super::super::map::MissionSprite::Secondary(id))
+            .is_some();
         let u = self.unit_mut(id)?;
         if harvester {
             if terrain {

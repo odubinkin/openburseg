@@ -128,15 +128,27 @@ fn mcv_query_clears_only_the_origin_view_and_never_copies_the_world() {
     for case in 0..4 {
         let mut world = base.clone();
         let id = add_mcv(&mut world, &assets);
-        let origin = if case == 3 { Cell { x: 63, y: 63 } } else { SITE };
+        let origin = if case == 3 {
+            Cell { x: 63, y: 63 }
+        } else {
+            SITE
+        };
         world.unit_mut(id).unwrap().location = UnitLocation::Deployed(Position::center(origin));
         if case == 1 {
             let building = world.buildings().iter().find(|b| b.placed()).unwrap().id;
             world.map.at_mut(origin).building = Some(building);
-            world.map.restore_registration_target(origin, building.0, id, Some(building));
+            world
+                .map
+                .restore_registration_target(origin, building.0, id, Some(building));
         }
         if case == 2 {
-            world.map.at_mut(Cell { x: SITE.x + 1, y: SITE.y }).unit = Some(id);
+            world
+                .map
+                .at_mut(Cell {
+                    x: SITE.x + 1,
+                    y: SITE.y,
+                })
+                .unit = Some(id);
         }
         let mut reference = world.clone();
         reference.map.clear_registration_target(origin);
@@ -221,8 +233,13 @@ fn selected_slab_counts_occupied_cells_and_caps_its_score() {
     assert!(world.map.at(occupied).has_registered_object());
     for (weights, expected) in [([1, 0, 0, 0], 1), ([20, 0, 0, 0], 15)] {
         assets.world_rules.placement_weights = weights;
-        let placement =
-            world.placement_with_context(&assets, HOUSE, slab, occupied, PlacementContext::Scenario);
+        let placement = world.placement_with_context(
+            &assets,
+            HOUSE,
+            slab,
+            occupied,
+            PlacementContext::Scenario,
+        );
         assert_eq!(placement.valid, expected < 15);
         assert_eq!(placement.score, expected);
     }
@@ -245,7 +262,11 @@ fn placement_rejects_a_stale_reserved_building_identity() {
 
 #[test]
 fn placement_source_word_distinguishes_full_and_partial_foundations() {
-    let mut full = Placement { valid: true, missing_foundation: 0, score: 0 };
+    let mut full = Placement {
+        valid: true,
+        missing_foundation: 0,
+        score: 0,
+    };
     assert_eq!(full.source_word(), 1);
     assert_eq!(full.foundation_health(237, 4), 237);
     full.missing_foundation = 2;

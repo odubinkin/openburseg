@@ -60,8 +60,7 @@ impl Weapon {
     }
 }
 /// The palace state maintained across observations.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct PalaceState {
     /// The cooldown stored for this palace state.
     pub cooldown: u16,
@@ -71,8 +70,7 @@ pub struct PalaceState {
     pub ready: bool,
 }
 /// The mission palace used by the palace module.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, save_derive::Save)]
 pub struct MissionPalace {
     /// The launch origin stored for this mission palace.
     pub launch_origin: [Position; 6],
@@ -107,7 +105,8 @@ impl World {
     ///
     /// Returns the charged palace if it is available.
     pub(super) fn charged_palace(&self, id: BuildingId) -> Option<&Building> {
-        self.building(id).filter(|b| b.kind.id() == 2 && b.construction.palace.ready)
+        self.building(id)
+            .filter(|b| b.kind.id() == 2 && b.construction.palace.ready)
     }
 
     /// Check the palace ready condition for the mission world.
@@ -128,9 +127,8 @@ impl World {
     pub(crate) fn usable_palace_charge(&self, id: BuildingId) -> Option<&Building> {
         // 027CF6 and 027E66 read the placed record's charge, restriction
         // and cooldown. A reselected Palace can fire before demolition.
-        self.charged_palace(id).filter(|b| {
-            b.construction.palace.cooldown == 0 && b.construction.restriction.is_none()
-        })
+        self.charged_palace(id)
+            .filter(|b| b.construction.palace.cooldown == 0 && b.construction.restriction.is_none())
     }
 
     /// Check the palace aim cursor condition for the mission world.
@@ -323,7 +321,11 @@ impl World {
                 }
                 if house.human {
                     self.palace.missile_countdown = 7;
-                    self.change_control_mode(assets, super::control::ControlMode::CommandTarget, None)?;
+                    self.change_control_mode(
+                        assets,
+                        super::control::ControlMode::CommandTarget,
+                        None,
+                    )?;
                 } else {
                     let mut roster = ActiveRosterCursor::default();
                     let mut hostile = None;
@@ -338,7 +340,9 @@ impl World {
                             // Terrain products never receive positioned BUILD
                             // geometry, but a surviving roster entry can still
                             // be the first record in the source scan.
-                            BuildVisit::RetainedTerrain { owner, .. } => (owner, Cell { x: 0, y: 0 }),
+                            BuildVisit::RetainedTerrain { owner, .. } => {
+                                (owner, Cell { x: 0, y: 0 })
+                            }
                         };
                         if !assets.world_rules.related(self.mission.house, owner, h) {
                             hostile = Some(origin);
@@ -602,7 +606,7 @@ mod tests {
             crate::resources::ScenarioRecord {
                 key: 0x0949,
                 values: vec![131, house.id() as u16, 2, 256, site.index() as u16],
-            }
+            },
         );
         let (world, id) = fixture(&assets, house);
         assert_eq!(world.map.building_at(site), Some(id));
@@ -622,14 +626,18 @@ mod tests {
 
         let mut baseline = world.clone();
         let mut random = GameRandom::new(seed);
-        assert!(baseline.palace_action(&assets, palace, None, viewport, &mut random).unwrap());
+        assert!(baseline
+            .palace_action(&assets, palace, None, viewport, &mut random)
+            .unwrap());
         assert!(baseline.units.len() > world.units.len());
 
         let mut signed = world.clone();
         signed.adjust_field_type_tally(House::Fremen, troopers, -1);
         signed.adjust_field_type_tally(House::Fremen, survivors, 1);
         let mut signed_random = GameRandom::new(seed);
-        assert!(signed.palace_action(&assets, palace, None, viewport, &mut signed_random).unwrap());
+        assert!(signed
+            .palace_action(&assets, palace, None, viewport, &mut signed_random)
+            .unwrap());
         assert_eq!(signed.units, baseline.units);
         assert_eq!(signed_random, random);
 
@@ -639,11 +647,14 @@ mod tests {
         world.adjust_field_type_tally(House::Fremen, survivors, 5);
         assert_eq!(assets.world_rules.fremen_counts[7], 0);
         let before = world.units.len();
-        assert!(world.palace_action(
-            &assets, palace, None, viewport, &mut GameRandom::new(seed),
-        ).unwrap());
+        assert!(world
+            .palace_action(&assets, palace, None, viewport, &mut GameRandom::new(seed),)
+            .unwrap());
         assert_eq!(world.units.len(), before);
-        assert_eq!(world.building(palace).unwrap().construction.palace.delay, 180);
+        assert_eq!(
+            world.building(palace).unwrap().construction.palace.delay,
+            180
+        );
         eprintln!("Fremen tally 2 + 5 suppresses births without suppressing recharge");
     }
 
@@ -653,9 +664,16 @@ mod tests {
         let (mut world, palace) = fixture(&assets, House::Harkonnen);
         world.houses[House::Harkonnen.id()].human = false;
         let viewport = Camera::new(&world).viewport();
-        let enemy = world.buildings().iter().find(|b| {
-            b.placed() && !assets.world_rules.related(House::Harkonnen, b.owner, House::Harkonnen)
-        }).unwrap();
+        let enemy = world
+            .buildings()
+            .iter()
+            .find(|b| {
+                b.placed()
+                    && !assets
+                        .world_rules
+                        .related(House::Harkonnen, b.owner, House::Harkonnen)
+            })
+            .unwrap();
         assert_ne!(enemy.origin.index(), 0);
         let enemy = enemy.owner;
         let wall = BuildingKind::from_id(14).unwrap();
@@ -668,10 +686,19 @@ mod tests {
         world.build_roster.insert(0, rank);
         let before = world.units.len();
         let mut random = GameRandom::new([0x93, 0x5b, 0x82]);
-        assert!(world.palace_action(&assets, palace, None, viewport, &mut random).unwrap());
-        let missile = world.units.iter().skip(before)
-            .find(|unit| unit.kind.id() == 18 && unit.position().is_some()).unwrap();
-        assert_eq!(missile.attack_target, Some(Target::Cell(Cell { x: 0, y: 0 })));
+        assert!(world
+            .palace_action(&assets, palace, None, viewport, &mut random)
+            .unwrap());
+        let missile = world
+            .units
+            .iter()
+            .skip(before)
+            .find(|unit| unit.kind.id() == 18 && unit.position().is_some())
+            .unwrap();
+        assert_eq!(
+            missile.attack_target,
+            Some(Target::Cell(Cell { x: 0, y: 0 }))
+        );
     }
 
     #[test]
@@ -825,12 +852,11 @@ mod tests {
     fn native_palace_interior_missile_impact() {
         let mut a = crate::test_fixtures::assets();
         a.catalog.fields[18].attack_range = 8;
-        a.world_rules.missile_offsets = std::array::from_fn(|i| {
-            crate::world::geometry::Displacement {
+        a.world_rules.missile_offsets =
+            std::array::from_fn(|i| crate::world::geometry::Displacement {
                 x: (i as i32 % 5 - 2) * 26,
                 y: (i as i32 / 5 - 1) * 23,
-            }
-        });
+            });
         let (mut w, id) = fixture(&a, House::Harkonnen);
         let vp = Camera::new(&w).viewport();
         let mut rng = GameRandom::new([0x93, 0x5b, 0x82]);
@@ -864,7 +890,9 @@ mod tests {
         let shape = usize::from(a.catalog.buildings[2].footprint_id);
         let c = b.origin;
         // The original may probe index 16 (first offset of the following row).
-        let offsets = a.geometry.exit_offsets[shape].into_iter().filter(|&off| off != 0)
+        let offsets = a.geometry.exit_offsets[shape]
+            .into_iter()
+            .filter(|&off| off != 0)
             .chain(a.geometry.exit_offsets.get(shape + 1).map(|row| row[0]));
         for q in offsets.filter_map(|off| super::super::map::packed_neighbor(c, off)) {
             w.map.at_mut(q).building = Some(id);
@@ -879,7 +907,10 @@ mod tests {
         assert!(w.palace_action(&a, id, None, vp, &mut rng).unwrap());
         assert_eq!(w.units().len(), n + 1);
         assert!(w.unit(q).unwrap().position().is_some());
-        assert_eq!(w.building(id).unwrap().construction.palace.cooldown, a.world_rules.palace_cooldown[House::Ordos.id()]);
+        assert_eq!(
+            w.building(id).unwrap().construction.palace.cooldown,
+            a.world_rules.palace_cooldown[House::Ordos.id()]
+        );
         w.buildings[id.0].construction.palace.delay = 1;
         w.buildings[id.0].construction.palace.cooldown = 1;
         w.palace_tick(&a, id, vp, &mut rng).unwrap();

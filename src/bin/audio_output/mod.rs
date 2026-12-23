@@ -388,7 +388,10 @@ mod platform {
             // Stop the old device queue before loading the new bank. Resetting
             // the mixer alone cannot silence its already-enqueued samples.
             // SAFETY: an open HostAudio owns this queue until synchronous disposal.
-            check(unsafe { AudioQueueStop(self.queue, 1) }, "stop for bank switch")
+            check(
+                unsafe { AudioQueueStop(self.queue, 1) },
+                "stop for bank switch",
+            )
         }
         /// Advance the host audio.
         ///
@@ -410,7 +413,8 @@ mod platform {
             unsafe {
                 if !self.queue.is_null() {
                     let _ = AudioQueueStop(self.queue, 1);
-                    if AudioQueueDispose(self.queue, 1) != 0 { // coverage-exclude-start: The queue is owned and disposed once. Failure requires an AudioQueue error outside the host input contract.
+                    if AudioQueueDispose(self.queue, 1) != 0 {
+                        // coverage-exclude-start: The queue is owned and disposed once. Failure requires an AudioQueue error outside the host input contract.
                         eprintln!("OpenBurseg audio: AudioQueue disposal failed");
                         return;
                         // coverage-exclude-end
@@ -580,8 +584,8 @@ pub use desktop::HostAudio;
 )))]
 mod platform {
     use super::*;
-    use openburseg::audio::playback::{pal_pcm_rate, PcmCue, PcmSink, ScoreScheduler};
     use macroquad::audio::{load_sound_from_bytes, play_sound, stop_sound, PlaySoundParams, Sound};
+    use openburseg::audio::playback::{pal_pcm_rate, PcmCue, PcmSink, ScoreScheduler};
 
     /// The macroquad PCM used by the platform module.
     struct MacroquadPcm {

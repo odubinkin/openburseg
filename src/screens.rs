@@ -625,7 +625,13 @@ pub(crate) mod tests {
             let frame = crate::test_fixtures::sprite_frame(817 + 9 * index);
             parts.push((format!("{index:02}.frame"), frame.encode()));
             writeln!(script, "position {} {}", 67 + index * 5, 41 + index * 3).unwrap();
-            writeln!(script, "position {} {}", (5 - index as i16) as u16, 53 + index * 3).unwrap();
+            writeln!(
+                script,
+                "position {} {}",
+                (5 - index as i16) as u16,
+                53 + index * 3
+            )
+            .unwrap();
             if index < 14 {
                 script.push_str("next-frame\n");
             }
@@ -752,14 +758,45 @@ pub(crate) mod tests {
         let title = load(None).unwrap();
         assert_eq!(title.frames.len(), 15);
         assert_eq!(title.positions.len(), 30);
-        assert_eq!(title.positions[29], TitlePosition { frame: 14, x: -9, y: 95 });
+        assert_eq!(
+            title.positions[29],
+            TitlePosition {
+                frame: 14,
+                x: -9,
+                y: 95
+            }
+        );
         for (name, replacement, message) in [
-            ("script.txt", &b"bad header\n"[..], "title choreography header"),
-            ("script.txt", &b"D2TITLE1\nposition bad 102\n"[..], "title coordinate"),
-            ("script.txt", &b"D2TITLE1\nunknown\n"[..], "title choreography command"),
-            ("script.txt", &b"D2TITLE1\nend\nposition 57 83\n"[..], "title choreography trailing command"),
-            ("script.txt", &b"D2TITLE1\nend\n"[..], "title choreography extent"),
-            ("00.frame", crate::test_fixtures::sprite_frame(733).encode().as_slice(), "title choreography sprite tile range"),
+            (
+                "script.txt",
+                &b"bad header\n"[..],
+                "title choreography header",
+            ),
+            (
+                "script.txt",
+                &b"D2TITLE1\nposition bad 102\n"[..],
+                "title coordinate",
+            ),
+            (
+                "script.txt",
+                &b"D2TITLE1\nunknown\n"[..],
+                "title choreography command",
+            ),
+            (
+                "script.txt",
+                &b"D2TITLE1\nend\nposition 57 83\n"[..],
+                "title choreography trailing command",
+            ),
+            (
+                "script.txt",
+                &b"D2TITLE1\nend\n"[..],
+                "title choreography extent",
+            ),
+            (
+                "00.frame",
+                crate::test_fixtures::sprite_frame(733).encode().as_slice(),
+                "title choreography sprite tile range",
+            ),
         ] {
             let error = load(Some((name, replacement))).unwrap_err();
             assert!(error.to_string().ends_with(message), "{error}");
@@ -776,12 +813,21 @@ pub(crate) mod tests {
         let mut example = authored_credits();
         assert_eq!(load(example.clone()).unwrap(), example);
         *example.last_mut().unwrap() = b'\n';
-        assert!(load(example.clone()).unwrap_err().to_string().ends_with("credits missing end marker"));
+        assert!(load(example.clone())
+            .unwrap_err()
+            .to_string()
+            .ends_with("credits missing end marker"));
         example[1] = 17;
-        assert!(load(example).unwrap_err().to_string().ends_with("invalid credits directive"));
+        assert!(load(example)
+            .unwrap_err()
+            .to_string()
+            .ends_with("invalid credits directive"));
         let mut lines = authored_credits();
         lines[40] = b'R';
-        assert!(load(lines).unwrap_err().to_string().ends_with("credit line wider than 40 characters"));
+        assert!(load(lines)
+            .unwrap_err()
+            .to_string()
+            .ends_with("credit line wider than 40 characters"));
     }
 
     fn load_bank(data: &[u8], lengths: &[u16]) -> Result<TileBank> {

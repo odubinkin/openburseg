@@ -155,19 +155,23 @@ pub enum Instrument {
     /// The FM alternative for instrument.
     Fm {
         /// The parameters stored for this FM.
-        parameters: [u8; 38] },
+        parameters: [u8; 38],
+    },
     /// The PCM alternative for instrument.
     Pcm {
         /// The rate selector stored for this PCM.
-        rate_selector: u8 },
+        rate_selector: u8,
+    },
     /// The PSG tone alternative for instrument.
     PsgTone {
         /// The parameters stored for this PSG tone.
-        parameters: [u8; 6] },
+        parameters: [u8; 6],
+    },
     /// The PSG noise alternative for instrument.
     PsgNoise {
         /// The parameters stored for this PSG noise.
-        parameters: [u8; 6] },
+        parameters: [u8; 6],
+    },
     /// The unused alternative for instrument.
     Unused,
 }
@@ -386,7 +390,9 @@ impl AudioBank {
                 return Err(invalid("sequence ID or track count"));
             }
             let tracks = (0..n)
-                .map(|track| Track::decode(load(&format!("tracks/{id:02}-{track:02}.seq"))?.into_owned()))
+                .map(|track| {
+                    Track::decode(load(&format!("tracks/{id:02}-{track:02}.seq"))?.into_owned())
+                })
                 .collect::<Result<Vec<_>>>()?;
             sequences.push(Sequence { tracks });
         }
@@ -573,10 +579,24 @@ pub(crate) mod tests {
         }
         index.push_str("sequences 13\n");
         for seq in 0..13u8 {
-            let count = match seq { 0 => 3, 10..=12 => 2, _ => 0 };
+            let count = match seq {
+                0 => 3,
+                10..=12 => 2,
+                _ => 0,
+            };
             writeln!(index, "{seq} {count}").unwrap();
             for track in 0..count {
-                let data = [0xc1, 0x61, seq + track, 0x6a, 37 + track, 0x8e, 0xd8, 53 + seq, 0x60];
+                let data = [
+                    0xc1,
+                    0x61,
+                    seq + track,
+                    0x6a,
+                    37 + track,
+                    0x8e,
+                    0xd8,
+                    53 + seq,
+                    0x60,
+                ];
                 entries.push((format!("tracks/{seq:02}-{track:02}.seq"), data.to_vec()));
             }
         }
@@ -597,7 +617,10 @@ pub(crate) mod tests {
         let mut assets = MemoryAssets::default();
         let mut resource = authored_title_bank();
         let (name, index) = resource.pop().unwrap();
-        resource.push((name, transform(String::from_utf8(index).unwrap()).into_bytes()));
+        resource.push((
+            name,
+            transform(String::from_utf8(index).unwrap()).into_bytes(),
+        ));
         for (item, bytes) in resource {
             assets.insert(format!("audio/title/{item}"), bytes)?;
         }
@@ -621,16 +644,32 @@ pub(crate) mod tests {
     #[test]
     fn title_bank_rejects_malformed_indices_before_opening_unlisted_resources() {
         for (from, to, expected) in [
-            ("DUNE2-AUDIO-BANK 1", "wrong bank version", "bank index version"),
+            (
+                "DUNE2-AUDIO-BANK 1",
+                "wrong bank version",
+                "bank index version",
+            ),
             ("samples 6", "samples 5", "bank index count"),
             ("0 69 37", "0 37", "bank index row width"),
             ("0 69 37", "2 69 37", "sample ID order"),
             ("0 69 37", "0 69 36", "sample length"),
             ("4 0 0", "4 69 0", "absent sample"),
             ("4 0 0", "4 69 13", "unexpected title sample"),
-            ("sequences 13\n0 3", "sequences 13\n0 20", "sequence ID or track count"),
-            ("sequences 13\n0 3", "sequences 13\n0 2", "total bank track count"),
-            ("envelopes 6\n", "envelopes 6\ntrailing\n", "extra bank index rows"),
+            (
+                "sequences 13\n0 3",
+                "sequences 13\n0 20",
+                "sequence ID or track count",
+            ),
+            (
+                "sequences 13\n0 3",
+                "sequences 13\n0 2",
+                "total bank track count",
+            ),
+            (
+                "envelopes 6\n",
+                "envelopes 6\ntrailing\n",
+                "extra bank index rows",
+            ),
         ] {
             let error = load_title(|index| index.replacen(from, to, 1)).unwrap_err();
             assert!(error.to_string().ends_with(expected), "{error}");

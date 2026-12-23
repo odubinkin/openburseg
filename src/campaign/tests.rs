@@ -7,7 +7,11 @@ fn elapsed_registers_preserve_legacy_overflow_on_both_tick_rates() {
     let reference = |ticks, rate| {
         let divide = |value: u32, divisor| {
             let quotient = value / divisor;
-            let low_word = if quotient > u32::from(u16::MAX) { value } else { quotient };
+            let low_word = if quotient > u32::from(u16::MAX) {
+                value
+            } else {
+                quotient
+            };
             low_word as i16 as i32 as u32
         };
         let hours = divide(divide(ticks, rate), 60);
@@ -18,7 +22,11 @@ fn elapsed_registers_preserve_legacy_overflow_on_both_tick_rates() {
         for minute in [0u32, 1, 59, 60, 61, 32767, 32768, 65535, 65536] {
             let boundary = minute * rate;
             for tick in [boundary.saturating_sub(1), boundary, boundary + rate - 1] {
-                assert_eq!(elapsed_registers(tick, pal), reference(tick, rate), "{pal}, {tick}");
+                assert_eq!(
+                    elapsed_registers(tick, pal),
+                    reference(tick, rate),
+                    "{pal}, {tick}"
+                );
             }
         }
         assert_eq!(elapsed_registers(u32::MAX, pal), reference(u32::MAX, rate));
@@ -64,7 +72,10 @@ pub(crate) fn authored_campaign_tables() -> Vec<(String, Vec<u8>)> {
     tables.push((RANKS.into(), ranks.into_bytes()));
     tables.push((
         FULL_BANNER_PALETTE.into(),
-        crate::test_fixtures::palette().into_iter().flat_map(u16::to_be_bytes).collect(),
+        crate::test_fixtures::palette()
+            .into_iter()
+            .flat_map(u16::to_be_bytes)
+            .collect(),
     ));
     tables
 }
@@ -117,8 +128,16 @@ pub(crate) fn malformed_campaign_resources() -> Vec<(&'static str, Vec<u8>, &'st
             vec![0x93; 128],
             "campaign/statistics/palette.bin",
         ),
-        ("ui/screens/maps/09.bin", vec![0x27; 41], "ui/screens/maps/09.bin"),
-        ("campaign/statistics/background-1.bin", vec![0x52; 27], "campaign/statistics/background-1.bin"),
+        (
+            "ui/screens/maps/09.bin",
+            vec![0x27; 41],
+            "ui/screens/maps/09.bin",
+        ),
+        (
+            "campaign/statistics/background-1.bin",
+            vec![0x52; 27],
+            "campaign/statistics/background-1.bin",
+        ),
     ]);
     resources
 }
@@ -149,12 +168,14 @@ fn malformed_campaign_tables_fail_at_the_relevant_schema_boundary() {
 fn campaign_loading_rejects_malformed_banner_graphics() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
     let base = FileAssets(&root);
-    for (path, bytes, message) in malformed_campaign_resources()
-        .into_iter()
-        .filter(|(path, _, _)| {
-            path.starts_with("campaign/result/") || path.starts_with("ui/screens/maps/")
-                || path.starts_with("campaign/statistics/background-")
-        })
+    for (path, bytes, message) in
+        malformed_campaign_resources()
+            .into_iter()
+            .filter(|(path, _, _)| {
+                path.starts_with("campaign/result/")
+                    || path.starts_with("ui/screens/maps/")
+                    || path.starts_with("campaign/statistics/background-")
+            })
     {
         let error = CampaignAssets::load(&ReplacedResource {
             base: &base,
@@ -164,12 +185,16 @@ fn campaign_loading_rejects_malformed_banner_graphics() {
         .unwrap_err();
         assert!(error.to_string().contains(message), "{error}");
     }
-    let (_, palette) = authored_campaign_tables().into_iter().find(|(path, _)| path == FULL_BANNER_PALETTE).unwrap();
+    let (_, palette) = authored_campaign_tables()
+        .into_iter()
+        .find(|(path, _)| path == FULL_BANNER_PALETTE)
+        .unwrap();
     let campaign = CampaignAssets::load(&ReplacedResource {
         base: &base,
         path: FULL_BANNER_PALETTE,
         bytes: &palette,
-    }).unwrap();
+    })
+    .unwrap();
     let colors = crate::test_fixtures::palette();
     assert_eq!(campaign.banners[0].sprite_palette, colors[..16]);
     assert_eq!(campaign.banners[0].fade_palette, colors[48..]);

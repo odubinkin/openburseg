@@ -110,7 +110,10 @@ impl HouseChooser {
     /// - `pointer` The new pointer position in logical screen coordinates.
     /// Returns the confirmed house, if any.
     pub fn step_with_pointer(
-        &mut self, assets: &GameAssets, simulation: &mut MissionSimulation, held: u8,
+        &mut self,
+        assets: &GameAssets,
+        simulation: &mut MissionSimulation,
+        held: u8,
         pointer: Option<(i32, i32)>,
     ) -> Option<House> {
         use HouseChooserEntry::*;
@@ -143,7 +146,8 @@ impl HouseChooser {
                     // The display is disabled for the selector's tile,
                     // map, palette and shared font publications.
                     let loads = assets.screens.tiles[&screen.tile_bank].chunks.len()
-                        + 2 + usize::from(screen.shared_font);
+                        + 2
+                        + usize::from(screen.shared_font);
                     Some(ScreenUpload(loads))
                 }
                 ScreenUpload(1) => Some(Reveal(MISSION_FADE_DELAY)),

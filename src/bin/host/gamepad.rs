@@ -155,13 +155,24 @@ fn read() -> u32 {
         input.gamepads().fold(0, |mask, (_, pad)| {
             let directions = stick(pad.value(Axis::LeftStickX), pad.value(Axis::LeftStickY));
             let pan = stick(pad.value(Axis::RightStickX), pad.value(Axis::RightStickY));
-            let mask = mask | (u32::from(pan) << 10)
+            let mask = mask
+                | (u32::from(pan) << 10)
                 | (u32::from(pad.is_pressed(Button::LeftTrigger)) << 14)
                 | (u32::from(pad.is_pressed(Button::RightTrigger)) << 15)
                 | (u32::from(pad.is_pressed(Button::West)) << 16);
-            let mask = [Button::Select, Button::LeftThumb, Button::RightThumb, Button::Mode,
-                        Button::C, Button::Z].into_iter().enumerate()
-                .fold(mask, |bits, (i, key)| bits | (u32::from(pad.is_pressed(key)) << (17 + i)));
+            let mask = [
+                Button::Select,
+                Button::LeftThumb,
+                Button::RightThumb,
+                Button::Mode,
+                Button::C,
+                Button::Z,
+            ]
+            .into_iter()
+            .enumerate()
+            .fold(mask, |bits, (i, key)| {
+                bits | (u32::from(pad.is_pressed(key)) << (17 + i))
+            });
             #[cfg(target_os = "macos")]
             let mask = mask | u32::from(dualshock_zoom(&pad));
             let keys = [

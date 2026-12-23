@@ -232,8 +232,14 @@ impl HudBarHistory {
         // The loader recreates hidden bar descriptors and clears the
         // portrait keys, but keeps the numeric bar comparisons.
         Self {
-            primary: BarSlot { key: self.primary.key, ..BarSlot::default() },
-            secondary: BarSlot { key: self.secondary.key, ..BarSlot::default() },
+            primary: BarSlot {
+                key: self.primary.key,
+                ..BarSlot::default()
+            },
+            secondary: BarSlot {
+                key: self.secondary.key,
+                ..BarSlot::default()
+            },
             ..Self::default()
         }
     }
@@ -312,8 +318,12 @@ impl HudBarHistory {
     /// - `reset_secondary` Whether to reset secondary.
     /// - `completed` The completed, if supplied.
     pub(super) fn refresh_world_with_completion(
-        &mut self, assets: &GameAssets, world: &World, control: &Control,
-        reset_secondary: bool, completed: Option<Bar>,
+        &mut self,
+        assets: &GameAssets,
+        world: &World,
+        control: &Control,
+        reset_secondary: bool,
+        completed: Option<Bar>,
     ) {
         let mut request = assets.live.hud_requests(assets, world, control);
         if let Some(bar) = completed {
@@ -369,14 +379,24 @@ impl HudBarHistory {
     ///
     /// Returns the last bar if it is available.
     pub(super) fn last_bar(self, secondary: bool) -> Option<Bar> {
-        if secondary { self.secondary } else { self.primary }.last_written
+        if secondary {
+            self.secondary
+        } else {
+            self.primary
+        }
+        .last_written
     }
 
     /// Obtain the image writes for the HUD bar history.
     ///
     /// Returns the image writes values in the order shown by the signature.
     pub(super) fn image_writes(self) -> [u64; 4] {
-        [self.portraits[0].writes, self.primary.writes, self.portraits[1].writes, self.secondary.writes]
+        [
+            self.portraits[0].writes,
+            self.primary.writes,
+            self.portraits[1].writes,
+            self.secondary.writes,
+        ]
     }
 }
 
