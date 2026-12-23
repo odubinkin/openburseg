@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools"))
 from cargo_guard import GIB, CargoGuard, GuardError, Policy
 
+MIB = GIB // 1024
 WEB_FILES = ("index.html", "audio-worklet.js", "pack-picker.js")
 NOTICES = ("LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/MIT.txt",
            "licenses/Additional.txt", "licenses/Math.txt")
@@ -34,7 +35,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output", type=Path, default=ROOT / "target" / "web")
     p.add_argument("--debug", action="store_true", help="package the debug build")
+    # Hosted CI runners have a smaller, disposable job disk.
+    default_reserve = (2 * GIB if os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+                       else Policy().reserve_bytes)
+    p.add_argument("--disk-reserve-mib", type=int, default=default_reserve // MIB,
+                   help="minimum free disk space in MiB (default: %(default)s)")
     args = p.parse_args()
+    if args.disk_reserve_mib < 0:
+        p.error("--disk-reserve-mib must be non-negative")
     profile = "debug" if args.debug else "release"
     build = ["build", "--locked", "--offline", "-p", "openburseg", "--features", "graphical",
              "--bin", "openburseg", "--target", "wasm32-unknown-unknown"]
@@ -72,9 +80,7 @@ def main():
     # Packaging consumes the artifact before the guard can evict the cache.
     try:
         require_empty(args.output)
-        # Hosted CI runners have a smaller, disposable job disk.
-        policy = (Policy(reserve_bytes=2 * GIB)
-                  if os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" else Policy())
+        policy = Policy(reserve_bytes=args.disk_reserve_mib * MIB)
         code = CargoGuard(policy=policy).run(build, after_success=package)
     except (GuardError, OSError) as error:
         p.error(str(error))

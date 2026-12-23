@@ -1,0 +1,25 @@
+FROM rust:1.91-bookworm
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup target add wasm32-unknown-unknown
+
+WORKDIR /app
+
+# Copy the workspace explicitly so local ROMs, extracted assets, and packs
+# are excluded from the builder image.
+COPY Cargo.toml Cargo.lock build.rs LICENSE THIRD_PARTY_NOTICES.md ./
+COPY .cargo/config.toml ./.cargo/
+COPY extractor/Cargo.toml extractor/build.rs ./extractor/
+COPY extractor/src ./extractor/src
+COPY tools/save-derive ./tools/save-derive
+COPY tools/source-check ./tools/source-check
+COPY src ./src
+COPY examples ./examples
+RUN cargo fetch --locked
+
+COPY tools/build_web.py tools/cargo_guard.py ./tools/
+COPY branding/openburseg-icon.png branding/windows_resources.rs ./branding/
+COPY web ./web
+COPY licenses ./licenses
