@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231106-2B7PFK",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T11:09:27.338Z",
+  "verdict": "pass",
+  "summary": "Canvas-only listener preserves right mouse events and the updated browser test observes application behavior.",
+  "evaluated_sha": "ba22d4b8644ce305909a8aca62bc31cc626b12a6",
+  "blueprint_digest": "40dbf956e9a11f1aa7c9f9ea301128f42d043401f9d68b245c9d14afc15a5383",
+  "findings": [
+    "No blocking issues. Chromium verified scope and input delivery with release WASM."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231106-2B7PFK/README.md",
+    "tools/smoke_web.cjs",
+    "web/index.html"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
