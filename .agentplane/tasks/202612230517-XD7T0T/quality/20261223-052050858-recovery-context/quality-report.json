@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230517-XD7T0T",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T05:20:50.858Z",
+  "verdict": "pass",
+  "summary": "Automatic hosted pack loading and standalone local selection passed browser verification.",
+  "evaluated_sha": "560eb9674c927a384d793d2a31e908f563cd25f4",
+  "blueprint_digest": "5878b30ef1293df8ee1e9cef07919661102f9c3a2a7f5b2f7c8c5c90fe983ccc",
+  "findings": [
+    "The deployment starts on an empty volume and exposes only assets.pack. Missing, malformed, and oversized responses fall back to local selection."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230517-XD7T0T/README.md",
+    "Compose integration on an isolated project, Chromium startup matrix, standalone smoke, git diff check, doctor, and routing check."
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Previously uploaded packs must be readable by the Nginx worker, and the Dokploy deployment must use the updated commit."
+  ]
+}
