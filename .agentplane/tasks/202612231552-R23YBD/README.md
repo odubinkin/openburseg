@@ -1,10 +1,11 @@
 ---
 id: "202612231552-R23YBD"
 title: "Default multiplayer clients to the public WSS relay"
-status: "DOING"
+result_summary: "Prefill multiplayer with the public relay and respect INI overrides"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "cargo test --offline --locked --features graphical --bin openburseg relay_settings"
   findings:
     - "Deployment configuration unchanged."
-commit: null
+commit:
+  hash: "3829a0db147b6cda715aced5248ecaf734631bef"
+  message: "✨ R23YBD code: prefill the multiplayer endpoint with the public relay"
 comments:
   -
     author: "CODER"
     body: "Start: apply the user-requested public relay default to the multiplayer field and verify INI priority."
+  -
+    author: "CODER"
+    body: "Verified: default relay and INI overrides pass all three offline build configurations."
 events:
   -
     type: "status"
@@ -58,8 +64,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Three build configurations passed the persistence test, including a manual INI edit. Desktop check and diff check passed."
+  -
+    type: "status"
+    at: "2026-12-23T15:54:08.349Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: default relay and INI overrides pass all three offline build configurations."
 doc_version: 3
-doc_updated_at: "2026-12-23T15:54:05.617Z"
+doc_updated_at: "2026-12-23T15:54:08.350Z"
 doc_updated_by: "CODER"
 description: "Use the requested public relay for standard builds while retaining build and INI overrides."
 sections:
