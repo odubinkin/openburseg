@@ -4,7 +4,7 @@ title: "Listen on all LAN interfaces when hosting"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -27,6 +27,12 @@ comments:
   -
     author: "CODER"
     body: "Start: Separate LAN hosting from direct join input and verify IPv4 and IPv6 listeners locally."
+  -
+    author: "CODER"
+    body: "Blocked: The commit hook requires the code scope for this task. Retrying with the permitted scope."
+  -
+    author: "CODER"
+    body: "Start: Resume after identifying the allowed code scope, with unchanged implementation and validation."
 events:
   -
     type: "status"
@@ -35,8 +41,22 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Separate LAN hosting from direct join input and verify IPv4 and IPv6 listeners locally."
+  -
+    type: "status"
+    at: "2026-12-23T16:08:20.915Z"
+    author: "CODER"
+    from: "DOING"
+    to: "BLOCKED"
+    note: "Blocked: The commit hook requires the code scope for this task. Retrying with the permitted scope."
+  -
+    type: "status"
+    at: "2026-12-23T16:08:25.800Z"
+    author: "CODER"
+    from: "BLOCKED"
+    to: "DOING"
+    note: "Start: Resume after identifying the allowed code scope, with unchanged implementation and validation."
 doc_version: 3
-doc_updated_at: "2026-12-23T16:05:46.007Z"
+doc_updated_at: "2026-12-23T16:08:25.800Z"
 doc_updated_by: "CODER"
 description: "Separate direct join input from hosting, listen on available IPv4 and IPv6 interfaces on port 8788, preserve relay and test locally."
 sections:
@@ -56,7 +76,7 @@ sections:
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: "The commit hook rejected the multiplayer scope. Retry with the allowed code scope and unchanged paths. The first verify-show output was truncated by head and was re-read successfully. No external multiplayer tests or interactive UI checks were run."
 id_source: "generated"
 ---
 ## Summary
@@ -90,3 +110,5 @@ Separate host and join controls. Bind wildcard sockets on port 8788. List and co
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+The commit hook rejected the multiplayer scope. Retry with the allowed code scope and unchanged paths. The first verify-show output was truncated by head and was re-read successfully. No external multiplayer tests or interactive UI checks were run.

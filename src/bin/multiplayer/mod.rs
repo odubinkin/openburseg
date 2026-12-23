@@ -252,7 +252,7 @@ pub(super) async fn menu(
     show_mouse(true);
     next_frame().await;
     let font = settings_font(assets);
-    let mut lan = String::from("127.0.0.1");
+    let mut lan = String::new();
     let mut url = settings.relay_url().to_owned();
     let mut code = String::new();
     let mut focus = 0;
@@ -271,18 +271,28 @@ pub(super) async fn menu(
         let mut launch = None;
         #[cfg(not(target_arch = "wasm32"))]
         {
+            ui.text(58., 146., 23., "Trusted LAN", GOLD);
             ui.text(
-                58.,
+                236.,
                 146.,
                 23.,
-                "Trusted LAN   /   IP address (default port 8788)",
+                "Direct join   /   Host IP or IP:port",
                 GOLD,
             );
-            if ui.button(58., 164., 486., &lan) {
-                focus = 1
-            }
-            if ui.button(560., 164., 150., "Host") {
+            if ui.button(58., 164., 150., "Host") {
                 launch = Some((true, false))
+            }
+            if ui.button(
+                236.,
+                164.,
+                474.,
+                if lan.is_empty() && focus != 1 {
+                    "Enter host IP"
+                } else {
+                    &lan
+                },
+            ) {
+                focus = 1
             }
             if ui.button(722., 164., 150., "Join") {
                 launch = Some((false, false))
@@ -291,7 +301,7 @@ pub(super) async fn menu(
                 58.,
                 219.,
                 18.,
-                "For another computer enter your private LAN address before hosting.",
+                "Host listens on all interfaces. Default port: 8788.",
                 GRAY,
             );
         }
@@ -371,14 +381,7 @@ pub(super) async fn menu(
             let result = if host {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    host_room(
-                        assets,
-                        if online { &url } else { &lan },
-                        online,
-                        record,
-                        &mut sound,
-                    )
-                    .await
+                    host_room(assets, online.then_some(url.as_str()), record, &mut sound).await
                 }
                 #[cfg(target_arch = "wasm32")]
                 {
@@ -776,9 +779,8 @@ async fn guest_room(
 }
 /// Run the native host lobby and the authoritative multiplayer session.
 ///
-/// - `address` relay URL or LAN bind address.
+/// - `relay` relay URL, or None to host on the LAN.
 /// - `assets` game assets used to prepare and render the match.
-/// - `online` whether to host through the relay.
 /// - `record` whether to record gameplay.
 /// - `sound` output for multiplayer sound cues.
 ///
@@ -786,16 +788,17 @@ async fn guest_room(
 #[cfg(not(target_arch = "wasm32"))]
 async fn host_room(
     assets: &mut GameAssets,
-    address: &str,
-    online: bool,
+    relay: Option<&str>,
     record: bool,
     sound: &mut Sound<'_>,
 ) -> net::Result<()> {
-    let mut io = if online {
-        HostIo::online(address)?
+    let (mut io, addresses) = if let Some(url) = relay {
+        (HostIo::online(url)?, Vec::new())
     } else {
-        HostIo::lan(net::native::lan_address(address)?)?
+        HostIo::host_lan()?
     };
+    let mut page = 0;
+    let pages = addresses.len().div_ceil(2);
     let mut server = Server::new(Compatibility::local(assets)?)?;
     server.recording = record;
     let mut notice = String::new();
@@ -809,8 +812,23 @@ async fn host_room(
                 font: Some(font.clone()),
                 ..Ui::new()
             };
-            let label = io.address().unwrap_or_else(|| "Connecting...".into());
-            ui.page(&label);
+            if relay.is_some() {
+                ui.page(&io.address().unwrap_or_else(|| "Connecting...".into()));
+            } else if addresses.is_empty() {
+                ui.page("No LAN address found");
+            } else {
+                ui.page("LAN   /   Click IP to copy");
+                for (row, address) in addresses.iter().skip(page * 2).take(2).enumerate() {
+                    let label = address.to_string();
+                    if ui.button(380., 34. + row as f32 * 36., 390., &label) {
+                        miniquad::window::clipboard_set(&label);
+                        notice = format!("Copied {label}");
+                    }
+                }
+                if pages > 1 && ui.button(778., 52., 94., &format!("{}/{} >", page + 1, pages)) {
+                    page = (page + 1) % pages;
+                }
+            }
             if let Some(start @ Action::StartWithout { guests, .. }) = confirmation {
                 let state = server.state();
                 if confirmation != state.start_action() {
@@ -851,8 +869,10 @@ async fn host_room(
                 next_frame().await;
                 continue;
             }
-            if ui.button(652., 52., 196., "Copy invitation") {
-                miniquad::window::clipboard_set(&label)
+            if relay.is_some() && ui.button(652., 52., 196., "Copy invitation") {
+                if let Some(code) = io.address() {
+                    miniquad::window::clipboard_set(&code)
+                }
             }
             if let Some(action) = lobby(
                 &ui,

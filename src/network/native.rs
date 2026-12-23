@@ -1,18 +1,26 @@
 //! Direct LAN and outbound relay adapters. The host never blocks on a handshake.
 use super::{client::Client, server::Server, *};
 use openburseg_relay::{socket::Socket, *};
+use socket2::{Domain, Socket as TcpSocket, Type};
 use std::{
     collections::{BTreeMap, BTreeSet},
     net::{IpAddr, SocketAddr, TcpListener},
     sync::Arc,
 };
 
+/// Default TCP port for direct matches.
+const LAN_PORT: u16 = 8788;
+
 /// Parse a LAN IP address with an optional explicit port.
 pub fn lan_address(input: &str) -> Result<SocketAddr> {
     let input = input.trim();
     input
         .parse()
-        .or_else(|_| input.parse::<IpAddr>().map(|ip| SocketAddr::new(ip, 8788)))
+        .or_else(|_| {
+            input
+                .parse::<IpAddr>()
+                .map(|ip| SocketAddr::new(ip, LAN_PORT))
+        })
         .map_err(|_| Error::Invalid)
 }
 
@@ -142,8 +150,8 @@ impl GuestSocket {
 }
 /// Host endpoint for direct LAN clients.
 pub struct Listener {
-    /// Nonblocking listener for local guest connections.
-    listener: TcpListener,
+    /// One nonblocking socket per listening address family.
+    listeners: Vec<TcpListener>,
     /// Accepted guest sockets keyed by transport ID.
     peers: BTreeMap<u64, Socket>,
     /// Last allocated direct guest connection ID.
@@ -175,7 +183,109 @@ pub enum HostIo {
     /// Outbound relay transport and routed guests.
     Online(Relay),
 }
+/// Bind each available address family separately to keep IPv4 peers in native form.
+fn bind_lan(mut port: u16) -> Result<Vec<TcpListener>> {
+    let mut listeners = Vec::new();
+    for ip in [IpAddr::from([0; 4]), IpAddr::from([0u16; 8])] {
+        let addr = SocketAddr::new(ip, port);
+        let Ok(socket) = TcpSocket::new(Domain::for_address(addr), Type::STREAM, None) else {
+            continue;
+        };
+        // Match TcpListener::bind so a closed room can immediately be reopened.
+        #[cfg(unix)]
+        socket
+            .set_reuse_address(true)
+            .map_err(|_| Error::Unavailable)?;
+        if ip.is_ipv6() {
+            socket.set_only_v6(true).map_err(|_| Error::Unavailable)?;
+        }
+        if let Err(err) = socket.bind(&addr.into()) {
+            if err.kind() == std::io::ErrorKind::AddrNotAvailable {
+                continue;
+            }
+            return Err(Error::Unavailable);
+        }
+        socket.listen(16).map_err(|_| Error::Unavailable)?;
+        let listener = TcpListener::from(socket);
+        port = listener
+            .local_addr()
+            .map_err(|_| Error::Unavailable)?
+            .port();
+        listeners.push(listener);
+    }
+    if listeners.is_empty() {
+        return Err(Error::Unavailable);
+    }
+    Ok(listeners)
+}
+
+/// Keep only distinct, joinable addresses served by the active listeners.
+fn lan_endpoints(listeners: &[TcpListener], ips: impl Iterator<Item = IpAddr>) -> Vec<SocketAddr> {
+    let bound: Vec<_> = listeners
+        .iter()
+        .filter_map(|l| l.local_addr().ok())
+        .collect();
+    ips.filter(|ip| !ip.is_loopback() && trusted(*ip))
+        .filter_map(|ip| {
+            let addr = bound.iter().find(|a| a.is_ipv4() == ip.is_ipv4())?;
+            Some(SocketAddr::new(ip, addr.port()))
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+#[test]
+fn wildcard_lan_accepts_both_loopbacks_and_lists_only_lan_endpoints() {
+    let listeners = bind_lan(0).unwrap();
+    for local in ["127.0.0.1:0", "[::1]:0"] {
+        if let Ok(probe) = TcpListener::bind(local) {
+            let v4 = probe.local_addr().unwrap().is_ipv4();
+            assert!(listeners
+                .iter()
+                .any(|l| l.local_addr().unwrap().is_ipv4() == v4));
+        }
+    }
+    let port = listeners[0].local_addr().unwrap().port();
+    for listener in &listeners {
+        let addr = listener.local_addr().unwrap();
+        assert!(addr.ip().is_unspecified());
+        assert_eq!(addr.port(), port);
+        let ip = if addr.is_ipv4() { "127.0.0.1" } else { "::1" };
+        let _client =
+            std::net::TcpStream::connect(SocketAddr::new(ip.parse().unwrap(), port)).unwrap();
+        assert!(trusted(listener.accept().unwrap().1.ip()));
+    }
+    let ips = [
+        "127.0.0.1",
+        "::1",
+        "192.168.1.4",
+        "192.168.1.4",
+        "fd00::2",
+        "0.0.0.0",
+        "::",
+        "203.0.113.1",
+    ];
+    let addresses = lan_endpoints(&listeners, ips.into_iter().map(|s| s.parse().unwrap()));
+    assert_eq!(addresses.len(), listeners.len());
+    for addr in addresses {
+        assert!(matches!(
+            addr.ip().to_string().as_str(),
+            "192.168.1.4" | "fd00::2"
+        ));
+        assert_eq!(lan_address(&addr.to_string()).unwrap(), addr);
+    }
+}
+
 impl HostIo {
+    /// Start a LAN room and return the local endpoints guests can enter.
+    pub fn host_lan() -> Result<(Self, Vec<SocketAddr>)> {
+        let listeners = bind_lan(LAN_PORT)?;
+        let interfaces = if_addrs::get_if_addrs().unwrap_or_default();
+        let addresses = lan_endpoints(&listeners, interfaces.iter().map(|i| i.ip()));
+        Ok((Self::from_listeners(listeners)?, addresses))
+    }
+
     /// Bind a nonblocking LAN host socket.
     ///
     /// - `address` local interface and port to listen on.
@@ -186,11 +296,17 @@ impl HostIo {
             return Err(Error::Invalid);
         }
         let listener = TcpListener::bind(address).map_err(|_| Error::Unavailable)?;
-        listener
-            .set_nonblocking(true)
-            .map_err(|_| Error::Unavailable)?;
+        Self::from_listeners(vec![listener])
+    }
+
+    fn from_listeners(listeners: Vec<TcpListener>) -> Result<Self> {
+        for listener in &listeners {
+            listener
+                .set_nonblocking(true)
+                .map_err(|_| Error::Unavailable)?;
+        }
         Ok(Self::Lan(Listener {
-            listener,
+            listeners,
             peers: Default::default(),
             serial: 0,
         }))
@@ -221,7 +337,12 @@ impl HostIo {
     /// Returns a LAN socket address or an available relay invitation code.
     pub fn address(&self) -> Option<String> {
         match self {
-            Self::Lan(l) => l.listener.local_addr().ok().map(|a| a.to_string()),
+            Self::Lan(l) => l
+                .listeners
+                .first()?
+                .local_addr()
+                .ok()
+                .map(|a| a.to_string()),
             Self::Online(r) => r.code.clone(),
         }
     }
@@ -240,8 +361,11 @@ impl HostIo {
     ) -> Result<()> {
         match self {
             Self::Lan(l) => {
-                if l.peers.len() < 8 {
-                    if let Ok((stream, addr)) = l.listener.accept() {
+                for listener in &l.listeners {
+                    if l.peers.len() >= 8 {
+                        break;
+                    }
+                    if let Ok((stream, addr)) = listener.accept() {
                         if trusted(addr.ip()) {
                             l.serial += 1;
                             server.connect(l.serial, now)?;
