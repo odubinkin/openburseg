@@ -1,3 +1,4 @@
+//! Draw the multiplayer battlefield and translate local controls into actions.
 use super::*;
 use net::{Handle, PlayerWorldView, BUILDING, DRAW, UNIT};
 use openburseg::{
@@ -5,28 +6,49 @@ use openburseg::{
     presentation::live::{network::LocalView, MissionFrames},
 };
 
+/// Action requested by the battlefield UI during one frame.
 pub enum Event {
+    /// Send an order for the selected actors.
     Issue(Vec<Handle>, Intent),
+    /// Request a fresh replicated view.
     Refresh,
+    /// Leave the current match or playback.
     Leave,
+    /// Save the available replay.
     Save,
+    /// Request a rematch.
     Rematch,
+    /// Continue without emitting an action.
     None,
 }
+/// Local state and resources for the battlefield interface.
 #[derive(Default)]
 pub struct Battlefield {
+    /// Viewport, selection, cursor, and placement state.
     pub local: LocalView,
+    /// Status message shown to the player.
     pub notice: String,
+    /// Texture holding the current battlefield raster.
     texture: Option<Texture2D>,
+    /// Whether the closer viewport zoom is active.
     zoom: bool,
+    /// Current confirmation prompt, when one is open.
     confirm: u8,
+    /// Match whose local UI state is currently displayed.
     match_id: u64,
+    /// Selected production catalog entry.
     product: usize,
+    /// Current targeting mode.
     target: u8,
+    /// Whether the options panel is open.
     options: bool,
+    /// Whether the radar panel is shown.
     radar: bool,
 }
 impl Battlefield {
+    /// Export the available replay through the platform's save path.
+    ///
+    /// - `replay` recording to export if one is available.
     pub fn save(&mut self, replay: Option<&Replay>) {
         let Some(replay) = replay else {
             self.notice = "Recording disabled".into();
@@ -61,15 +83,32 @@ impl Battlefield {
             .into()
         }
     }
+    /// Center the viewport near a battlefield cell.
+    ///
+    /// - `x` horizontal map coordinate.
+    /// - `y` vertical map coordinate.
     fn focus(&mut self, x: u8, y: u8) {
         self.local.origin = (x.saturating_sub(5).min(54), y.saturating_sub(3).min(57))
     }
+    /// Collect the selected actors in stable order.
+    /// Returns the sorted selection with duplicate handles removed.
     fn selection(&self) -> Vec<Handle> {
         let mut ids = self.local.selection.clone();
         ids.sort();
         ids.dedup();
         ids
     }
+    /// Draw one battlefield frame and process controls.
+    ///
+    /// - `assets` game assets used to draw the view.
+    /// - `clock` presentation clock.
+    /// - `enabled` whether order controls are enabled.
+    /// - `host` whether this player is the host.
+    /// - `pending` number of pending orders.
+    /// - `ui` UI layout and input state.
+    /// - `v` replicated world view for the local seat.
+    ///
+    /// Returns the action requested during this frame, if any.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,

@@ -10,23 +10,43 @@ use crate::{
     network::*,
 };
 
+/// Local controls and viewport for rendering a network seat.
 #[derive(Clone, Debug, Default)]
 pub struct LocalView {
+    /// Map cell at the upper-left corner of the viewport.
     pub origin: (u8, u8),
+    /// Actor handles currently selected by the local player.
     pub selection: Vec<Handle>,
+    /// Map cell under the pointer, when present.
     pub cursor: Option<Cell>,
+    /// Local placement preview dimensions in cells.
     pub placement: Option<(u8, u8)>,
 }
+/// Battlefield raster and interface data for the observing seat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeatFrame {
+    /// Pixel buffer drawn from the filtered world view.
     pub raster: Raster,
+    /// Resource and command counters for the HUD.
     pub economy: Economy,
+    /// Local selection filtered to current actors.
     pub selected: Vec<Handle>,
+    /// Facility details from the current selection, if available.
     pub facility: Option<Facility>,
+    /// Observed entity under the pointer.
     pub hovered: Option<Handle>,
+    /// Observed actor handles and cell indices for radar markers.
     pub radar: Vec<(Handle, u16)>,
 }
 
+/// Draw a clipped rectangular outline.
+///
+/// - `color` RGB line color.
+/// - `h` rectangle height in pixels.
+/// - `out` raster to draw into.
+/// - `w` rectangle width in pixels.
+/// - `x` left pixel coordinate.
+/// - `y` top pixel coordinate.
 fn outline(out: &mut Raster, x: i32, y: i32, w: i32, h: i32, color: [u8; 3]) {
     let mut put = |x, y| {
         if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
@@ -42,6 +62,13 @@ fn outline(out: &mut Raster, x: i32, y: i32, w: i32, h: i32, color: [u8; 3]) {
         put(x + w - 1, y + i)
     }
 }
+/// Render a terrain cell and its overlay.
+///
+/// - `assets` tile atlas and palette data.
+/// - `out` destination raster.
+/// - `t` observed terrain and visibility of the cell.
+/// - `x` left pixel of the destination cell.
+/// - `y` top pixel of the destination cell.
 fn ground(out: &mut Raster, assets: &BattlefieldAssets, t: &Terrain, x: usize, y: usize) {
     let Some((base, over)) = assets.cell_patterns(t.ground, t.overlay) else {
         return;
@@ -77,6 +104,13 @@ fn ground(out: &mut Raster, assets: &BattlefieldAssets, t: &Terrain, x: usize, y
 }
 impl MissionFrames {
     /// The sample clock is local. It never feeds a hit, order or sight test.
+    ///
+    /// - `assets` battlefield patterns, sprites, and palette.
+    /// - `clock` local presentation clock in simulation ticks.
+    /// - `local` viewport, selection, and pointer state.
+    /// - `view` filtered observation for the local seat.
+    ///
+    /// Returns the raster and interface details derived from the replicated view.
     pub fn seat_frame(
         assets: &BattlefieldAssets,
         view: &PlayerWorldView,

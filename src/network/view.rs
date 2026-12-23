@@ -1,3 +1,4 @@
+//! Wire data for the world state visible to one multiplayer seat.
 use super::{wire::*, RULES, SCHEMA};
 use crate::catalog::{BUILDING_COUNT, FIELD_COUNT};
 use std::collections::BTreeMap;
@@ -19,7 +20,9 @@ record!(Settings {
     bot: u8,
     fast: bool
 });
+/// Sentinel for an unassigned seat or house.
 pub const EMPTY: u8 = 255;
+/// Match outcome identifying a draw.
 pub const DRAW: u8 = 3;
 record!(Status{eliminated:u8,winner:Option<u8>});
 record!(Quote {
@@ -27,12 +30,18 @@ record!(Quote {
     price: u16,
     stock: u16
 });
+/// Replicated starport quotes for the observing seat.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Market {
+    /// Revision the client must supply when ordering from these quotes.
     pub revision: u64,
+    /// Quotes sorted by product identifier.
     pub quotes: Vec<Quote>,
 }
 impl Wire for Market {
+    /// Append the market revision and its quotes.
+    ///
+    /// - `out` destination wire buffer.
     fn put(&self, out: &mut Vec<u8>) {
         self.revision.put(out);
         (self.quotes.len() as u16).put(out);
@@ -40,6 +49,11 @@ impl Wire for Market {
             q.put(out)
         }
     }
+    /// Decode the market and verify quote ordering and ranges.
+    ///
+    /// - `input` unread market payload.
+    ///
+    /// Returns the validated market or a wire error.
     fn read(input: &mut &[u8]) -> Result<Self> {
         let revision = u64::read(input)?;
         let quotes = (0..count(input, FIELD_COUNT)?)
@@ -76,16 +90,27 @@ record!(Terrain {
     overlay: u8,
     visible: bool
 });
+/// Seat-local identifier for a unit, structure, or effect.
 #[derive(Debug, Clone, Eq, PartialEq, Copy, Ord, PartialOrd, Hash)]
 pub struct Handle {
+    /// Wire tag identifying the represented entity kind.
     pub kind: u8,
+    /// Serial allocated within the contact stream.
     pub serial: u32,
 }
 impl Wire for Handle {
+    /// Write the handle kind and serial.
+    ///
+    /// - `out` destination wire buffer.
     fn put(&self, out: &mut Vec<u8>) {
         self.kind.put(out);
         self.serial.put(out)
     }
+    /// Decode the kind and serial from the stream.
+    ///
+    /// - `input` unread handle bytes.
+    ///
+    /// Returns the handle or an error if the bytes are incomplete.
     fn read(input: &mut &[u8]) -> Result<Self> {
         Ok(Self {
             kind: u8::read(input)?,
@@ -93,8 +118,11 @@ impl Wire for Handle {
         })
     }
 }
+/// Handle kind for a unit contact.
 pub const UNIT: u8 = 1;
+/// Handle kind for a structure contact.
 pub const BUILDING: u8 = 2;
+/// Handle kind for a transient effect.
 pub const EFFECT: u8 = 3;
 record!(Pose {
     tick: u64,
@@ -106,6 +134,11 @@ record!(Pose {
     turret: u8
 });
 impl Pose {
+    /// Sample a pose within its bounded prediction interval.
+    ///
+    /// - `tick` simulation tick at which to sample.
+    ///
+    /// Returns horizontal and vertical fixed-point coordinates at the sampled position.
     pub fn sample(&self, tick: u64) -> (i32, i32) {
         let age = tick.saturating_sub(self.tick).min(5) as i32;
         (
@@ -127,20 +160,34 @@ record!(Cue {
     effect: u16,
     cell: u16
 });
+/// Complete replicated world state as observed by one seat.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlayerWorldView {
+    /// Room, match, seat, and stream identifiers.
     pub identity: Identity,
+    /// Match settings agreed during the lobby setup.
     pub settings: Settings,
+    /// Match result and eliminated seats.
     pub status: Status,
+    /// Authoritative observation tick.
     pub tick: u64,
+    /// Economy information for the local house.
     pub economy: Economy,
+    /// Starport market information for the seat.
     pub market: Market,
     // Undiscovered cells are absent, even when the preset is available locally.
+    /// Discovered terrain cells keyed by grid index.
     pub cells: BTreeMap<u16, Terrain>,
+    /// Observed actors and effects keyed by seat-local handles.
     pub entities: BTreeMap<Handle, Entity>,
 }
 impl PlayerWorldView {
     /// Hash only logical seat data at a common sealed boundary.
+    ///
+    /// - `sequence` stream sequence at the common boundary.
+    /// - `tick` agreed observation tick, at or after the stored tick.
+    ///
+    /// Returns the canonical snapshot digest or an error for an invalid boundary.
     pub fn digest(&self, sequence: u64, tick: u64) -> Result<[u8; 32]> {
         if tick < self.tick {
             return Err(Error::Gap);
@@ -149,15 +196,26 @@ impl PlayerWorldView {
         view.tick = tick;
         Ok(super::Snapshot::new(1, sequence, view)?.encode()?.0.digest)
     }
+    /// Resolve the house assigned to this seat.
+    /// Returns the local house ID.
     pub fn house(&self) -> u8 {
         self.settings.houses[self.identity.seat as usize]
     }
+    /// Check whether a cell is currently visible.
+    ///
+    /// - `cell` row-major map cell index.
+    ///
+    /// Returns whether the observation contains the cell and marks it visible.
     pub fn visible(&self, cell: u16) -> bool {
         self.cells.get(&cell).is_some_and(|t| t.visible)
     }
+    /// Check whether this view's seat has been eliminated.
+    /// Returns whether the match status marks the seat defeated.
     pub fn defeated(&self) -> bool {
         self.status.eliminated & (1 << self.identity.seat) != 0
     }
+    /// Validate the replicated observation and its match identity.
+    /// Returns success for a consistent view or a version, identity, or data error.
     pub fn validate(&self) -> Result<()> {
         let i = &self.identity;
         let s = &self.settings;

@@ -5,12 +5,21 @@ use super::{
 };
 use crate::world::scripts::GameRandom;
 
+/// Deterministic opponent that acts on one seat's projected view.
 pub(super) struct Bot {
+    /// Random state used to make decisions reproducible.
     random: GameRandom,
+    /// Progress through placement attempts.
     placement: usize,
+    /// Cursor used to vary scouting targets.
     scout: u16,
 }
 impl Bot {
+    /// Initialize the bot's decision state.
+    ///
+    /// - `seed` bytes used to seed the bot's random state.
+    ///
+    /// Returns the bot before its first decision.
     pub fn new(seed: [u8; 3]) -> Self {
         Self {
             random: GameRandom::new(seed),
@@ -18,6 +27,12 @@ impl Bot {
             scout: 0,
         }
     }
+    /// Choose orders from the visible state at a decision tick.
+    ///
+    /// - `next` next order ID available to the bot.
+    /// - `v` current fog-filtered view of the bot's seat.
+    ///
+    /// Returns commands in order ID sequence, possibly empty.
     pub fn decide(&mut self, v: &PlayerWorldView, next: u64) -> Vec<Order> {
         if v.defeated() || v.status.winner.is_some() || v.tick == 0 || !v.tick.is_multiple_of(25) {
             return Vec::new();
@@ -162,6 +177,12 @@ impl Bot {
         result
     }
 }
+/// Measure grid distance between two map cells.
+///
+/// - `a` first cell encoded as a row-major tile index.
+/// - `b` second cell encoded as a row-major tile index.
+///
+/// Returns their Manhattan distance in tiles.
 fn distance(a: u16, b: u16) -> u16 {
     (a % 64).abs_diff(b % 64) + (a / 64).abs_diff(b / 64)
 }

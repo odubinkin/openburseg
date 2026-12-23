@@ -2,29 +2,62 @@
 use super::{wire::*, *};
 use std::collections::VecDeque;
 
+/// Command intent carried by an authoritative order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Intent {
+    /// Move units to a target map cell.
     Move(u16),
+    /// Attack a ground cell.
     AttackGround(u16),
+    /// Attack a visible actor by its projected handle.
     Attack(Handle),
+    /// Enter guard behavior.
     Guard,
+    /// Stop the current unit action.
     Stop,
+    /// Return the selected unit to its associated facility.
     Return,
+    /// Harvest spice at the target cell.
     Harvest(u16),
+    /// Deploy the selected unit.
     Deploy,
+    /// Start production of the selected product.
     Produce(u8),
+    /// Pause the facility's current production.
     Hold,
+    /// Resume production already on hold.
     Resume,
+    /// Cancel the current production entry.
     Cancel,
+    /// Request the facility's next upgrade.
     Upgrade,
+    /// Place a completed structure at the target cell.
     Place(u16),
+    /// Enable or disable repairs for the facility.
     Repair(bool),
+    /// Sell the selected structure.
     Sell,
-    Purchase { revision: u64, items: Vec<(u8, u8)> },
-    Palace { ability: u8, target: Option<u16> },
+    /// Submit a starport cart against the quoted market revision.
+    Purchase {
+        /// Market revision used to price the cart.
+        revision: u64,
+        /// Product IDs and requested quantities, sorted by product ID.
+        items: Vec<(u8, u8)>,
+    },
+    /// Activate a palace ability with an optional map target.
+    Palace {
+        /// Ability ID to activate at the selected palace.
+        ability: u8,
+        /// Target cell for abilities that require one.
+        target: Option<u16>,
+    },
+    /// Surrender the issuing seat.
     Surrender,
 }
 impl Wire for Intent {
+    /// Encode an intent tag and its operands.
+    ///
+    /// - `out` wire buffer to append to.
     fn put(&self, out: &mut Vec<u8>) {
         use Intent::*;
         match self {
@@ -82,6 +115,11 @@ impl Wire for Intent {
             Surrender => out.push(19),
         }
     }
+    /// Decode a tagged order intent.
+    ///
+    /// - `input` unread portion of the packet.
+    ///
+    /// Returns the decoded intent, or an error for malformed operands or an unknown tag.
     fn read(input: &mut &[u8]) -> Result<Self> {
         use Intent::*;
         Ok(match u8::read(input)? {
@@ -118,14 +156,21 @@ impl Wire for Intent {
         })
     }
 }
+/// Sequenced command submitted for one match.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Order {
+    /// Match in which the command is valid.
     pub match_id: u64,
+    /// Monotonically increasing order ID within the seat.
     pub id: u64,
+    /// Sorted, unique handles of the actors receiving the command.
     pub subjects: Vec<Handle>,
+    /// Operation to perform with those actors.
     pub intent: Intent,
 }
 impl Order {
+    /// Validate the order's shape before queueing it.
+    /// Returns success, or an error for invalid identifiers, actor selection, or intent operands.
     pub fn validate(&self) -> Result<()> {
         use Intent::*;
         if self.match_id == 0
@@ -180,6 +225,9 @@ impl Order {
     }
 }
 impl Wire for Order {
+    /// Append an order in canonical wire format.
+    ///
+    /// - `out` destination packet buffer.
     fn put(&self, out: &mut Vec<u8>) {
         self.match_id.put(out);
         self.id.put(out);
@@ -189,6 +237,11 @@ impl Wire for Order {
             h.put(out)
         }
     }
+    /// Decode an order and validate its shape.
+    ///
+    /// - `input` unread packet bytes, advanced past the encoded order.
+    ///
+    /// Returns a validated order or a decoding error.
     fn read(input: &mut &[u8]) -> Result<Self> {
         let match_id = u64::read(input)?;
         let id = u64::read(input)?;
@@ -206,14 +259,22 @@ impl Wire for Order {
         Ok(order)
     }
 }
+/// Authoritative outcome of a finalized order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Receipt {
+    /// ID of the order that was finalized.
     pub id: u64,
+    /// Simulation tick at which the order was finalized.
     pub tick: u64,
+    /// Whether the authority accepted the command.
     pub accepted: bool,
+    /// Application flags corresponding to the subject handles.
     pub applied: Vec<bool>,
 }
 impl Wire for Receipt {
+    /// Append a finalized order receipt in wire format.
+    ///
+    /// - `out` destination packet buffer.
     fn put(&self, out: &mut Vec<u8>) {
         self.id.put(out);
         self.tick.put(out);
@@ -223,6 +284,11 @@ impl Wire for Receipt {
             success.put(out)
         }
     }
+    /// Decode an order receipt and its subject outcomes.
+    ///
+    /// - `input` unread packet bytes.
+    ///
+    /// Returns the receipt or a decoding error.
     fn read(input: &mut &[u8]) -> Result<Self> {
         Ok(Self {
             id: u64::read(input)?,
@@ -234,36 +300,61 @@ impl Wire for Receipt {
         })
     }
 }
+/// Outcome of attempting to admit an order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Admission {
+    /// New order was queued for execution.
     Queued,
+    /// An identical order is already pending.
     Pending,
+    /// An identical finalized order has a cached receipt.
     Cached(Receipt),
+    /// Order was finalized earlier and its receipt has expired.
     AlreadyFinalized,
+    /// Queue is waiting for the supplied earlier order ID.
     Expected(u64),
+    /// Pending queue reached capacity.
     Overloaded,
 }
+/// Per-seat order window with bounded pending and receipt queues.
 #[derive(Default)]
 pub(super) struct Queue {
+    /// Highest order ID that has been finalized.
     finalized: u64,
+    /// Accepted commands waiting to execute.
     pending: VecDeque<Order>,
+    /// Recent order and receipt pairs used to recognize retransmissions.
     cache: VecDeque<(Order, Receipt)>,
 }
 impl Queue {
+    /// Look up a recent finalized command.
+    ///
+    /// - `id` order ID to find.
+    ///
+    /// Returns a copy of its receipt, if still cached.
     pub fn receipt(&self, id: u64) -> Option<Receipt> {
         self.cache
             .iter()
             .find(|(o, _)| o.id == id)
             .map(|(_, r)| r.clone())
     }
+    /// Summarize the queue's progress.
+    /// Returns the last finalized ID and pending command count.
     pub fn window(&self) -> (u64, u8) {
         (self.finalized, self.pending.len() as u8)
     }
+    /// Determine the next order ID eligible for admission.
+    /// Returns the ID after the finalized and pending range.
     pub fn next(&self) -> u64 {
         self.finalized
             .saturating_add(self.pending.len() as u64)
             .saturating_add(1)
     }
+    /// Validate, deduplicate, and admit an order.
+    ///
+    /// - `order` command to check and queue.
+    ///
+    /// Returns the admission outcome, or an error for an invalid or conflicting order.
     pub fn submit(&mut self, order: Order) -> Result<Admission> {
         order.validate()?;
         if order.id == u64::MAX {
@@ -292,9 +383,14 @@ impl Queue {
         self.pending.push_back(order);
         Ok(Admission::Queued)
     }
+    /// Read the commands eligible for execution this tick.
+    /// Returns an iterator over the oldest commands within the per-tick limit.
     pub fn take(&self) -> impl Iterator<Item = &Order> {
         self.pending.iter().take(32)
     }
+    /// Finalize the oldest pending order and cache its result.
+    ///
+    /// - `r` receipt corresponding to the front of the queue.
     pub fn finalize(&mut self, r: Receipt) {
         let order = self.pending.pop_front().expect("executed order");
         debug_assert_eq!(order.id, r.id);
@@ -304,6 +400,11 @@ impl Queue {
             self.cache.pop_front();
         }
     }
+    /// Finalize all remaining pending commands as unapplied.
+    ///
+    /// - `tick` authoritative tick at which they were canceled.
+    ///
+    /// Returns the cancellation receipts in order ID sequence.
     pub fn cancel(&mut self, tick: u64) -> Vec<Receipt> {
         let mut receipts = Vec::new();
         while let Some(order) = self.pending.front() {

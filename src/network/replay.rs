@@ -2,17 +2,30 @@
 //! path for credentials, room invitations, other seats or private orders.
 use super::{wire::*, *};
 
+/// One validated observation added to a recording.
 enum Entry {
+    /// Snapshot cut with a flag that marks a recording gap.
     Cut(Box<Snapshot>, bool),
+    /// Contiguous batch of world events.
     Events(Batch),
 }
+/// Recording of one seat's replicated view.
 pub struct Replay {
+    /// Snapshots and batches in playback order.
     entries: Vec<Entry>,
+    /// Snapshot ticks and their entry positions for seeking.
     checkpoints: Vec<(u64, usize)>,
+    /// Validator and current state of the recorded view.
     replica: WorldReplica,
+    /// Last recorded tick, including checkpoint-only advances.
     last: u64,
 }
 impl Replay {
+    /// Start recording from a complete view.
+    ///
+    /// - `first` first snapshot for the recorded seat.
+    ///
+    /// Returns a recorder with its first cut, or an installation error.
     pub fn new(first: Snapshot) -> Result<Self> {
         let mut replica = WorldReplica::default();
         replica.install(first.clone())?;
@@ -24,6 +37,11 @@ impl Replay {
             replica,
         })
     }
+    /// Record a replacement view after a discontinuity.
+    ///
+    /// - `s` validated replacement snapshot to install.
+    ///
+    /// Returns success or a gap or snapshot identity error.
     pub fn replacement(&mut self, s: Snapshot) -> Result<()> {
         if s.view.tick < self.last {
             return Err(Error::Gap);
@@ -34,6 +52,11 @@ impl Replay {
         self.entries.push(Entry::Cut(Box::new(s), true));
         Ok(())
     }
+    /// Apply a batch and append it when it advances the stream.
+    ///
+    /// - `b` received delta batch.
+    ///
+    /// Returns success or an error if playback could not apply the batch.
     pub fn append(&mut self, b: Batch) -> Result<()> {
         let prev = self.replica.sequence();
         self.replica.apply(&b)?;
@@ -44,6 +67,11 @@ impl Replay {
         }
         Ok(())
     }
+    /// Advance the recording clock and store a periodic cut when due.
+    ///
+    /// - `tick` recording tick to retain.
+    ///
+    /// Returns success or an error for a backwards tick or invalid snapshot.
     pub fn checkpoint(&mut self, tick: u64) -> Result<()> {
         if tick < self.last {
             return Err(Error::Gap);
@@ -58,18 +86,29 @@ impl Replay {
         self.last = tick;
         Ok(())
     }
+    /// Enumerate the discontinuities in the recording.
+    /// Returns ticks at which replacement snapshots began after a gap.
     pub fn gaps(&self) -> impl Iterator<Item = u64> + '_ {
         self.entries.iter().filter_map(|e| match e {
             Entry::Cut(s, true) => Some(s.view.tick),
             _ => None,
         })
     }
+    /// Inspect the recorded match result.
+    /// Returns the winning seat if one has been recorded.
     pub fn result(&self) -> Option<u8> {
         self.replica.view()?.status.winner
     }
+    /// Read the end position of the recording.
+    /// Returns the last recorded tick.
     pub fn end(&self) -> u64 {
         self.last
     }
+    /// Reconstruct the view at a requested tick.
+    ///
+    /// - `tick` target playback tick.
+    ///
+    /// Returns the reconstructed replica or an error if the tick cannot be reached.
     pub fn seek(&self, tick: u64) -> Result<WorldReplica> {
         let index = self
             .checkpoints
@@ -88,6 +127,8 @@ impl Replay {
         }
         Ok(replica)
     }
+    /// Serialize the complete seat recording.
+    /// Returns file bytes using the OBSR format.
     pub fn encode(&self) -> Vec<u8> {
         let mut out = b"OBSR".to_vec();
         SCHEMA.put(&mut out);
@@ -106,6 +147,11 @@ impl Replay {
         out.extend(digest.as_bytes());
         out
     }
+    /// Parse and validate an OBSR recording.
+    ///
+    /// - `bytes` complete file contents.
+    ///
+    /// Returns a playable recording, or a format, bounds, or replay validation error.
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         if bytes.len() > 256 * 1024 * 1024 {
             return Err(Error::Limit);
@@ -155,16 +201,25 @@ impl Replay {
 /// Sequential playback applies each batch once. A seek resets the cursor
 /// from the closest cut and suppresses every cue up to the requested tick.
 pub struct Player<'a> {
+    /// Recording that supplies the playback entries.
     recording: &'a Replay,
+    /// Replica reflecting all entries applied by the player.
     replica: WorldReplica,
+    /// Index of the next entry to process.
     next: usize,
+    /// Current playback tick.
     tick: u64,
+    /// Latest discontinuity reached during playback.
     pub gap: Option<u64>,
 }
 impl Replay {
+    /// Read the first available playback position.
+    /// Returns the initial snapshot tick.
     pub fn start(&self) -> u64 {
         self.checkpoints[0].0
     }
+    /// Create a player at the beginning of the recording.
+    /// Returns the initialized player or an error applying the initial cut.
     pub fn player(&self) -> Result<Player<'_>> {
         let mut p = Player {
             recording: self,
@@ -178,9 +233,16 @@ impl Replay {
     }
 }
 impl Player<'_> {
+    /// Inspect the current playback view.
+    /// Returns the replica's installed observation for the recording's seat.
     pub fn view(&self) -> &PlayerWorldView {
         self.replica.view().expect("player always starts on a cut")
     }
+    /// Rebuild playback state at a tick without returning audio cues.
+    ///
+    /// - `tick` destination tick.
+    ///
+    /// Returns success or a replay error.
     pub fn seek(&mut self, tick: u64) -> Result<()> {
         let index = self
             .recording
@@ -194,6 +256,12 @@ impl Player<'_> {
         self.advance(tick)?;
         Ok(())
     }
+    /// Apply entries through a later playback position.
+    ///
+    /// - `tick` playback tick to reach.
+    ///
+    /// Returns cues newly crossed after the latest gap, or an error if the target tick is out of
+    /// range.
     pub fn advance(&mut self, tick: u64) -> Result<Vec<Cue>> {
         if tick < self.tick || tick > self.recording.end() {
             return Err(Error::Gap);

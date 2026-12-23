@@ -1,11 +1,18 @@
 //! Serialized host decisions. A connection is mapped to a seat before dispatch.
 use super::{wire::*, *};
+/// Seat reserved for the authoritative host.
 pub const HOST: u8 = 0;
+/// Phase in which the roster can accept new guests.
 pub const OPEN: u8 = 0;
+/// Phase in which players install their initial snapshots.
 pub const LOADING: u8 = 1;
+/// Phase after installation and before simulation begins.
 pub const COUNTDOWN: u8 = 2;
+/// Phase in which the match is running.
 pub const PLAY: u8 = 3;
+/// Phase after a completed match.
 pub const RESULTS: u8 = 4;
+/// Phase after an aborted match.
 pub const ABORTED: u8 = 5;
 record!(Compatibility {
     protocol: u16,
@@ -27,9 +34,13 @@ record!(RoomState {
     rotation: u8
 });
 impl RoomState {
+    /// Identify the occupied human seats.
+    /// Returns the bit mask of occupied seats excluding the bot.
     pub fn humans(&self) -> u8 {
         self.occupied & !self.bot_mask()
     }
+    /// Identify the seat controlled by the bot.
+    /// Returns its bit mask, or zero if there is no bot.
     fn bot_mask(&self) -> u8 {
         if self.bot < 3 {
             1 << self.bot
@@ -37,6 +48,8 @@ impl RoomState {
             0
         }
     }
+    /// Count seats currently open to new guests.
+    /// Returns the number of free seats in an open lobby, or zero in other phases.
     pub fn free(&self) -> u8 {
         if self.phase == OPEN {
             3 - self.occupied.count_ones() as u8
@@ -44,9 +57,16 @@ impl RoomState {
             0
         }
     }
+    /// Select the map preset for the current roster.
+    /// Returns the preset ID corresponding to the number of occupants.
     pub fn preset(&self) -> u16 {
         self.occupied.count_ones() as u16
     }
+    /// List houses that the seat can choose.
+    ///
+    /// - `seat` seat whose current house remains an available choice.
+    ///
+    /// Returns an iterator over houses not assigned to other seats.
     pub fn choices(&self, seat: u8) -> impl Iterator<Item = u8> + '_ {
         (0..3).filter(move |&house| {
             self.houses
@@ -55,6 +75,8 @@ impl RoomState {
                 .all(|(i, &h)| i == seat as usize || h != house)
         })
     }
+    /// Convert the lobby configuration into match settings.
+    /// Returns the settings distributed to players.
     pub fn settings(&self) -> Settings {
         Settings {
             schema: SCHEMA,
@@ -67,12 +89,19 @@ impl RoomState {
             fast: self.fast,
         }
     }
+    /// Compute the setup digest agreed by host and guests.
+    ///
+    /// - `compat` compatibility fingerprint included in the setup.
+    ///
+    /// Returns the digest of compatibility information and serialized settings.
     pub fn setup_digest(&self, compat: &Compatibility) -> [u8; 32] {
         let mut bytes = compat.bytes();
         self.settings().put(&mut bytes);
 
         *blake3::hash(&bytes).as_bytes()
     }
+    /// Validate phase, roster, and settings invariants.
+    /// Returns success for a valid roster, or an invalid-state error.
     pub fn validate(&self) -> Result<()> {
         if self.occupied & 1 == 0
             || self.occupied > 7
@@ -109,37 +138,73 @@ impl RoomState {
         Ok(())
     }
 }
+/// Player or host request to change lobby state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
+    /// Select a house for the issuing player.
     Choose(u8),
+    /// Mark the issuing player ready or unready.
     Ready(bool),
-    Configure { credits: u16, fast: bool },
+    /// Change starting credits and match speed.
+    Configure {
+        /// Starting credits for each participating house.
+        credits: u16,
+        /// Whether the match uses the faster simulation clock.
+        fast: bool,
+    },
+    /// Fill a free seat with a bot using the selected house.
     AddBot(u8),
+    /// Remove the current bot from the roster.
     RemoveBot,
+    /// Begin initial match synchronization.
     Start,
+    /// Reopen the room for another match.
     Rematch,
+    /// Release the issuing guest's seat.
     Leave,
 }
+/// Reason a lobby operation was declined.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rejection {
+    /// Request used an old revision and carries the current revision.
     Stale(u64),
+    /// No guest seats are available.
     Full,
+    /// Requested house is already assigned to another seat.
     Duplicate,
+    /// Operation requires the host seat.
     HostOnly,
+    /// Current phase does not permit the operation.
     Phase,
+    /// Action or roster data was invalid.
     Invalid,
+    /// Guest and host compatibility fingerprints differ.
     Incompatible,
+    /// Human players are not ready to begin.
     NotReady,
+    /// A bot is already present.
     Occupied,
 }
+/// Result of validating and applying a lobby operation.
 type Decision<T> = std::result::Result<T, Rejection>;
+/// Authoritative roster and setup progression for a room.
 pub struct Lobby {
+    /// Versioned roster sent to guests.
     state: RoomState,
+    /// Host compatibility fingerprint used for admission.
     compat: Compatibility,
+    /// Mask of human seats that installed the initial snapshot.
     installed: u8,
+    /// Deadline for synchronization or countdown.
     deadline: u64,
 }
 impl Lobby {
+    /// Create an open lobby with the host in its reserved seat.
+    ///
+    /// - `compat` host compatibility fingerprint.
+    /// - `match_id` identity of the first match in the room.
+    ///
+    /// Returns the initialized lobby or an invalid-state error.
     pub fn new(match_id: u64, compat: Compatibility) -> Result<Self> {
         let state = RoomState {
             revision: 1,
@@ -164,9 +229,16 @@ impl Lobby {
             deadline: 0,
         })
     }
+    /// Inspect the authoritative room state.
+    /// Returns the current roster and settings.
     pub fn state(&self) -> &RoomState {
         &self.state
     }
+    /// Check that an action refers to the current roster revision.
+    ///
+    /// - `revision` revision supplied by the caller.
+    ///
+    /// Returns success or a stale-revision rejection containing the expected revision.
     fn check(&self, revision: u64) -> Decision<()> {
         if self.state.revision != revision {
             Err(Rejection::Stale(self.state.revision))
@@ -174,6 +246,11 @@ impl Lobby {
             Ok(())
         }
     }
+    /// Validate and apply a change that invalidates readiness.
+    ///
+    /// - `next` candidate roster before the revision is incremented.
+    ///
+    /// Returns success or a rejection if the revision or proposed state is invalid.
     fn change(&mut self, mut next: RoomState) -> Decision<()> {
         next.revision = next.revision.checked_add(1).ok_or(Rejection::Invalid)?;
         next.ready = 0;
@@ -183,11 +260,19 @@ impl Lobby {
         self.deadline = 0;
         Ok(())
     }
+    /// Select a free guest seat.
+    /// Returns the first vacant guest seat, or a full-room rejection.
     fn vacancy(&self) -> Decision<u8> {
         (1..3)
             .find(|i| self.state.occupied & (1 << i) == 0)
             .ok_or(Rejection::Full)
     }
+    /// Add a compatible guest to the open roster.
+    ///
+    /// - `compat` guest's compatibility fingerprint.
+    /// - `revision` roster revision on which the join is based.
+    ///
+    /// Returns the assigned seat or the rejection reason.
     pub fn join(&mut self, revision: u64, compat: &Compatibility) -> Decision<u8> {
         self.check(revision)?;
         if self.state.phase != OPEN {
@@ -202,6 +287,14 @@ impl Lobby {
         self.change(next)?;
         Ok(seat)
     }
+    /// Apply a requested lobby operation.
+    ///
+    /// - `action` requested change.
+    /// - `now` current time for phase deadlines.
+    /// - `revision` roster revision seen by the sender.
+    /// - `seat` seat issuing the action.
+    ///
+    /// Returns success or the reason the application was rejected.
     pub fn action(&mut self, seat: u8, revision: u64, action: Action, now: u64) -> Decision<()> {
         self.check(revision)?;
         let mut next = self.state.clone();
@@ -294,6 +387,13 @@ impl Lobby {
         }
         self.change(next)
     }
+    /// Record that one seat installed its initial snapshot.
+    ///
+    /// - `match_id` match whose snapshot was installed.
+    /// - `now` time used to check the deadline and start countdown.
+    /// - `seat` confirming human seat.
+    ///
+    /// Returns success, or a phase rejection if the confirmation is stale or unexpected.
     pub fn installed(&mut self, seat: u8, match_id: u64, now: u64) -> Decision<()> {
         if self.state.phase != LOADING
             || match_id != self.state.match_id
@@ -310,6 +410,11 @@ impl Lobby {
         }
         Ok(())
     }
+    /// Advance or cancel setup when its deadline expires.
+    ///
+    /// - `now` current time in milliseconds.
+    ///
+    /// Returns success or a rejection if reopening would produce an invalid roster.
     pub fn poll(&mut self, now: u64) -> Decision<()> {
         if now >= self.deadline {
             match self.state.phase {
@@ -325,6 +430,11 @@ impl Lobby {
         }
         Ok(())
     }
+    /// Mark the match completed or aborted.
+    ///
+    /// - `aborted` whether the match ended without normal results.
+    ///
+    /// Returns success or a phase rejection if a normal result cannot be applied.
     pub fn end(&mut self, aborted: bool) -> Decision<()> {
         if !aborted && self.state.phase != PLAY {
             return Err(Rejection::Phase);

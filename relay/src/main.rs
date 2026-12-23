@@ -8,30 +8,52 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Relay-side routing state for one room.
 struct Room {
+    /// Connection ID of the attached host.
     host: Option<u64>,
+    /// Token used to verify a host reattachment.
     token: [u8; 16],
+    /// Connections currently attached as guests.
     guests: BTreeSet<u64>,
+    /// Number of seats advertised as available by the host.
     free: u8,
+    /// Expiration deadline in relay milliseconds.
     expires: u64,
+    /// Most recent phase reported by the host.
     phase: u8,
 }
+/// Registry of rooms and attached connections.
 #[derive(Default)]
 struct Rooms {
+    /// Whether the relay has disabled new room creation.
     draining: bool,
+    /// Active rooms keyed by invitation code.
     rooms: BTreeMap<Code, Room>,
+    /// Reverse map from a connection ID to its room.
     attached: BTreeMap<u64, Code>,
 }
+/// Socket work emitted by a room state transition.
 enum Effect {
+    /// Send a binary message to the specified connection.
     Send(u64, Vec<u8>),
+    /// Close the specified connection.
     Close(u64),
 }
 use Effect::*;
+/// Obtain random bytes from the operating system.
+/// Returns the array, or `None` if the random source fails.
 fn secret<const N: usize>() -> Option<[u8; N]> {
     let mut data = [0; N];
     getrandom::fill(&mut data).ok()?;
     Some(data)
 }
+/// Check whether a game packet may travel in the sender's direction.
+///
+/// - `host` whether the sender is the host.
+/// - `packet` game protocol bytes inside the relay envelope.
+///
+/// Returns whether the header, message kind, and size are allowed for the sender.
 fn direction(packet: &[u8], host: bool) -> bool {
     if packet.len() < 19 || packet[..2] != [1, 0] {
         return false;
@@ -45,6 +67,14 @@ fn direction(packet: &[u8], host: bool) -> bool {
     }
 }
 impl Rooms {
+    /// Process one message and update the room registry.
+    ///
+    /// - `id` sending connection ID.
+    /// - `limit` maximum number of rooms.
+    /// - `msg` incoming binary message.
+    /// - `now` elapsed relay time in milliseconds.
+    ///
+    /// Returns socket actions for a recognized message, or `None` for a rejected message.
     fn dispatch(&mut self, id: u64, msg: &[u8], now: u64, limit: usize) -> Option<Vec<Effect>> {
         let Some(&code) = self.attached.get(&id) else {
             return match msg {
@@ -151,6 +181,12 @@ impl Rooms {
             None
         }
     }
+    /// Detach a connection and notify the remaining participants.
+    ///
+    /// - `id` connection ID to remove.
+    /// - `now` elapsed relay time in milliseconds.
+    ///
+    /// Returns the resulting socket actions.
     fn detach(&mut self, id: u64, now: u64) -> Vec<Effect> {
         let Some(code) = self.attached.remove(&id) else {
             return vec![];
@@ -172,6 +208,11 @@ impl Rooms {
             vec![]
         }
     }
+    /// Remove expired rooms.
+    ///
+    /// - `now` elapsed relay time used to compare room deadlines.
+    ///
+    /// Returns close actions for their attached connections.
     fn expire(&mut self, now: u64) -> Vec<Effect> {
         let mut closed = vec![];
         self.rooms.retain(|_, room| {
@@ -189,12 +230,23 @@ impl Rooms {
         closed
     }
 }
+/// Connection and accounting state for a relay peer.
 struct Peer {
+    /// WebSocket transport owned by the peer.
     socket: Socket,
+    /// Relay timestamp at which the connection was accepted.
     started: u64,
+    /// Remaining allowance in the connection's rate limiter.
     credit: u64,
+    /// Timestamp of the last rate-limit update.
     last: u64,
 }
+/// Apply room actions and propagate disconnections.
+///
+/// - `actions` queued sends and closes.
+/// - `now` elapsed relay time in milliseconds.
+/// - `peers` current peer sockets and accounting.
+/// - `rooms` routing registry to update when a socket closes.
 fn apply(mut actions: Vec<Effect>, peers: &mut BTreeMap<u64, Peer>, rooms: &mut Rooms, now: u64) {
     while let Some(effect) = actions.pop() {
         let id = match effect {
@@ -210,6 +262,8 @@ fn apply(mut actions: Vec<Effect>, peers: &mut BTreeMap<u64, Peer>, rooms: &mut 
         actions.extend(rooms.detach(id, now))
     }
 }
+/// Run the standalone WebSocket relay.
+/// Returns an I/O error if the relay cannot start or encounters a fatal socket error.
 fn main() -> io::Result<()> {
     let bind = std::env::var("BURSEG_BIND").unwrap_or_else(|_| "127.0.0.1:8787".into());
     let limit = std::env::var("BURSEG_ROOMS")

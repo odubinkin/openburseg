@@ -9,22 +9,38 @@ use construction::{PlacementResult, Product};
 use live::LiveError;
 use traversal::Target;
 
+/// Translate a linear tile index into a map cell.
+///
+/// - `index` row-major cell index in the 64-column world.
+///
+/// Returns column and row coordinates.
 fn cell(index: u16) -> Cell {
     Cell {
         x: (index % 64) as u8,
         y: (index / 64) as u8,
     }
 }
+/// Require an order precondition before making changes.
+///
+/// - `ok` whether the checked condition is satisfied.
+///
+/// Returns success when the condition holds or an invalid-position error.
 fn require(ok: bool) -> std::result::Result<(), LiveError> {
     ok.then_some(()).ok_or(LiveError::InvalidPosition)
 }
 impl World {
+    /// Read the currently advertised starport market.
+    /// Returns a copy of the skirmish quotes, or the default empty market in other modes.
     pub(crate) fn current_market(&self) -> Market {
         self.skirmish
             .as_ref()
             .map(|net| net.market.clone())
             .unwrap_or_default()
     }
+    /// Refresh starport prices and advance the quote revision.
+    ///
+    /// - `assets` catalog of base product prices.
+    /// - `rng` simulation random state used to vary prices.
     pub(super) fn reprice(&mut self, assets: &GameAssets, rng: &mut GameRandom) {
         let market = &mut self.skirmish.as_mut().unwrap().market;
         market.revision += 1;
@@ -40,6 +56,17 @@ impl World {
             });
         }
     }
+    /// Validate and apply a starport purchase.
+    ///
+    /// - `assets` definitions used by starport production.
+    /// - `id` starport handling the order.
+    /// - `items` product IDs and requested quantities.
+    /// - `owner` house paying for the order.
+    /// - `revision` market revision quoted to the player.
+    /// - `rng` simulation random state used by starport ordering.
+    ///
+    /// Returns success or an error for stale quotes, insufficient capacity or credits, or a failed
+    /// order.
     fn purchase(
         &mut self,
         assets: &GameAssets,
@@ -80,6 +107,16 @@ impl World {
         market.revision += 1;
         Ok(())
     }
+    /// Apply a unit order after checking ownership and the current actor.
+    ///
+    /// - `assets` game data used by unit behavior.
+    /// - `id` authoritative unit receiving the order.
+    /// - `intent` requested action and target.
+    /// - `owner` house issuing the command.
+    /// - `projection` issuing seat's connection between visible handles and world actors.
+    ///
+    /// Returns success if the unit accepted the action, or an error if the command or target is
+    /// invalid.
     fn issue_unit(
         &mut self,
         assets: &GameAssets,
@@ -161,6 +198,16 @@ impl World {
         }
         Ok(())
     }
+    /// Apply a facility order after checking ownership and state.
+    ///
+    /// - `assets` game data used by building and production behavior.
+    /// - `id` authoritative structure receiving the order.
+    /// - `intent` requested facility action.
+    /// - `owner` house issuing the command.
+    /// - `rng` simulation random state shared with the operation.
+    ///
+    /// Returns success if the facility accepted the action, or an error if it is invalid or
+    /// unavailable.
     fn issue_facility(
         &mut self,
         assets: &GameAssets,
@@ -274,12 +321,19 @@ impl World {
     }
 }
 impl Host<'_> {
+    /// Clear impact and sound cues before a new simulation tick.
     pub(crate) fn clear_transients(&mut self) {
         if let Some(w) = self.simulation.world_mut() {
             w.impact_cues.clear();
             w.sound_cues.clear();
         }
     }
+    /// Apply a command separately to each resolved subject.
+    ///
+    /// - `order` command with selected subject handles and requested intent.
+    /// - `projection` issuing seat's filtered view and contact map.
+    ///
+    /// Returns a receipt reporting surrender or the per-subject outcomes.
     pub(crate) fn execute(&mut self, projection: &Projection, order: &Command) -> Receipt {
         let seat = projection.view().identity.seat;
         let owner = House::ALL[self.room.houses[seat as usize] as usize];

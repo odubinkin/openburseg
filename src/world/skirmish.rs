@@ -11,20 +11,38 @@ use scheduler::{MissionSimulation, Progress};
 use scripts::{GameRandom, Viewport};
 use std::collections::{BTreeSet, VecDeque};
 
+/// World state used by multiplayer skirmish rules.
 #[derive(Debug, Clone)]
 pub(super) struct MatchRules {
+    /// Credit storage floors indexed by house.
     pub floors: [u32; 6],
+    /// Accumulated income indexed by house.
     pub income: [u64; 6],
+    /// Accumulated unit losses indexed by house.
     pub unit_losses: [u32; 6],
+    /// Accumulated structure losses indexed by house.
     pub structure_losses: [u32; 6],
+    /// Independent random state for cosmetic effects.
     pub cosmetic: GameRandom,
+    /// Current set of skirmish starport quotes.
     pub market: crate::network::Market,
+    /// Per-cell mask of houses that currently see that cell.
     pub sight: Box<[u8; 4096]>,
 }
 impl World {
+    /// Check whether a house is its own manual command issuer.
+    ///
+    /// - `owner` house whose command ownership is being checked.
+    ///
+    /// Returns whether orders for the owner use that same house identity.
     pub(super) fn manual_owner(&self, owner: House) -> bool {
         self.issuer_house(owner) == owner
     }
+    /// Resolve the house under which an order will be issued.
+    ///
+    /// - `owner` actor or structure owner.
+    ///
+    /// Returns the participating owner in a skirmish, or the mission house otherwise.
     pub(super) fn issuer_house(&self, owner: House) -> House {
         if self.skirmish.is_some() && self.house_setup[owner.id()].is_some() {
             owner
@@ -32,6 +50,9 @@ impl World {
             self.mission.house
         }
     }
+    /// Rebuild a house's technology mask from its surviving structures.
+    ///
+    /// - `owner` house whose technology is refreshed.
     pub(super) fn refresh_skirmish_technology(&mut self, owner: House) {
         let mut mask = self
             .buildings
@@ -43,6 +64,7 @@ impl World {
         }
         self.houses[owner.id()].technology = mask
     }
+    /// Set skirmish participation and technology without campaign automation.
     pub(super) fn initialize_skirmish_houses(&mut self) {
         if self.skirmish.is_none() {
             return;
@@ -55,6 +77,11 @@ impl World {
             self.refresh_skirmish_technology(house)
         }
     }
+    /// Visit active cells covered by the house's current units and structures.
+    ///
+    /// - `assets` definitions that supply sight radii and footprints.
+    /// - `house` house whose vision is being calculated.
+    /// - `reveal` callback invoked with each covered map cell.
     pub(crate) fn observe_sight(
         &self,
         assets: &GameAssets,
@@ -84,12 +111,20 @@ impl World {
             }
         }
     }
+    /// Read the house's accumulated skirmish counters.
+    ///
+    /// - `owner` house whose counters are requested.
+    ///
+    /// Returns income, unit losses, and structure losses, or zeroes outside skirmish.
     pub(crate) fn owner_totals(&self, owner: House) -> (u64, u32, u32) {
         let i = owner.id();
         self.skirmish.as_ref().map_or((0, 0, 0), |s| {
             (s.income[i], s.unit_losses[i], s.structure_losses[i])
         })
     }
+    /// Rebuild the visibility mask for every house.
+    ///
+    /// - `assets` battlefield and actor definitions used to calculate sight.
     fn refresh_sight(&mut self, assets: &GameAssets) {
         let mut sight = [0u8; 4096];
         for h in House::ALL {
@@ -97,6 +132,11 @@ impl World {
         }
         *self.skirmish.as_mut().unwrap().sight = sight;
     }
+    /// Check whether a house still has a surviving base or construction unit.
+    ///
+    /// - `h` house to check for elimination.
+    ///
+    /// Returns whether a qualifying structure or deployable construction unit remains.
     fn survives(&self, h: House) -> bool {
         self.buildings.iter().any(|b| {
             b.owner == h
@@ -119,6 +159,12 @@ impl World {
                 }
         })
     }
+    /// Remove defeated-house actors and clear its outstanding activity.
+    ///
+    /// - `assets` definitions used by the teardown operations.
+    /// - `h` eliminated house whose state is being retired.
+    ///
+    /// Returns success or an error releasing an actor or structure.
     fn retire_house(
         &mut self,
         assets: &GameAssets,
@@ -161,18 +207,35 @@ impl World {
     }
 }
 
+/// Authored skirmish layout and starting positions for a roster size.
 #[derive(Debug)]
 pub struct Preset {
+    /// Map preset ID selected by the room roster.
     pub id: u16,
+    /// Revision of the authored map layout.
     pub revision: u16,
+    /// Terrain and dimensions used to construct the world.
     pub template: MapTemplate,
+    /// Starting cells and headings in roster order.
     pub starts: Vec<(Cell, Heading)>,
+    /// Cells designated as starting spice deposits.
     pub spice: Vec<Cell>,
 }
+/// Identify a skirmish setup error in asset diagnostics.
+///
+/// - `reason` details describing the failed validation.
+///
+/// Returns an invalid-data error marked as skirmish-related.
 fn invalid(reason: &str) -> AssetError {
     AssetError::invalid(format!("skirmish: {reason}"))
 }
 impl Preset {
+    /// Build an authored skirmish layout using the installed assets.
+    ///
+    /// - `assets` terrain and layout definitions.
+    /// - `id` preset identifier selected by player count.
+    ///
+    /// Returns the map and starting positions, or an error constructing the preset.
     pub fn authored(assets: &GameAssets, id: u16) -> Result<Self> {
         let starts = match id {
             2 => vec![
@@ -236,6 +299,8 @@ impl Preset {
             spice,
         })
     }
+    /// Compute the preset fingerprint used in room setup.
+    /// Returns the digest of preset ID, revision, terrain cells, and starting positions.
     pub fn digest(&self) -> [u8; 32] {
         let mut hash = blake3::Hasher::new();
         hash.update(&self.id.to_le_bytes());
@@ -246,6 +311,12 @@ impl Preset {
         }
         *hash.finalize().as_bytes()
     }
+    /// Verify that the initialized world fits the authored preset.
+    ///
+    /// - `assets` definitions for footprint and terrain checks.
+    /// - `world` initialized world to validate.
+    ///
+    /// Returns success or an error for invalid placements, overlaps, or bounds.
     fn validate(&self, assets: &GameAssets, world: &World) -> Result<()> {
         let mut taken = BTreeSet::new();
         for b in world.buildings.iter() {
@@ -305,6 +376,13 @@ impl Preset {
         }
         Ok(())
     }
+    /// Construct a world for the selected roster using this preset.
+    ///
+    /// - `assets` definitions and scripts used to build the match.
+    /// - `rng` authoritative roster and settings.
+    /// - `room` simulation random state used during setup.
+    ///
+    /// Returns the initial validated world or an error loading or placing its state.
     fn construct(
         &self,
         assets: &GameAssets,
@@ -383,20 +461,35 @@ impl Preset {
     }
 }
 
+/// Owner of the host-side skirmish world and simulation clock.
 pub struct Host<'a> {
+    /// Game assets borrowed for the lifetime of the match.
     assets: &'a mut GameAssets,
+    /// Original house relations restored when the host is dropped.
     relations: [[[bool; 6]; 6]; 6],
+    /// Authoritative mission simulation carrying the world and random state.
     pub(crate) simulation: MissionSimulation,
+    /// Validated room configuration used to start the match.
     room: RoomState,
+    /// Last committed elimination mask and winner.
     status: Status,
+    /// Mask of surrender requests awaiting the next tick.
     surrendered: u8,
 }
 impl Drop for Host<'_> {
+    /// Restore the asset relation table saved before the match.
     fn drop(&mut self) {
         self.assets.world_rules.relations = self.relations;
     }
 }
 impl<'a> Host<'a> {
+    /// Initialize the host world, diplomacy, and first observation state.
+    ///
+    /// - `assets` game assets borrowed by the host.
+    /// - `room` validated lobby roster and match settings.
+    /// - `seed` initial random seed for the simulation.
+    ///
+    /// Returns the initialized host or a roster or world setup error.
     pub fn new(assets: &'a mut GameAssets, room: RoomState, seed: [u8; 3]) -> Result<Self> {
         room.validate().map_err(|_| invalid("room"))?;
         if room.humans().count_ones() < 2
@@ -442,26 +535,41 @@ impl<'a> Host<'a> {
             surrendered: 0,
         })
     }
+    /// Borrow the assets used by the host simulation.
+    /// Returns active game assets and rules.
     pub fn assets(&self) -> &GameAssets {
         self.assets
     }
+    /// Inspect the committed simulation state.
+    /// Returns the current authoritative world.
     pub fn world(&self) -> &World {
         self.simulation.world()
     }
+    /// Read the match's starting room configuration.
+    /// Returns the roster and settings this host uses.
     pub fn room(&self) -> &RoomState {
         &self.room
     }
+    /// Inspect the current match result.
+    /// Returns the elimination mask and optional winner.
     pub fn status(&self) -> &Status {
         &self.status
     }
+    /// Read the current simulation position.
+    /// Returns the last committed tick.
     pub fn tick(&self) -> u64 {
         self.simulation.tick()
     }
+    /// Mark a participating seat as surrendered.
+    ///
+    /// - `seat` numeric seat to retire during the next tick.
     pub fn surrender(&mut self, seat: u8) {
         if seat < 3 {
             self.surrendered |= self.room.occupied & (1 << seat)
         }
     }
+    /// Advance the world, refresh vision, and resolve elimination.
+    /// Returns true after a completed tick, false after a resolved match, or a simulation error.
     pub fn step(&mut self) -> Result<bool> {
         if self.status.winner.is_some() {
             return Ok(false);

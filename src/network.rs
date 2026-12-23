@@ -23,11 +23,17 @@ pub use stream::{Batch, Stream, WorldReplica};
 pub use view::*;
 pub use wire::{Error, Result};
 
+/// Version of the replicated view and snapshot layout.
 pub const SCHEMA: u16 = 1;
+/// Version of the rules used for multiplayer compatibility checks.
 pub const RULES: u16 = 1;
+/// Maximum host packet length in bytes.
 pub const MAX_HOST: usize = 65536;
+/// Maximum guest packet length in bytes.
 pub const MAX_GUEST: usize = 16384;
+/// Maximum snapshot payload and stream history budget in bytes.
 pub const MAX_STATE: usize = 4 * 1024 * 1024;
+/// Number of payload bytes in a full snapshot chunk.
 pub const CHUNK: usize = 32768;
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

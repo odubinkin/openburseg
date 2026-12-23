@@ -19,7 +19,7 @@ from cargo_guard import GIB, CargoGuard, GuardError, Policy
 
 MIB = GIB // 1024
 NOTICES = ("LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/MIT.txt",
-           "licenses/Additional.txt", "licenses/Math.txt")
+           "licenses/Additional.txt", "licenses/Additional-continued.txt", "licenses/Math.txt")
 
 
 def require_empty(output):

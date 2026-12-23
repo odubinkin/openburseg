@@ -9,57 +9,104 @@ use super::{
 use crate::{assets::GameAssets, world::skirmish::Preset};
 use std::collections::BTreeMap;
 
+/// Request random bytes for a host-generated identifier or credential.
+/// Returns the byte array, or an unavailable error if the random source fails.
 pub fn secret<const N: usize>() -> Result<[u8; N]> {
     let mut bytes = [0; N];
     getrandom::fill(&mut bytes).map_err(|_| Error::Unavailable)?;
     Ok(bytes)
 }
+/// Allocate a nonzero random room or match ID.
+/// Returns the generated ID or a random-source error.
 fn random_id() -> Result<u64> {
     Ok((u64::from_le_bytes(secret()?) >> 1).max(1))
 }
+/// State of an outgoing snapshot transfer.
 struct Sending {
+    /// Manifest announcing the snapshot identity and chunk layout.
     manifest: Manifest,
+    /// Complete encoded snapshot held while transfer is active.
     bytes: Vec<u8>,
+    /// Index of the next chunk to send.
     index: usize,
+    /// Transfer deadline in monotonic milliseconds.
     deadline: u64,
+    /// Whether the snapshot end marker has been sent.
     ended: bool,
 }
+/// Control-plane state for one client connection.
 #[derive(Default)]
 struct Peer {
+    /// Proposed guest name awaiting the host's review.
     name: Option<String>,
+    /// Whether the host has approved this peer's join request.
     approved: bool,
+    /// Seat bound to this peer after admission.
     seat: Option<u8>,
+    /// Per-peer queue of encoded host messages.
     out: Buffer,
+    /// Rate limiter for packets received from the peer.
     rate: Rate,
+    /// Timestamp of the last received packet.
     seen: u64,
+    /// Timestamp used for the peer's latency probes.
     ping: u64,
+    /// Timestamp of the last manual snapshot request.
     manual: Option<u64>,
+    /// Snapshot currently being sent to this peer.
     transfer: Option<Sending>,
+    /// Retries attempted for the active snapshot recovery.
     retries: u8,
+    /// Whether the peer should close after pending output drains.
     failed: bool,
 }
+/// Seat credential and its current connection binding.
 struct Grant {
+    /// Credential issued when the seat was granted.
     token: Token,
+    /// Transport ID currently bound to the seat.
     connection: Option<u64>,
+    /// Deadline to resume a disconnected seat.
     expires: u64,
 }
+/// Host-side room, admission, and replication control state.
 pub struct Server {
+    /// Room ID written in host packets.
     pub room: u64,
+    /// Recording of the host seat if recording is enabled.
     pub replay: Option<replay::Replay>,
+    /// Host audio cues produced by the latest poll.
     pub cues: Vec<Cue>,
+    /// Whether to record local seat observations.
     pub recording: bool,
+    /// Most recent locally applied order receipt.
     pub last_receipt: Option<Receipt>,
+    /// Authoritative room roster and phase.
     lobby: Lobby,
+    /// Host compatibility fingerprint used for admission and setup.
     compat: Compatibility,
+    /// Connection state indexed by transport ID.
     peers: BTreeMap<u64, Peer>,
+    /// Current resume grants indexed by seat.
     grants: [Option<Grant>; 3],
+    /// Last allocated snapshot transfer ID.
     snapshot: u64,
+    /// Time at which the relay connection was lost.
     outage: Option<u64>,
+    /// Reported round-trip time by seat.
     pub latency: [u16; 3],
+    /// Milliseconds of simulation time discarded when the clock falls behind.
     pub overdue: u64,
+    /// Elapsed simulation time waiting to be consumed.
     debt: u64,
+    /// Time of the last simulation clock update.
     last: Option<u64>,
 }
+/// Convert a lobby rejection into a wire message.
+///
+/// - `reason` reason reported by the lobby.
+///
+/// Returns its protocol code and associated detail in a reject message.
 fn rejection(reason: Rejection) -> Message {
     let (code, detail) = match reason {
         Rejection::Full => (1, 0),
@@ -72,9 +119,19 @@ fn rejection(reason: Rejection) -> Message {
     Message::Reject { code, detail }
 }
 impl Server {
+    /// Check whether the room tracks a transport connection.
+    ///
+    /// - `id` connection ID to look up.
+    ///
+    /// Returns whether the connection ID belongs to a registered peer.
     pub(super) fn attached(&self, id: u64) -> bool {
         self.peers.contains_key(&id)
     }
+    /// Create a host server with a new lobby.
+    ///
+    /// - `compat` compatibility fingerprint published by the host.
+    ///
+    /// Returns the initialized server or an error generating IDs or validating the lobby.
     pub fn new(compat: Compatibility) -> Result<Self> {
         Ok(Self {
             room: random_id()?,
@@ -94,9 +151,17 @@ impl Server {
             last: None,
         })
     }
+    /// Borrow the lobby state.
+    /// Returns the current room roster, settings, and phase.
     pub fn state(&self) -> &RoomState {
         self.lobby.state()
     }
+    /// Register a newly opened transport connection.
+    ///
+    /// - `id` fresh transport connection ID.
+    /// - `now` monotonic time in milliseconds.
+    ///
+    /// Returns success or an error for a duplicate, invalid, or over-capacity connection.
     pub fn connect(&mut self, id: u64, now: u64) -> Result<()> {
         if id == 0 || self.peers.contains_key(&id) || self.peers.len() >= 8 {
             return Err(Error::Limit);
@@ -111,15 +176,26 @@ impl Server {
         );
         Ok(())
     }
+    /// Enumerate requests awaiting the host's decision.
+    /// Returns the connection IDs and proposed guest names.
     pub fn pending(&self) -> impl Iterator<Item = (u64, &str)> {
         self.peers
             .iter()
             .filter(|(_, p)| p.seat.is_none())
             .filter_map(|(&id, p)| Some((id, p.name.as_deref()?)))
     }
+    /// Find the transport to which a seat is attached.
+    ///
+    /// - `seat` seat to look up.
+    ///
+    /// Returns its current connection ID, if bound.
     fn route(&self, seat: u8) -> Option<u64> {
         self.grants.get(seat as usize)?.as_ref()?.connection
     }
+    /// Encode and queue a host message for one peer.
+    ///
+    /// - `id` destination connection ID.
+    /// - `message` protocol message to send.
     fn send(&mut self, id: u64, message: Message) {
         let packet = Packet {
             room: self.room,
@@ -132,6 +208,9 @@ impl Server {
             }
         }
     }
+    /// Queue a host message for all seated guests.
+    ///
+    /// - `message` payload to send to each attached guest.
     fn broadcast(&mut self, message: Message) {
         for seat in 1..3 {
             if let Some(id) = self.route(seat) {
@@ -139,6 +218,7 @@ impl Server {
             }
         }
     }
+    /// Reopen the lobby after failed initial synchronization.
     fn cancel_loading(&mut self) {
         for p in self.peers.values_mut().filter(|p| p.seat.is_some()) {
             p.transfer = None;
@@ -147,14 +227,26 @@ impl Server {
         }
         self.replay = None;
     }
+    /// Publish the latest roster to seated guests.
     fn roster(&mut self) {
         self.broadcast(Message::Room {
             state: self.state().clone(),
         })
     }
+    /// Drain the oldest packet for a peer.
+    ///
+    /// - `id` destination connection ID.
+    ///
+    /// Returns encoded bytes if the connection has pending output.
     pub fn pop(&mut self, id: u64) -> Option<Vec<u8>> {
         self.peers.get_mut(&id)?.out.pop()
     }
+    /// Approve or refuse a pending guest admission request.
+    ///
+    /// - `allow` whether the host accepts the request.
+    /// - `id` pending connection ID.
+    ///
+    /// Returns success or an identity error if no eligible request exists.
     pub fn confirm(&mut self, id: u64, allow: bool) -> Result<()> {
         let peer = self.peers.get(&id).ok_or(Error::Identity)?;
         if peer.seat.is_some() || peer.name.is_none() {
@@ -176,6 +268,12 @@ impl Server {
         }
         Ok(())
     }
+    /// Apply a host lobby action and publish changes.
+    ///
+    /// - `action` action issued by the host.
+    /// - `now` current time used for lobby deadlines.
+    ///
+    /// Returns success or the lobby's rejection reason.
     pub fn configure(&mut self, action: Action, now: u64) -> std::result::Result<(), Rejection> {
         if action == Action::Rematch && self.peers.values().any(|p| p.transfer.is_some()) {
             return Err(Rejection::NotReady);
@@ -212,6 +310,12 @@ impl Server {
         self.roster();
         Ok(())
     }
+    /// Construct the authoritative match and start initial synchronization.
+    ///
+    /// - `assets` assets borrowed by the authority.
+    /// - `now` current time in milliseconds.
+    ///
+    /// Returns the prepared authority, or a setup, recording, or snapshot error.
     pub fn prepare<'a>(&mut self, assets: &'a mut GameAssets, now: u64) -> Result<Authority<'a>> {
         if self.state().phase != LOADING {
             return Err(Error::Invalid);
@@ -247,6 +351,15 @@ impl Server {
         }
         Ok(game)
     }
+    /// Start transferring a new snapshot to one guest.
+    ///
+    /// - `game` authority supplying the projected stream.
+    /// - `id` receiving connection ID.
+    /// - `now` start time for the transfer deadline.
+    /// - `request` guest request ID, or zero for a host-initiated transfer.
+    /// - `seat` seat whose view is being sent.
+    ///
+    /// Returns success or an error cutting, encoding, or registering the snapshot.
     fn begin(
         &mut self,
         id: u64,
@@ -280,6 +393,14 @@ impl Server {
         self.send(id, Message::Begin { request, manifest });
         Ok(())
     }
+    /// Retry snapshot recovery or mark the peer for closure.
+    ///
+    /// - `game` authority supplying the replacement snapshot.
+    /// - `id` connection to retry.
+    /// - `now` timestamp used for the new transfer.
+    /// - `seat` recovering seat.
+    ///
+    /// Returns success or an error starting the replacement transfer.
     fn retry(&mut self, id: u64, seat: u8, game: &mut Authority, now: u64) -> Result<()> {
         let p = self.peers.get_mut(&id).ok_or(Error::Identity)?;
         if p.retries >= 2 {
@@ -289,6 +410,15 @@ impl Server {
         p.retries += 1;
         self.begin(id, seat, 0, game, now)
     }
+    /// Queue the batches that bring the guest up to date.
+    ///
+    /// - `base` sequence already installed by the guest.
+    /// - `game` authority supplying the stream history.
+    /// - `id` destination connection ID.
+    /// - `now` time used to seal and prune history.
+    /// - `seat` seat being synchronized.
+    ///
+    /// Returns success or an error if history or queue capacity is insufficient.
     fn catch_up(
         &mut self,
         id: u64,
@@ -323,6 +453,11 @@ impl Server {
         p.retries = 0;
         Ok(())
     }
+    /// Bind a connection and resume credential to a seat.
+    ///
+    /// - `id` connection receiving the grant.
+    /// - `seat` assigned human seat.
+    /// - `token` credential for later reattachment.
     fn grant(&mut self, id: u64, seat: u8, token: Token) {
         self.peers.get_mut(&id).unwrap().seat = Some(seat);
         self.grants[seat as usize] = Some(Grant {
@@ -331,6 +466,10 @@ impl Server {
             expires: u64::MAX,
         });
     }
+    /// Remove a connection and adjust its seat or resume grant.
+    ///
+    /// - `id` closed connection ID.
+    /// - `now` current time used to schedule any resume deadline.
     pub fn disconnect(&mut self, id: u64, now: u64) {
         let Some(seat) = self.peers.remove(&id).and_then(|p| p.seat) else {
             return;
@@ -353,6 +492,14 @@ impl Server {
             self.roster()
         }
     }
+    /// Process one guest message for the attached connection.
+    ///
+    /// - `bytes` complete encoded guest packet.
+    /// - `game` authority when a match has been prepared.
+    /// - `id` sending connection ID.
+    /// - `now` packet arrival time in milliseconds.
+    ///
+    /// Returns success or an error from protocol, admission, or game processing.
     pub fn receive(
         &mut self,
         id: u64,
@@ -620,9 +767,17 @@ impl Server {
         }
         Ok(())
     }
+    /// Mark when the current relay outage began.
+    ///
+    /// - `now` monotonic time at which the outage was observed.
     pub fn outage(&mut self, now: u64) {
         self.outage.get_or_insert(now);
     }
+    /// Restore the room after a relay reattachment.
+    ///
+    /// - `now` recovery time in milliseconds.
+    ///
+    /// Returns success or an error if no outage was recorded or its deadline expired.
     pub fn rebind(&mut self, now: u64) -> Result<()> {
         let start = self.outage.take().ok_or(Error::Invalid)?;
         if now.saturating_sub(start) >= 60000 {
@@ -635,10 +790,17 @@ impl Server {
         self.last = Some(now);
         Ok(())
     }
+    /// Abort the match and notify seated guests.
     pub fn abort(&mut self) {
         let _ = self.lobby.end(true);
         self.broadcast(Message::Abort { reason: 1 })
     }
+    /// Poll deadlines, snapshot transfers, and due simulation ticks.
+    ///
+    /// - `game` current match authority when available.
+    /// - `now` monotonic time in milliseconds.
+    ///
+    /// Returns connection IDs that the transport should close, or a processing error.
     pub fn poll(&mut self, now: u64, mut game: Option<&mut Authority>) -> Result<Vec<u64>> {
         self.cues.clear();
         if let Some(at) = self.outage {

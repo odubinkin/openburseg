@@ -7,18 +7,34 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+/// Host-only identifier for an actor observed by a seat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Actor {
+    /// Unit indexed in the authoritative world.
     Unit(UnitId),
+    /// Structure indexed in the authoritative world.
     Building(BuildingId),
 }
 
+/// Per-seat projection and host-private contact tracking.
 pub struct Projection {
+    /// Last complete view published for the seat.
     view: PlayerWorldView,
+    /// Mapping from visible world actors to seat-local handles.
     contacts: BTreeMap<Actor, Handle>,
+    /// Previous position and tick for sampled units.
     samples: BTreeMap<UnitId, (u64, Position)>,
+    /// Last allocated visible handle serial.
     serial: u32,
 }
+/// Construct a stationary pose at an observed position.
+///
+/// - `heading` body facing.
+/// - `p` fixed-point world position.
+/// - `tick` observation tick.
+/// - `turret` turret facing.
+///
+/// Returns a pose with zero velocity.
 fn anchor(tick: u64, p: Position, heading: u8, turret: u8) -> Pose {
     Pose {
         tick,
@@ -30,10 +46,22 @@ fn anchor(tick: u64, p: Position, heading: u8, turret: u8) -> Pose {
         turret,
     }
 }
+/// Locate a replicated pose on the map.
+///
+/// - `pose` projected pose to sample.
+/// - `tick` tick at which to evaluate the pose.
+///
+/// Returns the cell index if the sampled position lies on the map.
 fn cell_of(pose: &Pose, tick: u64) -> Option<u16> {
     let (x, y) = pose.sample(tick);
     Position { x, y }.cell().map(|c| c.index() as u16)
 }
+/// Collect economy and production information for one house.
+///
+/// - `house` house whose resources are visible.
+/// - `world` authoritative simulation state.
+///
+/// Returns the house's economy snapshot with command counters unset.
 fn economy(world: &World, house: House) -> Economy {
     let h = &world.houses[house.id()];
     let (income, unit_losses, structure_losses) = world.owner_totals(house);
@@ -54,6 +82,14 @@ fn economy(world: &World, house: House) -> Economy {
     }
 }
 impl Projection {
+    /// Initialize one seat's view and contact tracking.
+    ///
+    /// - `assets` game data used to interpret actors and map cells.
+    /// - `identity` identity of the observing seat and stream.
+    /// - `settings` agreed match settings.
+    /// - `world` authoritative world from which to build the initial view.
+    ///
+    /// Returns the projection, or an error if the first observation is invalid.
     pub fn new(
         identity: Identity,
         settings: Settings,
@@ -88,18 +124,34 @@ impl Projection {
         result.observe(world, assets, 0, result.view.status.clone())?;
         Ok(result)
     }
+    /// Borrow the current projected world.
+    /// Returns the latest world view available to this seat.
     pub fn view(&self) -> &PlayerWorldView {
         &self.view
     }
+    /// Publish the issuing seat's command queue progress.
+    ///
+    /// - `finalized` last finalized order ID.
+    /// - `pending` number of orders waiting to execute.
     pub(super) fn commands(&mut self, finalized: u64, pending: u8) {
         self.view.economy.finalized = finalized;
         self.view.economy.pending = pending;
     }
+    /// Resolve a seat-local contact handle to the host actor.
+    ///
+    /// - `id` handle seen by the local seat.
+    ///
+    /// Returns the corresponding actor while the contact is still tracked.
     pub fn resolve(&self, id: Handle) -> Option<Actor> {
         self.contacts
             .iter()
             .find_map(|(actor, &handle)| (id == handle).then_some(*actor))
     }
+    /// Allocate a handle that has not been used in this projection.
+    ///
+    /// - `kind` wire kind for the visible actor.
+    ///
+    /// Returns the next handle, or a limit error if serials are exhausted.
     fn allocate(&mut self, kind: u8) -> Result<Handle> {
         self.serial = self.serial.checked_add(1).ok_or(Error::Limit)?;
         Ok(Handle {
@@ -107,6 +159,11 @@ impl Projection {
             serial: self.serial,
         })
     }
+    /// Retrieve or register an observed actor's handle.
+    ///
+    /// - `actor` authoritative unit or structure being observed.
+    ///
+    /// Returns its existing or newly allocated handle.
     fn contact(&mut self, actor: Actor) -> Result<Handle> {
         if let Some(&handle) = self.contacts.get(&actor) {
             return Ok(handle);
@@ -118,6 +175,16 @@ impl Projection {
         self.contacts.insert(actor, handle);
         Ok(handle)
     }
+    /// Update a unit pose from consecutive observations.
+    ///
+    /// - `heading` body facing.
+    /// - `id` replicated contact handle.
+    /// - `p` current fixed-point position.
+    /// - `tick` current simulation tick.
+    /// - `turret` turret facing.
+    /// - `unit` authoritative unit ID.
+    ///
+    /// Returns the previous usable pose or a new motion sample.
     fn motion(
         &mut self,
         id: Handle,
@@ -152,6 +219,13 @@ impl Projection {
         next
     }
     /// Observe once after each committed tick, before the host drains impact cues.
+    ///
+    /// - `assets` actor and map definitions used to construct observations.
+    /// - `status` authoritative match status.
+    /// - `tick` tick being observed.
+    /// - `world` committed world state.
+    ///
+    /// Returns sound cues visible to the seat, or an error if the projection could not be updated.
     pub fn observe(
         &mut self,
         world: &World,

@@ -17,15 +17,24 @@ use tungstenite::{
     Message, WebSocket,
 };
 
+/// Maximum number of queued bytes in one channel direction.
 pub const LIMIT: usize = 1024 * 1024;
+/// Bounded producer for binary WebSocket messages.
 struct Channel {
+    /// Nonblocking sender for queued messages.
     tx: SyncSender<Vec<u8>>,
+    /// Shared count of bytes awaiting delivery.
     bytes: Arc<AtomicUsize>,
 }
+/// Consumer for a bounded binary-message channel.
 struct Inbox {
+    /// Receiver for pending messages.
     rx: Receiver<Vec<u8>>,
+    /// Shared count of bytes awaiting delivery.
     bytes: Arc<AtomicUsize>,
 }
+/// Create both ends of a bounded message channel.
+/// Returns the producer and its matching consumer.
 fn channel() -> (Channel, Inbox) {
     let (tx, rx) = mpsc::sync_channel(512);
     let bytes = Arc::new(AtomicUsize::new(0));
@@ -38,6 +47,11 @@ fn channel() -> (Channel, Inbox) {
     )
 }
 impl Channel {
+    /// Attempt to enqueue one binary message.
+    ///
+    /// - `data` binary message to transfer to the consumer.
+    ///
+    /// Returns whether the message was accepted by the queue.
     fn push(&self, data: Vec<u8>) -> bool {
         let n = data.len();
         if n == 0 || n > 65545 {
@@ -52,6 +66,8 @@ impl Channel {
     }
 }
 impl Inbox {
+    /// Poll the channel for its next message.
+    /// Returns an available message, `None` while empty, or an error when disconnected.
     fn pop(&self) -> io::Result<Option<Vec<u8>>> {
         match self.rx.try_recv() {
             Ok(bytes) => {
@@ -63,10 +79,18 @@ impl Inbox {
         }
     }
 }
+/// Application endpoints for a WebSocket worker.
 pub struct Socket {
+    /// Channel for messages sent to the peer.
     out: Channel,
+    /// Channel for messages received from the peer.
     input: Inbox,
 }
+/// Create the WebSocket configuration for one endpoint.
+///
+/// - `max` maximum accepted message size in bytes.
+///
+/// Returns a configuration with bounded message and frame sizes.
 fn config(max: usize) -> WebSocketConfig {
     WebSocketConfig::default()
         .max_frame_size(Some(max))
@@ -74,15 +98,30 @@ fn config(max: usize) -> WebSocketConfig {
         .write_buffer_size(0)
         .max_write_buffer_size(LIMIT)
 }
+/// Configure the underlying TCP stream for WebSocket polling.
+///
+/// - `stream` stream to configure.
+///
+/// Returns success or a TCP configuration error.
 fn setup(stream: &TcpStream) -> io::Result<()> {
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(Duration::from_millis(2)))?;
     stream.set_write_timeout(Some(Duration::from_secs(3)))
 }
+/// Classify transient read errors that permit continued polling.
+///
+/// - `e` WebSocket error raised by a read.
+///
+/// Returns whether the I/O error is a timeout, interruption, or would-block condition.
 fn would_block(e: tungstenite::Error) -> bool {
     matches!(e,tungstenite::Error::Io(e) if matches!(e.kind(),io::ErrorKind::TimedOut|io::ErrorKind::WouldBlock|io::ErrorKind::Interrupted))
 }
 impl Socket {
+    /// Spawn a worker that opens and polls a WebSocket.
+    ///
+    /// - `open` callback that establishes the WebSocket or reports failure.
+    ///
+    /// Returns the application's send and receive endpoints.
     fn worker<S, F>(open: F) -> Self
     where
         S: Read + Write,
@@ -125,6 +164,13 @@ impl Socket {
         });
         Self { out, input }
     }
+    /// Accept an incoming WebSocket on a worker thread.
+    ///
+    /// - `max` maximum accepted message size.
+    /// - `origins` allowed browser Origin values.
+    /// - `stream` accepted TCP stream.
+    ///
+    /// Returns the endpoint through which the application exchanges messages.
     pub fn accept(stream: TcpStream, max: usize, origins: Arc<Vec<String>>) -> Self {
         Self::worker(move || {
             stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
@@ -147,15 +193,31 @@ impl Socket {
             Some(ws)
         })
     }
+    /// Open a relay WebSocket using the default trust configuration.
+    ///
+    /// - `url` relay WebSocket URL.
+    ///
+    /// Returns the endpoint for the connection worker.
     #[cfg(feature = "tls")]
     pub fn connect(url: String) -> Self {
         Self::dial(url, None)
     }
     /// Explicit trust store for isolated private deployments and test networks.
+    ///
+    /// - `certificate` DER-encoded trust anchor.
+    /// - `url` relay WebSocket URL.
+    ///
+    /// Returns the endpoint for the connection worker.
     #[cfg(feature = "tls")]
     pub fn with_ca(url: String, certificate: Vec<u8>) -> Self {
         Self::dial(url, Some(certificate))
     }
+    /// Start a worker that connects to the relay.
+    ///
+    /// - `ca` optional DER trust anchor in place of the default trust configuration.
+    /// - `url` relay WebSocket URL.
+    ///
+    /// Returns the endpoint for the connection worker.
     #[cfg(feature = "tls")]
     fn dial(url: String, ca: Option<Vec<u8>>) -> Self {
         Self::worker(move || {
@@ -207,12 +269,21 @@ impl Socket {
             Some(ws)
         })
     }
+    /// Queue an outgoing binary message.
+    ///
+    /// - `data` bytes to send to the connected peer.
+    ///
+    /// Returns whether the bounded channel accepted the message.
     pub fn send(&self, data: Vec<u8>) -> bool {
         self.out.push(data)
     }
+    /// Poll for an incoming binary message.
+    /// Returns the message, `None` while waiting, or an error after disconnection.
     pub fn receive(&self) -> io::Result<Option<Vec<u8>>> {
         self.input.pop()
     }
+    /// Measure the outbound queue.
+    /// Returns the number of queued bytes.
     pub fn queued(&self) -> usize {
         self.out.bytes.load(Ordering::Relaxed)
     }

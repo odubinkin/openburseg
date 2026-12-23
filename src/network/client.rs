@@ -3,34 +3,67 @@ use super::{lobby::*, orders::*, protocol::*, replay::Replay, transport::Buffer,
 use crate::{assets::GameAssets, world::skirmish::Preset};
 use std::collections::BTreeSet;
 
+/// Guest protocol state shared by the desktop and browser transports.
 pub struct Client {
+    /// Guest-side transport and recovery counters.
     pub diagnostics: transport::Diagnostics,
+    /// Timestamp at which the current reconnect sequence began.
     reconnecting_since: Option<u64>,
+    /// Local compatibility data sent to the host.
     compat: Compatibility,
+    /// Local setup digests for the two supported player counts.
     presets: [[u8; 32]; 2],
+    /// Room ID assigned during admission.
     room: u64,
+    /// Credential used to resume this seat.
     token: Option<Token>,
+    /// Latest accepted lobby state.
     pub state: Option<RoomState>,
+    /// Assigned seat, or the empty-seat sentinel before admission.
     pub seat: u8,
+    /// Identity of the current match stream.
     identity: Option<Identity>,
+    /// Latest installed and applied world state.
     pub replica: WorldReplica,
+    /// Active snapshot ID and its partial transfer.
     transfer: Option<(u64, Transfer)>,
+    /// Highest snapshot manifest ID already seen.
     latest: u64,
+    /// Last issued snapshot request ID.
     request: u64,
+    /// Recording assembled for the local seat.
     pub replay: Option<Replay>,
+    /// Whether to retain replay data for this match.
     pub recording: bool,
+    /// IDs of issued orders that still await receipts.
     pub pending: BTreeSet<u64>,
+    /// Reported round-trip times per seat.
     pub latency: [u16; 3],
+    /// Latest protocol error code and its associated detail.
     pub error: Option<(u8, u64)>,
+    /// Replicated sound cues awaiting local playback.
     pub cues: Vec<Cue>,
+    /// Whether snapshot or stream recovery is in progress.
     pub refreshing: bool,
+    /// Whether the guest considers its session connected.
     pub connected: bool,
+    /// Most recent authoritative tick observed by this client.
     pub observed_tick: u64,
+    /// Order ID to allocate next.
     next: u64,
+    /// Encoded packets awaiting the guest transport.
     out: Buffer,
+    /// Timestamp of the last accepted host packet.
     last_seen: u64,
 }
 impl Client {
+    /// Prepare a guest and queue its initial hello.
+    ///
+    /// - `assets` locally installed game assets.
+    /// - `name` name advertised to the host.
+    /// - `now` initial monotonic time in milliseconds.
+    ///
+    /// Returns the client, or an error from compatibility checks or packet encoding.
     pub fn new(assets: &GameAssets, name: String, now: u64) -> Result<Self> {
         let compat = Compatibility::local(assets)?;
         let mut presets = [[0; 32]; 2];
@@ -69,6 +102,11 @@ impl Client {
         client.send(Message::Hello { compat, name })?;
         Ok(client)
     }
+    /// Encode and queue a guest packet for the current room.
+    ///
+    /// - `message` protocol message to wrap and queue.
+    ///
+    /// Returns success or an encoding or queue-limit error.
     fn send(&mut self, message: Message) -> Result<()> {
         let packet = Packet {
             room: self.room,
@@ -79,29 +117,51 @@ impl Client {
         self.diagnostics.up.peak = self.diagnostics.up.peak.max(self.out.size());
         Ok(())
     }
+    /// Remove the oldest outgoing packet.
+    /// Returns encoded bytes when the transport has a packet to send.
     pub fn pop(&mut self) -> Option<Vec<u8>> {
         let bytes = self.out.pop()?;
         self.diagnostics.up.sent(bytes.len(), true);
         Some(bytes)
     }
+    /// Inspect the current lobby phase.
+    /// Returns the host-reported phase, or the default phase before a roster is installed.
     pub fn phase(&self) -> u8 {
         self.state.as_ref().map_or(OPEN, |s| s.phase)
     }
+    /// Ask the host to assign a house to this seat.
+    ///
+    /// - `house` requested house ID.
+    ///
+    /// Returns success if the selection was queued.
     pub fn choose(&mut self, house: u8) -> Result<()> {
         self.send(Message::Choose {
             revision: self.state.as_ref().ok_or(Error::Unavailable)?.revision,
             house,
         })
     }
+    /// Send a change to the seat's readiness.
+    ///
+    /// - `on` whether the seat should be marked ready.
+    ///
+    /// Returns success if the change was queued.
     pub fn ready(&mut self, on: bool) -> Result<()> {
         self.send(Message::Ready {
             revision: self.state.as_ref().ok_or(Error::Unavailable)?.revision,
             on,
         })
     }
+    /// Check whether the local seat can currently issue orders.
+    /// Returns whether the connection and replicated state permit an order.
     pub fn can_order(&self) -> bool {
         self.connected && self.phase() == PLAY && !self.refreshing && self.replica.can_order()
     }
+    /// Allocate an order ID and queue the command.
+    ///
+    /// - `intent` command to execute.
+    /// - `subjects` actor handles targeted by the command.
+    ///
+    /// Returns the assigned ID, or an error if orders are unavailable or invalid.
     pub fn order(&mut self, subjects: Vec<Handle>, intent: Intent) -> Result<u64> {
         if !self.can_order() || self.pending.len() >= 128 {
             return Err(Error::Unavailable);
@@ -119,6 +179,11 @@ impl Client {
         self.next += 1;
         Ok(id)
     }
+    /// Begin snapshot recovery from the current stream position.
+    ///
+    /// - `reason` protocol reason for requesting recovery.
+    ///
+    /// Returns success if the request was queued, or an error if the state or reason is invalid.
     pub fn request(&mut self, reason: u8) -> Result<()> {
         if self.refreshing && reason != 2 {
             return Ok(());
@@ -138,11 +203,17 @@ impl Client {
             seq: self.replica.sequence(),
         })
     }
+    /// Drop outgoing and partial transfer state after disconnection.
     pub fn disconnect(&mut self) {
         self.connected = false;
         self.out = Default::default();
         self.transfer = None;
     }
+    /// Queue a resume request that describes the retained view.
+    ///
+    /// - `now` start time of this reconnection attempt in milliseconds.
+    ///
+    /// Returns success or an error if the credential or queue is unavailable.
     pub fn resume(&mut self, now: u64) -> Result<()> {
         let token = self.token.ok_or(Error::Identity)?;
         let retained = self.replica.view().is_some() && !self.refreshing;
@@ -159,9 +230,15 @@ impl Client {
             first_pending: self.pending.first().copied(),
         })
     }
+    /// Check whether the host has been silent for too long.
+    ///
+    /// - `now` current monotonic time in milliseconds.
+    ///
+    /// Returns whether the admission or in-session deadline has elapsed.
     pub fn timed_out(&self, now: u64) -> bool {
         now.saturating_sub(self.last_seen) >= if self.seat == EMPTY { 60000 } else { 6000 }
     }
+    /// Clear match-specific state before joining a new match.
     fn reset(&mut self) {
         self.replica = Default::default();
         self.transfer = None;
@@ -174,6 +251,12 @@ impl Client {
         self.replay = None;
         self.cues.clear()
     }
+    /// Process one host packet and update guest state.
+    ///
+    /// - `bytes` encoded host packet.
+    /// - `now` timestamp at which the packet was received.
+    ///
+    /// Returns success or a decoding, identity, or state-transition error.
     pub fn receive(&mut self, bytes: &[u8], now: u64) -> Result<()> {
         use Message::*;
         let p = Packet::parse(bytes, Sender::Host)?;

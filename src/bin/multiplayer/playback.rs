@@ -1,6 +1,8 @@
 //! Local playback has no transport, token or live world.
 use super::*;
 
+/// Present local recordings and wait for the user's choice.
+/// Returns the loaded recording, cancellation, or an error listing or opening files.
 #[cfg(not(target_arch = "wasm32"))]
 async fn select() -> net::Result<Option<Vec<u8>>> {
     use std::io::Read;
@@ -52,12 +54,23 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
     }
 }
 
+/// Request a replay file from the browser picker.
+/// Returns the selected bytes, cancellation, or an error from the bridge.
 #[cfg(target_arch = "wasm32")]
 async fn select() -> net::Result<Option<Vec<u8>>> {
     #[link(wasm_import_module = "env")]
     extern "C" {
+        /// Ask JavaScript to show the replay file picker.
         fn obs_pick_replay();
+        /// Poll the browser for the selected replay length.
+        /// Returns a positive length, zero while waiting, or a negative cancellation or error code.
         fn obs_replay_size() -> i32;
+        /// Copy the selected replay bytes into WASM memory.
+        ///
+        /// - `n` expected byte count and destination capacity.
+        /// - `ptr` pointer to writable replay storage.
+        ///
+        /// Returns one on success and zero if the selected file could not be copied.
         fn obs_read_replay(ptr: *mut u8, n: usize) -> i32;
     }
     unsafe { obs_pick_replay() };
@@ -84,6 +97,12 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
     }
 }
 
+/// Open and play a local multiplayer recording.
+///
+/// - `assets` assets used to play and render the recording.
+/// - `sound` output for recorded sound cues.
+///
+/// Returns success on cancellation or normal exit, or a recording error.
 pub(super) async fn open(assets: &GameAssets, sound: &mut Sound<'_>) -> net::Result<()> {
     let Some(bytes) = select().await? else {
         return Ok(());

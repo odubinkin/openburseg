@@ -2,10 +2,17 @@
 //! Relay routing is a separate envelope and cannot confer a seat.
 use super::{lobby::*, orders::*, wire::*, *};
 use crate::{assets::GameAssets, world::skirmish::Preset};
+/// Version written on every game protocol packet.
 pub const VERSION: u16 = 1;
+/// Fixed-width credential for resuming a guest seat.
 pub type Token = [u8; 16];
 
 impl Compatibility {
+    /// Build the compatibility fingerprint from local assets and rules.
+    ///
+    /// - `assets` game data and authored layouts installed locally.
+    ///
+    /// Returns the local fingerprint or an error constructing an authored preset.
     pub fn local(assets: &GameAssets) -> Result<Self> {
         let mut layouts = blake3::Hasher::new();
         for id in [2, 3] {
@@ -54,10 +61,18 @@ impl Compatibility {
     }
 }
 impl Wire for String {
+    /// Append a length-prefixed text field.
+    ///
+    /// - `out` wire buffer to append to.
     fn put(&self, out: &mut Vec<u8>) {
         (self.len() as u16).put(out);
         out.extend(self.as_bytes())
     }
+    /// Decode a bounded player name and check its characters.
+    ///
+    /// - `input` unread wire bytes containing the length and name.
+    ///
+    /// Returns the name or a wire or text validation error.
     fn read(input: &mut &[u8]) -> Result<Self> {
         let n = count(input, 32)?;
         let (name, rest) = input.split_at(n);
@@ -70,10 +85,18 @@ impl Wire for String {
     }
 }
 impl Wire for Vec<u8> {
+    /// Append a length-prefixed byte payload.
+    ///
+    /// - `out` wire buffer to append to.
     fn put(&self, out: &mut Vec<u8>) {
         (self.len() as u16).put(out);
         out.extend(self)
     }
+    /// Read a bounded byte payload.
+    ///
+    /// - `input` unread wire bytes containing the length and payload.
+    ///
+    /// Returns the copied payload or an error if the length or data is invalid.
     fn read(input: &mut &[u8]) -> Result<Self> {
         let n = count(input, CHUNK)?;
         let (bytes, rest) = input.split_at(n);
@@ -81,12 +104,17 @@ impl Wire for Vec<u8> {
         Ok(bytes.to_vec())
     }
 }
+/// Role that is permitted to send a game protocol message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sender {
+    /// Authoritative host connection.
     Host,
+    /// Guest connection that consumes host observations.
     Guest,
 }
 impl Sender {
+    /// Determine the maximum packet size for this sender.
+    /// Returns the role's packet limit in bytes.
     fn limit(self) -> usize {
         if self == Self::Host {
             MAX_HOST
@@ -95,6 +123,7 @@ impl Sender {
         }
     }
 }
+/// Declare message variants and generate their wire dispatch.
 macro_rules! messages {
  ($($tag:literal $side:ident $name:ident {$($key:ident:$ty:ty),*}),+ $(,)?)=>{
  #[derive(Clone,PartialEq,Eq)]
@@ -143,13 +172,19 @@ messages! {
  31 Guest Query{id:u64},
  32 Host Latency{seat:u8,ms:u16},
 }
+/// One game protocol envelope independent of the relay wrapper.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Packet {
+    /// Room ID from the packet header.
     pub room: u64,
+    /// Match ID from the packet header.
     pub match_id: u64,
+    /// Role-specific message carried by the envelope.
     pub message: Message,
 }
 impl Packet {
+    /// Encode a packet using the current protocol version.
+    /// Returns the wire bytes or an error if they exceed the sender's limit.
     pub fn encode(&self) -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
         VERSION.put(&mut bytes);
@@ -162,6 +197,12 @@ impl Packet {
         }
         Ok(bytes)
     }
+    /// Decode and verify a complete game packet.
+    ///
+    /// - `bytes` entire binary game packet.
+    /// - `sender` transport-established sender role.
+    ///
+    /// Returns a packet consistent with its sender and header, or a protocol error.
     pub fn parse(mut bytes: &[u8], sender: Sender) -> Result<Self> {
         if bytes.len() > sender.limit() {
             return Err(Error::Limit);

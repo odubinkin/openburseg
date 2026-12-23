@@ -92,6 +92,18 @@ impl World {
         Self::initialize_map(mission, catalog, battlefield, rules, programs, random, map, None)
     }
 
+    /// Construct a world from a prepared map and mission definitions.
+    ///
+    /// - `battlefield` map and footprint assets.
+    /// - `catalog` field and structure definitions.
+    /// - `initial_map` prepared map to populate.
+    /// - `mission` scenario configuration and initial placements.
+    /// - `programs` scripts indexed by module.
+    /// - `random` initial random state, advanced after successful initialization.
+    /// - `rules` rules for placement and world behavior.
+    /// - `skirmish` optional multiplayer-specific rule state.
+    ///
+    /// Returns the initialized world or an error loading or placing its starting state.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn initialize_map(
         mission: MissionDefinition, catalog: &TypeCatalog, battlefield: &BattlefieldAssets,

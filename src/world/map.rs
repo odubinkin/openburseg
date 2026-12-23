@@ -642,6 +642,13 @@ impl WorldMap {
         Self::from_cells(mission, rules, template)
     }
 
+    /// Build a world map from explicitly supplied terrain cells.
+    ///
+    /// - `mission` mission that supplies the active region.
+    /// - `rules` rules used to initialize terrain metadata.
+    /// - `template` original cell layout to apply.
+    ///
+    /// Returns the prepared map or an error if the template dimensions are invalid.
     pub(super) fn from_cells(
         mission: &MissionDefinition,
         rules: &WorldRules,

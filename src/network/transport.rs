@@ -1,25 +1,39 @@
 //! A bounded ordered message queue for each recipient.
 use super::{protocol::*, *};
 use std::collections::VecDeque;
+/// Per-queue maximum of encoded payload bytes.
 pub const MAX_OUTPUT: usize = 1 << 20;
+/// Counters for a transport direction.
 #[derive(Default, Debug, Clone)]
 pub struct Metrics {
+    /// Total game payload bytes measured.
     pub payload: u64,
+    /// Total bytes including estimated WebSocket framing.
     pub transport: u64,
+    /// Largest queued payload size seen.
     pub peak: usize,
 }
 /// Session totals at the guest protocol boundary. No identifiers or payloads.
 #[derive(Default, Debug, Clone)]
 pub struct Diagnostics {
+    /// Statistics for guest-to-host packets.
     pub up: Metrics,
+    /// Statistics for host-to-guest packets.
     pub down: Metrics,
+    /// Count of rejected host messages.
     pub rejected: u64,
     /// Manual, missing sequence, integrity failure and forced recovery.
     pub requests: [u64; 4],
+    /// Number of completed snapshot installations.
     pub installations: u64,
+    /// Duration of the latest successful reconnection in milliseconds.
     pub reconnect_ms: u64,
 }
 impl Metrics {
+    /// Account for one transmitted payload and its WebSocket framing.
+    ///
+    /// - `masked` whether the sender includes a WebSocket mask.
+    /// - `n` encoded payload size in bytes.
     pub fn sent(&mut self, n: usize, masked: bool) {
         self.payload += n as u64;
         self.transport += n as u64
@@ -33,13 +47,22 @@ impl Metrics {
             + if masked { 4 } else { 0 };
     }
 }
+/// Bounded FIFO for a recipient's encoded messages.
 #[derive(Default)]
 pub struct Buffer {
+    /// Messages waiting to be removed in insertion order.
     messages: VecDeque<Vec<u8>>,
+    /// Number of bytes currently held in the queue.
     bytes: usize,
+    /// Counters for the queue's transport direction.
     pub metrics: Metrics,
 }
 impl Buffer {
+    /// Queue a nonempty payload within the depth and byte limits.
+    ///
+    /// - `bytes` encoded packet to enqueue.
+    ///
+    /// Returns success or a queue-limit error.
     pub fn push(&mut self, bytes: Vec<u8>) -> Result<()> {
         if bytes.is_empty() || self.messages.len() >= 2048 || self.bytes + bytes.len() > MAX_OUTPUT
         {
@@ -50,20 +73,29 @@ impl Buffer {
         self.messages.push_back(bytes);
         Ok(())
     }
+    /// Remove one encoded message and release its occupied byte budget.
+    /// Returns the oldest available message.
     pub fn pop(&mut self) -> Option<Vec<u8>> {
         let bytes = self.messages.pop_front()?;
         self.bytes -= bytes.len();
         Some(bytes)
     }
+    /// Measure the queued payload.
+    /// Returns number of bytes in the queue.
     pub fn size(&self) -> usize {
         self.bytes
     }
 }
+/// Timestamp-based allowance for incoming packets.
 pub struct Rate {
+    /// Time of the last allowance update.
     last: u64,
+    /// Remaining balance available to incoming packets.
     credit: u64,
 }
 impl Default for Rate {
+    /// Initialize the limiter with a full burst allowance.
+    /// Returns the limiter before any packet has arrived.
     fn default() -> Self {
         Self {
             last: 0,
@@ -72,6 +104,11 @@ impl Default for Rate {
     }
 }
 impl Rate {
+    /// Replenish the allowance and charge one packet.
+    ///
+    /// - `now` monotonic time in milliseconds.
+    ///
+    /// Returns whether the packet fits within the current allowance.
     pub fn allow(&mut self, now: u64) -> bool {
         self.credit = self
             .credit
@@ -85,14 +122,27 @@ impl Rate {
         true
     }
 }
+/// In-memory transport with controlled delivery timing and packet loss.
 #[derive(Default)]
 pub struct Link {
+    /// Pending wire packets and their scheduled delivery times.
     incoming: VecDeque<(u64, Vec<u8>)>,
+    /// Total bytes waiting for delivery.
     bytes: usize,
+    /// Payload, framing, and queue metrics for this link.
     pub metrics: Metrics,
+    /// Whether the link is closed to sends and receives.
     pub closed: bool,
 }
 impl Link {
+    /// Simulate sending a packet through the link.
+    ///
+    /// - `at` earliest simulated receive time.
+    /// - `drop` whether to discard the transmission.
+    /// - `duplicate` whether to schedule two copies of the packet.
+    /// - `packet` protocol packet to encode.
+    ///
+    /// Returns success or a connection, encoding, or queue error.
     pub fn send(&mut self, packet: &Packet, at: u64, duplicate: bool, drop: bool) -> Result<()> {
         if self.closed {
             return Err(Error::Unavailable);
@@ -113,6 +163,12 @@ impl Link {
         }
         Ok(())
     }
+    /// Deliver the next due packet through the normal decoder.
+    ///
+    /// - `now` current simulated receive time.
+    /// - `sender` expected sender role.
+    ///
+    /// Returns a packet if ready, `None` while waiting, or a link or decoding error.
     pub fn receive(&mut self, now: u64, sender: Sender) -> Result<Option<Packet>> {
         if self.closed {
             return Err(Error::Unavailable);

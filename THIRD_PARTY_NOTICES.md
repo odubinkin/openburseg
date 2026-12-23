@@ -110,7 +110,8 @@ The texts come from the listed crates with these supplements.
 
 ## Additional packages for network play
 
-The following dependency notices are grouped by license text in [Additional.txt](licenses/Additional.txt).
+The following dependency notices are grouped by license text in [Additional.txt](licenses/Additional.txt) and
+[Additional-continued.txt](licenses/Additional-continued.txt).
 
 | Package | Version | Manifest license | Notices |
 | --- | --- | --- | --- |
@@ -133,40 +134,40 @@ The following dependency notices are grouped by license text in [Additional.txt]
 | httparse | 1.10.1 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
 | itoa | 1.0.19 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| ppv-lite86 | 0.2.21 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| r-efi | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | [Additional](licenses/Additional.txt) |
-| rand | 0.9.5 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| rand_chacha | 0.9.0 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| rand_core | 0.9.5 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| ring | 0.17.14 | Apache-2.0 AND ISC | [Additional](licenses/Additional.txt) |
-| rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT | [Additional](licenses/Additional.txt) |
-| rustls-pki-types | 1.16.0 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| rustls-webpki | 0.103.17 | ISC | [Additional](licenses/Additional.txt) |
-| sha1 | 0.10.7 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| shlex | 2.0.1 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| subtle | 2.6.1 | BSD-3-Clause | [Additional](licenses/Additional.txt) |
+| ppv-lite86 | 0.2.21 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| r-efi | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | [Additional continued](licenses/Additional-continued.txt) |
+| rand | 0.9.5 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| rand_chacha | 0.9.0 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| rand_core | 0.9.5 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| ring | 0.17.14 | Apache-2.0 AND ISC | [Additional continued](licenses/Additional-continued.txt) |
+| rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT | [Additional continued](licenses/Additional-continued.txt) |
+| rustls-pki-types | 1.16.0 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| rustls-webpki | 0.103.17 | ISC | [Additional continued](licenses/Additional-continued.txt) |
+| sha1 | 0.10.7 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| shlex | 2.0.1 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| subtle | 2.6.1 | BSD-3-Clause | [Additional continued](licenses/Additional-continued.txt) |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
 | thiserror-impl | 2.0.21 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| tungstenite | 0.28.0 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| typenum | 1.20.1 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| untrusted | 0.9.0 | ISC | [Additional](licenses/Additional.txt) |
+| tungstenite | 0.28.0 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| typenum | 1.20.1 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| untrusted | 0.9.0 | ISC | [Additional continued](licenses/Additional-continued.txt) |
 | utf-8 | 0.7.6 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| version_check | 0.9.5 | MIT/Apache-2.0 | [Additional](licenses/Additional.txt) |
+| version_check | 0.9.5 | MIT/Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
 | wasi | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [Additional](licenses/Additional.txt) |
 | wasip2 | 1.0.4+wasi-0.2.12 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [Additional](licenses/Additional.txt) |
-| webpki-roots | 0.26.11 | CDLA-Permissive-2.0 | [Additional](licenses/Additional.txt) |
-| webpki-roots | 1.0.12 | CDLA-Permissive-2.0 | [Additional](licenses/Additional.txt) |
-| windows-sys | 0.52.0 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| windows-targets | 0.52.6 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| windows_aarch64_gnullvm | 0.52.6 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| windows_aarch64_msvc | 0.52.6 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| windows_i686_gnu | 0.52.6 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| windows_i686_gnullvm | 0.52.6 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| windows_i686_msvc | 0.52.6 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| windows_x86_64_gnu | 0.52.6 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| windows_x86_64_gnullvm | 0.52.6 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
-| windows_x86_64_msvc | 0.52.6 | MIT OR Apache-2.0 | [Additional](licenses/Additional.txt) |
+| webpki-roots | 0.26.11 | CDLA-Permissive-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| webpki-roots | 1.0.12 | CDLA-Permissive-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| windows-sys | 0.52.0 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| windows-targets | 0.52.6 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| windows_aarch64_gnullvm | 0.52.6 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| windows_aarch64_msvc | 0.52.6 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| windows_i686_gnu | 0.52.6 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| windows_i686_gnullvm | 0.52.6 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| windows_i686_msvc | 0.52.6 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| windows_x86_64_gnu | 0.52.6 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| windows_x86_64_gnullvm | 0.52.6 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
+| windows_x86_64_msvc | 0.52.6 | MIT OR Apache-2.0 | [Additional continued](licenses/Additional-continued.txt) |
 | wit-bindgen | 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [Additional](licenses/Additional.txt) |
-| zerocopy | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | [Additional](licenses/Additional.txt) |
-| zerocopy-derive | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | [Additional](licenses/Additional.txt) |
-| zeroize | 1.9.2 | Apache-2.0 OR MIT | [Additional](licenses/Additional.txt) |
+| zerocopy | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | [Additional continued](licenses/Additional-continued.txt) |
+| zerocopy-derive | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | [Additional continued](licenses/Additional-continued.txt) |
+| zeroize | 1.9.2 | Apache-2.0 OR MIT | [Additional continued](licenses/Additional-continued.txt) |

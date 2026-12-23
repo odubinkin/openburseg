@@ -12,14 +12,25 @@ record!(Manifest {
     chunks: u16,
     digest: [u8; 32]
 });
+/// Complete filtered observation and its replication position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
+    /// Snapshot ID used to match transfer messages.
     pub id: u64,
+    /// Lobby phase represented by the observation.
     pub phase: u8,
+    /// Stream sequence at which the snapshot was cut.
     pub seq: u64,
+    /// World state visible to the receiving seat.
     pub view: PlayerWorldView,
 }
 
+/// Decode a bounded map whose keys are strictly ordered.
+///
+/// - `input` unread snapshot bytes.
+/// - `max` maximum number of entries.
+///
+/// Returns the map or an error for a malformed count, entry, or order.
 fn table<K: Wire + Ord, V: Wire>(input: &mut &[u8], max: usize) -> Result<BTreeMap<K, V>> {
     let mut map = BTreeMap::new();
     for _ in 0..count(input, max)? {
@@ -32,6 +43,9 @@ fn table<K: Wire + Ord, V: Wire>(input: &mut &[u8], max: usize) -> Result<BTreeM
     Ok(map)
 }
 impl Wire for Snapshot {
+    /// Append the canonical snapshot representation.
+    ///
+    /// - `out` destination wire buffer.
     fn put(&self, out: &mut Vec<u8>) {
         SCHEMA.put(out);
         self.id.put(out);
@@ -55,6 +69,11 @@ impl Wire for Snapshot {
             e.put(out)
         }
     }
+    /// Decode and validate a complete observation.
+    ///
+    /// - `input` remaining bytes to consume.
+    ///
+    /// Returns the snapshot or an error if its fields violate the wire contract.
     fn read(input: &mut &[u8]) -> Result<Self> {
         if u16::read(input)? != SCHEMA {
             return Err(Error::Version);
@@ -82,6 +101,8 @@ impl Wire for Snapshot {
     }
 }
 impl Snapshot {
+    /// Check that the phase agrees with the tick and match result.
+    /// Returns success or an invalid-phase error.
     fn check_phase(&self) -> Result<()> {
         match (self.phase, self.view.status.winner) {
             (lobby::LOADING | lobby::COUNTDOWN, None) if self.view.tick == 0 => Ok(()),
@@ -90,6 +111,13 @@ impl Snapshot {
         }
     }
 
+    /// Validate and build a snapshot from a seat view.
+    ///
+    /// - `id` snapshot ID to advertise.
+    /// - `seq` sequence of the sealed stream cut.
+    /// - `view` observation to capture.
+    ///
+    /// Returns a snapshot tagged with the inferred phase, or a validation error.
     pub fn new(id: u64, seq: u64, view: PlayerWorldView) -> Result<Self> {
         if id == 0 || view.entities.len() > 8192 {
             return Err(Error::Limit);
@@ -109,6 +137,8 @@ impl Snapshot {
             view,
         })
     }
+    /// Serialize a snapshot and describe its transfer.
+    /// Returns the manifest and canonical bytes, or an invalid-state or size error.
     pub fn encode(&self) -> Result<(Manifest, Vec<u8>)> {
         self.check_phase()?;
         let bytes = self.bytes();
@@ -129,16 +159,32 @@ impl Snapshot {
             bytes,
         ))
     }
+    /// Decode snapshot bytes within the state size limit.
+    ///
+    /// - `bytes` complete serialized snapshot.
+    ///
+    /// Returns the validated snapshot or a wire error.
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         Self::decode(bytes, MAX_STATE)
     }
 }
+/// Receiver state for one bounded snapshot transfer.
 pub struct Transfer {
+    /// Announced identity, layout, size, and digest of the snapshot.
     manifest: Manifest,
+    /// Monotonic time at which the transfer began.
     started: u64,
+    /// Received chunks indexed by their positions in the payload.
     parts: Vec<Option<Vec<u8>>>,
 }
 impl Transfer {
+    /// Validate an announcement and reserve slots for the expected chunks.
+    ///
+    /// - `expected` seat identity expected from the host.
+    /// - `manifest` announced snapshot layout and digest.
+    /// - `now` current monotonic time in milliseconds.
+    ///
+    /// Returns a transfer ready to receive chunks, or an identity, version, or size error.
     pub fn begin(manifest: Manifest, expected: &Identity, now: u64) -> Result<Self> {
         if &manifest.identity != expected || manifest.id == 0 {
             return Err(Error::Identity);
@@ -156,6 +202,12 @@ impl Transfer {
             manifest,
         })
     }
+    /// Check that a transfer message is current.
+    ///
+    /// - `id` transfer ID carried by the message.
+    /// - `now` monotonic timestamp used to enforce the deadline.
+    ///
+    /// Returns success or an identity or timeout error.
     fn check(&self, id: u64, now: u64) -> Result<()> {
         if id != self.manifest.id {
             return Err(Error::Identity);
@@ -165,6 +217,14 @@ impl Transfer {
         }
         Ok(())
     }
+    /// Store a chunk, allowing identical repeats.
+    ///
+    /// - `bytes` fragment payload.
+    /// - `id` ID of the active snapshot.
+    /// - `index` zero-based chunk position.
+    /// - `now` monotonic receive time in milliseconds.
+    ///
+    /// Returns success or an error for wrong size, position, or conflicting data.
     pub fn chunk(&mut self, id: u64, index: u16, bytes: &[u8], now: u64) -> Result<()> {
         self.check(id, now)?;
         let index = usize::from(index);
@@ -181,6 +241,12 @@ impl Transfer {
         }
         Ok(())
     }
+    /// Assemble and verify a completed snapshot.
+    ///
+    /// - `id` completed transfer ID.
+    /// - `now` monotonic completion time in milliseconds.
+    ///
+    /// Returns the decoded snapshot or a missing-data, digest, or identity error.
     pub fn finish(self, id: u64, now: u64) -> Result<Snapshot> {
         self.check(id, now)?;
         let m = self.manifest;

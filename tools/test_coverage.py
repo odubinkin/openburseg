@@ -222,7 +222,8 @@ def run_rust(mode, offline, force):
 def verify_web_inventory(directory):
     expected = {
         "LICENSE", "THIRD_PARTY_NOTICES.md", "audio-worklet.js", "index.html",
-        "licenses/Additional.txt", "licenses/MIT.txt", "licenses/Math.txt",
+        "licenses/Additional.txt", "licenses/Additional-continued.txt", "licenses/MIT.txt",
+        "licenses/Math.txt",
         "mq_js_bundle.js", "openburseg-icon.png", "openburseg.wasm", "pack-picker.js",
     }
     inventory = {path.relative_to(directory).as_posix()

@@ -7,6 +7,11 @@ use std::{
     sync::Arc,
 };
 
+/// Open a native WebSocket on a worker.
+///
+/// - `url` relay or direct LAN URL.
+///
+/// Returns the pending socket endpoint.
 fn dial(url: String) -> Socket {
     #[cfg(test)]
     if url.starts_with("wss://") {
@@ -16,12 +21,22 @@ fn dial(url: String) -> Socket {
     }
     Socket::connect(url)
 }
+/// Identify addresses allowed for direct LAN traffic.
+///
+/// - `ip` address to classify.
+///
+/// Returns whether the address belongs to a supported local range.
 fn trusted(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => v.is_loopback() || v.is_private() || v.is_link_local(),
         IpAddr::V6(v) => v.is_loopback() || v.is_unique_local() || v.is_unicast_link_local(),
     }
 }
+/// Validate a relay endpoint before dialing it.
+///
+/// - `url` relay URL supplied by the player.
+///
+/// Returns success for an accepted endpoint, or an invalid-input error.
 fn endpoint(url: &str) -> Result<()> {
     if url.contains(['@', '#', '?'])
         || !(url.starts_with("wss://")
@@ -34,11 +49,19 @@ fn endpoint(url: &str) -> Result<()> {
     }
     Ok(())
 }
+/// Native transport for a multiplayer guest.
 pub struct GuestSocket {
+    /// WebSocket worker endpoint.
     socket: Socket,
+    /// Whether relay admission is still pending.
     joining: bool,
 }
 impl GuestSocket {
+    /// Open a direct connection to a LAN host.
+    ///
+    /// - `address` LAN host socket address.
+    ///
+    /// Returns the guest transport or an invalid-address error.
     pub fn lan(address: SocketAddr) -> Result<Self> {
         if !trusted(address.ip()) {
             return Err(Error::Invalid);
@@ -48,6 +71,13 @@ impl GuestSocket {
             joining: false,
         })
     }
+    /// Queue an invitation on a relay connection.
+    ///
+    /// - `code` room invitation code.
+    /// - `resume` whether to resume a previous connection.
+    /// - `url` relay WebSocket URL.
+    ///
+    /// Returns the guest transport or an endpoint, invitation, or queue error.
     pub fn online(url: &str, code: &str, resume: bool) -> Result<Self> {
         endpoint(url)?;
         let join = invitation(code, resume).ok_or(Error::Invalid)?;
@@ -60,6 +90,12 @@ impl GuestSocket {
             joining: true,
         })
     }
+    /// Forward packets between the socket and guest state machine.
+    ///
+    /// - `client` guest that processes packets and produces replies.
+    /// - `now` monotonic time in milliseconds.
+    ///
+    /// Returns success or a socket, decoding, or queue error.
     pub fn pump(&mut self, client: &mut Client, now: u64) -> Result<()> {
         for _ in 0..128 {
             let Some(bytes) = self.socket.receive().map_err(|_| Error::Unavailable)? else {
@@ -87,26 +123,47 @@ impl GuestSocket {
         Ok(())
     }
 }
+/// Host endpoint for direct LAN clients.
 pub struct Listener {
+    /// Nonblocking listener for local guest connections.
     listener: TcpListener,
+    /// Accepted guest sockets keyed by transport ID.
     peers: BTreeMap<u64, Socket>,
+    /// Last allocated direct guest connection ID.
     serial: u64,
 }
+/// Host endpoint for an outbound relay connection.
 pub struct Relay {
+    /// Relay URL used for initial connection and reconnection.
     url: String,
+    /// Current WebSocket worker endpoint.
     socket: Socket,
+    /// Invitation code received after room creation.
     code: Option<String>,
+    /// Credential for reattaching the host to its relay room.
     token: [u8; 16],
+    /// Active relay guest connection IDs.
     routes: BTreeSet<u64>,
+    /// Start time of the current relay recovery attempt.
     retry: Option<u64>,
+    /// Last advertised seat count and room phase.
     capacity: Option<(u8, u8)>,
+    /// Cursor used to rotate relay guest processing order.
     turn: usize,
 }
+/// Native host transport selected for the multiplayer room.
 pub enum HostIo {
+    /// Direct LAN listener and its connected guests.
     Lan(Listener),
+    /// Outbound relay transport and routed guests.
     Online(Relay),
 }
 impl HostIo {
+    /// Bind a nonblocking LAN host socket.
+    ///
+    /// - `address` local interface and port to listen on.
+    ///
+    /// Returns the host transport or an address or binding error.
     pub fn lan(address: SocketAddr) -> Result<Self> {
         if !trusted(address.ip()) && !address.ip().is_unspecified() {
             return Err(Error::Invalid);
@@ -121,6 +178,11 @@ impl HostIo {
             serial: 0,
         }))
     }
+    /// Open a relay connection and request a new room.
+    ///
+    /// - `url` relay WebSocket URL.
+    ///
+    /// Returns the host transport or a URL or queue error.
     pub fn online(url: &str) -> Result<Self> {
         endpoint(url)?;
         let socket = dial(url.to_owned());
@@ -138,12 +200,21 @@ impl HostIo {
             turn: 0,
         }))
     }
+    /// Read the address that guests should use to join.
+    /// Returns a LAN socket address or an available relay invitation code.
     pub fn address(&self) -> Option<String> {
         match self {
             Self::Lan(l) => l.listener.local_addr().ok().map(|a| a.to_string()),
             Self::Online(r) => r.code.clone(),
         }
     }
+    /// Poll host transport events and pass them to the server.
+    ///
+    /// - `game` active game authority when a match exists.
+    /// - `now` monotonic time in milliseconds.
+    /// - `server` room protocol state receiving events and producing output.
+    ///
+    /// Returns success or an error from transport or authoritative game processing.
     pub fn pump(
         &mut self,
         server: &mut Server,

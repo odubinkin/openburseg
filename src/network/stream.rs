@@ -2,6 +2,7 @@
 use super::{wire::*, *};
 use std::collections::VecDeque;
 
+/// Define encoding and decoding of entity fields selected by a change mask.
 macro_rules! changes {
  ($($field:ident:$ty:ty=$bit:literal),+)=> {
  fn delta(old:&Entity,new:&Entity)->Vec<u8>{
@@ -21,19 +22,35 @@ macro_rules! changes {
 }
 changes!(model:u16=0,owner:u8=1,health:u16=2,pose:Option<Pose> =3,transported:bool=4,animation:u8=5,cargo:Option<u8> =6,facility:Option<Facility> =7,expires:Option<u64> =8);
 
+/// Event tag for a changed terrain cell.
 const TERRAIN: u8 = 1;
+/// Event tag for a newly visible entity.
 const APPEAR: u8 = 2;
+/// Event tag for changes to an existing entity.
 const CHANGE: u8 = 3;
+/// Event tag for an entity that is no longer observed.
 const LOST: u8 = 4;
+/// Event tag for removal of an observed entity.
 const REMOVED: u8 = 5;
+/// Event tag for a replacement seat economy view.
 const ECONOMY: u8 = 6;
+/// Event tag for updated match status.
 const STATUS: u8 = 7;
+/// Event tag for a replicated sound cue.
 const CUE: u8 = 8;
+/// Event tag for updated market quotes.
 const MARKET: u8 = 9;
+/// Event tag for extending a predictable motion segment.
 const CONTINUE_MOTION: u8 = 10;
 
 // A continuation is legal only when the previous segment predicts the new
 // anchor exactly. A correction or turn still carries the complete new pose.
+/// Advance the anchor of a moving pose within the prediction interval.
+///
+/// - `p` pose to advance in place.
+/// - `tick` requested simulation tick.
+///
+/// Returns success or an error for a stationary or out-of-range segment.
 fn advance(p: &mut Pose, tick: u64) -> Result<()> {
     if !(1..=5).contains(&tick.saturating_sub(p.tick)) || (p.dx == 0 && p.dy == 0) {
         return Err(Error::Invalid);
@@ -42,6 +59,13 @@ fn advance(p: &mut Pose, tick: u64) -> Result<()> {
     p.tick = tick;
     Ok(())
 }
+/// Check whether a motion continuation fully describes an entity update.
+///
+/// - `new` entity from the latest view.
+/// - `old` entity previously visible.
+/// - `tick` simulation tick of the new observation.
+///
+/// Returns whether the predicted pose matches and every other field is unchanged.
 fn continuation(old: &Entity, new: &Entity, tick: u64) -> bool {
     let Some(mut predicted) = old.pose.clone() else {
         return false;
@@ -54,15 +78,24 @@ fn continuation(old: &Entity, new: &Entity, tick: u64) -> bool {
     expected == *new
 }
 
+/// Sealed set of world events for one seat and stream sequence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Batch {
+    /// Identity of the room, match, seat, and stream.
     pub identity: Identity,
+    /// Sequence assigned to this batch.
     pub seq: u64,
+    /// Sequence that must precede this batch.
     pub previous: u64,
+    /// Simulation tick observed when the batch was sealed.
     pub tick: u64,
+    /// Encoded events applied in wire order.
     events: Vec<u8>,
 }
 impl Wire for Batch {
+    /// Append a batch header and its encoded events.
+    ///
+    /// - `out` output wire buffer.
     fn put(&self, out: &mut Vec<u8>) {
         self.identity.put(out);
         self.seq.put(out);
@@ -70,6 +103,11 @@ impl Wire for Batch {
         self.tick.put(out);
         out.extend(&self.events)
     }
+    /// Decode a batch header and collect the event bytes.
+    ///
+    /// - `input` unread bytes of a batch.
+    ///
+    /// Returns a batch with contiguous sequence fields and nonempty events, or a wire error.
     fn read(input: &mut &[u8]) -> Result<Self> {
         let identity = Identity::read(input)?;
         let seq = u64::read(input)?;
@@ -88,21 +126,39 @@ impl Wire for Batch {
     }
 }
 impl Batch {
+    /// Serialize a sealed batch.
+    /// Returns the complete header and event bytes.
     pub fn encode(&self) -> Vec<u8> {
         self.bytes()
     }
+    /// Decode a bounded batch from wire bytes.
+    ///
+    /// - `bytes` complete batch payload without the packet envelope.
+    ///
+    /// Returns the decoded batch or an error for invalid bounds or header fields.
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         Self::decode(bytes, MAX_HOST - 19)
     }
 }
+/// Producer and bounded history for one seat's world deltas.
 pub struct Stream {
+    /// Most recent view compared by the producer.
     last: PlayerWorldView,
+    /// Sequence of the latest sealed batch.
     seq: u64,
+    /// Encoded events waiting to be sealed.
     pending: Vec<u8>,
+    /// Recent sealed batches and their retention timestamps.
     history: VecDeque<(u64, Batch)>,
+    /// Approximate byte size of retained batches.
     used: usize,
 }
 impl Stream {
+    /// Create a delta stream from the first complete view.
+    ///
+    /// - `initial` initial projected view for the seat.
+    ///
+    /// Returns an empty stream based on a validated observation.
     pub fn new(initial: &PlayerWorldView) -> Result<Self> {
         initial.validate()?;
         Ok(Self {
@@ -114,9 +170,13 @@ impl Stream {
         })
     }
     // No heartbeat may advance the observation clock past an unsealed change.
+    /// Locate the observation boundary safe to publish.
+    /// Returns the latest tick before any unsealed change.
     pub fn sealed_tick(&self) -> u64 {
         self.last.tick - u64::from(!self.pending.is_empty())
     }
+    /// Compute a digest when the observation is fully sealed.
+    /// Returns the digest, `None` while events are pending, or a snapshot error.
     pub fn diagnostic(&self) -> Result<Option<[u8; 32]>> {
         if self.pending.is_empty() {
             Ok(Some(self.last.digest(self.seq, self.last.tick)?))
@@ -124,9 +184,18 @@ impl Stream {
             Ok(None)
         }
     }
+    /// Read the latest sealed sequence.
+    /// Returns the sequence number before the next batch.
     pub fn sequence(&self) -> u64 {
         self.seq
     }
+    /// Compare a new observation and enqueue or seal its events.
+    ///
+    /// - `cues` sound cues from the observation.
+    /// - `now_ms` monotonic time used for history retention.
+    /// - `view` new projected world at a later tick.
+    ///
+    /// Returns a sealed batch when ready, or a view, sequence, or size error.
     pub fn observe(
         &mut self,
         view: &PlayerWorldView,
@@ -241,6 +310,9 @@ impl Stream {
             Ok(None)
         }
     }
+    /// Discard old history until retention time and size limits are met.
+    ///
+    /// - `now_ms` current monotonic time in milliseconds.
     fn prune(&mut self, now_ms: u64) {
         while self
             .history
@@ -251,6 +323,11 @@ impl Stream {
             self.used -= batch.events.len() + 81;
         }
     }
+    /// Seal pending changes into the next sequence.
+    ///
+    /// - `now_ms` monotonic timestamp stored with the batch.
+    ///
+    /// Returns the sealed batch if changes exist, or a limit error.
     pub fn seal(&mut self, now_ms: u64) -> Result<Option<Batch>> {
         self.prune(now_ms);
         if self.pending.is_empty() {
@@ -276,6 +353,12 @@ impl Stream {
         self.prune(now_ms);
         Ok(Some(batch))
     }
+    /// Capture a complete view at the current stream boundary.
+    ///
+    /// - `id` snapshot identifier.
+    /// - `now_ms` current monotonic time in milliseconds.
+    ///
+    /// Returns the snapshot or a sealing or validation error.
     pub fn cut(&mut self, id: u64, now_ms: u64) -> Result<Snapshot> {
         match self.seal(now_ms) {
             Ok(_) | Err(Error::Limit) => (),
@@ -283,6 +366,12 @@ impl Stream {
         }
         Snapshot::new(id, self.seq, self.last.clone())
     }
+    /// Retrieve the contiguous delta tail after a sequence.
+    ///
+    /// - `base` sequence already known to the receiver.
+    /// - `now_ms` current time used to prune the history.
+    ///
+    /// Returns retained batches after that sequence, or a gap error.
     pub fn tail(&mut self, base: u64, now_ms: u64) -> Result<Vec<Batch>> {
         self.prune(now_ms);
         if base > self.seq || self.seq - base > self.history.len() as u64 {
@@ -297,21 +386,33 @@ impl Stream {
     }
 }
 
+/// Consumer-side copy of a seat's observed world.
 #[derive(Default)]
 pub struct WorldReplica {
+    /// Latest validated view, if a snapshot has been installed.
     view: Option<PlayerWorldView>,
+    /// Highest applied event sequence.
     seq: u64,
+    /// Sequence of the installed snapshot.
     base: u64,
+    /// Whether more synchronization is needed before issuing orders.
     recovering: bool,
+    /// Recent sequences and digests used to validate duplicate batches.
     recent: VecDeque<(u64, blake3::Hash)>,
 }
 impl WorldReplica {
+    /// Inspect the current observation.
+    /// Returns the installed view if one is available.
     pub fn view(&self) -> Option<&PlayerWorldView> {
         self.view.as_ref()
     }
+    /// Read how far the replica has applied the stream.
+    /// Returns the current event sequence.
     pub fn sequence(&self) -> u64 {
         self.seq
     }
+    /// Check whether this replica can support local orders.
+    /// Returns whether the view is synchronized, active, and undefeated.
     pub fn can_order(&self) -> bool {
         !self.recovering
             && self
@@ -319,9 +420,15 @@ impl WorldReplica {
                 .as_ref()
                 .is_some_and(|v| !v.defeated() && v.status.winner.is_none())
     }
+    /// Mark the replica as recovering and disable order input.
     pub fn refresh(&mut self) {
         self.recovering = true
     }
+    /// Install a complete snapshot as a new replication base.
+    ///
+    /// - `s` snapshot received for the local seat.
+    ///
+    /// Returns success or an error for invalid, older, or mismatched state.
     pub fn install(&mut self, s: Snapshot) -> Result<()> {
         s.view.validate()?;
         if let Some(old) = &self.view {
@@ -340,6 +447,13 @@ impl WorldReplica {
         self.recent.clear();
         Ok(())
     }
+    /// Finish recovery at a verified stream position.
+    ///
+    /// - `seq` last sequence the host confirms.
+    /// - `stream` stream being synchronized.
+    /// - `tick` latest tick at the confirmed boundary.
+    ///
+    /// Returns success if the position matches, or a gap error.
     pub fn caught_up(&mut self, stream: u64, seq: u64, tick: u64) -> Result<()> {
         let view = self.view.as_mut().ok_or(Error::Gap)?;
         if view.identity.stream != stream || seq != self.seq || tick < view.tick {
@@ -349,6 +463,11 @@ impl WorldReplica {
         self.recovering = false;
         Ok(())
     }
+    /// Apply an event batch and mark the replica for recovery on failure.
+    ///
+    /// - `batch` host delta to apply.
+    ///
+    /// Returns the new sound cues or an error from applying the batch.
     pub fn apply(&mut self, batch: &Batch) -> Result<Vec<Cue>> {
         let result = self.transaction(batch);
         if result.is_err() {
@@ -356,6 +475,11 @@ impl WorldReplica {
         }
         result
     }
+    /// Validate the entire delta before committing a replacement view.
+    ///
+    /// - `batch` delta batch for the installed view.
+    ///
+    /// Returns sound cues from a newly applied batch, or an error if it cannot be applied.
     fn transaction(&mut self, batch: &Batch) -> Result<Vec<Cue>> {
         let old = self.view.as_ref().ok_or(Error::Gap)?;
         if old.identity != batch.identity {

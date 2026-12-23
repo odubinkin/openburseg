@@ -2,35 +2,82 @@
 use openburseg::network::{client::Client, Error, Result, MAX_HOST};
 #[link(wasm_import_module = "env")]
 extern "C" {
+    /// Ask JavaScript to open a WebSocket.
+    ///
+    /// - `n` byte length of the URL.
+    /// - `ptr` pointer to UTF-8 URL bytes.
+    ///
+    /// Returns the generation handle, or zero if opening failed.
     fn obs_ws_open(ptr: *const u8, n: usize) -> i32;
+    /// Query whether the bridge can deliver messages or is waiting for a socket.
+    /// Returns one when open or when messages are queued, zero while connecting, or a closing status.
     fn obs_ws_status() -> i32;
+    /// Read and clear the bridge's reconnection notification.
+    /// Returns a nonzero value for a resumed connection.
     fn obs_ws_resumed() -> i32;
+    /// Copy a binary message to the browser WebSocket.
+    ///
+    /// - `n` message length in bytes.
+    /// - `ptr` pointer to the message buffer.
+    ///
+    /// Returns a nonzero value if JavaScript accepted the bytes.
     fn obs_ws_send(ptr: *const u8, n: usize) -> i32;
+    /// Read one complete binary message from the browser WebSocket.
+    ///
+    /// - `n` destination capacity in bytes.
+    /// - `ptr` pointer to writable memory.
+    ///
+    /// Returns the copied length, zero when empty, or a negative error code.
     fn obs_ws_read(ptr: *mut u8, n: usize) -> i32;
+    /// Close the socket associated with a browser generation.
+    ///
+    /// - `generation` handle returned by the bridge when it opened the socket.
     fn obs_ws_close(generation: i32);
+    /// Copy a replay to the browser download bridge.
+    ///
+    /// - `n` replay length in bytes.
+    /// - `ptr` pointer to the replay bytes.
     fn obs_replay(ptr: *const u8, n: usize);
 }
+/// Expose the network bridge version to JavaScript.
+/// Returns the current bridge ABI version.
 #[no_mangle]
 pub extern "C" fn openburseg_network_crate_version() -> u32 {
     1
 }
 
+/// Offer a replay download through the browser.
+///
+/// - `bytes` encoded replay to copy for download.
 pub fn save(bytes: &[u8]) {
     // SAFETY: JS copies exactly the supplied slice before returning.
     unsafe { obs_replay(bytes.as_ptr(), bytes.len()) }
 }
+/// Browser-side transport for a guest connection.
 pub struct GuestSocket {
+    /// Browser generation used to release this connection.
     generation: i32,
+    /// Join or resume message waiting for the socket to open.
     invitation: Option<Vec<u8>>,
+    /// Whether relay admission still needs confirmation.
     joining: bool,
+    /// Reusable receive buffer for one host message.
     scratch: Vec<u8>,
 }
 impl Drop for GuestSocket {
+    /// Release this connection's browser WebSocket generation.
     fn drop(&mut self) {
         unsafe { obs_ws_close(self.generation) }
     }
 }
 impl GuestSocket {
+    /// Open a guest connection through the browser bridge.
+    ///
+    /// - `code` room invitation code.
+    /// - `resume` whether to request reconnection.
+    /// - `url` relay WebSocket URL.
+    ///
+    /// Returns the guest transport or an error if the invitation or socket is invalid.
     pub fn online(url: &str, code: &str, resume: bool) -> Result<Self> {
         let invitation = openburseg_relay::invitation(code, resume).ok_or(Error::Invalid)?;
         // SAFETY: JS decodes the URL synchronously.
@@ -45,6 +92,11 @@ impl GuestSocket {
             scratch: vec![0; MAX_HOST],
         })
     }
+    /// Queue one wire message through the browser bridge.
+    ///
+    /// - `bytes` binary message to copy.
+    ///
+    /// Returns success or a queue-limit error.
     fn send(bytes: &[u8]) -> Result<()> {
         // SAFETY: send takes a private copy.
         if unsafe { obs_ws_send(bytes.as_ptr(), bytes.len()) } == 0 {
@@ -52,6 +104,12 @@ impl GuestSocket {
         }
         Ok(())
     }
+    /// Exchange relay admission and game protocol traffic for this guest.
+    ///
+    /// - `client` guest state machine that receives and emits packets.
+    /// - `now` elapsed time in milliseconds.
+    ///
+    /// Returns success or an error if polling, decoding, or sending failed.
     pub fn pump(&mut self, client: &mut Client, now: u64) -> Result<()> {
         match unsafe { obs_ws_status() } {
             0 if !client.timed_out(now) => return Ok(()),

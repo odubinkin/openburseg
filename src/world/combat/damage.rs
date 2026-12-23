@@ -24,6 +24,10 @@ use crate::{
 
 impl ImpactCue {
     /// Resolve a visible impact through the same local sound table in live and replica play.
+    ///
+    /// - `effect` visual impact effect ID.
+    ///
+    /// Returns a sound event ID when this effect has a mapped cue.
     pub fn sound_event(effect: u16) -> Option<u16> {
         match effect {
             1 => Some(41),

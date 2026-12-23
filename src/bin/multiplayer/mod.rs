@@ -21,11 +21,18 @@ mod field;
 mod playback;
 use super::HostAudio;
 
+/// Bridge replicated game cues to the host audio output.
 struct Sound<'a> {
+    /// Audio output used during multiplayer.
     output: &'a mut HostAudio,
+    /// Dispatcher that turns game cues into playback requests.
     dispatch: openburseg::audio::dispatch::Dispatcher,
 }
 impl Sound<'_> {
+    /// Play newly received multiplayer cues.
+    ///
+    /// - `assets` sound banks and game data.
+    /// - `cues` replicated cues to dispatch.
     fn play(&mut self, assets: &GameAssets, cues: &[net::Cue]) {
         use openburseg::{audio::dispatch::Cue, world::combat::ImpactCue};
         self.output.advance(std::time::Duration::from_secs_f32(
@@ -43,22 +50,37 @@ impl Sound<'_> {
     }
 }
 use field::{Battlefield, Event};
+/// Multiplayer page background color.
 const BG: Color = Color::from_hex(0x13161a);
+/// Background color for interactive panels.
 const PANEL: Color = Color::from_hex(0x272e34);
+/// Highlight color for titles and active controls.
 const GOLD: Color = Color::from_hex(0xf2ba65);
+/// Text color for standard labels.
 const PALE: Color = Color::from_hex(0xeee3ca);
+/// House names in multiplayer house ID order.
 const HOUSES: [&str; 3] = ["Harkonnen", "Atreides", "Ordos"];
+/// Seat colors in multiplayer seat order.
 const COLORS: [Color; 3] = [RED, SKYBLUE, LIME];
+/// Read the current UI clock.
+/// Returns milliseconds reported by the graphical runtime.
 fn now() -> u64 {
     (get_time() * 1000.) as u64
 }
+/// Layout and input mappings for the current screen.
 struct Ui {
+    /// Scale from logical coordinates to window pixels.
     scale: f32,
+    /// Horizontal origin of the logical viewport.
     x: f32,
+    /// Vertical origin of the logical viewport.
     y: f32,
+    /// Pointer position in logical coordinates.
     mouse: Vec2,
 }
 impl Ui {
+    /// Derive the UI transform for the current window.
+    /// Returns a viewport transform and pointer sample for this frame.
     fn new() -> Self {
         let scale = (screen_width() / 960.)
             .min(screen_height() / 600.)
@@ -73,6 +95,13 @@ impl Ui {
             mouse: vec2((mx - x) / scale, (my - y) / scale),
         }
     }
+    /// Draw a rectangle in logical coordinates.
+    ///
+    /// - `c` fill color.
+    /// - `h` rectangle height.
+    /// - `w` rectangle width.
+    /// - `x` left edge in logical pixels.
+    /// - `y` top edge in logical pixels.
     fn rect(&self, x: f32, y: f32, w: f32, h: f32, c: Color) {
         draw_rectangle(
             self.x + x * self.scale,
@@ -82,6 +111,13 @@ impl Ui {
             c,
         )
     }
+    /// Draw a text label in logical coordinates.
+    ///
+    /// - `c` text color.
+    /// - `s` label text.
+    /// - `size` logical font size.
+    /// - `x` horizontal origin.
+    /// - `y` logical baseline position.
     fn text(&self, x: f32, y: f32, size: f32, s: &str, c: Color) {
         draw_text(
             s,
@@ -91,12 +127,23 @@ impl Ui {
             c,
         );
     }
+    /// Draw a button and consume its click for the current frame.
+    ///
+    /// - `label` button caption.
+    /// - `w` logical button width.
+    /// - `x` button's left position.
+    /// - `y` button's top position.
+    ///
+    /// Returns whether the user clicked the button.
     fn button(&self, x: f32, y: f32, w: f32, label: &str) -> bool {
         let hover = Rect::new(x, y, w, 32.).contains(self.mouse);
         self.rect(x, y, w, 32., if hover { GOLD } else { PANEL });
         self.text(x + 8., y + 22., 19., label, if hover { BG } else { PALE });
         hover && is_mouse_button_pressed(MouseButton::Left)
     }
+    /// Draw the common multiplayer page frame.
+    ///
+    /// - `subtitle` caption shown under the page title.
     fn page(&self, subtitle: &str) {
         clear_background(BG);
         self.rect(36., 38., 4., 54., GOLD);
@@ -104,6 +151,8 @@ impl Ui {
         self.text(58., 87., 22., subtitle, PALE);
     }
 }
+/// Draw the title-screen multiplayer entry control.
+/// Returns whether the player selected multiplayer.
 pub(super) fn title_button() -> bool {
     if option_env!("BURSEG_DISABLE_NETWORK").is_some() {
         return false;
@@ -111,6 +160,10 @@ pub(super) fn title_button() -> bool {
     let ui = Ui::new();
     ui.button(737., 12., 211., "Multiplayer   [M]") || is_key_pressed(KeyCode::M)
 }
+/// Apply text input to the active field.
+///
+/// - `max` maximum character input threshold.
+/// - `value` editable text buffer.
 fn edit(value: &mut String, max: usize) {
     if is_key_pressed(KeyCode::Backspace) {
         value.pop();
@@ -128,6 +181,11 @@ fn edit(value: &mut String, max: usize) {
         }
     }
 }
+/// Run the multiplayer menu and enter the selected mode.
+///
+/// - `assets` game assets used by the menu and match.
+/// - `audio` host audio output.
+/// - `effects` whether sound effects are enabled.
 pub(super) async fn menu(assets: &mut GameAssets, audio: &mut HostAudio, effects: bool) {
     let mut sound = Sound {
         output: audio,
@@ -271,6 +329,16 @@ pub(super) async fn menu(assets: &mut GameAssets, audio: &mut HostAudio, effects
         next_frame().await
     }
 }
+/// Draw the lobby and collect a local action.
+///
+/// - `assets` assets that describe available presets.
+/// - `bot_choice` whether the bot-selection control is open.
+/// - `latency` reported round-trip times per seat.
+/// - `seat` local player seat.
+/// - `state` current room state.
+/// - `ui` current layout and pointer state.
+///
+/// Returns the requested lobby action, if any.
 fn lobby(
     ui: &Ui,
     state: &RoomState,
@@ -429,6 +497,13 @@ fn lobby(
     }
     action
 }
+/// Open the appropriate guest transport.
+///
+/// - `address` relay URL or LAN address.
+/// - `code` invitation code for relay play.
+/// - `resume` whether this is a reconnection attempt.
+///
+/// Returns a browser or native guest transport, or a connection error.
 fn connect(address: &str, code: Option<&str>, resume: bool) -> net::Result<GuestSocket> {
     if let Some(code) = code {
         return GuestSocket::online(address, code, resume);
@@ -442,6 +517,11 @@ fn connect(address: &str, code: Option<&str>, resume: bool) -> net::Result<Guest
         Err(Error::Invalid)
     }
 }
+/// Translate a lobby rejection for display.
+///
+/// - `code` protocol rejection code.
+///
+/// Returns the user-facing reason for the rejection.
 fn error(code: u8) -> &'static str {
     match code {
         1 => "Room full or admission closed",
@@ -457,6 +537,15 @@ fn error(code: u8) -> &'static str {
         _ => "Unavailable",
     }
 }
+/// Run the guest lobby, match, and reconnect loop.
+///
+/// - `address` relay URL or LAN endpoint.
+/// - `assets` game assets for compatibility, audio, and rendering.
+/// - `code` optional relay invitation.
+/// - `record` whether to record a replay.
+/// - `sound` output for multiplayer sound cues.
+///
+/// Returns success when the player leaves, or a transport or protocol error.
 async fn guest_room(
     assets: &GameAssets,
     address: &str,
@@ -586,6 +675,15 @@ async fn guest_room(
         next_frame().await
     }
 }
+/// Run the native host lobby and the authoritative multiplayer session.
+///
+/// - `address` relay URL or LAN bind address.
+/// - `assets` game assets used to prepare and render the match.
+/// - `online` whether to host through the relay.
+/// - `record` whether to record gameplay.
+/// - `sound` output for multiplayer sound cues.
+///
+/// Returns success on normal exit, or an error from setup, transport, or the match.
 #[cfg(not(target_arch = "wasm32"))]
 async fn host_room(
     assets: &mut GameAssets,

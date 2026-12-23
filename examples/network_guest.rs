@@ -8,19 +8,29 @@ use openburseg::network::{
 };
 use std::cell::RefCell;
 
+/// State of the browser multiplayer integration trial.
 struct Trial {
+    /// Buffer through which JavaScript supplies the relay URL and room code.
     address: [u8; 512],
+    /// Number of initialized bytes in the address buffer.
     length: usize,
+    /// Client and transport for the current connection.
     session: Option<(Client, browser::GuestSocket)>,
+    /// Progress through the scripted trial.
     stage: u8,
 }
 thread_local! {
     static TRIAL:RefCell<Trial>=const {RefCell::new(Trial{address:[0;512],length:0,session:None,stage:0})};
 }
+/// Expose the connection input buffer to the JavaScript driver.
+/// Returns a pointer to the writable address buffer.
 #[no_mangle]
 pub extern "C" fn address() -> *mut u8 {
     TRIAL.with(|t| t.borrow_mut().address.as_mut_ptr())
 }
+/// Start the trial with the relay URL and invitation supplied by the driver.
+///
+/// - `n` the byte length of the newline-separated URL and room code in the address buffer.
 #[no_mangle]
 pub extern "C" fn start(n: usize) {
     let p = Packet {
@@ -41,6 +51,11 @@ pub extern "C" fn start(n: usize) {
         t.session = Some((guest, socket));
     });
 }
+/// Advance the trial and exchange pending multiplayer messages.
+///
+/// - `now` elapsed trial time in milliseconds.
+///
+/// Returns the current progress code, the completion code, or a transport error code.
 #[no_mangle]
 pub extern "C" fn advance(now: u32) -> u32 {
     TRIAL.with(|t| {
