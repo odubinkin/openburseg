@@ -1,10 +1,11 @@
 ---
 id: "202612230822-A00MV2"
 title: "Merge main into network"
-status: "DOING"
+result_summary: "verified-202612230822-A00MV2"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T08:25:50.204Z"
+  updated_at: "2026-12-23T08:26:03.475Z"
   updated_by: "CODER"
   note: "verified-202612230822-A00MV2"
   attempts: 0
@@ -40,11 +41,16 @@ quality_review:
     - "node .agentplane/policy/check-routing.mjs"
   findings:
     - "Confirmed that multiplayer remains in both web packages and the Docker workspace includes relay. The full workspace inventory test reports exactly the same 1,383 existing diagnostics before and after the merge."
-commit: null
+commit:
+  hash: "2f82dc462e409e643380afb275473529c668fcdf"
+  message: "🧩 A00MV2 task: record merge verification and review"
 comments:
   -
     author: "CODER"
     body: "Start: Merge the locally approved main tip into network and run the recorded offline verification checks."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612230822-A00MV2. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -71,8 +77,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612230822-A00MV2"
+  -
+    type: "verify"
+    at: "2026-12-23T08:26:03.475Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612230822-A00MV2"
+  -
+    type: "status"
+    at: "2026-12-23T08:26:03.598Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612230822-A00MV2. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T08:25:50.256Z"
+doc_updated_at: "2026-12-23T08:26:03.599Z"
 doc_updated_by: "CODER"
 description: "Merge the local main branch into network, preserve changes from both branches, and verify the resulting merge locally."
 sections:
@@ -179,6 +198,36 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-23T08:26:03.475Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612230822-A00MV2
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T08:25:50.256Z, excerpt_hash=sha256:fdcfe673eb374b0015c3147cae4b9a08ff7f08ab87639e395176a1e86432352a
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230822-A00MV2/blueprint/resolved-snapshot.json
+    - old_digest: a1663e189f0bcc129c51326bd2735f466f59710a1b8cdc0a2ab4e67bf1ca386c
+    - current_digest: a1663e189f0bcc129c51326bd2735f466f59710a1b8cdc0a2ab4e67bf1ca386c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612230822-A00MV2
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612230822-A00MV2 --result verified-202612230822-A00MV2 --commit 2f82dc462e409e643380afb275473529c668fcdf
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Use git merge --abort if the merge is still in progress. If rollback is separately authorized after the merge is committed, revert the merge with network as the mainline parent."
   Findings: |-
@@ -192,6 +241,10 @@ sections:
     - `node .agentplane/policy/check-routing.mjs` and `ap doctor`: pass.
 
     The only conflict was tools/build_web.py. The combined loader retains multiplayer alongside the fingerprinted assets from main. Dockerfile.web copies the relay workspace member before resolving dependencies.
+extensions:
+  implementation_commit:
+    hash: "f84182af1b78768152d05004338fd06ee7eb3439"
+    message: "🔀 A00MV2 code: merge main into network"
 id_source: "generated"
 ---
 ## Summary
@@ -301,6 +354,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612230822-A00MV2 --result verified-202612230822-A00MV2 --commit f84182af1b78768152d05004338fd06ee7eb3439
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-23T08:26:03.475Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612230822-A00MV2
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T08:25:50.256Z, excerpt_hash=sha256:fdcfe673eb374b0015c3147cae4b9a08ff7f08ab87639e395176a1e86432352a
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230822-A00MV2/blueprint/resolved-snapshot.json
+- old_digest: a1663e189f0bcc129c51326bd2735f466f59710a1b8cdc0a2ab4e67bf1ca386c
+- current_digest: a1663e189f0bcc129c51326bd2735f466f59710a1b8cdc0a2ab4e67bf1ca386c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612230822-A00MV2
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612230822-A00MV2 --result verified-202612230822-A00MV2 --commit 2f82dc462e409e643380afb275473529c668fcdf
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
