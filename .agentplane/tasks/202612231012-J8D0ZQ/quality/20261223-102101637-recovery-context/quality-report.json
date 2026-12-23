@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231012-J8D0ZQ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T10:21:01.637Z",
+  "verdict": "pass",
+  "summary": "Verified campaign visual parity for the covered network cases and isolated off-map actors.",
+  "evaluated_sha": "5e40101d1d45053138b417d51b667aec61f6d7d7",
+  "blueprint_digest": "d08423c8efaf4840a91b8deee74a68c03ee52f6f8fdb4576a343bb50664cb241",
+  "findings": [
+    "Only authoritative clips produce explosions. A scout death remains visible to its owner without revealing nearby effects."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231012-J8D0ZQ/README.md",
+    "src/world/network_tests/visuals.rs",
+    "src/network/projection.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No original match replay or manual two-window session."
+  ]
+}
