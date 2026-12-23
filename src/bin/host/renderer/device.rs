@@ -94,7 +94,7 @@ const SIDE: usize = 512;
 /// Number of whole tile slots along either axis.
 const ROW: usize = SIDE / PITCH;
 /// Maximum resident tile pages per pack.
-const PAGES: usize = 8;
+pub(super) const PAGES: usize = 8;
 /// Maximum owned RGBA8 texture storage, including replacement overlap.
 pub(super) const BUDGET: u64 = 128 * 1024 * 1024;
 
@@ -432,6 +432,11 @@ pub struct Region {
 }
 
 impl Region {
+    /// Returns the texture page used to batch independent tile draws.
+    pub(super) fn page(&self) -> usize {
+        *self.slot / (ROW * ROW)
+    }
+
     /// Returns the unpadded texel rectangle for this tile.
     fn rect(&self) -> Rect {
         let slot = *self.slot % (ROW * ROW);
@@ -629,7 +634,7 @@ impl Atlas {
         let reflection = u8::from(tile.flip_x()) + 2 * u8::from(tile.flip_y());
         let flags = Color::from_rgba(tile.palette(), tile.priority() as u8, backdrop as u8, reflection);
         draw_texture_ex(
-            &self.pages[*region.slot / (ROW * ROW)].0,
+            &self.pages[region.page()].0,
             at.x,
             at.y,
             flags,

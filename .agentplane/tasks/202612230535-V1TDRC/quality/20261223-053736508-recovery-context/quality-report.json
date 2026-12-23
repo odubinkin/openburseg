@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230535-V1TDRC",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T05:37:36.508Z",
+  "verdict": "pass",
+  "summary": "Web startup waits for running audio before host execution and subsequent bank switches remain unblocked.",
+  "evaluated_sha": "008a1039fbe03997907e92548f70ab8fab577c60",
+  "blueprint_digest": "838fbe7086cd716f1ed6d26fd327eb674f264d04d968ae66bca265db3972dedd",
+  "findings": [
+    "Both Chromium autoplay policies passed with a stub renderer. Ten Node tests pass including gesture and bank coverage."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230535-V1TDRC/README.md",
+    "node --test web/*.test.cjs",
+    "src/bin/audio_output/web.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Full WASM game not rebuilt or run."
+  ]
+}

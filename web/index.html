@@ -15,15 +15,27 @@
     }
     #pack-picker h1 { margin: 0 0 1rem; }
     #pack-picker label { display: block; margin: 1rem 0 .35rem; }
+    #audio-start { padding: 0; border: 0; background: transparent; }
+    #audio-start::backdrop { background: #000; }
+    #audio-start button {
+      padding: .85rem 2rem; border: 2px solid #ce985b; background: #211e19;
+      color: #f4ece0; font: bold 1.15rem system-ui; cursor: pointer;
+    }
+    #audio-start button:hover { background: #483327; }
   </style>
 </head>
 <body>
   <canvas id="glcanvas" tabindex="0" aria-label="OpenBurseg game canvas"></canvas>
-  <main id="pack-picker">
+  <dialog id="audio-start" aria-label="Start game">
+    <button type="button">Click to start</button>
+  </dialog>
+  <main id="pack-picker" data-server-pack="">
     <h1>OpenBurseg</h1>
     <p id="pack-status" role="status">Starting OpenBurseg…</p>
-    <label for="local-pack">Local asset pack</label>
-    <input id="local-pack" type="file" accept=".pack" aria-describedby="pack-status" disabled>
+    <div id="local-pack-controls">
+      <label for="local-pack">Local asset pack</label>
+      <input id="local-pack" type="file" accept=".pack" aria-describedby="pack-status" disabled>
+    </div>
   </main>
   <script src="mq_js_bundle.js"></script>
   <script src="pack-picker.js"></script>

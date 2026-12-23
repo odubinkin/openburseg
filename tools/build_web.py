@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the data-free browser distribution in a new or empty directory."""
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools"))
 from cargo_guard import GIB, CargoGuard, GuardError, Policy
 
-WEB_FILES = ("index.html", "audio-worklet.js", "pack-picker.js")
+MIB = GIB // 1024
 NOTICES = ("LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/MIT.txt",
            "licenses/Additional.txt", "licenses/Math.txt")
 
@@ -30,11 +31,28 @@ def require_empty(output):
         raise GuardError(f"Web output must be a new or empty directory: {output}")
 
 
+def write_web_file(directory, name, content, fingerprint):
+    if fingerprint:
+        stem, suffix = os.path.splitext(name)
+        name = f"{stem}.{sha256(content).hexdigest()}{suffix}"
+    (directory / name).write_bytes(content)
+    return name
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output", type=Path, default=ROOT / "target" / "web")
     p.add_argument("--debug", action="store_true", help="package the debug build")
+    p.add_argument("--fingerprint", action="store_true",
+                   help="include content hashes in JavaScript and WASM filenames")
+    # Hosted CI runners have a smaller, disposable job disk.
+    default_reserve = (2 * GIB if os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+                       else Policy().reserve_bytes)
+    p.add_argument("--disk-reserve-mib", type=int, default=default_reserve // MIB,
+                   help="minimum free disk space in MiB (default: %(default)s)")
     args = p.parse_args()
+    if args.disk_reserve_mib < 0:
+        p.error("--disk-reserve-mib must be non-negative")
     profile = "debug" if args.debug else "release"
     build = ["build", "--locked", "--offline", "-p", "openburseg", "--features", "graphical",
              "--bin", "openburseg", "--target", "wasm32-unknown-unknown"]
@@ -55,12 +73,25 @@ def main():
         with TemporaryDirectory(prefix=".web-build-", dir=args.output.parent) as directory:
             staging = Path(directory) / "distribution"
             (staging / "licenses").mkdir(parents=True)
-            shutil.copyfile(binary, staging / "openburseg.wasm")
-            web_audio = (ROOT / "web" / "audio.js").read_bytes()
-            gamepad = (ROOT / "web" / "gamepad.js").read_bytes()
-            (staging / "mq_js_bundle.js").write_bytes(b"\n;\n".join([gl, web_audio, gamepad, (ROOT / "web" / "network.js").read_bytes()]))
-            for name in WEB_FILES:
-                shutil.copyfile(ROOT / "web" / name, staging / name)
+            web = ROOT / "web"
+            wasm = write_web_file(staging, "openburseg.wasm", binary.read_bytes(),
+                                  args.fingerprint)
+            worklet = write_web_file(staging, "audio-worklet.js",
+                                     (web / "audio-worklet.js").read_bytes(), args.fingerprint)
+            audio = (web / "audio.js").read_bytes().replace(b'"audio-worklet.js"',
+                                                           f'"{worklet}"'.encode())
+            gamepad = (web / "gamepad.js").read_bytes()
+            network = (web / "network.js").read_bytes()
+            loader = write_web_file(staging, "mq_js_bundle.js",
+                                    b"\n;\n".join([gl, audio, gamepad, network]),
+                                    args.fingerprint)
+            picker = write_web_file(staging, "pack-picker.js", (web / "pack-picker.js").read_bytes(),
+                                    args.fingerprint)
+            index = (web / "index.html").read_text(encoding="utf-8")
+            for original, packaged in (("openburseg.wasm", wasm),
+                                       ("mq_js_bundle.js", loader), ("pack-picker.js", picker)):
+                index = index.replace(f'"{original}"', f'"{packaged}"', 1)
+            (staging / "index.html").write_text(index, encoding="utf-8")
             shutil.copyfile(ROOT / "branding" / "openburseg-icon.png",
                             staging / "openburseg-icon.png")
             for notice in NOTICES:
@@ -72,9 +103,7 @@ def main():
     # Packaging consumes the artifact before the guard can evict the cache.
     try:
         require_empty(args.output)
-        # Hosted CI runners have a smaller, disposable job disk.
-        policy = (Policy(reserve_bytes=2 * GIB)
-                  if os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" else Policy())
+        policy = Policy(reserve_bytes=args.disk_reserve_mib * MIB)
         code = CargoGuard(policy=policy).run(build, after_success=package)
     except (GuardError, OSError) as error:
         p.error(str(error))

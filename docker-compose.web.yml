@@ -1,0 +1,76 @@
+name: openburseg-web
+
+# Nginx serves the optional assets.pack from the assets volume.
+# See README.md for deployment and upload commands.
+services:
+  web-build:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    network_mode: none
+    volumes:
+      - distribution:/dist
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        staging=$$(mktemp -d /dist/.web-XXXXXXXX)
+        trap 'rm -rf "$$staging"' EXIT
+        python3 tools/build_web.py --disk-reserve-mib 512 --fingerprint --output "$$staging/site"
+        # Enable the hosted pack only in the Compose deployment.
+        sed -i 's/data-server-pack=""/data-server-pack="assets.pack"/' "$$staging/site/index.html"
+        chmod 755 "$$staging"
+
+        # Switch the server to the complete build in one rename.
+        ln -s "$${staging##*/}/site" "$$staging/current"
+        mv -Tf "$$staging/current" /dist/current
+        trap - EXIT
+        find /dist -maxdepth 1 -type d -name '.web-*' ! -path "$$staging" -exec rm -rf {} +
+
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    depends_on:
+      web-build:
+        condition: service_completed_successfully
+    volumes:
+      - distribution:/dist:ro
+      - assets:/assets:ro
+    configs:
+      - source: nginx-site
+        target: /etc/nginx/conf.d/default.conf
+    networks:
+      - dokploy-network
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: dokploy-network
+      traefik.http.routers.openburseg-web.rule: "Host(`${FRONTEND_TRAEFIK_DOMAIN:?Set FRONTEND_TRAEFIK_DOMAIN to the public hostname}`)"
+      traefik.http.routers.openburseg-web.entrypoints: websecure
+      traefik.http.routers.openburseg-web.tls: "true"
+      traefik.http.routers.openburseg-web.tls.certresolver: letsencrypt
+      traefik.http.services.openburseg-web.loadbalancer.server.port: "80"
+
+configs:
+  nginx-site:
+    content: |
+      server {
+        listen 80;
+        root /dist/current;
+        index index.html;
+
+        location = /assets.pack {
+          alias /assets/assets.pack;
+          default_type application/octet-stream;
+          disable_symlinks on;
+          add_header Cache-Control "no-cache" always;
+        }
+      }
+
+networks:
+  dokploy-network:
+    external: true
+
+volumes:
+  assets:
+    name: ${OPENBURSEG_WEB_ASSETS_VOLUME:-openburseg-web-assets}
+  distribution:

@@ -28,6 +28,10 @@ extern "C" {
     ///
     /// Returns the browser bridge's integer status.
     fn dune2_web_audio_open(rate: u32, frames: u32) -> i32;
+    /// Check whether the browser has allowed the first stream to play.
+    ///
+    /// Returns `0` while waiting for the audio context to run and `1` once playback is allowed.
+    fn dune2_web_audio_ready() -> i32;
     /// Discard blocks produced before the engine reset.
     fn dune2_web_audio_reset();
     /// Disconnect the browser audio sink and release its buffers.
@@ -56,7 +60,9 @@ pub extern "C" fn dune2_web_audio_render(frames: u32) -> *const f32 {
         let Some(stream) = stream.as_mut() else {
             return ptr::null();
         };
-        stream.engine.render(&mut stream.samples[..frames as usize * 2]);
+        stream
+            .engine
+            .render(&mut stream.samples[..frames as usize * 2]);
         // JavaScript copies the samples before it returns to its event loop.
         stream.samples.as_ptr()
     })
@@ -91,6 +97,11 @@ impl HostAudio {
         if unsafe { dune2_web_audio_open(SAMPLE_RATE, BUFFER_FRAMES) } == 0 {
             STREAM.with_borrow_mut(|slot| *slot = None);
             return Err(AssetError::invalid("could not open Web Audio"));
+        }
+        // Keep the intro clock stopped while the browser requires a gesture.
+        // SAFETY: the same loader registers this no-argument status query.
+        while unsafe { dune2_web_audio_ready() } == 0 {
+            macroquad::prelude::next_frame().await;
         }
         Ok(Self { owns_stream: true })
     }

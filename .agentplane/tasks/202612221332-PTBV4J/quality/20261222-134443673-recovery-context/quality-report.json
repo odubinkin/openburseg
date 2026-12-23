@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "task_id": "202612221332-PTBV4J",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-22T13:44:43.673Z",
+  "verdict": "pass",
+  "summary": "Terrain batching preserves layer order, eliminates empty overlays and improves split-page redraws. Version and release trigger verified.",
+  "evaluated_sha": "fb889d2157164acc6387ebc916e5a22847f7561f",
+  "blueprint_digest": "34afd0189bf8cb73354e8d95bf35d40384bad72ac1807b312ac9714b2a5de722",
+  "findings": [
+    "All eight indexed checksums match. The 120-observation audit reported no faults. Documentation repair on main passed source layout."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612221332-PTBV4J/README.md",
+    "target/PTBV4J-tests.log",
+    "target/PTBV4J-example.log",
+    "target/PTBV4J-parity.log",
+    "target/PTBV4J-after.log",
+    "target/PTBV4J-before.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No original player save. Tag source-quality retains a documentation-only failure. Desktop release proceeds separately."
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230559-WRCVCD",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T06:01:20.416Z",
+  "verdict": "pass",
+  "summary": "Browser state is authoritative and native transitions retain their previous logic.",
+  "evaluated_sha": "bfde547d532f75597e9f92b1034224e6f8beea96",
+  "blueprint_digest": "64b910bf127c2ffce3f2daee7a64c959c79b214ad4f8548a2c831b4de67970d4",
+  "findings": [
+    "The browser adapter catches denied requests and rechecks fullscreenElement each menu tick."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230559-WRCVCD/README.md",
+    "web/fullscreen.test.cjs",
+    "target/WRCVCD-build.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Headless tests do not verify visible browser chrome."
+  ]
+}

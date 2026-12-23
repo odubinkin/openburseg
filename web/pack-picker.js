@@ -1,6 +1,7 @@
 (function () {
     "use strict";
     const panel = document.getElementById("pack-picker");
+    const controls = document.getElementById("local-pack-controls");
     const input = document.getElementById("local-pack");
     const status = document.getElementById("pack-status");
     let limit = 0;
@@ -9,7 +10,48 @@
     function retry(message) {
         pending = null;
         status.textContent = message;
+        controls.hidden = false;
         input.disabled = false;
+    }
+
+    async function loadServerPack(url) {
+        controls.hidden = true;
+        status.textContent = "Loading the server asset pack…";
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        try {
+            const response = await fetch(url, {
+                mode: "same-origin",
+                cache: "no-cache",
+                signal: controller.signal,
+            });
+            if (!response.ok || !response.body) throw new Error("Asset pack unavailable");
+            const reader = response.body.getReader();
+            const chunks = [];
+            let size = 0;
+            while (true) {
+                const {done, value} = await reader.read();
+                if (done) break;
+                size += value.byteLength;
+                if (size > limit) throw new Error("Asset pack exceeds the size limit");
+                chunks.push(value);
+            }
+            if (size === 0) throw new Error("Asset pack is empty");
+
+            const bytes = new Uint8Array(size);
+            let offset = 0;
+            for (const chunk of chunks) {
+                bytes.set(chunk, offset);
+                offset += chunk.byteLength;
+            }
+            status.textContent = "Checking the server asset pack…";
+            pending = bytes;
+        } catch {
+            retry("Choose a local asset pack to continue.");
+        } finally {
+            clearTimeout(timeout);
+            controller.abort();
+        }
     }
 
     input.addEventListener("cancel", () => {
@@ -44,6 +86,23 @@
         name: "openburseg_pack",
         version: 1,
         register_plugin(imports) {
+            imports.env.obs_window_mode = () => {
+                if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen ||
+                    !document.exitFullscreen) return -1;
+                return document.fullscreenElement ? 1 : 0;
+            };
+            imports.env.obs_set_fullscreen = async enabled => {
+                try {
+                    if (enabled) {
+                        await document.documentElement.requestFullscreen({navigationUI: "hide"});
+                    } else {
+                        await document.exitFullscreen();
+                    }
+                } catch (error) {
+                    // Permission or user activation can expire before the menu tick.
+                    console.warn("Fullscreen request failed", error);
+                }
+            };
             imports.env.obs_exit = () => {
                 document.getElementById("glcanvas").style.display = "none";
                 const restart = document.createElement("button");
@@ -87,7 +146,11 @@
             };
             imports.env.openburseg_pack_prepare = maximumBytes => {
                 limit = maximumBytes;
-                retry("Choose a local asset pack to continue.");
+                if (panel.dataset.serverPack) {
+                    void loadServerPack(panel.dataset.serverPack);
+                } else {
+                    retry("Choose a local asset pack to continue.");
+                }
             };
             imports.env.openburseg_pack_pending_bytes = () => pending?.byteLength ?? 0;
             imports.env.openburseg_pack_copy = (destination, length) => {

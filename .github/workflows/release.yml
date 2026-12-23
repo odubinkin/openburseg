@@ -1,0 +1,100 @@
+name: Desktop release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: |
+          cargo metadata --locked --no-deps --format-version 1 > metadata.json
+          tag=$(jq -er '.packages[] | select(.name == "openburseg") | "v" + .version' metadata.json)
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+          fi
+          test -s "docs/releases/$tag.md"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, os: linux, arch: amd64, target: x86_64-unknown-linux-gnu }
+          - { runner: ubuntu-24.04-arm, os: linux, arch: arm64, target: aarch64-unknown-linux-gnu }
+          - { runner: macos-15, os: macos, arch: amd64, target: x86_64-apple-darwin }
+          - { runner: macos-15, os: macos, arch: arm64, target: aarch64-apple-darwin }
+          - { runner: windows-2025, os: windows, arch: amd64, target: x86_64-pc-windows-msvc }
+          - { runner: windows-11-arm, os: windows, arch: arm64, target: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.runner }}
+    env:
+      PACKAGE: openburseg-${{ needs.version.outputs.tag }}-${{ matrix.os }}-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $rc = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\rc.exe' |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$rc) { throw 'Windows SDK resource compiler missing' }
+          "OPENBURSEG_RC=$($rc.FullName)" >> $env:GITHUB_ENV
+      - name: Build engine and extractor
+        shell: bash
+        run: |
+          cargo fetch --locked
+          python3 tools/build_desktop.py --target "${{ matrix.target }}"
+      - name: Archive desktop package
+        shell: bash
+        working-directory: target/desktop
+        run: |
+          case "$RUNNER_OS" in
+            macOS) ditto -c -k --keepParent OpenBurseg.app "$PACKAGE.zip" ;;
+            Windows) 7z a "$PACKAGE.zip" OpenBurseg-windows ;;
+            Linux) tar -czf "$PACKAGE.tar.gz" OpenBurseg-linux ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PACKAGE }}
+          path: target/desktop/${{ env.PACKAGE }}.*
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish all six archives together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(dist/*)
+          test "${#files[@]}" -eq 6
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "OpenBurseg $GITHUB_REF_NAME" \
+            --notes-file "docs/releases/$GITHUB_REF_NAME.md" "${files[@]}"

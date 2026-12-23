@@ -6,9 +6,17 @@
     let context = null;
     let workletReady = null;
     let stream = null;
+    let started = false;
+    let prompt = null;
+    let promptAfter = 0;
 
-    function resume() {
-        if (context?.state === "suspended") {
+    function resume(event) {
+        if (prompt && event?.type === "keydown") {
+            if (event.repeat || event.key === "Tab") return;
+            event.stopImmediatePropagation();
+            event.preventDefault();
+        }
+        if (context?.state === "suspended" || context?.state === "interrupted") {
             // Autoplay may require another user activation.
             context.resume().catch(() => {});
         }
@@ -16,6 +24,26 @@
 
     window.addEventListener("keydown", resume, { capture: true });
     window.addEventListener("pointerdown", resume, { capture: true });
+
+    // Poll from the startup future. A blocked resume() can stay pending indefinitely.
+    function ready() {
+        if (started) return 1;
+        if (context.state !== "running") {
+            if (!prompt && performance.now() >= promptAfter) {
+                prompt = document.getElementById("audio-start");
+                prompt.addEventListener("cancel", event => event.preventDefault());
+                prompt.querySelector("button").addEventListener("click", resume);
+                prompt.showModal();
+            }
+            return 0;
+        }
+        started = true;
+        if (prompt) {
+            prompt.close();
+            prompt = null;
+        }
+        return 1;
+    }
 
     function render(frames) {
         const pointer = wasm_exports.dune2_web_audio_render(frames);
@@ -139,6 +167,8 @@
         try {
             if (!context) {
                 context = new AudioContext({ sampleRate: rate });
+                // Allow normal asynchronous startup to settle without flashing a dialog.
+                promptAfter = performance.now() + 150;
                 context.addEventListener("statechange", () => {
                     if (stream) {
                         fill(stream);
@@ -162,9 +192,7 @@
             } else {
                 connectFallback(active);
             }
-            if (navigator.userActivation?.hasBeenActive) {
-                resume();
-            }
+            resume();
             return 1;
         } catch (error) {
             close();
@@ -178,6 +206,7 @@
         version: 1,
         register_plugin(imports) {
             imports.env.dune2_web_audio_open = open;
+            imports.env.dune2_web_audio_ready = ready;
             imports.env.dune2_web_audio_reset = reset;
             imports.env.dune2_web_audio_close = close;
         },
