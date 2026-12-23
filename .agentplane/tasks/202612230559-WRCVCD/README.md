@@ -1,10 +1,11 @@
 ---
 id: "202612230559-WRCVCD"
 title: "Enable browser fullscreen in game settings"
-status: "DOING"
+result_summary: "Browser fullscreen follows live document state in Graphics settings."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 12
+revision: 13
 origin:
   system: "manual"
 depends_on: []
@@ -44,11 +45,16 @@ quality_review:
     - "target/WRCVCD-build.log"
   findings:
     - "The browser adapter catches denied requests and rechecks fullscreenElement each menu tick."
-commit: null
+commit:
+  hash: "bfde547d532f75597e9f92b1034224e6f8beea96"
+  message: "✨ WRCVCD code: support browser fullscreen in Graphics settings"
 comments:
   -
     author: "CODER"
     body: "Start: Connect the existing window mode selector to the browser fullscreen API."
+  -
+    author: "CODER"
+    body: "Verified: Web build, adapter tests, native settings tests and Chromium fullscreen transitions passed."
 events:
   -
     type: "status"
@@ -68,8 +74,15 @@ events:
       Command: python3 tools/cargo_guard.py test --locked --offline --features graphical --bin openburseg settings | Result: pass | Evidence: 5 passed, 7 ignored | Scope: native settings
       Command: git diff --check | Result: pass | Evidence: clean | Scope: patch whitespace
       Command: PLAYWRIGHT_BROWSERS_PATH="$PWD/target/web-smoke/browsers" node target/WRCVCD-check.cjs | Result: pass | Evidence: 1,0,1 then external exit synchronized | Scope: Chromium fullscreen adapter
+  -
+    type: "status"
+    at: "2026-12-23T06:01:32.435Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Web build, adapter tests, native settings tests and Chromium fullscreen transitions passed."
 doc_version: 3
-doc_updated_at: "2026-12-23T06:01:10.007Z"
+doc_updated_at: "2026-12-23T06:01:32.436Z"
 doc_updated_by: "CODER"
 description: "Use browser fullscreen from the existing window mode option and reflect external exits without changing desktop behavior."
 sections:
