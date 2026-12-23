@@ -516,7 +516,10 @@ impl Preset {
                 owner,
                 kind: BuildingKind::from_id(8)?,
                 cell,
-                mode: StructureMode::Direct,
+                mode: StructureMode::FindOrCreate {
+                    scenario_id: i as u16,
+                    declared_health: HealthRatio::from_raw(256),
+                },
             }));
         }
         for dx in [0, 2, 4] {

@@ -3,7 +3,9 @@ use super::*;
 use crate::{
     assets::GameAssets,
     mission::House,
-    world::{construction::Product, geometry::Position, BuildingId, UnitId, UnitLocation, World},
+    world::{
+        construction::Product, geometry::Position, BuildingId, Unit, UnitId, UnitLocation, World,
+    },
 };
 use std::collections::BTreeMap;
 
@@ -170,25 +172,22 @@ impl Projection {
     }
     /// Update a unit pose from consecutive observations.
     ///
-    /// - `heading` body facing.
     /// - `id` replicated contact handle.
-    /// - `p` current fixed-point position.
+    /// - `unit` authoritative unit.
     /// - `tick` current simulation tick.
-    /// - `turret` turret facing.
-    /// - `unit` authoritative unit ID.
+    /// - `p` current display position.
     ///
     /// Returns the previous usable pose or a new motion sample.
-    fn motion(
-        &mut self,
-        id: Handle,
-        unit: UnitId,
-        tick: u64,
-        p: Position,
-        heading: u8,
-        turret: u8,
-    ) -> Pose {
+    fn motion(&mut self, id: Handle, unit: &Unit, tick: u64, p: Position) -> Pose {
+        let heading = unit.heading().units();
+        let turret = unit.motion.secondary.current.units();
         let mut next = anchor(tick, p, heading, turret);
-        if let Some((prev, at)) = self.samples.insert(unit, (tick, p)) {
+        // Only consecutive field positions imply velocity. Entry and exit
+        // must never extrapolate movement across the refinery pad.
+        let previous = unit
+            .position()
+            .and_then(|pos| self.samples.insert(unit.id, (tick, pos)));
+        if let Some((prev, at)) = previous {
             if prev.checked_add(1) == Some(tick)
                 && p.x.abs_diff(at.x) <= 256
                 && p.y.abs_diff(at.y) <= 256
@@ -270,24 +269,28 @@ impl Projection {
         let mut entities = BTreeMap::new();
         for u in world.units().iter().filter(|u| u.allocated()) {
             let own = u.owner == house;
+            // A docked harvester has a visible body but no field occupancy.
+            // Other facility and carrier payloads have no public position.
+            let position = match u.location {
+                UnitLocation::InBuilding(b)
+                    if u.kind.id() == 16
+                        && world.building(b).is_some_and(|b| {
+                            b.kind.id() == 12 && !b.construction.footprint_retired
+                        }) =>
+                {
+                    u.transport.drop_candidate
+                }
+                _ => u.position(),
+            };
             if !own
-                && !u
-                    .cell()
+                && !position
+                    .and_then(Position::cell)
                     .is_some_and(|c| self.view.visible(c.index() as u16))
             {
                 continue;
             }
             let id = self.contact(Actor::Unit(u.id))?;
-            let pose = u.position().map(|p| {
-                self.motion(
-                    id,
-                    u.id,
-                    tick,
-                    p,
-                    u.heading().units(),
-                    u.motion.secondary.current.units(),
-                )
-            });
+            let pose = position.map(|p| self.motion(id, u, tick, p));
             entities.insert(
                 id,
                 Entity {

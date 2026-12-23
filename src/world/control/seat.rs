@@ -262,8 +262,23 @@ impl SeatScene {
                 x: x.clamp(0, 16383),
                 y: y.clamp(0, 16383),
             };
+            // Only a harvester on the refinery pad has a pose while transported.
+            // Keep it out of field selection and let the normal renderer draw it.
+            let dock = if e.transported {
+                Some(
+                    pos.cell()
+                        .and_then(|c| w.map.building_at(c))
+                        .filter(|id| e.model == 16 && w.buildings[id.0].kind.id() == 12)
+                        .ok_or_else(|| {
+                            AssetError::invalid("missing refinery for docked harvester")
+                        })?,
+                )
+            } else {
+                None
+            };
             let u = &mut w.units[i];
-            u.location = UnitLocation::Deployed(pos);
+            u.location = dock.map_or(UnitLocation::Deployed(pos), UnitLocation::InBuilding);
+            u.transport.drop_candidate = dock.map(|_| pos);
             u.health = e.health;
             u.animation_frame = e.animation;
             u.motion = MotionState::new(Heading::from_byte(p.heading));
@@ -288,7 +303,7 @@ impl SeatScene {
                 u.spice.terrain_sprite.hide();
             }
 
-            if let Some(c) = pos.cell() {
+            if let Some(c) = u.cell() {
                 w.map.at_mut(c).unit = Some(u.id);
             }
         }

@@ -265,3 +265,84 @@ fn off_map_actor_does_not_drop_the_other_units() {
     scene.sync(&a, p.view(), 1).unwrap();
     assert_eq!(scene.world().units().len(), 2);
 }
+
+#[test]
+fn unloading_harvester_stays_on_the_pad_until_redeployment() {
+    let mut assets = crate::test_fixtures::assets();
+    // Give the synthetic refinery a third column for the unloading pad.
+    assets.catalog.buildings[12].footprint_id = 5;
+    let shape = &mut assets.battlefield.animations.footprints[5];
+    shape.cells.extend([(2, 0), (2, 1)]);
+    shape.center_x = 384;
+    shape.placement_bounds[0] = 96;
+    let host = Host::new(&mut assets, room([1, 0, 2], EMPTY), [7; 3]).unwrap();
+    let a = host.assets();
+    let mut w = host.world().clone();
+    let mut rng = scripts::GameRandom::new([8; 3]);
+    let owner = House::Harkonnen;
+    let kind = BuildingKind::from_id(12).unwrap();
+    let origin = WorldMap::radius_cells(w.buildings[1].origin, 8)
+        .find(|&c| w.placement(a, owner, kind, c).valid)
+        .unwrap();
+    w.construct(a, owner, kind, origin).unwrap();
+    let refinery = w.map.building_at(origin).unwrap();
+    let id = w.units().iter().find(|u| u.owner == owner).unwrap().id;
+    let u = w.unit_mut(id).unwrap();
+    u.kind = FieldKind::from_id(16).unwrap();
+    u.spice.load = 3;
+    w.refresh_sight(a);
+    let mut p = projection(a, &w, 1);
+    let mut scene = SeatScene::new(a, p.view(), 0).unwrap();
+    let pad = w.receive_refinery_payload(a, id, refinery).unwrap();
+    let cell = pad.cell().unwrap();
+    assert!(!projection(a, &w, 0)
+        .view()
+        .entities
+        .values()
+        .any(|e| e.model == 16 && e.visual.is_some()));
+    w.skirmish.as_mut().unwrap().sight[cell.index()] |= 1 << House::Atreides.id();
+    let observer = projection(a, &w, 0);
+    let visible = observer
+        .view()
+        .entities
+        .values()
+        .find(|e| e.model == 16 && e.visual.is_some())
+        .unwrap();
+    assert!(visible.transported && visible.cargo.is_none());
+    assert_eq!(visible.pose.as_ref().unwrap().sample(5), (pad.x, pad.y));
+    SeatScene::new(a, observer.view(), 0).unwrap();
+    let camera = Camera {
+        x: i32::from(cell.x) * 32 - 128,
+        y: i32::from(cell.y) * 32 - 96,
+    };
+    let mut frames = MissionFrames::default();
+    for tick in 1..=3 {
+        p.observe(&w, a, tick, running()).unwrap();
+        let view = deliver(&Snapshot::new(tick, 0, p.view().clone()).unwrap()).view;
+        scene.sync(a, &view, tick).unwrap();
+        let fresh = SeatScene::new(a, &view, tick).unwrap();
+        for s in [&scene, &fresh] {
+            let world = s.world();
+            let harvester = world.units().iter().find(|u| u.kind.id() == 16).unwrap();
+            let building = world.map.building_at(cell).unwrap();
+            assert_eq!(harvester.location, UnitLocation::InBuilding(building));
+            assert_eq!(harvester.script_position(), pad);
+            assert!(world.map.at(cell).unit.is_none());
+            assert!(picture(a, s, &mut frames, tick as u32, camera)
+                .contains(&DescriptorId::UnitBody(harvester.id)));
+        }
+        w.refine_spice(a, refinery, &mut rng).unwrap();
+    }
+    assert_eq!(w.unit(id).unwrap().spice.load, 0);
+    let exit = w.deliver_refinery(a, refinery, &mut rng).unwrap().unwrap();
+    p.observe(&w, a, 4, running()).unwrap();
+    scene.sync(a, p.view(), 4).unwrap();
+    let harvester = scene
+        .world()
+        .units()
+        .iter()
+        .find(|u| u.kind.id() == 16)
+        .unwrap();
+    assert_eq!(harvester.cell(), Some(exit.cell));
+    assert_eq!(scene.world().map.at(exit.cell).unit, Some(harvester.id));
+}

@@ -419,6 +419,11 @@ fn all_house_assignments_share_limits_and_keep_their_own_technology() {
                         let mut buildings = w.buildings().iter().filter(|b| b.owner == owner);
                         let yard = buildings.next().unwrap();
                         assert_eq!((yard.kind.id(), yard.construction.upgrade_level), (8, 0));
+                        assert_eq!(
+                            yard.health,
+                            host.assets().catalog.buildings[8].stats.max_health
+                        );
+                        assert!(!yard.construction.foundation_damage);
                         assert!(buildings.next().is_none());
                         assert_eq!(
                             w.units()
@@ -944,6 +949,9 @@ fn seat_yard_uses_campaign_panel_and_submits_without_local_production() {
         scene.click(a, v, cell);
         scene.click(a, v, cell);
         let id = scene.control.panel.unwrap();
+        let maximum = a.catalog.buildings[8].stats.max_health;
+        assert_eq!(e.health, maximum);
+        assert_eq!(scene.world().building(id).unwrap().health, maximum);
         let grid = a.live.product_grid(a, scene.world(), id);
         let slot = grid.iter().position(|&k| (0..19).contains(&k)).unwrap();
         let modal = control::product::ProductModal::new(0, 0, a.live.modal_positions(false)[slot]);

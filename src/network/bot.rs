@@ -79,6 +79,7 @@ impl Bot {
             .iter()
             .filter_map(|(&h, e)| {
                 if own(e)
+                    || e.transported
                     || (v.house() == crate::mission::House::Atreides as u8
                         && e.owner == crate::mission::House::Fremen as u8)
                     || e.health == 0
@@ -107,7 +108,7 @@ impl Bot {
             if !own(e) {
                 continue;
             }
-            if h.kind == UNIT && e.model == 16 && e.pose.is_some() {
+            if h.kind == UNIT && e.model == 16 && !e.transported && e.pose.is_some() {
                 if e.cargo == Some(100) {
                     issue(vec![h], Intent::Return)
                 } else if let Some(c) = spice {
