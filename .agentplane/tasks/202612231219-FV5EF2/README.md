@@ -4,7 +4,7 @@ title: "Restore campaign orders and audio for every multiplayer seat"
 status: "DOING"
 priority: "high"
 owner: "CODER"
-revision: 8
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -17,11 +17,28 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-23T12:26:40.531Z"
+  updated_by: "CODER"
+  note: "869 passed and 109 ignored. Desktop, WebAssembly, formatting and staged asset checks passed."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-23T12:26:40.814Z"
+  updated_by: "EVALUATOR"
+  note: "All seven audited discrepancies covered by synthetic parity checks."
+  evaluated_sha: "a8122f58c44bd8d60d6c1eed59d54653ec1daf53"
+  blueprint_digest: "4d6b838963de7927feb3f10e3302efe0067d17cc2b57be5318d34f66b4e538bc"
+  evidence_refs:
+    - ".agentplane/tasks/202612231219-FV5EF2/README.md"
+    - ".agentplane/tasks/202612231219-FV5EF2/quality/20261223-122640814-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612231219-FV5EF2/quality/20261223-122640814-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612231219-FV5EF2/quality/20261223-122640814-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612231219-FV5EF2/blueprint/resolved-snapshot.json"
+    - "src/world/network_tests/parity.rs"
+    - "docs/specs/multiplayer-orders-and-audio.md"
+  findings:
+    - "Campaign orders remain distinct and seat audio respects owner, visibility and cooldowns."
 commit: null
 comments:
   -
@@ -55,8 +72,14 @@ events:
     from: "BLOCKED"
     to: "DOING"
     note: "Start: Supply the missing human flag in the synthetic control and rerun unchanged verification."
+  -
+    type: "verify"
+    at: "2026-12-23T12:26:40.531Z"
+    author: "CODER"
+    state: "ok"
+    note: "869 passed and 109 ignored. Desktop, WebAssembly, formatting and staged asset checks passed."
 doc_version: 3
-doc_updated_at: "2026-12-23T12:25:24.395Z"
+doc_updated_at: "2026-12-23T12:26:40.581Z"
 doc_updated_by: "CODER"
 description: "Document and correct seven audited discrepancies across combat, routing, projectile orders, base attacks, destruction, contact and delivery. Preserve campaign behavior and use synthetic fixtures without extracted data."
 sections:
@@ -71,6 +94,36 @@ sections:
   Verify Steps: "Exercise all seven paths with synthetic data and both seat orders. Run cargo test --offline --lib --bins and cargo test --offline --features graphical --bin openburseg. Run cargo check --offline --features graphical --bin openburseg on native and wasm32-unknown-unknown, cargo fmt --check and git diff --cached --check. Review staged changes for asset hygiene."
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-23T12:26:40.531Z — VERIFY — ok
+
+    By: CODER
+
+    Note: 869 passed and 109 ignored. Desktop, WebAssembly, formatting and staged asset checks passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T12:26:40.256Z, excerpt_hash=sha256:5c9e2ce5cb36aa8e22c35271c56dcc3fe1e0e01b70920de3690e5dcca7af2031
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231219-FV5EF2/blueprint/resolved-snapshot.json
+    - old_digest: 4d6b838963de7927feb3f10e3302efe0067d17cc2b57be5318d34f66b4e538bc
+    - current_digest: 4d6b838963de7927feb3f10e3302efe0067d17cc2b57be5318d34f66b4e538bc
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612231219-FV5EF2
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612231219-FV5EF2
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -78,8 +131,43 @@ sections:
   Findings: |-
     Command: cargo test --offline --lib --bins
     Result: fail
-    Evidence: Synthetic campaign control expected a base warning but fixture() has no human setup. The four network parity scenarios passed.
-    Scope: Configure the test house as human and rerun with no campaign change.
+    Evidence: First campaign control used an actor-only fixture with no human house, suppressing the expected base warning.
+    Scope: Set human in the synthetic control only and repeat the complete suite.
+
+    Command: cargo test --offline --lib --bins
+    Result: pass
+    Evidence: 801 passed, 46 ignored. Swapped seats, blocked routes, manual retaliation, projectile orders, private and repeated base warnings, visible destruction, hostile and allied contact, carryall and refinery exit all passed. Campaign control preserved local voices and distinct AI orders.
+    Scope: Synthetic fixtures. The delivery test positions the carrier at its destination before the unload and refinery callbacks. No live multiplayer session or audio hardware check.
+
+    Command: cargo test --offline --features graphical --bin openburseg
+    Result: pass
+    Evidence: 68 passed, 63 ignored.
+    Scope: Graphical client tests.
+
+    Command: cargo check --offline --features graphical --bin openburseg
+    Result: pass
+    Evidence: Finished with pre-existing rustls deprecation warning.
+    Scope: Desktop client.
+
+    Command: cargo check --offline --features graphical --bin openburseg --target wasm32-unknown-unknown
+    Result: pass
+    Evidence: Finished successfully.
+    Scope: WebAssembly client.
+
+    Command: cargo fmt --check
+    Result: pass
+    Evidence: No formatting changes required.
+    Scope: Workspace Rust code.
+
+    Command: git diff --cached --check
+    Result: pass
+    Evidence: No whitespace issues.
+    Scope: Staged implementation and specs.
+
+    Command: git diff --cached --numstat
+    Result: pass
+    Evidence: 17 text paths reviewed. No embedded ROM bytes or extracted resources.
+    Scope: Implementation with synthetic tests, rules 4 and schema 3.
 id_source: "generated"
 ---
 ## Summary
@@ -104,6 +192,36 @@ Exercise all seven paths with synthetic data and both seat orders. Run cargo tes
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-23T12:26:40.531Z — VERIFY — ok
+
+By: CODER
+
+Note: 869 passed and 109 ignored. Desktop, WebAssembly, formatting and staged asset checks passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T12:26:40.256Z, excerpt_hash=sha256:5c9e2ce5cb36aa8e22c35271c56dcc3fe1e0e01b70920de3690e5dcca7af2031
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231219-FV5EF2/blueprint/resolved-snapshot.json
+- old_digest: 4d6b838963de7927feb3f10e3302efe0067d17cc2b57be5318d34f66b4e538bc
+- current_digest: 4d6b838963de7927feb3f10e3302efe0067d17cc2b57be5318d34f66b4e538bc
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612231219-FV5EF2
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612231219-FV5EF2
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -115,5 +233,40 @@ Exercise all seven paths with synthetic data and both seat orders. Run cargo tes
 
 Command: cargo test --offline --lib --bins
 Result: fail
-Evidence: Synthetic campaign control expected a base warning but fixture() has no human setup. The four network parity scenarios passed.
-Scope: Configure the test house as human and rerun with no campaign change.
+Evidence: First campaign control used an actor-only fixture with no human house, suppressing the expected base warning.
+Scope: Set human in the synthetic control only and repeat the complete suite.
+
+Command: cargo test --offline --lib --bins
+Result: pass
+Evidence: 801 passed, 46 ignored. Swapped seats, blocked routes, manual retaliation, projectile orders, private and repeated base warnings, visible destruction, hostile and allied contact, carryall and refinery exit all passed. Campaign control preserved local voices and distinct AI orders.
+Scope: Synthetic fixtures. The delivery test positions the carrier at its destination before the unload and refinery callbacks. No live multiplayer session or audio hardware check.
+
+Command: cargo test --offline --features graphical --bin openburseg
+Result: pass
+Evidence: 68 passed, 63 ignored.
+Scope: Graphical client tests.
+
+Command: cargo check --offline --features graphical --bin openburseg
+Result: pass
+Evidence: Finished with pre-existing rustls deprecation warning.
+Scope: Desktop client.
+
+Command: cargo check --offline --features graphical --bin openburseg --target wasm32-unknown-unknown
+Result: pass
+Evidence: Finished successfully.
+Scope: WebAssembly client.
+
+Command: cargo fmt --check
+Result: pass
+Evidence: No formatting changes required.
+Scope: Workspace Rust code.
+
+Command: git diff --cached --check
+Result: pass
+Evidence: No whitespace issues.
+Scope: Staged implementation and specs.
+
+Command: git diff --cached --numstat
+Result: pass
+Evidence: 17 text paths reviewed. No embedded ROM bytes or extracted resources.
+Scope: Implementation with synthetic tests, rules 4 and schema 3.
