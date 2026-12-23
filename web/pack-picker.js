@@ -86,6 +86,23 @@
         name: "openburseg_pack",
         version: 1,
         register_plugin(imports) {
+            imports.env.obs_window_mode = () => {
+                if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen ||
+                    !document.exitFullscreen) return -1;
+                return document.fullscreenElement ? 1 : 0;
+            };
+            imports.env.obs_set_fullscreen = async enabled => {
+                try {
+                    if (enabled) {
+                        await document.documentElement.requestFullscreen({navigationUI: "hide"});
+                    } else {
+                        await document.exitFullscreen();
+                    }
+                } catch (error) {
+                    // Permission or user activation can expire before the menu tick.
+                    console.warn("Fullscreen request failed", error);
+                }
+            };
             imports.env.obs_exit = () => {
                 document.getElementById("glcanvas").style.display = "none";
                 const restart = document.createElement("button");

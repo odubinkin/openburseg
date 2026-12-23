@@ -208,6 +208,16 @@ fn changed<T: PartialEq>(stored: Option<T>, before: Option<T>, after: Option<T>)
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+#[link(wasm_import_module = "env")]
+extern "C" {
+    /// Returns -1 if unavailable, 0 if windowed, or 1 if fullscreen.
+    fn obs_window_mode() -> i32;
+    /// Request a browser transition. The next menu tick reads the actual mode.
+    /// - `fullscreen` One to enter fullscreen, zero to exit.
+    fn obs_set_fullscreen(fullscreen: i32);
+}
+
 /// In-memory preferences and the desktop file that backs them.
 #[derive(Default)]
 pub(crate) struct Settings {
@@ -228,10 +238,14 @@ impl Settings {
     }
 
     /// Resolve the mode to display in the Graphics menu.
-    /// Returns the current desktop fullscreen state, or none in the browser.
+    /// Returns the current fullscreen state, or none if switching is unavailable.
     pub(crate) fn window_mode(&self) -> Option<bool> {
         #[cfg(target_arch = "wasm32")]
-        return None;
+        return match unsafe { obs_window_mode() } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        };
         #[cfg(any(target_os = "macos", test))]
         if let Some(fullscreen) = self.observed_fullscreen {
             return Some(fullscreen);
@@ -257,8 +271,12 @@ impl Settings {
         }
         #[cfg(all(not(target_arch = "wasm32"), not(test)))]
         macroquad::window::set_fullscreen(fullscreen);
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            obs_set_fullscreen(i32::from(fullscreen));
+        }
         // AppKit transitions asynchronously and reports the mode via the window.
-        #[cfg(not(all(target_os = "macos", not(test))))]
+        #[cfg(all(not(target_arch = "wasm32"), any(not(target_os = "macos"), test)))]
         self.save_window_mode(fullscreen);
     }
 
@@ -274,6 +292,7 @@ impl Settings {
 
     /// Persist the window mode alongside the other preferences.
     /// - `fullscreen` Whether fullscreen should be restored on the next launch.
+    #[cfg(any(not(target_arch = "wasm32"), test))]
     fn save_window_mode(&mut self, fullscreen: bool) {
         self.record(
             Preferences { fullscreen: self.preferences.fullscreen, ..Preferences::default() },
