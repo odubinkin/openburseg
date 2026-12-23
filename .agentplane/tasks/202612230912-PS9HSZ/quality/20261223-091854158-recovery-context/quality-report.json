@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230912-PS9HSZ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T09:18:54.158Z",
+  "verdict": "pass",
+  "summary": "Roster validation, simulation startup, main menu and LAN settings match the approved scope.",
+  "evaluated_sha": "afc8ed2866a081c3e31a347a6f2878e946dbc8d4",
+  "blueprint_digest": "669a25e5032558f12bb7ac36e0d0de587438ca41332c15231d14a28b08ad9c67",
+  "findings": [
+    "Start requires the ready host and an opponent. Stale exclusion decisions are refused. Cancel leaves the roster intact."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230912-PS9HSZ/README.md",
+    "cargo test --offline",
+    "cargo check --offline --features graphical --bin openburseg"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No manual graphical or external relay session."
+  ]
+}
