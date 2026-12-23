@@ -868,6 +868,30 @@ fn campaign_keeps_distinct_projectile_orders_and_local_warnings() {
     assert!(w.seat_feedback(House::Atreides).next().is_none());
 }
 
+fn build_structure(
+    w: &mut World,
+    a: &GameAssets,
+    yard: BuildingId,
+    k: BuildingKind,
+    rng: &mut GameRandom,
+) -> BuildingId {
+    let owner = w.buildings[yard.0].owner;
+    assert!(w
+        .request_production(a, yard, construction::Product::Structure(k), rng)
+        .unwrap());
+    w.buildings[yard.0]
+        .construction
+        .production
+        .as_mut()
+        .unwrap()
+        .remaining = 0;
+    let site = WorldMap::radius_cells(w.buildings[yard.0].origin, 8)
+        .find(|&c| w.placement(a, owner, k, c).valid)
+        .unwrap();
+    w.place_produced(a, yard, site).unwrap();
+    w.map.at(site).building.unwrap()
+}
+
 #[test]
 fn multiplayer_building_placement_and_manual_upgrade_chain() {
     let mut a = crate::test_fixtures::assets();
@@ -888,21 +912,15 @@ fn multiplayer_building_placement_and_manual_upgrade_chain() {
             let k = BuildingKind::from_id(kind).unwrap();
             let mut rng = GameRandom::new([5; 3]);
             w.houses[owner.id()].credits = 100000;
-            w.houses[owner.id()].technology |= 1 << 18;
-            assert!(w
-                .request_production(a, yard, construction::Product::Structure(k), &mut rng)
-                .unwrap());
-            w.buildings[seat]
-                .construction
-                .production
-                .as_mut()
-                .unwrap()
-                .remaining = 0;
-            let site = WorldMap::radius_cells(w.buildings[seat].origin, 8)
-                .find(|&c| w.placement(a, owner, k, c).valid)
-                .unwrap();
-            w.place_produced(a, yard, site).unwrap();
-            let id = w.map.at(site).building.unwrap();
+            let id = build_structure(&mut w, a, yard, k, &mut rng);
+            assert!(!w.ordinary_product_grid(a, id).contains(&27));
+            build_structure(
+                &mut w,
+                a,
+                yard,
+                BuildingKind::from_id(18).unwrap(),
+                &mut rng,
+            );
             let chain = match (kind, owner) {
                 (5, House::Harkonnen) => &[(5, 0)][..],
                 (5, _) => &[(5, 0), (5, 1)],
@@ -938,12 +956,35 @@ fn multiplayer_building_placement_and_manual_upgrade_chain() {
 }
 
 #[test]
-fn projected_yard_upgrade_reaches_the_host_without_an_outpost() {
+fn projected_yard_upgrade_requires_live_infrastructure_for_each_house() {
     let mut a = crate::test_fixtures::assets();
-    a.world_rules.buildings[8].upgrade_levels = [1, 0, 0];
+    a.world_rules.buildings[8].upgrade_levels = [99, 0, 0];
+    a.catalog.buildings[16].stats.prerequisites = 1 << 9;
     let mut g = host(&mut a);
     for seat in 0..3 {
         let id = BuildingId(seat);
+        let mut w = g.world().clone();
+        let owner = w.buildings[seat].owner;
+        w.houses[owner.id()].credits = 100000;
+        let mut rng = GameRandom::new([5; 3]);
+        assert_eq!(w.buildings[seat].construction.upgrade_level, 0);
+        assert!(!w.can_upgrade_building(g.assets(), id));
+        let outpost = build_structure(
+            &mut w,
+            g.assets(),
+            id,
+            BuildingKind::from_id(18).unwrap(),
+            &mut rng,
+        );
+        assert!(!w.can_upgrade_building(g.assets(), id));
+        build_structure(
+            &mut w,
+            g.assets(),
+            id,
+            BuildingKind::from_id(9).unwrap(),
+            &mut rng,
+        );
+        *g.simulation.world_mut().unwrap() = w;
         let p = projection(g.assets(), g.world(), seat as u8);
         let mut scene = SeatScene::new(g.assets(), p.view(), 0).unwrap();
         let c = g.world().building(id).unwrap().origin;
@@ -956,6 +997,21 @@ fn projected_yard_upgrade_reaches_the_host_without_an_outpost() {
             .contains(&19));
         let (actors, intent) = scene.product(p.view(), 19).unwrap();
         assert_eq!(intent, Intent::Upgrade);
+        let ready = g.world().clone();
+        let mut lost = ready.clone();
+        lost.demolish_building(g.assets(), outpost).unwrap();
+        *g.simulation.world_mut().unwrap() = lost;
+        let updated = projection(g.assets(), g.world(), seat as u8);
+        let yard = handle(&updated, Actor::Building(id));
+        assert!(
+            !updated.view().entities[&yard]
+                .facility
+                .as_ref()
+                .unwrap()
+                .upgradable
+        );
+        assert!(!issue(&mut g, &p, actors.clone(), Intent::Upgrade).accepted);
+        *g.simulation.world_mut().unwrap() = ready;
         assert!(issue(&mut g, &p, actors, intent).accepted);
         assert!(g
             .world()

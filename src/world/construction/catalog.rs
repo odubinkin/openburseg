@@ -218,6 +218,16 @@ fn mask_for(
     )
 }
 
+fn has_outpost(owned: u32) -> bool {
+    owned & (1 << 18) != 0
+}
+
+fn yard_upgrade_ready(catalog: &TypeCatalog, owned: u32) -> bool {
+    // The rocket turret defines the yard requirements. WOR also needs barracks.
+    let required = catalog.buildings[16].stats.prerequisites;
+    owned & required == required
+}
+
 /// Stock upgrade eligibility depends on the retained faction, not the
 /// current owner of a captured factory.
 ///
@@ -260,10 +270,7 @@ pub fn upgrade_eligible(
         return k == 7 && faction == House::Harkonnen && level == 0 && tech >= 3;
     }
     if k == 8 {
-        // The yard predicate uses the rocket-turret prerequisite entry,
-        // not the WOR entry (which additionally requires the barracks).
-        let prereq = catalog.buildings[16].stats.prerequisites;
-        return owned & prereq == prereq;
+        return yard_upgrade_ready(catalog, owned);
     }
     !(k == 10 && faction == House::Atreides && level == 1
         || k == 4 && faction == House::Ordos && tech >= 7)
@@ -509,14 +516,27 @@ pub(in crate::world) fn placed_constructor_choice(
 
 // Campaign stage skips can assume an already upgraded factory. Network
 // construction starts at zero, including the Ordos heavy factory.
-fn network_upgrade(rules: &WorldRules, kind: BuildingKind, faction: House, level: u8) -> bool {
-    !matches!(
-        (kind.id(), faction, level),
-        (5, House::Harkonnen, _) | (10, House::Atreides, 1..)
-    ) && rules.buildings[kind.id()]
-        .upgrade_levels
-        .get(usize::from(level))
-        .is_some_and(|&v| v != 0)
+fn network_upgrade(
+    catalog: &TypeCatalog,
+    rules: &WorldRules,
+    kind: BuildingKind,
+    faction: House,
+    level: u8,
+    owned: u32,
+) -> bool {
+    let k = kind.id();
+    if !has_outpost(owned) || (k == 8 && !yard_upgrade_ready(catalog, owned)) {
+        return false;
+    }
+    // Keep house exceptions even when the mission thresholds are ignored.
+    match (k, faction, level) {
+        (5, House::Harkonnen, _) | (10, House::Atreides, 1..) => false,
+        (7, House::Harkonnen, 0) => true,
+        _ => rules.buildings[k]
+            .upgrade_levels
+            .get(usize::from(level))
+            .is_some_and(|&v| v != 0),
+    }
 }
 
 impl World {
@@ -582,11 +602,11 @@ impl World {
             upgrade_available: self.manual_owner(owner)
                 && catalog.buildings[kind.id()].stats.flags & 2 != 0
                 && if self.skirmish.is_some() {
-                    network_upgrade(rules, kind, owner, base)
+                    network_upgrade(catalog, rules, kind, owner, base, owned)
                 } else {
                     upgrade_eligible(catalog, rules, kind, owner, base, tech, owned)
                 },
-            upgrade_level: if self.manual_owner(owner) {
+            upgrade_level: if self.skirmish.is_some() || self.manual_owner(owner) {
                 base
             } else {
                 enemy_upgrade_level(kind, owner, tech, base)
@@ -655,10 +675,12 @@ impl World {
             if self.skirmish.is_some() {
                 return !b.destroying
                     && network_upgrade(
+                        &assets.catalog,
                         &assets.world_rules,
                         b.kind,
                         b.construction.faction,
                         b.construction.upgrade_level,
+                        self.houses[b.owner.id()].technology,
                     );
             }
             !b.destroying
@@ -703,7 +725,7 @@ impl World {
         }
         let owned = self.houses[b.owner.id()].technology;
         let mask = self.production_mask(assets, id)?;
-        if owned & (1 << 18) == 0
+        if !has_outpost(owned)
             || mask == 0
             || b.kind.id() == 11
             || b.construction.faction == House::Sardaukar
