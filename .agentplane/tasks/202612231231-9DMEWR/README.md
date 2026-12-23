@@ -1,10 +1,11 @@
 ---
 id: "202612231231-9DMEWR"
 title: "Adjust title menu and multiplayer campaign maps, starts and upgrades"
-status: "DOING"
+result_summary: "Shifted title menu up one row and enabled campaign terrain, yard and three Quad starts, and manual upgrades in multiplayer."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 13
+revision: 14
 origin:
   system: "manual"
 depends_on: []
@@ -43,11 +44,16 @@ quality_review:
     - "node .agentplane/policy/check-routing.mjs"
   findings:
     - "Synthetic roster and panel tests cover three houses, factory and barracks conversions, MCV deployment and host validation. Local campaign checks passed. No game asset files in the diff."
-commit: null
+commit:
+  hash: "7fc78dca8858f9b3aaead4de73f4443661d6a5d9"
+  message: "🎮 9DMEWR code: raise the title menu and use campaign terrain with manual skirmish upgrades"
 comments:
   -
     author: "CODER"
     body: "Start: Implement approved title and multiplayer changes with solo regression coverage."
+  -
+    author: "CODER"
+    body: "Verified: 812 default tests passed, plus startup and local campaign checks. Only source, documentation and task metadata were committed."
 events:
   -
     type: "status"
@@ -68,8 +74,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Raised title by eight pixels. Multiplayer uses local campaign terrain, a yard and three Quads per seat, and manual building upgrades. Solo regression tests passed."
+  -
+    type: "status"
+    at: "2026-12-23T12:40:41.546Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: 812 default tests passed, plus startup and local campaign checks. Only source, documentation and task metadata were committed."
 doc_version: 3
-doc_updated_at: "2026-12-23T12:40:17.035Z"
+doc_updated_at: "2026-12-23T12:40:41.547Z"
 doc_updated_by: "CODER"
 description: "Shift the title menu up one row. Use campaign terrain and a yard with three quads per seat, and enable manual upgrades in multiplayer only. Preserve solo gameplay."
 sections:
