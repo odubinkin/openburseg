@@ -71,7 +71,8 @@ impl<'a> Authority<'a> {
             };
             let projection =
                 Projection::new(identity, state.settings(), host.world(), host.assets())?;
-            let bot = (state.bot == seat).then(|| Bot::new(seed.map(|b| b ^ 0x5a)));
+            let bot =
+                (state.bot_mask() & (1 << seat) != 0).then(|| Bot::new(seed.map(|b| b ^ 0x5a)));
             let stream = bot
                 .is_none()
                 .then(|| Stream::new(projection.view()))

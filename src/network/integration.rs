@@ -569,3 +569,90 @@ fn admission_review_and_compatibility_diagnostics() {
         }
     }
 }
+
+#[test]
+fn host_and_bots_start_without_guest_installations() {
+    let mut assets = crate::test_fixtures::assets();
+    for count in 1..=2 {
+        let mut server = Server::new(Compatibility::local(&assets).unwrap()).unwrap();
+        server.configure(Action::Choose(0), 0).unwrap();
+        for house in 1..=count {
+            server.configure(Action::AddBot(house), 0).unwrap();
+        }
+        assert_eq!(server.configure(Action::Start, 0), Err(Rejection::NotReady));
+        server.configure(Action::Ready(true), 0).unwrap();
+        assert_eq!(
+            server.configure(Action::Choose(0), 0),
+            Err(Rejection::NotReady)
+        );
+        assert_eq!(server.state().ready_seats(), server.state().occupied);
+        server.configure(Action::Start, 0).unwrap();
+        let mut game = server.prepare(&mut assets, 0).unwrap();
+        assert_eq!(server.state().phase, COUNTDOWN);
+        for now in [3000, 3100, 3200] {
+            server.poll(now, Some(&mut game)).unwrap();
+        }
+        assert_eq!(server.state().phase, PLAY);
+        assert!(game.tick() > 0);
+        for seat in 1..=count {
+            assert!(game.stream(seat).is_err());
+            game.view(seat).unwrap().validate().unwrap();
+        }
+    }
+}
+
+#[test]
+fn confirmed_start_excludes_only_the_reviewed_unready_guest() {
+    let mut assets = crate::test_fixtures::assets();
+    let mut server = Server::new(Compatibility::local(&assets).unwrap()).unwrap();
+    let mut guest = Client::new(&assets, "Guest".into(), 0).unwrap();
+    server.configure(Action::Choose(0), 0).unwrap();
+    server.connect(1, 0).unwrap();
+    exchange(&mut server, None, &mut guest, 1, 0);
+    server.confirm(1, true).unwrap();
+    exchange(&mut server, None, &mut guest, 1, 0);
+    server.configure(Action::Ready(true), 0).unwrap();
+    let confirm = |s: &RoomState| Action::StartWithout {
+        revision: s.revision,
+        guests: s.unready_guests(),
+    };
+    let stale = confirm(server.state());
+    assert_eq!(server.configure(stale, 0), Err(Rejection::NotReady));
+    server.configure(Action::AddBot(2), 0).unwrap();
+    server.configure(Action::Ready(true), 0).unwrap();
+    assert_eq!(server.configure(stale, 0), Err(Rejection::NotReady));
+    assert_eq!(server.configure(Action::Start, 0), Err(Rejection::NotReady));
+    assert_eq!(server.state().occupied, 7);
+    server.configure(confirm(server.state()), 0).unwrap();
+    assert_eq!(server.state().occupied, 5);
+    exchange(&mut server, None, &mut guest, 1, 0);
+    assert_eq!(guest.error, Some((12, 0)));
+    let mut game = server.prepare(&mut assets, 0).unwrap();
+    server.poll(3000, Some(&mut game)).unwrap();
+    assert_eq!(server.state().phase, PLAY);
+}
+
+#[test]
+fn readiness_changes_invalidate_exclusion_and_lock_guest_house() {
+    let assets = crate::test_fixtures::assets();
+    let compat = Compatibility::local(&assets).unwrap();
+    let mut lobby = Lobby::new(1, compat.clone()).unwrap();
+    lobby.join(1, &compat).unwrap();
+    lobby.action(0, 2, Action::Choose(0), 0).unwrap();
+    lobby.action(1, 3, Action::Choose(1), 0).unwrap();
+    lobby.action(0, 4, Action::AddBot(2), 0).unwrap();
+    lobby.action(0, 5, Action::Ready(true), 0).unwrap();
+    let confirm = lobby.state().start_action().unwrap();
+    assert_eq!(lobby.action(1, 5, confirm, 0), Err(Rejection::HostOnly));
+    lobby.action(1, 5, Action::Ready(true), 0).unwrap();
+    assert_eq!(
+        lobby.action(1, 5, Action::Choose(1), 0),
+        Err(Rejection::NotReady)
+    );
+    assert_eq!(lobby.action(0, 5, confirm, 0), Err(Rejection::NotReady));
+    assert_eq!(lobby.state().start_action(), Some(Action::Start));
+    assert_eq!(lobby.state().occupied, 7);
+    lobby.action(1, 5, Action::Ready(false), 0).unwrap();
+    lobby.action(1, 5, Action::Choose(1), 0).unwrap();
+    assert_eq!(lobby.state().start_action(), None);
+}

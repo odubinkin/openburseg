@@ -35,18 +35,41 @@ record!(RoomState {
 });
 impl RoomState {
     /// Identify the occupied human seats.
-    /// Returns the bit mask of occupied seats excluding the bot.
+    /// Returns the bit mask of occupied seats excluding bots.
     pub fn humans(&self) -> u8 {
         self.occupied & !self.bot_mask()
     }
-    /// Identify the seat controlled by the bot.
-    /// Returns its bit mask, or zero if there is no bot.
-    fn bot_mask(&self) -> u8 {
-        if self.bot < 3 {
-            1 << self.bot
-        } else {
+    /// Return the bot seats. Wire values 1 and 2 retain their original
+    /// meaning, 3 combines both guest bits and EMPTY means no bots.
+    pub fn bot_mask(&self) -> u8 {
+        if self.bot == EMPTY {
             0
+        } else {
+            self.bot << 1
         }
+    }
+    /// Return all ready seats, including automatically ready bots.
+    pub fn ready_seats(&self) -> u8 {
+        self.ready | self.bot_mask()
+    }
+    /// Return the guests the host would leave out by starting now.
+    pub fn unready_guests(&self) -> u8 {
+        self.humans() & !self.ready & !1
+    }
+    /// Return the available host action. StartWithout requires explicit confirmation.
+    pub fn start_action(&self) -> Option<Action> {
+        if self.phase != OPEN || self.ready & 1 == 0 || self.ready_seats().count_ones() < 2 {
+            return None;
+        }
+        let guests = self.unready_guests();
+        Some(if guests == 0 {
+            Action::Start
+        } else {
+            Action::StartWithout {
+                revision: self.revision,
+                guests,
+            }
+        })
     }
     /// Count seats currently open to new guests.
     /// Returns the number of free seats in an open lobby, or zero in other phases.
@@ -115,15 +138,13 @@ impl RoomState {
             return Err(Error::Invalid);
         }
         if self.bot != EMPTY
-            && (!matches!(self.bot, 1 | 2)
-                || self.bot_mask() & self.occupied == 0
-                || self.houses[self.bot as usize] == EMPTY)
+            && (!matches!(self.bot, 1..=3) || self.bot_mask() & !self.occupied != 0)
         {
             return Err(Error::Invalid);
         }
         for (i, &h) in self.houses.iter().enumerate() {
             if h == EMPTY {
-                if self.ready & (1 << i) != 0 {
+                if self.ready_seats() & (1 << i) != 0 {
                     return Err(Error::Invalid);
                 }
             } else if self.occupied & (1 << i) == 0 || h >= 3 || self.houses[..i].contains(&h) {
@@ -131,7 +152,7 @@ impl RoomState {
             }
         }
         if matches!(self.phase, LOADING | COUNTDOWN | PLAY)
-            && (self.humans().count_ones() < 2 || self.ready != self.humans())
+            && (self.occupied.count_ones() < 2 || self.ready != self.humans())
         {
             return Err(Error::Invalid);
         }
@@ -154,10 +175,12 @@ pub enum Action {
     },
     /// Fill a free seat with a bot using the selected house.
     AddBot(u8),
-    /// Remove the current bot from the roster.
+    /// Remove the highest-numbered bot from the roster.
     RemoveBot,
     /// Begin initial match synchronization.
     Start,
+    /// Confirm the exact revision and unready guest mask reviewed by the host.
+    StartWithout { revision: u64, guests: u8 },
     /// Reopen the room for another match.
     Rematch,
     /// Release the issuing guest's seat.
@@ -182,7 +205,7 @@ pub enum Rejection {
     Incompatible,
     /// Human players are not ready to begin.
     NotReady,
-    /// A bot is already present.
+    /// No free seat remains for another bot.
     Occupied,
 }
 /// Result of validating and applying a lobby operation.
@@ -309,7 +332,11 @@ impl Lobby {
             next.rotation = (next.rotation + 1) % 6;
             next.phase = OPEN;
             if next.bot != EMPTY {
-                next.houses[next.bot as usize] = EMPTY;
+                for i in 1..3 {
+                    if next.bot_mask() & (1 << i) != 0 {
+                        next.houses[i] = EMPTY;
+                    }
+                }
                 next.occupied = next.humans();
                 next.bot = EMPTY
             }
@@ -334,6 +361,9 @@ impl Lobby {
         }
         match action {
             Action::Choose(h) => {
+                if next.ready & (1 << seat) != 0 {
+                    return Err(Rejection::NotReady);
+                }
                 if !next.choices(seat).any(|v| v == h) {
                     return Err(Rejection::Duplicate);
                 }
@@ -351,14 +381,14 @@ impl Lobby {
                 return Ok(());
             }
             Action::AddBot(h) => {
-                if next.bot != EMPTY {
+                if next.free() == 0 {
                     return Err(Rejection::Occupied);
                 }
                 let i = self.vacancy()?;
                 if !next.choices(i).any(|v| v == h) {
                     return Err(Rejection::Duplicate);
                 }
-                next.bot = i;
+                next.bot = (next.bot_mask() | (1 << i)) >> 1;
                 next.occupied |= 1 << i;
                 next.houses[i as usize] = h
             }
@@ -366,19 +396,29 @@ impl Lobby {
                 if next.bot == EMPTY {
                     return Err(Rejection::Invalid);
                 }
-                next.houses[next.bot as usize] = EMPTY;
-                next.occupied = next.humans();
-                next.bot = EMPTY
+                let i = if next.bot_mask() & 4 != 0 { 2 } else { 1 };
+                next.houses[i] = EMPTY;
+                next.occupied &= !(1 << i);
+                next.bot = if next.bot == 3 { 1 } else { EMPTY };
             }
             Action::Configure { credits, fast } => {
                 next.credits = credits;
                 next.fast = fast
             }
-            Action::Start => {
-                if next.humans().count_ones() < 2 || next.ready != next.humans() {
+            Action::Start | Action::StartWithout { .. } => {
+                if next.start_action() != Some(action) {
                     return Err(Rejection::NotReady);
                 }
-                self.state.phase = LOADING;
+                let excluded = next.unready_guests();
+                for i in 1..3 {
+                    if excluded & (1 << i) != 0 {
+                        next.houses[i] = EMPTY;
+                    }
+                }
+                next.occupied &= !excluded;
+                next.phase = LOADING;
+                next.validate().map_err(|_| Rejection::Invalid)?;
+                self.state = next;
                 self.installed = 1;
                 self.deadline = now.saturating_add(60000);
                 return Ok(());

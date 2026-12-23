@@ -7,6 +7,23 @@ use std::{
     sync::Arc,
 };
 
+/// Parse a LAN IP address with an optional explicit port.
+pub fn lan_address(input: &str) -> Result<SocketAddr> {
+    let input = input.trim();
+    input
+        .parse()
+        .or_else(|_| input.parse::<IpAddr>().map(|ip| SocketAddr::new(ip, 8788)))
+        .map_err(|_| Error::Invalid)
+}
+
+#[test]
+fn optional_lan_port() {
+    assert_eq!(lan_address("127.0.0.1").unwrap().port(), 8788);
+    assert_eq!(lan_address("127.0.0.1:9000").unwrap().port(), 9000);
+    assert_eq!(lan_address("::1").unwrap().port(), 8788);
+    assert!(lan_address("127.0.0.1:bad").is_err());
+}
+
 /// Open a native WebSocket on a worker.
 ///
 /// - `url` relay or direct LAN URL.

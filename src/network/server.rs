@@ -280,6 +280,27 @@ impl Server {
         }
         let revision = self.state().revision;
         self.lobby.action(HOST, revision, action, now)?;
+        if let Action::StartWithout { guests, .. } = action {
+            for seat in 1..3 {
+                if guests & (1 << seat) == 0 {
+                    continue;
+                }
+                if let Some(id) = self.route(seat) {
+                    self.send(
+                        id,
+                        Message::Reject {
+                            code: 12,
+                            detail: 0,
+                        },
+                    );
+                    if let Some(peer) = self.peers.get_mut(&id) {
+                        peer.seat = None;
+                        peer.failed = true;
+                    }
+                }
+                self.grants[seat as usize] = None;
+            }
+        }
         if action == Action::Rematch {
             for seat in 1..3 {
                 if self.route(seat).is_none() && self.state().humans() & (1 << seat) != 0 {
@@ -348,6 +369,11 @@ impl Server {
                 );
                 self.begin(id, seat, 0, &mut game, now)?;
             }
+        }
+        if state.humans() == 1 {
+            self.lobby
+                .installed(HOST, state.match_id, now)
+                .map_err(|_| Error::Invalid)?;
         }
         Ok(game)
     }

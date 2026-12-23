@@ -155,7 +155,11 @@ fn warm_menu_requires_an_accept_edge_and_returns_each_selected_option() {
     for (direction, option, choice) in [
         (0, 0, Choice::Start),
         (2, 1, Choice::Options),
-        (1, 3, Choice::Exit),
+        (
+            1,
+            3 + u8::from(option_env!("BURSEG_DISABLE_NETWORK").is_none()),
+            Choice::Exit,
+        ),
     ] {
         let mut title = Title::new(&assets, false, Preferences::default(), ACCEPT);
         reach_phase(&mut title, &assets, Phase::Menu, ACCEPT);
@@ -460,7 +464,13 @@ fn continue_precedes_start_only_with_a_save() {
 fn title_pointer_selects_tutorial_and_exit_with_or_without_continue() {
     let assets = screens();
     for available in [false, true] {
-        for (row, expected) in [(2, Choice::Tutorial), (3, Choice::Exit)] {
+        let mut choices = vec![Choice::Tutorial];
+        if option_env!("BURSEG_DISABLE_NETWORK").is_none() {
+            choices.push(Choice::Multiplayer);
+        }
+        choices.push(Choice::Exit);
+        for (index, expected) in choices.into_iter().enumerate() {
+            let row = 2 + index as i32;
             let mut title = Title::new(&assets, false, Preferences::default(), 0);
             title.can_continue = available;
             reach_phase(&mut title, &assets, Phase::Menu, 0);

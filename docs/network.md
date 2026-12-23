@@ -1,14 +1,14 @@
 # Private skirmishes
 
-Open **Multiplayer** on the title screen or press **M**. Every player needs a compatible build and their own local game data. The browser prompts for a local pack at startup. No game data is supplied by the relay. Keep the host and relay trusted. The host controls the simulation and the relay can read the messages it forwards.
+Choose **Multiplayer** from the main menu on the title screen. Every player needs a compatible build and their own local game data. The browser prompts for a local pack at startup. No game data is supplied by the relay. Keep the host and relay trusted. The host controls the simulation and the relay can read the messages it forwards.
 
 ## Join or create a match
 
-* On a trusted LAN, enter the host's private IP address and port on both desktops, for example `192.168.1.12:8788`. Choose **Host** on that machine, **Join** on the other and accept the guest on the host. The default loopback address works on one machine. LAN traffic uses plain WebSockets. Keep the listener off public networks.
+* On a trusted LAN, enter the host's private IP address on both desktops, for example `192.168.1.12`. The default port is `8788`. To override it, enter an address such as `192.168.1.12:9000`. Choose **Host** on that machine, **Join** on the other and accept the guest on the host. The default loopback address works on one machine. LAN traffic uses plain WebSockets. Keep the listener off public networks.
 * For Internet play, enter the same WSS endpoint on every machine. A desktop player selects **Create room** and privately shares the eight-character invitation. Guests enter the code and select **Join by code**. A browser can join an Internet room. The host needs only an outgoing connection.
-* Each player chooses a different house. The default duel needs two humans. Add another guest or let the host use **Add bot** and confirm its house. A bot takes one of the three seats. Removing it frees that seat. A disconnected human keeps their seat during recovery.
+* Each player chooses a different house. The host plays against one or two opponents in any combination of guests and bots. Use **Add bot** and choose a house for each bot. Bots are always ready. **Remove bot** frees the highest-numbered bot seat. A disconnected human keeps their seat during recovery.
 * The host chooses 1,000, 2,000 or 5,000 credits and normal or fast speed. Check the map preview and latency. A lobby change clears readiness. If a house was taken, select another from the updated roster. If compatibility fails, verify the local pack and use matching builds.
-* Everyone selects **Ready**. The host selects **Start**. Play starts after the guests install their initial views and the countdown finishes.
+* Each human, including the host, selects **Ready**. Select **Not ready** to change house. Only the host can select **Start**, once the host and at least one opponent are ready. If a guest is unready, the host can cancel or confirm starting without that guest. The countdown begins once all participating guests have loaded, or immediately after setup when playing against bots alone.
 
 ## Play and recovery
 
@@ -16,7 +16,7 @@ Use the arrow keys to pan and Z or the wheel to zoom. Click a unit or facility. 
 
 Esc opens local options while simulation continues. **Request full state** refreshes your seat, including explored areas outside the camera. Wait five seconds between manual requests. Orders are disabled during recovery. Leave the process or browser tab open during a connection interruption. The client uses an in-memory credential to reconnect. Reloading the page loses that credential. The host keeps a disconnected seat for 60 seconds, then forfeits it. A host relay outage pauses the online match for up to 60 seconds. Losing the host ends an unfinished match without a score.
 
-Confirm **Surrender** to give up your seat. Losing all qualifying structures and recoverable construction vehicles also eliminates a house. Walls and paving do not count. A defeated player sees the last permitted view and public results. A defeated host should keep the game open until the remaining players finish. **Close hosted match** aborts play for everyone. A rematch rotates starts, removes the bot and requires a fresh ready check.
+Confirm **Surrender** to give up your seat. Losing all qualifying structures and recoverable construction vehicles also eliminates a house. Walls and paving do not count. A defeated player sees the last permitted view and public results. A defeated host should keep the game open until the remaining players finish. **Close hosted match** aborts play for everyone. A rematch rotates starts, removes all bots and requires a fresh ready check.
 
 Enable **Record replay** before joining. At results, select **Save replay** before leaving or starting a rematch. The browser downloads an `.obsr` file. Desktop recordings live under `replays` in the [application data directory](../README.md). Choose **Watch replay** to view a local recording. Space pauses, **Earlier** and **Later** seek by 1,000 ticks. The viewer marks gaps after replacement snapshots. Each recording contains only one seat's observations. Keep recordings private if they reveal your strategy.
 

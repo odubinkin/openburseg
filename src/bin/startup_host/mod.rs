@@ -225,17 +225,6 @@ async fn title(
             texture,
             &presentation::startup::title(&assets.screens, &title)?,
         );
-        #[cfg(not(test))]
-        if super::multiplayer::title_button() {
-            let prefs = simulation.sound_preferences();
-            switch(assets, audio, Bank::Game, prefs.mode).await?;
-            super::multiplayer::menu(assets, audio, prefs.effects).await;
-            switch(assets, audio, Bank::Title, prefs.mode).await?;
-            clock.clear();
-            edges = 0;
-            pointer = MenuPointer::default();
-            continue;
-        }
         view.finish_frame(false).await;
     }
 }
@@ -472,6 +461,12 @@ pub(super) async fn run(
         cold = false;
         match choice {
             Choice::Exit => return Ok(Destination::Exit),
+            Choice::Multiplayer => {
+                #[cfg(not(test))]
+                super::multiplayer::menu(assets, audio, simulation.sound_preferences().effects)
+                    .await;
+                opening = TitleOpening::new(outgoing, palette, false);
+            }
             Choice::Continue => {
                 if let Some(entry) = saves::entries()
                     .into_iter()

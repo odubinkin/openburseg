@@ -69,6 +69,8 @@ fn now() -> u64 {
 }
 /// Layout and input mappings for the current screen.
 struct Ui {
+    /// Game settings glyphs for the connection and lobby screens.
+    font: Option<Texture2D>,
     /// Scale from logical coordinates to window pixels.
     scale: f32,
     /// Horizontal origin of the logical viewport.
@@ -89,6 +91,7 @@ impl Ui {
         let y = (screen_height() - 600. * scale) / 2.;
         let (mx, my) = mouse_position();
         Self {
+            font: None,
             scale,
             x,
             y,
@@ -119,6 +122,25 @@ impl Ui {
     /// - `x` horizontal origin.
     /// - `y` logical baseline position.
     fn text(&self, x: f32, y: f32, size: f32, s: &str, c: Color) {
+        if let Some(font) = &self.font {
+            let advance = size * 0.54;
+            let height = size * 0.78;
+            for (i, ch) in s.chars().enumerate() {
+                let glyph = if ch.is_ascii() { ch as u8 } else { b'?' };
+                draw_texture_ex(
+                    font,
+                    (self.x + (x + i as f32 * advance) * self.scale).round(),
+                    (self.y + (y - height) * self.scale).round(),
+                    c,
+                    DrawTextureParams {
+                        dest_size: Some(vec2(advance * self.scale, height * self.scale)),
+                        source: Some(Rect::new(0., f32::from(glyph) * 8., 8., 8.)),
+                        ..Default::default()
+                    },
+                );
+            }
+            return;
+        }
         draw_text(
             s,
             self.x + x * self.scale,
@@ -138,7 +160,12 @@ impl Ui {
     fn button(&self, x: f32, y: f32, w: f32, label: &str) -> bool {
         let hover = Rect::new(x, y, w, 32.).contains(self.mouse);
         self.rect(x, y, w, 32., if hover { GOLD } else { PANEL });
-        self.text(x + 8., y + 22., 19., label, if hover { BG } else { PALE });
+        let size = if self.font.is_some() {
+            19_f32.min((w - 16.) / (label.len().max(1) as f32 * 0.54))
+        } else {
+            19.
+        };
+        self.text(x + 8., y + 22., size, label, if hover { BG } else { PALE });
         hover && is_mouse_button_pressed(MouseButton::Left)
     }
     /// Draw the common multiplayer page frame.
@@ -151,14 +178,21 @@ impl Ui {
         self.text(58., 87., 22., subtitle, PALE);
     }
 }
-/// Draw the title-screen multiplayer entry control.
-/// Returns whether the player selected multiplayer.
-pub(super) fn title_button() -> bool {
-    if option_env!("BURSEG_DISABLE_NETWORK").is_some() {
-        return false;
+/// Build an atlas from the same 8x8 tiles used by the settings screen.
+fn settings_font(assets: &GameAssets) -> Texture2D {
+    let mut pixels = Vec::with_capacity(128 * 64 * 4);
+    for byte in &assets.screens.menu.settings_font {
+        for color in [byte >> 4, byte & 15] {
+            pixels.extend_from_slice(&match color {
+                8 => [255, 255, 255, 255],
+                15 => [0, 0, 0, 150],
+                _ => [0; 4],
+            });
+        }
     }
-    let ui = Ui::new();
-    ui.button(737., 12., 211., "Multiplayer   [M]") || is_key_pressed(KeyCode::M)
+    let font = Texture2D::from_rgba8(8, 1024, &pixels);
+    font.set_filter(FilterMode::Nearest);
+    font
 }
 /// Apply text input to the active field.
 ///
@@ -194,14 +228,18 @@ pub(super) async fn menu(assets: &mut GameAssets, audio: &mut HostAudio, effects
     sound.dispatch.preferences.effects = effects;
     show_mouse(true);
     next_frame().await;
-    let mut lan = String::from("127.0.0.1:8788");
+    let font = settings_font(assets);
+    let mut lan = String::from("127.0.0.1");
     let mut url = option_env!("BURSEG_RELAY").unwrap_or("").to_string();
     let mut code = String::new();
     let mut focus = 0;
     let mut message = String::new();
     let mut record = true;
     loop {
-        let ui = Ui::new();
+        let ui = Ui {
+            font: Some(font.clone()),
+            ..Ui::new()
+        };
         ui.page("Private skirmish    /    Two or three houses");
         if ui.button(58., 536., 130., "Back") || is_key_pressed(KeyCode::Escape) {
             break;
@@ -209,7 +247,13 @@ pub(super) async fn menu(assets: &mut GameAssets, audio: &mut HostAudio, effects
         let mut launch = None;
         #[cfg(not(target_arch = "wasm32"))]
         {
-            ui.text(58., 146., 23., "Trusted LAN   /   address and port", GOLD);
+            ui.text(
+                58.,
+                146.,
+                23.,
+                "Trusted LAN   /   IP address (default port 8788)",
+                GOLD,
+            );
             if ui.button(58., 164., 486., &lan) {
                 focus = 1
             }
@@ -349,6 +393,10 @@ fn lobby(
 ) -> Option<Action> {
     let mut action = None;
     let host = seat == 0;
+    let ready = state.ready & (1 << seat) != 0;
+    if state.free() == 0 {
+        *bot_choice = false;
+    }
     for i in 0..3 {
         let y = 155. + i as f32 * 48.;
         let h = state.houses[i];
@@ -356,13 +404,13 @@ fn lobby(
             "Open"
         } else if i == 0 {
             "Host"
-        } else if i == state.bot as usize {
+        } else if state.bot_mask() & (1 << i) != 0 {
             "Bot"
         } else {
             "Guest"
         };
         let name = HOUSES.get(h as usize).copied().unwrap_or("-");
-        let status = if state.ready & (1 << i) != 0 {
+        let status = if state.ready_seats() & (1 << i) != 0 {
             "Ready"
         } else {
             ""
@@ -441,13 +489,17 @@ fn lobby(
         22.,
         if *bot_choice {
             "Confirm bot house"
+        } else if ready {
+            "Select Not ready to change house"
         } else {
             "Choose your house"
         },
         PALE,
     );
     for h in state.choices(if *bot_choice { EMPTY } else { seat }) {
-        if ui.button(58. + h as f32 * 164., 361., 152., HOUSES[h as usize]) {
+        if (*bot_choice || !ready)
+            && ui.button(58. + h as f32 * 164., 361., 152., HOUSES[h as usize])
+        {
             action = Some(if *bot_choice {
                 Action::AddBot(h)
             } else {
@@ -474,10 +526,11 @@ fn lobby(
             })
         }
         if state.bot != EMPTY {
-            if ui.button(386., 407., 152., "Remove bot") {
+            if ui.button(550., 407., 152., "Remove bot") {
                 action = Some(Action::RemoveBot)
             }
-        } else if state.free() > 0
+        }
+        if state.free() > 0
             && ui.button(
                 386.,
                 407.,
@@ -487,12 +540,15 @@ fn lobby(
         {
             *bot_choice = !*bot_choice
         }
-        if ui.button(760., 532., 155., "Start") {
-            action = Some(Action::Start)
+        if state.start_action().is_none() {
+            ui.text(768., 554., 19., "Start", GRAY);
+        } else if ui.button(760., 532., 155., "Start") {
+            action = state.start_action()
         }
     }
-    let ready = state.ready & (1 << seat) != 0;
-    if ui.button(594., 532., 150., if ready { "Not ready" } else { "Ready" }) {
+    if state.houses[seat as usize] == EMPTY {
+        ui.text(602., 554., 19., "Ready", GRAY);
+    } else if ui.button(594., 532., 150., if ready { "Not ready" } else { "Ready" }) {
         action = Some(Action::Ready(!ready))
     }
     action
@@ -510,7 +566,7 @@ fn connect(address: &str, code: Option<&str>, resume: bool) -> net::Result<Guest
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        GuestSocket::lan(address.parse().map_err(|_| Error::Invalid)?)
+        GuestSocket::lan(net::native::lan_address(address)?)
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -534,6 +590,7 @@ fn error(code: u8) -> &'static str {
         7 => "Refresh rate limited",
         8 => "Order rejected",
         9 => "Host closed the match",
+        12 => "You were not ready. The host started without you.",
         _ => "Unavailable",
     }
 }
@@ -553,6 +610,7 @@ async fn guest_room(
     record: bool,
     sound: &mut Sound<'_>,
 ) -> net::Result<()> {
+    let font = settings_font(assets);
     let mut client = Client::new(assets, "Guest".into(), now())?;
     client.recording = record;
     let mut socket = Some(connect(address, code, false)?);
@@ -584,8 +642,13 @@ async fn guest_room(
             client.resume(time)?;
             socket = Some(connect(address, code, true)?)
         }
-        let ui = Ui::new();
+        let mut ui = Ui::new();
         if let Some((code, detail)) = client.error.take() {
+            if code == 12 {
+                socket = None;
+                retry = u64::MAX;
+                client.state = None;
+            }
             if client.seat == EMPTY && matches!(code, 1 | 4 | 10 | 11) {
                 socket = None;
                 retry = u64::MAX;
@@ -643,6 +706,7 @@ async fn guest_room(
             sound.play(assets, &client.cues);
             client.cues.clear();
         } else {
+            ui.font = Some(font.clone());
             ui.page("Guest");
             if let Some(state) = client
                 .state
@@ -695,18 +759,63 @@ async fn host_room(
     let mut io = if online {
         HostIo::online(address)?
     } else {
-        HostIo::lan(address.parse().map_err(|_| Error::Invalid)?)?
+        HostIo::lan(net::native::lan_address(address)?)?
     };
     let mut server = Server::new(Compatibility::local(assets)?)?;
     server.recording = record;
     let mut notice = String::new();
     let mut bot_choice = false;
+    let font = settings_font(assets);
+    let mut confirmation = None;
     loop {
         while server.state().phase == OPEN {
             io.pump(&mut server, None, now())?;
-            let ui = Ui::new();
+            let ui = Ui {
+                font: Some(font.clone()),
+                ..Ui::new()
+            };
             let label = io.address().unwrap_or_else(|| "Connecting...".into());
             ui.page(&label);
+            if let Some(start @ Action::StartWithout { guests, .. }) = confirmation {
+                let state = server.state();
+                if confirmation != state.start_action() {
+                    confirmation = None;
+                    notice = "Lobby changed. Review players before starting.".into();
+                } else {
+                    let slot = guests.trailing_zeros() as usize;
+                    let house = HOUSES
+                        .get(state.houses[slot] as usize)
+                        .copied()
+                        .unwrap_or("No house");
+                    ui.text(58., 200., 26., "Start without this player?", GOLD);
+                    ui.text(
+                        58.,
+                        258.,
+                        21.,
+                        &format!("Guest {} ({house}) has not confirmed readiness.", slot + 1),
+                        PALE,
+                    );
+                    ui.text(
+                        58.,
+                        298.,
+                        21.,
+                        "The match will start without this guest.",
+                        PALE,
+                    );
+                    if ui.button(58., 360., 240., "Start without guest") {
+                        confirmation = None;
+                        if let Err(e) = server.configure(start, now()) {
+                            notice = format!("Lobby: {e:?}");
+                        }
+                    } else if ui.button(320., 360., 152., "Cancel")
+                        || is_key_pressed(KeyCode::Escape)
+                    {
+                        confirmation = None;
+                    }
+                }
+                next_frame().await;
+                continue;
+            }
             if ui.button(652., 52., 196., "Copy invitation") {
                 miniquad::window::clipboard_set(&label)
             }
@@ -718,9 +827,13 @@ async fn host_room(
                 assets,
                 &mut bot_choice,
             ) {
-                notice = match server.configure(action, now()) {
-                    Ok(()) => String::new(),
-                    Err(e) => format!("Lobby: {e:?}"),
+                if matches!(action, Action::StartWithout { .. }) {
+                    confirmation = Some(action);
+                } else {
+                    notice = match server.configure(action, now()) {
+                        Ok(()) => String::new(),
+                        Err(e) => format!("Lobby: {e:?}"),
+                    }
                 }
             }
             let pending = server

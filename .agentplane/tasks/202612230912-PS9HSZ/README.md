@@ -4,7 +4,7 @@ title: "Support host-ready mixed multiplayer rosters and native menu entry"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 14
 origin:
   system: "manual"
 depends_on: []
@@ -17,10 +17,10 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-23T09:18:20.516Z"
+  updated_by: "CODER"
+  note: "781 tests passed with 54 ignored. Graphical target compiled, confirmation and cancellation reviewed, formatting and whitespace checks passed."
   attempts: 0
 commit: null
 comments:
@@ -33,6 +33,12 @@ comments:
   -
     author: "CODER"
     body: "Start: Apply the same approved roster requirement in world setup and rerun regression checks."
+  -
+    author: "CODER"
+    body: "Blocked: Commit hook requires code scope in the subject. No change to verified source or acceptance criteria."
+  -
+    author: "CODER"
+    body: "Start: Retry the implementation commit with the registered code scope and unchanged tested files."
 events:
   -
     type: "status"
@@ -55,8 +61,28 @@ events:
     from: "BLOCKED"
     to: "DOING"
     note: "Start: Apply the same approved roster requirement in world setup and rerun regression checks."
+  -
+    type: "verify"
+    at: "2026-12-23T09:18:20.516Z"
+    author: "CODER"
+    state: "ok"
+    note: "781 tests passed with 54 ignored. Graphical target compiled, confirmation and cancellation reviewed, formatting and whitespace checks passed."
+  -
+    type: "status"
+    at: "2026-12-23T09:18:32.708Z"
+    author: "CODER"
+    from: "DOING"
+    to: "BLOCKED"
+    note: "Blocked: Commit hook requires code scope in the subject. No change to verified source or acceptance criteria."
+  -
+    type: "status"
+    at: "2026-12-23T09:18:38.903Z"
+    author: "CODER"
+    from: "BLOCKED"
+    to: "DOING"
+    note: "Start: Retry the implementation commit with the registered code scope and unchanged tested files."
 doc_version: 3
-doc_updated_at: "2026-12-23T09:16:24.561Z"
+doc_updated_at: "2026-12-23T09:18:38.903Z"
 doc_updated_by: "CODER"
 description: "Allow one or two bot or human opponents, explicit ready and host confirmation, title menu, game font and optional LAN port."
 sections:
@@ -68,14 +94,58 @@ sections:
     - In scope: Allow one or two bot or human opponents, explicit ready and host confirmation, title menu, game font and optional LAN port.
     - Out of scope: unrelated refactors not required for "Support host-ready mixed multiplayer rosters and native menu entry".
   Plan: "Implement mixed rosters, explicit host readiness and confirmed exclusion, integrate menu, font and LAN parsing, test locally and commit."
-  Verify Steps: "Run cargo test --offline for roster, start validation, menu and address coverage. Run cargo check --offline --bin play for UI integration and git diff --check for whitespace. Review confirmation and cancel paths."
+  Verify Steps: "Run cargo test --offline for roster, start validation, menu and address coverage. Run cargo check --offline --features graphical --bin openburseg for UI integration and git diff --check for whitespace. Review confirmation and cancel paths."
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-23T09:18:20.516Z — VERIFY — ok
+
+    By: CODER
+
+    Note: 781 tests passed with 54 ignored. Graphical target compiled, confirmation and cancellation reviewed, formatting and whitespace checks passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T09:18:20.245Z, excerpt_hash=sha256:0f9014eb5ddd104663b05c28b618b8108c9d0aa866b7d01c4a5cb283c503bf69
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230912-PS9HSZ/blueprint/resolved-snapshot.json
+    - old_digest: 669a25e5032558f12bb7ac36e0d0de587438ca41332c15231d14a28b08ad9c67
+    - current_digest: 669a25e5032558f12bb7ac36e0d0de587438ca41332c15231d14a28b08ad9c67
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612230912-PS9HSZ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612230912-PS9HSZ
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: "Initial cargo test --offline passed 746 cases and failed both new host-only human scenarios in Server::prepare. The world constructor still requires two humans. Replace that check with two occupied seats and rerun. Cargo.toml names the graphical binary openburseg, so the UI check uses cargo check --offline --features graphical --bin openburseg."
+  Findings: |-
+    Initial cargo test --offline failed two new cases because world creation still required two humans. Updated world validation to count occupied seats. Cargo.toml identifies the graphical binary as openburseg (source play.rs).
+    Command: cargo test --offline
+    Result: pass
+    Evidence: 781 passed, 54 ignored, 0 failed, including offline_lan_real_websockets and both bot counts.
+    Scope: Lobby, simulation, guest removal, title selection, LAN port parsing.
+    Command: cargo check --offline --features graphical --bin openburseg
+    Result: pass
+    Evidence: Graphical target compiled. Existing relay rustls deprecation warning.
+    Scope: Title dispatch, connection form, game settings font and lobby UI. Reviewed Cancel and Escape paths for no lobby mutation. No interactive graphical or external relay session.
+    Command: git diff --check
+    Result: pass
+    Evidence: No output.
+    Scope: All tracked changes.
+    Commit hook rejected the multiplayer subject scope. Use the registered code scope for this task.
 id_source: "generated"
 ---
 ## Summary
@@ -95,11 +165,41 @@ Implement mixed rosters, explicit host readiness and confirmed exclusion, integr
 
 ## Verify Steps
 
-Run cargo test --offline for roster, start validation, menu and address coverage. Run cargo check --offline --bin play for UI integration and git diff --check for whitespace. Review confirmation and cancel paths.
+Run cargo test --offline for roster, start validation, menu and address coverage. Run cargo check --offline --features graphical --bin openburseg for UI integration and git diff --check for whitespace. Review confirmation and cancel paths.
 
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-23T09:18:20.516Z — VERIFY — ok
+
+By: CODER
+
+Note: 781 tests passed with 54 ignored. Graphical target compiled, confirmation and cancellation reviewed, formatting and whitespace checks passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T09:18:20.245Z, excerpt_hash=sha256:0f9014eb5ddd104663b05c28b618b8108c9d0aa866b7d01c4a5cb283c503bf69
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230912-PS9HSZ/blueprint/resolved-snapshot.json
+- old_digest: 669a25e5032558f12bb7ac36e0d0de587438ca41332c15231d14a28b08ad9c67
+- current_digest: 669a25e5032558f12bb7ac36e0d0de587438ca41332c15231d14a28b08ad9c67
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612230912-PS9HSZ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612230912-PS9HSZ
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -109,4 +209,17 @@ Run cargo test --offline for roster, start validation, menu and address coverage
 
 ## Findings
 
-Initial cargo test --offline passed 746 cases and failed both new host-only human scenarios in Server::prepare. The world constructor still requires two humans. Replace that check with two occupied seats and rerun. Cargo.toml names the graphical binary openburseg, so the UI check uses cargo check --offline --features graphical --bin openburseg.
+Initial cargo test --offline failed two new cases because world creation still required two humans. Updated world validation to count occupied seats. Cargo.toml identifies the graphical binary as openburseg (source play.rs).
+Command: cargo test --offline
+Result: pass
+Evidence: 781 passed, 54 ignored, 0 failed, including offline_lan_real_websockets and both bot counts.
+Scope: Lobby, simulation, guest removal, title selection, LAN port parsing.
+Command: cargo check --offline --features graphical --bin openburseg
+Result: pass
+Evidence: Graphical target compiled. Existing relay rustls deprecation warning.
+Scope: Title dispatch, connection form, game settings font and lobby UI. Reviewed Cancel and Escape paths for no lobby mutation. No interactive graphical or external relay session.
+Command: git diff --check
+Result: pass
+Evidence: No output.
+Scope: All tracked changes.
+Commit hook rejected the multiplayer subject scope. Use the registered code scope for this task.

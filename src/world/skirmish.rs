@@ -492,7 +492,7 @@ impl<'a> Host<'a> {
     /// Returns the initialized host or a roster or world setup error.
     pub fn new(assets: &'a mut GameAssets, room: RoomState, seed: [u8; 3]) -> Result<Self> {
         room.validate().map_err(|_| invalid("room"))?;
-        if room.humans().count_ones() < 2
+        if room.occupied.count_ones() < 2
             || room.houses.iter().filter(|&&h| h != EMPTY).count() != room.preset() as usize
         {
             return Err(invalid("roster"));

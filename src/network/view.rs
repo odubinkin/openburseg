@@ -237,7 +237,7 @@ impl PlayerWorldView {
         }
         if occupied & 1 == 0
             || occupied.count_ones() < 2
-            || (s.bot != EMPTY && (occupied != 7 || !matches!(s.bot, 1 | 2)))
+            || (s.bot != EMPTY && (!matches!(s.bot, 1..=3) || (s.bot << 1) & !occupied != 0))
             || self.status.eliminated & !occupied != 0
         {
             return Err(Error::Invalid);

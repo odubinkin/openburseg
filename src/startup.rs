@@ -218,6 +218,8 @@ pub enum Choice {
     Continue,
     /// The start alternative for choice.
     Start,
+    /// Open multiplayer from the title menu.
+    Multiplayer,
     /// The options alternative for choice.
     Options,
     /// The tutorial alternative for choice.
@@ -613,7 +615,12 @@ impl Title {
     /// Returns the title actions in display order.
     fn choices(&self) -> &'static [Choice] {
         use Choice::*;
-        &[Continue, Start, Options, Tutorial, Exit][usize::from(!self.can_continue)..]
+        let entries: &[Choice] = if option_env!("BURSEG_DISABLE_NETWORK").is_some() {
+            &[Continue, Start, Options, Tutorial, Exit]
+        } else {
+            &[Continue, Start, Options, Tutorial, Multiplayer, Exit]
+        };
+        &entries[usize::from(!self.can_continue)..]
     }
 
     /// Returns the title text used for drawing and pointer hit testing.
@@ -623,6 +630,7 @@ impl Title {
         match choice {
             Choice::Continue => "CONTINUE GAME",
             Choice::Exit => "EXIT GAME",
+            Choice::Multiplayer => "MULTIPLAYER",
             Choice::Start => &assets.title.labels[1],
             Choice::Options => &assets.title.labels[2],
             Choice::Tutorial => &assets.title.labels[3],
