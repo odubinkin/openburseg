@@ -22,6 +22,11 @@ pub(super) struct MatchRules {
     pub unit_losses: [u32; 6],
     /// Accumulated structure losses indexed by house.
     pub structure_losses: [u32; 6],
+    /// Target acknowledgment belongs to the issuing seat. Targeting another
+    /// player's armed unit must never replace its special action timer.
+    pub(super) targets: [std::collections::BTreeMap<UnitId, combat::effect::FieldEffect>; 6],
+    /// Recipient masks are captured at emission, before actors can disappear.
+    pub(super) feedback: Vec<(u8, crate::network::Cue)>,
     /// Independent random state for cosmetic effects.
     pub cosmetic: GameRandom,
     /// Current set of skirmish starport quotes.
@@ -30,6 +35,50 @@ pub(super) struct MatchRules {
     pub sight: Box<[u8; 4096]>,
 }
 impl World {
+    pub(crate) fn target_blink(&self, house: House, id: UnitId) -> bool {
+        self.skirmish
+            .as_ref()
+            .and_then(|net| net.targets[house.id()].get(&id))
+            .is_some_and(|pulse| !pulse.visible())
+    }
+
+    pub(crate) fn seat_feedback(
+        &self,
+        house: House,
+    ) -> impl Iterator<Item = crate::network::Cue> + '_ {
+        self.skirmish
+            .iter()
+            .flat_map(|s| &s.feedback)
+            .filter_map(move |&(mask, cue)| (mask & (1 << house.id()) != 0).then_some(cue))
+    }
+
+    /// Authorize the owner and any witnesses at the time of the event.
+    pub(super) fn feedback(
+        &mut self,
+        owner: Option<House>,
+        at: Option<Cell>,
+        cue: crate::network::Cue,
+    ) {
+        if let Some(net) = self.skirmish.as_mut() {
+            let mask = owner.map_or(0, |h| 1 << h.id()) | at.map_or(0, |c| net.sight[c.index()]);
+            if mask != 0 {
+                net.feedback.push((mask, cue));
+            }
+        }
+    }
+
+    pub(super) fn owner_effect(&mut self, owner: House, sound: u16) {
+        self.sound_cues
+            .push(crate::audio::dispatch::Cue::Effect(sound));
+        self.feedback(Some(owner), None, crate::network::Cue::Effect(sound));
+    }
+
+    pub(super) fn production_voice(&mut self, owner: House, voice: i16) {
+        self.sound_cues
+            .push(crate::audio::dispatch::Cue::Voice(voice));
+        self.feedback(Some(owner), None, crate::network::Cue::Voice(voice));
+    }
+
     /// Check whether a house is its own manual command issuer.
     ///
     /// - `owner` house whose command ownership is being checked.
@@ -130,7 +179,18 @@ impl World {
         for h in House::ALL {
             self.observe_sight(assets, h, |c| sight[c.index()] |= 1 << h.id());
         }
-        *self.skirmish.as_mut().unwrap().sight = sight;
+        let net = self.skirmish.as_mut().unwrap();
+        *net.sight = sight;
+        for (house, targets) in net.targets.iter_mut().enumerate() {
+            targets.retain(|id, effect| {
+                self.units.get(id.0).is_some_and(|u| {
+                    u.alive()
+                        && effect.targeted()
+                        && u.cell()
+                            .is_some_and(|c| net.sight[c.index()] & (1 << house) != 0)
+                })
+            });
+        }
     }
     /// Check whether a house still has a surviving base or construction unit.
     ///
@@ -438,6 +498,8 @@ impl Preset {
         };
         let map = WorldMap::from_cells(&mission, &assets.world_rules, &self.template)?;
         let rules = MatchRules {
+            targets: Default::default(),
+            feedback: Vec::new(),
             floors: [room.credits.into(); 6],
             income: [0; 6],
             unit_losses: [0; 6],

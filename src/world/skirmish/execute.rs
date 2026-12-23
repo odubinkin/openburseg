@@ -5,7 +5,7 @@ use crate::network::{
     orders::{Intent, Order as Command, Receipt},
     Actor, Handle, Market, Projection, Quote,
 };
-use construction::{PlacementResult, Product};
+use construction::PlacementResult;
 use live::LiveError;
 use traversal::Target;
 
@@ -29,6 +29,14 @@ fn require(ok: bool) -> std::result::Result<(), LiveError> {
     ok.then_some(()).ok_or(LiveError::InvalidPosition)
 }
 impl World {
+    fn command_sounds(&mut self, owner: House, first: usize) {
+        for i in first..self.sound_cues.len() {
+            if let crate::audio::dispatch::Cue::Effect(sound) = self.sound_cues[i] {
+                self.feedback(Some(owner), None, crate::network::Cue::Effect(sound));
+            }
+        }
+    }
+
     /// Read the currently advertised starport market.
     /// Returns a copy of the skirmish quotes, or the default empty market in other modes.
     pub(crate) fn current_market(&self) -> Market {
@@ -135,6 +143,66 @@ impl World {
                 && kind <= 17
                 && !matches!(unit.order, Order::Hunt | Order::ScriptOnly | Order::Die),
         )?;
+        if matches!(intent, FinishSpecial) {
+            require(unit.combat.effect.armed())?;
+            self.unit_mut(id)?.combat.effect.stop_special(false);
+            return Ok(());
+        }
+        if matches!(intent, Click(..) | Deploy) {
+            let (c, target) = match *intent {
+                Deploy if kind == 17 && !unit.combat.effect.armed() => {
+                    (unit.cell().unwrap(), Target::Unit(id))
+                }
+                Click(index, None) => (cell(index), Target::Cell(cell(index))),
+                Click(index, Some(h)) => {
+                    let c = cell(index);
+                    let (c, target) = match projection.resolve(h) {
+                        Some(Actor::Unit(q)) => {
+                            let u = self.unit(q).ok_or(LiveError::MissingUnit)?;
+                            require(
+                                u.alive()
+                                    && (u.owner == owner
+                                        || !assets.world_rules.related(
+                                            self.mission.house,
+                                            owner,
+                                            u.owner,
+                                        )),
+                            )?;
+                            (u.cell().ok_or(LiveError::InvalidPosition)?, Target::Unit(q))
+                        }
+                        Some(Actor::Building(q)) => {
+                            let b = self.building(q).ok_or(LiveError::InvalidPosition)?;
+                            require(
+                                b.placed()
+                                    && !b.destroying
+                                    && b.footprint.contains(&c)
+                                    && !assets.world_rules.related(
+                                        self.mission.house,
+                                        owner,
+                                        b.owner,
+                                    ),
+                            )?;
+                            (c, Target::Building(q))
+                        }
+                        _ => return Err(LiveError::InvalidPosition),
+                    };
+                    require(
+                        self.combat_visible(owner, target)
+                            && projection.view().visible(c.index() as u16),
+                    )?;
+                    (c, target)
+                }
+                _ => return Err(LiveError::InvalidPosition),
+            };
+            require(self.map.active(c))?;
+            let first = self.sound_cues.len();
+            control::Control::default().contextual_command(assets, self, id, c, Some(target))?;
+            self.command_sounds(owner, first);
+            if matches!(intent, Deploy) {
+                require(self.unit(id).is_some_and(|u| u.combat.effect.armed()))?;
+            }
+            return Ok(());
+        }
         let (command, target) = match intent {
             Move(c) => (1, Some(Target::Cell(cell(*c)))),
             AttackGround(c) => (0, Some(Target::Cell(cell(*c)))),
@@ -169,7 +237,6 @@ impl World {
             Stop => (7, None),
             Return if kind == 16 => (6, None),
             Harvest(c) if kind == 16 => (5, Some(Target::Cell(cell(*c)))),
-            Deploy if kind == 17 => return require(self.deploy_mcv(assets, id)?.is_some()),
             _ => return Err(LiveError::InvalidPosition),
         };
         if let Some(Target::Cell(c)) = target {
@@ -222,44 +289,25 @@ impl World {
         let kind = b.kind.id();
         let job = b.construction.production;
         match intent {
-            Produce(k) => {
-                require(
-                    kind != 11
-                        && job.is_none()
-                        && b.construction.upgrade.is_none()
-                        && *k < 27
-                        && self
-                            .production_mask(assets, id)
-                            .is_some_and(|mask| mask & (1u32 << k) != 0),
-                )?;
-                let (product, cost) = if kind == 8 {
-                    let t = BuildingKind::from_id((*k).into())
-                        .map_err(|_| LiveError::InvalidPosition)?;
-                    (
-                        Product::Structure(t),
-                        assets.catalog.buildings[t.id()].stats.cost,
-                    )
-                } else {
-                    let t =
-                        FieldKind::from_id((*k).into()).map_err(|_| LiveError::InvalidPosition)?;
-                    (Product::Field(t), assets.catalog.fields[t.id()].stats.cost)
+            Produce(_) | Cancel | Upgrade => {
+                let limit = if kind == 8 { 19 } else { 27 };
+                let choice = match intent {
+                    Produce(k) if i16::from(*k) < limit => i16::from(*k),
+                    Cancel => -3,
+                    Upgrade => limit,
+                    _ => return Err(LiveError::InvalidPosition),
                 };
-                require(self.houses[owner.id()].credits >= i32::from(cost))?;
-                require(self.request_production(assets, id, product, rng)?)
+                let first = self.sound_cues.len();
+                let result = control::Control::default()
+                    .confirm_product(assets, self, rng, id, choice, false)?;
+                require(result == control::InputResult::Changed)?;
+                self.command_sounds(owner, first);
+                Ok(())
             }
             Hold | Resume => {
                 let pause = matches!(intent, Hold);
                 require(job.is_some_and(|q| q.paused != pause && q.remaining > 0))?;
                 self.set_production_paused(id, pause)
-            }
-            Cancel => {
-                require(job.is_some() || b.construction.upgrade.is_some())?;
-                self.cancel_production(assets, id)?;
-                Ok(())
-            }
-            Upgrade => {
-                require(self.can_upgrade_building(assets, id))?;
-                require(self.start_upgrade(assets, id)?)
             }
             Place(c) => {
                 require(
@@ -324,6 +372,9 @@ impl Host<'_> {
     /// Clear impact and sound cues before a new simulation tick.
     pub(crate) fn clear_transients(&mut self) {
         if let Some(w) = self.simulation.world_mut() {
+            if let Some(net) = &mut w.skirmish {
+                net.feedback.clear();
+            }
             w.impact_cues.clear();
             w.sound_cues.clear();
         }

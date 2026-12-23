@@ -123,7 +123,7 @@ pub(super) async fn open(assets: &GameAssets, sound: &mut Sound<'_>) -> net::Res
             tick = tick.saturating_add(n).min(replay.end());
             last += n * step;
             let cues = player.advance(tick)?;
-            sound.play(assets, &cues);
+            sound.play(assets, &cues, &mut field);
             paused = tick == replay.end();
         } else {
             last = time

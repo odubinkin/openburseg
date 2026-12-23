@@ -308,7 +308,7 @@ fn bandwidth() {
                             }
                         }
                         if frame % 10 == 0 {
-                            cues.push(Cue {
+                            cues.push(Cue::Impact {
                                 effect: 1,
                                 cell: *v.cells.keys().next().unwrap(),
                             })

@@ -444,7 +444,7 @@ impl World {
         let Some(b) = self.building(id) else {
             return false;
         };
-        b.owner == self.mission.house && !matches!(choice, -4 | -5)
+        self.manual_owner(b.owner) && !matches!(choice, -4 | -5)
             && self.ordinary_product_grid(assets,id).contains(&choice)
             // The source menu tests the last aircraft allocation signal,
             // not actual capacity; constructor admission is separate.
@@ -701,17 +701,7 @@ impl Control {
                 // Even an already installed secondary key leaves this
                 // latched until a later secondary image is accepted.
                 world.selection_marker_motion_held = true;
-                let u = world.unit(id).unwrap();
-                if u.owner == world.mission.house && u.kind.id() != 6 {
-                    let cue = if assets.catalog.fields[u.kind.id()].movement_class == 0 {
-                        17
-                    } else {
-                        15
-                    };
-                    world
-                        .sound_cues
-                        .push(crate::audio::dispatch::Cue::Effect(cue));
-                }
+                Self::unit_selection_voice(assets, world, id);
             }
         } else {
             // For an initial empty click on a suppressed map object
@@ -719,6 +709,20 @@ impl Control {
             if inspect || world.map.at(c).building.is_none() {
                 self.restore(world);
             }
+        }
+    }
+
+    fn unit_selection_voice(assets: &GameAssets, world: &mut World, id: UnitId) {
+        let u = world.unit(id).unwrap();
+        if u.owner == world.mission.house && u.kind.id() != 6 {
+            let cue = if assets.catalog.fields[u.kind.id()].movement_class == 0 {
+                17
+            } else {
+                15
+            };
+            world
+                .sound_cues
+                .push(crate::audio::dispatch::Cue::Effect(cue));
         }
     }
 

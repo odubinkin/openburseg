@@ -403,6 +403,11 @@ impl World {
                 // The first explosion wave requests the shake before
                 // destroying Starport cargo and running the second wave.
                 self.camera_effects.request_shake(60);
+                self.feedback(
+                    id.and_then(|i| self.building(i)).map(|b| b.owner),
+                    Some(origin),
+                    crate::network::Cue::Shake(60),
+                );
                 if kind.id() == 11 {
                     self.destroy_starport_cargo(assets, id.ok_or(LiveError::InvalidPosition)?)?;
                 }
@@ -429,6 +434,11 @@ impl World {
         }
         self.sound_cues
             .push(crate::audio::dispatch::Cue::Effect(51));
+        self.feedback(
+            id.and_then(|i| self.building(i)).map(|b| b.owner),
+            Some(origin),
+            crate::network::Cue::Effect(51),
+        );
         Ok(())
     }
     /// `BUILD[23]` removes the footprint before testing each survivor.

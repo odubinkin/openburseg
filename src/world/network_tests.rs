@@ -308,7 +308,7 @@ fn compatibility() -> Compatibility {
     Compatibility {
         protocol: 1,
         schema: SCHEMA,
-        rules: 1,
+        rules: RULES,
         catalog: [1; 32],
         layouts: [2; 32],
     }
@@ -899,7 +899,7 @@ fn seat_scene_shares_campaign_selection_and_emits_visible_handles() {
     assert!(matches!(s.control.selection, Some(Selection::Unit(_))));
     let (ids, intent) = s.click(&a, v, Cell { x: 26, y: 24 }).unwrap();
     assert_eq!(v.entities[&ids[0]].owner, v.house());
-    assert!(matches!(intent,orders::Intent::Attack(h) if v.entities[&h].owner==2));
+    assert!(matches!(intent,orders::Intent::Click(_,Some(h)) if v.entities[&h].owner==2));
 }
 
 #[test]
@@ -1170,4 +1170,5 @@ fn seat_terrain_animation_matches_running_host_after_snapshot_and_deltas() {
     }
 }
 
+mod parity;
 mod visuals;

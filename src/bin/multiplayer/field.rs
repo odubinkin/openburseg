@@ -26,6 +26,7 @@ pub struct Battlefield<'a> {
     pub notice: String,
     confirm: u8,
     options: bool,
+    partial: Option<(f64, String)>,
 }
 impl Drop for Battlefield<'_> {
     fn drop(&mut self) {
@@ -41,7 +42,26 @@ impl<'a> Battlefield<'a> {
             notice: String::new(),
             confirm: 0,
             options: false,
+            partial: None,
         }
+    }
+    pub fn feedback(&mut self, cues: &[net::Cue]) -> Vec<openburseg::audio::dispatch::Cue> {
+        let Some(seat) = self.seat.as_mut() else {
+            return Vec::new();
+        };
+        for cue in cues {
+            if let net::Cue::Shake(n) = cue {
+                seat.request_shake(*n)
+            }
+        }
+        seat.sounds()
+    }
+
+    pub fn partial(&mut self, (ok, total): (usize, usize)) {
+        self.partial = Some((
+            get_time() + 3.,
+            format!("Order applied to {ok}/{total} units"),
+        ));
     }
     /// Export the available replay through the platform's save path.
     ///
@@ -143,6 +163,11 @@ impl<'a> Battlefield<'a> {
                 self.notice = e.to_string();
                 self.options = true;
                 show_mouse(true);
+            }
+        }
+        if let Some((until, message)) = &self.partial {
+            if get_time() < *until {
+                ui.text(16., 555., 19., message, GOLD);
             }
         }
         if self.options || !enabled || v.status.winner.is_some() {

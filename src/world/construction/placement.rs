@@ -616,12 +616,12 @@ impl World {
                 // record. Its allocation, UNIT and quota were already freed.
                 w.adjust_field_type_tally(u.owner, u.kind, -1);
             }
-            w.sound_cues.push(crate::audio::dispatch::Cue::Effect(20));
+            w.owner_effect(u.owner, 20);
             *self = w;
             Ok(Some(b))
         } else {
             w.restore_field_registration(id, c)?;
-            w.sound_cues.push(crate::audio::dispatch::Cue::Effect(47));
+            w.owner_effect(u.owner, 47);
             *self = w;
             Ok(None)
         }

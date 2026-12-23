@@ -43,6 +43,8 @@ pub struct Client {
     pub error: Option<(u8, u64)>,
     /// Replicated sound cues awaiting local playback.
     pub cues: Vec<Cue>,
+    /// Most recent partial group result waiting for the battlefield.
+    pub partial: Option<(usize, usize)>,
     /// Whether snapshot or stream recovery is in progress.
     pub refreshing: bool,
     /// Whether the guest considers its session connected.
@@ -92,6 +94,7 @@ impl Client {
             latency: [0; 3],
             error: None,
             cues: Vec::new(),
+            partial: None,
             refreshing: false,
             connected: true,
             observed_tick: 0,
@@ -249,6 +252,7 @@ impl Client {
         self.next = 1;
         self.latest = 0;
         self.replay = None;
+        self.partial = None;
         self.cues.clear()
     }
     /// Process one host packet and update guest state.
@@ -471,6 +475,9 @@ impl Client {
             }
             Result { receipt } => {
                 self.pending.remove(&receipt.id);
+                if let Some(counts) = receipt.partial() {
+                    self.partial = Some(counts);
+                }
                 if !receipt.accepted {
                     self.diagnostics.rejected += 1;
                     self.error = Some((8, receipt.id))

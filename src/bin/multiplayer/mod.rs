@@ -34,15 +34,22 @@ impl Sound<'_> {
     ///
     /// - `assets` sound banks and game data.
     /// - `cues` replicated cues to dispatch.
-    fn play(&mut self, assets: &GameAssets, cues: &[net::Cue]) {
+    fn play(&mut self, assets: &GameAssets, cues: &[net::Cue], field: &mut Battlefield) {
         use openburseg::{audio::dispatch::Cue, world::combat::ImpactCue};
         self.output.advance(std::time::Duration::from_secs_f32(
             get_frame_time().clamp(0., 0.1),
         ));
-        for cue in cues {
-            if let Some(id) = ImpactCue::sound_event(cue.effect) {
-                self.dispatch.cue(&assets.audio.maps, Cue::Effect(id));
-            }
+        for cue in field
+            .feedback(cues)
+            .into_iter()
+            .chain(cues.iter().filter_map(|c| match *c {
+                net::Cue::Impact { effect, .. } => ImpactCue::sound_event(effect).map(Cue::Effect),
+                net::Cue::Effect(id) => Some(Cue::Effect(id)),
+                net::Cue::Voice(id) => Some(Cue::Voice(id)),
+                net::Cue::Shake(_) => None,
+            }))
+        {
+            self.dispatch.cue(&assets.audio.maps, cue);
         }
         self.dispatch.interrupt();
         for command in self.dispatch.take_commands() {
@@ -650,6 +657,9 @@ async fn guest_room(
             socket = Some(connect(address, code, true)?)
         }
         let mut ui = Ui::new();
+        if let Some(counts) = client.partial.take() {
+            field.partial(counts);
+        }
         if let Some((code, detail)) = client.error.take() {
             if code == 12 {
                 socket = None;
@@ -710,7 +720,7 @@ async fn guest_room(
                 Event::Save => field.save(client.replay.as_ref()),
                 _ => (),
             }
-            sound.play(assets, &client.cues);
+            sound.play(assets, &client.cues, &mut field);
             client.cues.clear();
         } else {
             ui.font = Some(font.clone());
@@ -867,7 +877,7 @@ async fn host_room(
         let mut field = Battlefield::new(sound.settings);
         loop {
             io.pump(&mut server, Some(&mut game), now())?;
-            sound.play(game.assets(), &server.cues);
+            sound.play(game.assets(), &server.cues, &mut field);
             let phase = server.state().phase;
             if phase == OPEN {
                 break;
@@ -876,6 +886,9 @@ async fn host_room(
                 return Err(Error::Unavailable);
             }
             if let Some(receipt) = server.last_receipt.take() {
+                if let Some(counts) = receipt.partial() {
+                    field.partial(counts);
+                }
                 if !receipt.accepted {
                     field.notice = "Order rejected".into()
                 }

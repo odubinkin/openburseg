@@ -929,8 +929,17 @@ impl Server {
                 self.debt -= step;
                 let outputs = game.step(now)?;
                 self.cues.extend_from_slice(&outputs[0].cues);
-                if let Some(r) = outputs[0].receipts.last() {
-                    self.last_receipt = Some(r.clone())
+                for r in &outputs[0].receipts {
+                    // A later success in the same poll must not erase a partial order.
+                    if r.partial().is_some()
+                        || self
+                            .last_receipt
+                            .as_ref()
+                            .and_then(Receipt::partial)
+                            .is_none()
+                    {
+                        self.last_receipt = Some(r.clone());
+                    }
                 }
                 if let Some(replay) = &mut self.replay {
                     if let Some(batch) = &outputs[0].batch {

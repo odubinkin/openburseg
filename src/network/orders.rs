@@ -5,6 +5,10 @@ use std::collections::VecDeque;
 /// Command intent carried by an authoritative order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Intent {
+    /// A contextual click with an optional disclosed occupant.
+    Click(u16, Option<Handle>),
+    /// Secondary input on an armed unit.
+    FinishSpecial,
     /// Move units to a target map cell.
     Move(u16),
     /// Attack a ground cell.
@@ -113,6 +117,12 @@ impl Wire for Intent {
                 target.put(out)
             }
             Surrender => out.push(19),
+            Click(c, h) => {
+                out.push(20);
+                c.put(out);
+                h.put(out)
+            }
+            FinishSpecial => out.push(21),
         }
     }
     /// Decode a tagged order intent.
@@ -152,6 +162,8 @@ impl Wire for Intent {
                 target: Option::read(input)?,
             },
             19 => Surrender,
+            20 => Click(u16::read(input)?, Option::read(input)?),
+            21 => FinishSpecial,
             _ => return Err(Error::Invalid),
         })
     }
@@ -188,9 +200,8 @@ impl Order {
                     Err(Error::Invalid)
                 }
             }
-            Move(_) | AttackGround(_) | Attack(_) | Guard | Stop | Return | Harvest(_) | Deploy => {
-                UNIT
-            }
+            Click(..) | FinishSpecial | Move(_) | AttackGround(_) | Attack(_) | Guard | Stop
+            | Return | Harvest(_) | Deploy => UNIT,
             _ => BUILDING,
         };
         if self.subjects.is_empty()
@@ -203,14 +214,19 @@ impl Order {
             return Err(Error::Invalid);
         }
         match &self.intent {
-            Move(c)
+            Click(c, _)
+            | Move(c)
             | AttackGround(c)
             | Harvest(c)
             | Place(c)
             | Palace {
                 target: Some(c), ..
             } if *c >= 4096 => Err(Error::Invalid),
-            Attack(h) if !matches!(h.kind, UNIT | BUILDING) || h.serial == 0 => Err(Error::Invalid),
+            Click(_, Some(h)) | Attack(h)
+                if !matches!(h.kind, UNIT | BUILDING) || h.serial == 0 =>
+            {
+                Err(Error::Invalid)
+            }
             Purchase { items, .. }
                 if items.is_empty()
                     || items.len() > 32
@@ -270,6 +286,13 @@ pub struct Receipt {
     pub accepted: bool,
     /// Application flags corresponding to the subject handles.
     pub applied: Vec<bool>,
+}
+impl Receipt {
+    /// Return the accepted and submitted counts when only some subjects succeeded.
+    pub fn partial(&self) -> Option<(usize, usize)> {
+        let accepted = self.applied.iter().filter(|&&ok| ok).count();
+        (accepted > 0 && accepted < self.applied.len()).then_some((accepted, self.applied.len()))
+    }
 }
 impl Wire for Receipt {
     /// Append a finalized order receipt in wire format.

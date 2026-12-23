@@ -156,20 +156,68 @@ record!(Production {
     fraction: u8,
     paused: bool
 });
-record!(Facility{products:u32,upgradable:bool,production:Option<Production>,blocked:bool,repairing:bool,upgrade:u8,cooldown:u16,ready:bool});
+record!(Facility{products:u32,upgradable:bool,production:Option<Production>,blocked:bool,repairing:bool,upgrade:u8,upgrading:Option<u8>,choice:u16,cooldown:u16,ready:bool});
 // Visible sprite inputs only. Never transfer a carrier roster or a target identity.
 record!(UnitVisual {
     firing: bool,
     carrying: bool,
     waiting: bool,
     rough: u8,
+    hidden: bool,
+    armed: bool,
     harvest: Option<u8>
 });
 record!(Entity{visual:Option<UnitVisual>,model:u16,owner:u8,health:u16,pose:Option<Pose>,transported:bool,animation:u8,cargo:Option<u8>,facility:Option<Facility>,expires:Option<u64>});
-record!(Cue {
-    effect: u16,
-    cell: u16
-});
+/// A one-shot event already filtered for the observing seat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cue {
+    /// Visible map impact with its logical animation ID.
+    Impact { effect: u16, cell: u16 },
+    /// Sound effect selected by campaign dispatch.
+    Effect(u16),
+    /// Private production announcement.
+    Voice(i16),
+    /// Duration of a witnessed camera shake.
+    Shake(u16),
+}
+impl Wire for Cue {
+    fn put(&self, out: &mut Vec<u8>) {
+        match self {
+            Self::Impact { effect, cell } => {
+                out.push(0);
+                effect.put(out);
+                cell.put(out)
+            }
+            Self::Effect(id) => {
+                out.push(1);
+                id.put(out)
+            }
+            Self::Voice(id) => {
+                out.push(2);
+                id.put(out)
+            }
+            Self::Shake(n) => {
+                out.push(3);
+                n.put(out)
+            }
+        }
+    }
+    fn read(input: &mut &[u8]) -> Result<Self> {
+        match u8::read(input)? {
+            0 => Ok(Self::Impact {
+                effect: u16::read(input)?,
+                cell: u16::read(input)?,
+            }),
+            1 => Ok(Self::Effect(u16::read(input)?)),
+            2 => Ok(Self::Voice(i16::read(input)?)),
+            3 => match u16::read(input)? {
+                n @ (16 | 60) => Ok(Self::Shake(n)),
+                _ => Err(Error::Invalid),
+            },
+            _ => Err(Error::Invalid),
+        }
+    }
+}
 /// Complete replicated world state as observed by one seat.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlayerWorldView {
@@ -290,9 +338,10 @@ impl PlayerWorldView {
                 }
             }
             if (id.kind == UNIT) != e.visual.is_some()
-                || e.visual
-                    .as_ref()
-                    .is_some_and(|s| s.harvest.is_some_and(|frame| frame >= 24 || e.model != 16))
+                || e.visual.as_ref().is_some_and(|s| {
+                    (s.armed && (e.owner != self.house() || !matches!(e.model, 11 | 17)))
+                        || s.harvest.is_some_and(|frame| frame >= 24 || e.model != 16)
+                })
                 || id.serial == 0
                 || e.owner >= 6
                 || e.pose.as_ref().is_some_and(|p| p.tick > self.tick)

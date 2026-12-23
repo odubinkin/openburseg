@@ -132,6 +132,14 @@ impl SeatScene {
         Ok(scene)
     }
 
+    /// Campaign status markers depend on the local selection and palace targeting.
+    pub fn refresh_indicators(&mut self, a: &GameAssets) {
+        self.control.sync_indicator_selection(&mut self.world);
+        for i in 0..self.buildings.len() {
+            self.world.tick_building_indicator(a, BuildingId(i));
+        }
+    }
+
     /// Immutable input to the campaign renderer.
     pub fn world(&self) -> &World {
         &self.world
@@ -197,6 +205,7 @@ impl SeatScene {
             }
             next.group.reconcile(&next.world, &mut next.control);
             next.world.observe_selection_marker(next.control.selection);
+            next.refresh_indicators(a);
             *self = next;
             return Ok(());
         }
@@ -264,6 +273,8 @@ impl SeatScene {
                 .visual
                 .as_ref()
                 .ok_or_else(|| AssetError::invalid("missing unit visual"))?;
+            u.combat.body_hidden = visual.hidden;
+            u.combat.effect.special = visual.armed;
             u.motion.rough_offset = visual.rough;
             let mut pose = u.visual_pose();
             pose.firing = visual.firing;
@@ -290,12 +301,19 @@ impl SeatScene {
             s.turret_sector = e.pose.as_ref().unwrap().turret;
             if let Some(f) = &e.facility {
                 s.upgrade_level = f.upgrade;
+                s.choice = f.choice;
+                s.upgrade = f
+                    .upgrading
+                    .map(|remaining| crate::world::construction::Upgrade {
+                        remaining,
+                        paid: 0,
+                        prior_choice: f.choice,
+                    });
                 s.upgrade_available = f.upgradable;
                 s.credit_blocked = f.blocked;
                 s.palace.cooldown = f.cooldown;
                 s.palace.ready = f.ready;
                 s.production = if let Some(q) = &f.production {
-                    s.choice = q.product.into();
                     let product = if q.structure {
                         Product::Structure(BuildingKind::from_id(q.product.into())?)
                     } else {
@@ -341,6 +359,7 @@ impl SeatScene {
         w.refresh_radar(&a.radar);
         self.group.reconcile(w, &mut self.control);
         w.observe_selection_marker(self.control.selection);
+        self.refresh_indicators(a);
         Ok(())
     }
 }
@@ -386,10 +405,17 @@ impl SeatScene {
             self.group.primary(a, w, &mut self.control, c)
         };
         match action {
-            group::Primary::Selected => None,
+            group::Primary::Selected => {
+                if let Some(Selection::Unit(id)) = self.control.selection {
+                    w.sound_cues.push(crate::audio::dispatch::Cue::Effect(38));
+                    Control::unit_selection_voice(a, w, id);
+                }
+                None
+            }
             group::Primary::Building => {
                 let id = w.map.at(c).building?;
                 self.control.choose_building(a, w, c, id).ok()?;
+                self.refresh_indicators(a);
                 None
             }
             group::Primary::Order => {
@@ -397,27 +423,11 @@ impl SeatScene {
                     return None;
                 };
                 let t = w.map.at(c);
-                let kind = w.unit(id)?.kind.id();
-                let intent = if kind == 16 && v.cells.get(&cell).is_some_and(|t| t.spice) {
-                    Intent::Harvest(cell)
-                } else if t.unit == Some(id) {
-                    match kind {
-                        17 => Intent::Deploy,
-                        16 => Intent::Return,
-                        _ => Intent::Guard,
-                    }
-                } else if let Some(target) = t
+                let contact = t
                     .unit
                     .map(|i| self.units[i.0])
-                    .or_else(|| t.building.map(|i| self.buildings[i.0]))
-                    .filter(|h| v.entities[h].owner != v.house() && !matches!(kind, 16 | 17))
-                {
-                    Intent::Attack(target)
-                } else if matches!(w.map.spice_class(a, c), 11 | 14) && !matches!(kind, 16 | 17) {
-                    Intent::AttackGround(cell)
-                } else {
-                    Intent::Move(cell)
-                };
+                    .or_else(|| t.building.map(|i| self.buildings[i.0]));
+                let intent = Intent::Click(cell, contact);
                 let mut ids: Vec<_> = self
                     .group
                     .members()
@@ -433,12 +443,25 @@ impl SeatScene {
         }
     }
 
+    /// Drain local interaction sounds independently of replicated simulation events.
+    pub fn take_sounds(&mut self) -> Vec<crate::audio::dispatch::Cue> {
+        std::mem::take(&mut self.world.sound_cues)
+    }
+
     /// Complete a campaign panel choice without locally starting production.
     pub fn product(&mut self, v: &PlayerWorldView, choice: i16) -> Option<(Vec<Handle>, Intent)> {
         let id = self.control.panel?;
         let h = self.buildings[id.0];
         let e = v.entities.get(&h)?;
         let f = e.facility.as_ref()?;
+        let sound = if matches!(choice, -4 | -5 | 31 | 32) {
+            47
+        } else {
+            38
+        };
+        self.world
+            .sound_cues
+            .push(crate::audio::dispatch::Cue::Effect(sound));
         let intent = match choice {
             -1 | 28 => {
                 self.control.panel = None;
@@ -446,7 +469,6 @@ impl SeatScene {
             }
             -2 | 29 => Intent::Repair(true),
             30 => Intent::Repair(false),
-            -3 if f.repairing => Intent::Repair(false),
             -3 => Intent::Cancel,
             0..=26 if e.model == 11 => Intent::Purchase {
                 revision: v.market.revision,
@@ -466,6 +488,11 @@ impl SeatScene {
     }
     /// Classic secondary input repeats production from the selected facility.
     pub fn secondary(&mut self, a: &GameAssets, modern: bool) -> Option<(Vec<Handle>, Intent)> {
+        if let Some(Selection::Unit(id)) = self.control.selection {
+            if self.world.unit(id)?.combat.effect.armed() {
+                return Some((vec![self.units[id.0]], Intent::FinishSpecial));
+            }
+        }
         if !modern
             && self.world.palace.targeting.is_none()
             && self.control.ready_placement(&self.world).is_none()
@@ -509,7 +536,7 @@ impl SeatScene {
         rng: &mut GameRandom,
         market: bool,
     ) -> product::Observation {
-        if market {
+        let event = if market {
             modal.step_market(
                 buttons,
                 grid,
@@ -519,7 +546,13 @@ impl SeatScene {
             )
         } else {
             modal.step(buttons, grid, positions, rng)
+        };
+        if event.settled && event.moved {
+            self.world
+                .sound_cues
+                .push(crate::audio::dispatch::Cue::Direct(25));
         }
+        event
     }
     /// Resolve camera shortcuts against the same visible actors as selection.
     pub fn focus(

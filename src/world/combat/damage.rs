@@ -265,6 +265,11 @@ impl World {
         }
         w.terrain_impact(assets, p, &mut rng)?;
         w.camera_effects.request_shake(16);
+        w.feedback(
+            self.unit(id).map(|u| u.owner),
+            p.cell(),
+            crate::network::Cue::Shake(16),
+        );
         *self = w;
         *random = rng;
         Ok(())

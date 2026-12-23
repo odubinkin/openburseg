@@ -17,6 +17,9 @@ pub(crate) struct Seat<'a> {
     texture: ScreenTexture,
     scene: SeatScene,
     frames: live::MissionFrames,
+    shake: openburseg::world::camera::CameraEffects,
+    shake_tick: u64,
+    shake_offset: (i32, i32),
     camera: Camera,
     nav: Navigation,
     mouse: BattleMouse,
@@ -48,6 +51,9 @@ impl<'a> Seat<'a> {
             renderer,
             scene,
             frames: Default::default(),
+            shake: Default::default(),
+            shake_tick: tick,
+            shake_offset: (0, 0),
             camera,
             nav,
             mouse: Default::default(),
@@ -58,6 +64,14 @@ impl<'a> Seat<'a> {
             edges: 0,
             pointer: None,
         })
+    }
+
+    pub(crate) fn sounds(&mut self) -> Vec<openburseg::audio::dispatch::Cue> {
+        self.scene.take_sounds()
+    }
+
+    pub(crate) fn request_shake(&mut self, n: u16) {
+        self.shake.request_shake(n);
     }
 
     pub(crate) fn panel(&self) -> bool {
@@ -196,6 +210,7 @@ impl<'a> Seat<'a> {
                         KeyCode::Left,
                         KeyCode::Right,
                     ]);
+                self.shake.observe_manual_pan(pan != 0);
                 let relative = cursor_directions();
                 if pan != 0
                     || relative != 0
@@ -243,16 +258,33 @@ impl<'a> Seat<'a> {
                 );
             }
         }
+        self.scene.refresh_indicators(a);
         self.frames = self.frames.next_seat_frame(tick as u32);
         let frames = &mut self.frames;
         frames.modern_mouse = modern;
         frames.request_group(self.scene.group.members());
         frames.request_pointer(extended.and_then(|v| frame.extended_cell(v)));
         frames.request_view(self.renderer.preferences);
+        if tick < self.shake_tick {
+            self.shake = Default::default();
+            self.shake_offset = (0, 0);
+        }
+        for _ in 0..tick.saturating_sub(self.shake_tick).min(61) {
+            let Some((dx, dy)) = self.shake.step(self.shake_offset, false, &mut self.rng) else {
+                break;
+            };
+            self.shake_offset.0 += dx;
+            self.shake_offset.1 += dy;
+        }
+        self.shake_tick = tick;
+        let mut picture = self.camera;
+        if self.shake_offset != (0, 0) {
+            picture.pan(region, self.shake_offset.0, self.shake_offset.1);
+        }
         frames.seed_battlefield(
             a,
             self.scene.world(),
-            self.camera,
+            picture,
             &self.scene.control,
             &self.nav,
             credits,

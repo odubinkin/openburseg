@@ -656,3 +656,64 @@ fn readiness_changes_invalidate_exclusion_and_lock_guest_house() {
     lobby.action(1, 5, Action::Choose(1), 0).unwrap();
     assert_eq!(lobby.state().start_action(), None);
 }
+
+#[test]
+fn partial_context_orders_reach_both_players_and_replay_only_their_own_audio() {
+    let (mut assets, mut server, mut guest, mut observer) = ready_room();
+    let mut game = server.prepare(&mut assets, 0).unwrap();
+    for now in (0..=4000).step_by(20) {
+        server.poll(now, Some(&mut game)).unwrap();
+        exchange(&mut server, Some(&mut game), &mut guest, 1, now);
+        exchange(&mut server, Some(&mut game), &mut observer, 2, now);
+    }
+    let click = |view: &PlayerWorldView| {
+        let (&h, e) = view
+            .entities
+            .iter()
+            .find(|(h, e)| h.kind == UNIT && e.owner == view.house())
+            .unwrap();
+        let p = e.pose.as_ref().unwrap();
+        let c = crate::world::geometry::Position { x: p.x, y: p.y }
+            .cell()
+            .unwrap();
+        (
+            vec![
+                h,
+                Handle {
+                    kind: UNIT,
+                    serial: u32::MAX,
+                },
+            ],
+            Intent::Click(c.index() as u16, Some(h)),
+        )
+    };
+    let (subjects, intent) = click(game.view(0).unwrap());
+    game.submit(
+        0,
+        orders::Order {
+            match_id: game.view(0).unwrap().identity.match_id,
+            id: 1,
+            subjects,
+            intent,
+        },
+    )
+    .unwrap();
+    let (ids, action) = click(guest.replica.view().unwrap());
+    guest.cues.clear();
+    observer.cues.clear();
+    guest.order(ids, action).unwrap();
+    exchange(&mut server, Some(&mut game), &mut guest, 1, 4000);
+    server.poll(4020, Some(&mut game)).unwrap();
+    exchange(&mut server, Some(&mut game), &mut guest, 1, 4020);
+    exchange(&mut server, Some(&mut game), &mut observer, 2, 4020);
+    assert_eq!(guest.partial, Some((1, 2)));
+    assert_eq!(server.last_receipt.unwrap().partial(), guest.partial);
+    assert!(!guest.cues.is_empty());
+    assert_eq!(server.cues, guest.cues);
+    assert!(observer.cues.is_empty());
+    let replay = guest.replay.as_ref().unwrap();
+    let mut player = replay.player().unwrap();
+    assert!(player.advance(game.tick() - 1).unwrap().is_empty());
+    assert_eq!(player.advance(game.tick()).unwrap(), guest.cues);
+    assert!(player.advance(game.tick()).unwrap().is_empty());
+}

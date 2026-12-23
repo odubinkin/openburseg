@@ -651,7 +651,7 @@ impl World {
                 p.fraction = 0;
                 self.set_building_cargo_status(id, CargoStatus::Ready);
                 if selected && !matches!(k, 7 | 10) {
-                    self.sound_cues.push(crate::audio::dispatch::Cue::Voice(0));
+                    self.production_voice(owner, 0);
                 }
             }
             self.buildings[id.0].construction.production = Some(p);
@@ -712,8 +712,7 @@ impl World {
                     self.unit_mut(harvester)?.attack_target = b.construction.repair_saved_target;
                 }
                 if self.manual_owner(owner) {
-                    self.sound_cues
-                        .push(crate::audio::dispatch::Cue::Voice(owner.id() as i16 + 0x37));
+                    self.production_voice(owner, owner.id() as i16 + 0x37);
                 }
             }
             return Ok(EconomyTick::Production {

@@ -268,7 +268,13 @@ impl Stream {
                         renewals.push(id.serial);
                         continue;
                     }
-                    if id.kind == EFFECT || (id.kind == UNIT && before.pose != e.pose) {
+                    // A one-tick blink would otherwise be batched with its recovery.
+                    if id.kind == EFFECT
+                        || (id.kind == UNIT
+                            && (before.pose != e.pose
+                                || before.visual.as_ref().map(|v| v.hidden)
+                                    != e.visual.as_ref().map(|v| v.hidden)))
+                    {
                         urgent = true;
                     }
                     let d = delta(before, e);
@@ -300,6 +306,7 @@ impl Stream {
             emit(bytes, STATUS);
             view.status.put(bytes)
         }
+        urgent |= !cues.is_empty();
         for cue in cues {
             emit(bytes, CUE);
             cue.put(bytes)
@@ -568,7 +575,7 @@ impl WorldReplica {
                 STATUS => view.status = Status::read(&mut input)?,
                 CUE => {
                     let cue = Cue::read(&mut input)?;
-                    if !view.visible(cue.cell) {
+                    if matches!(cue,Cue::Impact{cell,..} if !view.visible(cell)) {
                         return Err(Error::Invalid);
                     }
                     if !self.recovering {

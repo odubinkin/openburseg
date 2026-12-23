@@ -299,6 +299,10 @@ impl Projection {
                         carrying: u.kind.id() == 0 && !u.transport.cargo.is_empty(),
                         waiting: u.kind.id() == 26 && u.transport.frigate_waiting,
                         rough: u.motion.rough_offset,
+                        hidden: u.combat.body_hidden
+                            || !u.combat.effect.visible()
+                            || world.target_blink(house, u.id),
+                        armed: own && matches!(u.kind.id(), 11 | 17) && u.combat.effect.armed(),
                         harvest: u.spice.terrain_sprite.visible_frame(),
                     }),
                     model: u.kind.id() as u16,
@@ -349,6 +353,8 @@ impl Projection {
                 blocked: state.credit_blocked,
                 repairing: state.repairing,
                 upgrade: state.upgrade_level,
+                upgrading: state.upgrade.map(|q| q.remaining),
+                choice: state.choice,
                 cooldown: state.palace.cooldown,
                 ready: state.palace.ready,
             });
@@ -423,7 +429,7 @@ impl Projection {
             );
         }
         self.effects.retain(|_, h| entities.contains_key(h));
-        let mut cues = Vec::new();
+        let mut cues: Vec<_> = world.seat_feedback(house).collect();
         for impact in &world.impact_cues {
             let Some(c) = impact.position.cell() else {
                 continue;
@@ -432,7 +438,7 @@ impl Projection {
             if !self.view.visible(cell) {
                 continue;
             }
-            cues.push(Cue {
+            cues.push(Cue::Impact {
                 effect: impact.effect,
                 cell,
             });

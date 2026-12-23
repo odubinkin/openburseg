@@ -150,96 +150,7 @@ impl Control {
                     Ok(InputResult::Changed)
                 }
                 Input::Product(choice) => {
-                    // Disabled commands, omitted slots and the full
-                    // aircraft pool never return from the original menu.
-                    if !world.product_accepts(assets, id, choice) {
-                        world
-                            .sound_cues
-                            .push(crate::audio::dispatch::Cue::Effect(47));
-                        return Ok(InputResult::Rejected);
-                    }
-                    // 028F38 consumes only an available menu result.
-                    let b = world
-                        .building(id)
-                        .ok_or(LiveError::InvalidPosition)?
-                        .clone();
-                    let producer = matches!(b.kind.id(), 3 | 4 | 5 | 7 | 8 | 10);
-                    let n = if b.kind.id() == 8 { 19 } else { 27 };
-                    let retain_yard_order = b.kind.id() == 8
-                        && b.construction.production.is_some()
-                        && b.construction.choice == choice as u16;
-                    let retain_yard_upgrade = b.kind.id() == 8 && b.construction.upgrade.is_some();
-                    if closing_cue {
-                        world
-                            .sound_cues
-                            .push(crate::audio::dispatch::Cue::Effect(38));
-                    }
-                    let changed = match choice {
-                        -2 if b.health < assets.catalog.buildings[b.kind.id()].stats.max_health => {
-                            world.set_building_repair(assets, id, true)?;
-                            true
-                        }
-                        -3 if b.construction.production.is_some()
-                            || b.construction.upgrade.is_some()
-                            || b.construction.repairing =>
-                        {
-                            if producer {
-                                world.cancel_production(assets, id)?;
-                            }
-                            world.set_building_repair(assets, id, false)?;
-                            true
-                        }
-                        v if producer
-                            && v == n
-                            && world.panel_upgrade_product(assets, id).is_some() =>
-                        {
-                            if retain_yard_upgrade {
-                                self.panel = None;
-                                return Ok(InputResult::Changed);
-                            }
-                            let child = world
-                                .panel_upgrade_product(assets, id)
-                                .ok_or(LiveError::InvalidPosition)?;
-                            world.cancel_production(assets, id)?;
-                            world.set_building_repair(assets, id, false)?;
-                            let started = world.start_upgrade_for_product(assets, id, child)?;
-                            if started {
-                                world
-                                    .sound_cues
-                                    .push(crate::audio::dispatch::Cue::Effect(12));
-                            }
-                            started
-                        }
-                        v if producer
-                            && v >= 0
-                            && v < n
-                            && world
-                                .production_mask(assets, id)
-                                .is_some_and(|m| m & (1 << v) != 0) =>
-                        {
-                            let p =
-                                product(world, id, v as u16).ok_or(LiveError::InvalidPosition)?;
-                            world.set_building_repair(assets, id, false)?;
-                            if retain_yard_order {
-                                self.panel = None;
-                                return Ok(InputResult::Changed);
-                            }
-                            let started = world.request_production(assets, id, p, rng)?;
-                            world.sound_cues.push(crate::audio::dispatch::Cue::Effect(
-                                if started { 13 } else { 47 },
-                            ));
-                            started
-                        }
-                        // coverage-exclude-start: The grid admits only the handled repair, cancel, upgrade and product choices after the separate close and disabled-card checks.
-                        _ => return Ok(InputResult::Rejected),
-                        // coverage-exclude-end
-                    };
-                    self.panel = None;
-                    Ok(if changed {
-                        InputResult::Changed
-                    } else {
-                        InputResult::Rejected
-                    })
+                    self.confirm_product(assets, world, rng, id, choice, closing_cue)
                 }
                 _ => Ok(InputResult::Rejected),
             };
@@ -467,16 +378,151 @@ impl Control {
         id: UnitId,
         c: Cell,
     ) -> Result<(), LiveError> {
+        self.contextual_command(assets, world, id, c, None)
+    }
+
+    /// Validate and apply an ordinary panel choice on the authoritative world.
+    pub(in crate::world) fn confirm_product(
+        &mut self,
+        assets: &GameAssets,
+        world: &mut World,
+        rng: &mut GameRandom,
+        id: BuildingId,
+        choice: i16,
+        closing_cue: bool,
+    ) -> Result<InputResult, LiveError> {
+        // Disabled commands, omitted slots and the full
+        // aircraft pool never return from the original menu.
+        if !world.product_accepts(assets, id, choice) {
+            world
+                .sound_cues
+                .push(crate::audio::dispatch::Cue::Effect(47));
+            return Ok(InputResult::Rejected);
+        }
+        // 028F38 consumes only an available menu result.
+        let b = world
+            .building(id)
+            .ok_or(LiveError::InvalidPosition)?
+            .clone();
+        let producer = matches!(b.kind.id(), 3 | 4 | 5 | 7 | 8 | 10);
+        let n = if b.kind.id() == 8 { 19 } else { 27 };
+        let retain_yard_order = b.kind.id() == 8
+            && b.construction.production.is_some()
+            && b.construction.choice == choice as u16;
+        let retain_yard_upgrade = b.kind.id() == 8 && b.construction.upgrade.is_some();
+        if closing_cue {
+            world
+                .sound_cues
+                .push(crate::audio::dispatch::Cue::Effect(38));
+        }
+        let changed = match choice {
+            -2 if b.health < assets.catalog.buildings[b.kind.id()].stats.max_health => {
+                world.set_building_repair(assets, id, true)?;
+                true
+            }
+            -3 if b.construction.production.is_some()
+                || b.construction.upgrade.is_some()
+                || b.construction.repairing =>
+            {
+                if producer {
+                    world.cancel_production(assets, id)?;
+                }
+                world.set_building_repair(assets, id, false)?;
+                true
+            }
+            v if producer && v == n && world.panel_upgrade_product(assets, id).is_some() => {
+                if retain_yard_upgrade {
+                    self.panel = None;
+                    return Ok(InputResult::Changed);
+                }
+                let child = world
+                    .panel_upgrade_product(assets, id)
+                    .ok_or(LiveError::InvalidPosition)?;
+                world.cancel_production(assets, id)?;
+                world.set_building_repair(assets, id, false)?;
+                let started = world.start_upgrade_for_product(assets, id, child)?;
+                if started {
+                    world
+                        .sound_cues
+                        .push(crate::audio::dispatch::Cue::Effect(12));
+                }
+                started
+            }
+            v if producer
+                && v >= 0
+                && v < n
+                && world
+                    .production_mask(assets, id)
+                    .is_some_and(|m| m & (1 << v) != 0) =>
+            {
+                let p = product(world, id, v as u16).ok_or(LiveError::InvalidPosition)?;
+                world.set_building_repair(assets, id, false)?;
+                if retain_yard_order {
+                    self.panel = None;
+                    return Ok(InputResult::Changed);
+                }
+                let started = world.request_production(assets, id, p, rng)?;
+                world
+                    .sound_cues
+                    .push(crate::audio::dispatch::Cue::Effect(if started {
+                        13
+                    } else {
+                        47
+                    }));
+                started
+            }
+            // coverage-exclude-start: The grid admits only the handled repair, cancel, upgrade and product choices after the separate close and disabled-card checks.
+            _ => return Ok(InputResult::Rejected),
+            // coverage-exclude-end
+        };
+        self.panel = None;
+        Ok(if changed {
+            InputResult::Changed
+        } else {
+            InputResult::Rejected
+        })
+    }
+
+    /// Network callers supply only the operand authorized for the issuing seat.
+    /// Campaign callers retain local selection, mode changes and target snapping.
+    pub(in crate::world) fn contextual_command(
+        &mut self,
+        assets: &GameAssets,
+        world: &mut World,
+        id: UnitId,
+        c: Cell,
+        projected: Option<Target>,
+    ) -> Result<(), LiveError> {
         let u = world.unit(id).ok_or(LiveError::MissingUnit)?.clone();
         let k = u.kind.id();
-        let class = world.map.spice_class(assets, c);
-        let t = *world.map.at(c);
+        let issuer = projected.map_or(world.mission.house, |_| u.owner);
+        // A blind click is a move. Never classify invisible spice, walls or blooms.
+        let blind = projected.is_some()
+            && world
+                .skirmish
+                .as_ref()
+                .is_some_and(|net| net.sight[c.index()] & (1 << issuer.id()) == 0);
+        let class = if blind {
+            0
+        } else {
+            world.map.spice_class(assets, c)
+        };
+        let mut t = *world.map.at(c);
+        if let Some(target) = projected {
+            t.unit = if let Target::Unit(q) = target {
+                Some(q)
+            } else {
+                None
+            };
+            t.building = if let Target::Building(q) = target {
+                Some(q)
+            } else {
+                None
+            };
+        }
         let field = t.unit.filter(|&q| {
-            selectable(assets, world, c)
-                && (q == id
-                    || world
-                        .unit(q)
-                        .is_some_and(|v| v.owner != world.mission.house))
+            (projected.is_some() || selectable(assets, world, c))
+                && (q == id || world.unit(q).is_some_and(|v| v.owner != issuer))
         });
         // The source confirmation blocks only a carrier already linked
         // to the relevant facility. Both operands address retained
@@ -533,7 +579,7 @@ impl Control {
                 1
             } else if world
                 .building(b)
-                .is_some_and(|b| b.owner == world.mission.house && b.kind.id() == 13)
+                .is_some_and(|b| b.owner == issuer && b.kind.id() == 13)
             {
                 3
             } else {
@@ -555,7 +601,7 @@ impl Control {
         // command retains these effects and its acknowledgment.
         if !matches!(k, 16 | 17) && field != Some(id) && t.building.is_none() {
             if let Some(target) = field {
-                world.start_field_effect(target, EffectPurpose::TargetFeedback, 24, 6, 36)?;
+                world.acknowledge_target(issuer, target)?;
             } else {
                 world
                     .sound_cues
@@ -578,13 +624,15 @@ impl Control {
         ));
         // The input caller enters command mode before confirming the
         // destination, so confirmation cannot use placement-mode snapping.
-        self.change_mode(assets, world, ControlMode::CommandTarget)?;
-        self.selection = None;
+        if projected.is_none() {
+            self.change_mode(assets, world, ControlMode::CommandTarget)?;
+            self.selection = None;
+        }
         if linked_confirmation_blocks(u.kind, linked_facility) {
             return Ok(());
         }
         // E260 clears previous targets, then assigns only the source command's target.
-        let c = if !matches!(command, 1 | 5) && class < 11 {
+        let c = if projected.is_none() && !matches!(command, 1 | 5) && class < 11 {
             nearest_position(assets, world, c).wrapped_cell()
         } else {
             c
@@ -598,10 +646,15 @@ impl Control {
             actor.motion.route.clear();
         }
         world.request_combat_order(assets, id, command)?;
+        let destination = match projected {
+            Some(t @ Target::Building(_)) if !matches!(k, 16 | 17) => t,
+            Some(t @ Target::Unit(_)) if command == 0 => t,
+            _ => Target::Cell(c),
+        };
         match command {
-            1 => world.request_unit_destination(assets, id, Some(Target::Cell(c)))?,
+            1 => world.request_unit_destination(assets, id, Some(destination))?,
             5 => world.units[id.0].movement_target = Some(Target::Cell(c)),
-            _ => world.assign_combat_target(assets, id, Some(Target::Cell(c)))?,
+            _ => world.assign_combat_target(assets, id, Some(destination))?,
         }
         Ok(())
     }
