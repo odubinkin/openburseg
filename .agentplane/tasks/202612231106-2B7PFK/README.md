@@ -1,10 +1,11 @@
 ---
 id: "202612231106-2B7PFK"
 title: "Suppress browser context menu on the game canvas"
-status: "DOING"
+result_summary: "Canvas context menu suppressed and right mouse input verified in Chromium"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T11:09:27.851Z"
+  updated_at: "2026-12-23T11:09:35.833Z"
   updated_by: "CODER"
   note: "Canvas context menu suppressed and right mouse input verified in Chromium"
   attempts: 0
@@ -39,11 +40,16 @@ quality_review:
     - "web/index.html"
   findings:
     - "No blocking issues. Chromium verified scope and input delivery with release WASM."
-commit: null
+commit:
+  hash: "ba22d4b8644ce305909a8aca62bc31cc626b12a6"
+  message: "🐛 2B7PFK code: suppress the browser context menu on the game canvas"
 comments:
   -
     author: "CODER"
     body: "Start: Fix canvas context menu handling and verify browser behavior locally."
+  -
+    author: "CODER"
+    body: "Verified: Canvas context menu suppressed and right mouse input verified in Chromium. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -70,8 +76,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Canvas context menu suppressed and right mouse input verified in Chromium"
+  -
+    type: "verify"
+    at: "2026-12-23T11:09:35.833Z"
+    author: "CODER"
+    state: "ok"
+    note: "Canvas context menu suppressed and right mouse input verified in Chromium"
+  -
+    type: "status"
+    at: "2026-12-23T11:09:35.925Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Canvas context menu suppressed and right mouse input verified in Chromium. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T11:09:27.902Z"
+doc_updated_at: "2026-12-23T11:09:35.925Z"
 doc_updated_by: "CODER"
 description: "Cancel canvas contextmenu without interfering with game mouse input and replace the smoke test workaround with an assertion."
 sections:
@@ -171,6 +190,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612231106-2B7PFK --result verified-202612231106-2B7PFK --commit ba22d4b8644ce305909a8aca62bc31cc626b12a6
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-23T11:09:35.833Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Canvas context menu suppressed and right mouse input verified in Chromium
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T11:09:27.902Z, excerpt_hash=sha256:179cc3b4f44d639aee84b39e667cf4f9f441fc493d6fb4dd28b49751f560a186
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231106-2B7PFK/blueprint/resolved-snapshot.json
+    - old_digest: 40dbf956e9a11f1aa7c9f9ea301128f42d043401f9d68b245c9d14afc15a5383
+    - current_digest: 40dbf956e9a11f1aa7c9f9ea301128f42d043401f9d68b245c9d14afc15a5383
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612231106-2B7PFK
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612231106-2B7PFK --result verified-202612231106-2B7PFK --commit 6d742ec9a643d0e120bdb943dbee0600da4685d3
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -308,6 +357,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612231106-2B7PFK --result verified-202612231106-2B7PFK --commit ba22d4b8644ce305909a8aca62bc31cc626b12a6
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-23T11:09:35.833Z — VERIFY — ok
+
+By: CODER
+
+Note: Canvas context menu suppressed and right mouse input verified in Chromium
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T11:09:27.902Z, excerpt_hash=sha256:179cc3b4f44d639aee84b39e667cf4f9f441fc493d6fb4dd28b49751f560a186
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231106-2B7PFK/blueprint/resolved-snapshot.json
+- old_digest: 40dbf956e9a11f1aa7c9f9ea301128f42d043401f9d68b245c9d14afc15a5383
+- current_digest: 40dbf956e9a11f1aa7c9f9ea301128f42d043401f9d68b245c9d14afc15a5383
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612231106-2B7PFK
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612231106-2B7PFK --result verified-202612231106-2B7PFK --commit 6d742ec9a643d0e120bdb943dbee0600da4685d3
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
