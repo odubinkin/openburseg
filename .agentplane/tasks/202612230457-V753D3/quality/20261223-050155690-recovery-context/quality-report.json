@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230457-V753D3",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T05:01:55.690Z",
+  "verdict": "pass",
+  "summary": "The Docker Compose web deployment passed its local acceptance checks.",
+  "evaluated_sha": "89abbf9af510ee14aff2a35c9e32300b108ad8d3",
+  "blueprint_digest": "6ec8e8fae0cca69f97724e8eb27757ee6c0a16a39bfd9af50c6a9bed301d579f",
+  "findings": [
+    "The pack gates the isolated build. Nginx reads only the generated distribution and returns 404 for the pack."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230457-V753D3/README.md",
+    "Compose config, end-to-end Docker test, CLI reserve defaults, git show --check, AgentPlane doctor, and policy routing checks."
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Public DNS and certificate issuance were outside the local verification."
+  ]
+}

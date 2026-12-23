@@ -4,7 +4,7 @@ title: "Add a Docker Compose deployment for the web build"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 13
+revision: 15
 origin:
   system: "manual"
 depends_on: []
@@ -21,10 +21,26 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T05:01:28.802Z"
+  updated_at: "2026-12-23T05:02:00.254Z"
   updated_by: "CODER"
-  note: "Compose config and isolated Docker lifecycle passed, including the empty assets gate, offline WASM build, Nginx MIME type, and pack exclusion. Existing local and CI reserve defaults also passed."
+  note: "verified-202612230457-V753D3"
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-23T05:01:55.690Z"
+  updated_by: "EVALUATOR"
+  note: "The Docker Compose web deployment passed its local acceptance checks."
+  evaluated_sha: "89abbf9af510ee14aff2a35c9e32300b108ad8d3"
+  blueprint_digest: "6ec8e8fae0cca69f97724e8eb27757ee6c0a16a39bfd9af50c6a9bed301d579f"
+  evidence_refs:
+    - ".agentplane/tasks/202612230457-V753D3/README.md"
+    - ".agentplane/tasks/202612230457-V753D3/quality/20261223-050155690-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612230457-V753D3/quality/20261223-050155690-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612230457-V753D3/quality/20261223-050155690-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612230457-V753D3/blueprint/resolved-snapshot.json"
+    - "Compose config, end-to-end Docker test, CLI reserve defaults, git show --check, AgentPlane doctor, and policy routing checks."
+  findings:
+    - "The pack gates the isolated build. Nginx reads only the generated distribution and returns 404 for the pack."
 commit: null
 comments:
   -
@@ -44,8 +60,14 @@ events:
     author: "CODER"
     state: "ok"
     note: "Compose config and isolated Docker lifecycle passed, including the empty assets gate, offline WASM build, Nginx MIME type, and pack exclusion. Existing local and CI reserve defaults also passed."
+  -
+    type: "verify"
+    at: "2026-12-23T05:02:00.254Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612230457-V753D3"
 doc_version: 3
-doc_updated_at: "2026-12-23T05:01:28.851Z"
+doc_updated_at: "2026-12-23T05:02:00.306Z"
 doc_updated_by: "CODER"
 description: "Build the data-free WASM distribution after a read-only named volume contains assets.pack, then serve the result behind Traefik."
 sections:
@@ -90,6 +112,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-23T05:02:00.254Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612230457-V753D3
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T05:01:28.851Z, excerpt_hash=sha256:211aca3dceeba33273d5be1e2f462d72486011a976f321d98adf0ad596ea2483
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230457-V753D3/blueprint/resolved-snapshot.json
+    - old_digest: 6ec8e8fae0cca69f97724e8eb27757ee6c0a16a39bfd9af50c6a9bed301d579f
+    - current_digest: 6ec8e8fae0cca69f97724e8eb27757ee6c0a16a39bfd9af50c6a9bed301d579f
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612230457-V753D3
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612230457-V753D3 --result verified-202612230457-V753D3 --commit 89abbf9af510ee14aff2a35c9e32300b108ad8d3
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -156,6 +208,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-23T05:02:00.254Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612230457-V753D3
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T05:01:28.851Z, excerpt_hash=sha256:211aca3dceeba33273d5be1e2f462d72486011a976f321d98adf0ad596ea2483
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230457-V753D3/blueprint/resolved-snapshot.json
+- old_digest: 6ec8e8fae0cca69f97724e8eb27757ee6c0a16a39bfd9af50c6a9bed301d579f
+- current_digest: 6ec8e8fae0cca69f97724e8eb27757ee6c0a16a39bfd9af50c6a9bed301d579f
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612230457-V753D3
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612230457-V753D3 --result verified-202612230457-V753D3 --commit 89abbf9af510ee14aff2a35c9e32300b108ad8d3
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
