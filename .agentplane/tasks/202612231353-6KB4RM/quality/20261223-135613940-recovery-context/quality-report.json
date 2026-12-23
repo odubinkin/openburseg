@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231353-6KB4RM",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T13:56:13.940Z",
+  "verdict": "pass",
+  "summary": "Reviewed the scoped implementation and network parity tests against the approved plan. Campaign predicates retain their original behavior.",
+  "evaluated_sha": "a795fccb963620e423742aca2e86abf9a04ac6ef",
+  "blueprint_digest": "638bb52f9aead15218c213de434c8485d6fffcf9af585aa71536e67b5694dafc",
+  "findings": [
+    "The host uses owner infrastructure and retained production faction. Tests exercise actual outpost placement, demolition, stale orders, and zero-level production chains for three houses."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231353-6KB4RM/README.md",
+    "src/world/construction/catalog.rs",
+    "src/world/network_tests/parity.rs",
+    "cargo test --offline --lib"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
