@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230837-TXXPQ7",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T08:47:27.296Z",
+  "verdict": "pass",
+  "summary": "Source quality check reaches zero with production behavior preserved.",
+  "evaluated_sha": "3d1cf7f69cc9c043aaa2abdd822e1af332f14c89",
+  "blueprint_digest": "64bab5f1f0671dc35b0ceacff092160248f8db9e787055fa065d684ddc690d5b",
+  "findings": [
+    "Checked all 30 production Rust diffs. No implementation moved and there are no compatibility wrappers. The one validator exception applies only to the generated workspace lockfile and has a regression test. Both notice parts reconstruct the original exactly and are packaged."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230837-TXXPQ7/README.md",
+    "3d1cf7f69cc9",
+    "cargo test --offline --locked --workspace",
+    "node .agentplane/policy/check-routing.mjs",
+    "agentplane doctor"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Whole-workspace rustfmt continues to report the same baseline formatting hunks."
+  ]
+}
