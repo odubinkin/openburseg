@@ -1,10 +1,11 @@
 ---
 id: "202612230912-PS9HSZ"
 title: "Support host-ready mixed multiplayer rosters and native menu entry"
-status: "DOING"
+result_summary: "verified-202612230912-PS9HSZ"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 18
+revision: 20
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T09:18:54.684Z"
+  updated_at: "2026-12-23T09:19:06.148Z"
   updated_by: "CODER"
   note: "verified-202612230912-PS9HSZ"
   attempts: 0
@@ -39,7 +40,9 @@ quality_review:
     - "cargo check --offline --features graphical --bin openburseg"
   findings:
     - "Start requires the ready host and an opponent. Stale exclusion decisions are refused. Cancel leaves the roster intact."
-commit: null
+commit:
+  hash: "afc8ed2866a081c3e31a347a6f2878e946dbc8d4"
+  message: "🎮 PS9HSZ code: support mixed multiplayer rosters and title menu access"
 comments:
   -
     author: "CODER"
@@ -56,6 +59,9 @@ comments:
   -
     author: "CODER"
     body: "Start: Retry the implementation commit with the registered code scope and unchanged tested files."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612230912-PS9HSZ. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -116,8 +122,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612230912-PS9HSZ"
+  -
+    type: "verify"
+    at: "2026-12-23T09:19:06.148Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612230912-PS9HSZ"
+  -
+    type: "status"
+    at: "2026-12-23T09:19:06.239Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612230912-PS9HSZ. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T09:18:54.738Z"
+doc_updated_at: "2026-12-23T09:19:06.239Z"
 doc_updated_by: "CODER"
 description: "Allow one or two bot or human opponents, explicit ready and host confirmation, title menu, game font and optional LAN port."
 sections:
@@ -245,6 +264,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612230912-PS9HSZ --result verified-202612230912-PS9HSZ --commit afc8ed2866a081c3e31a347a6f2878e946dbc8d4
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-23T09:19:06.148Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612230912-PS9HSZ
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T09:18:54.738Z, excerpt_hash=sha256:0f9014eb5ddd104663b05c28b618b8108c9d0aa866b7d01c4a5cb283c503bf69
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230912-PS9HSZ/blueprint/resolved-snapshot.json
+    - old_digest: 669a25e5032558f12bb7ac36e0d0de587438ca41332c15231d14a28b08ad9c67
+    - current_digest: 669a25e5032558f12bb7ac36e0d0de587438ca41332c15231d14a28b08ad9c67
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612230912-PS9HSZ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612230912-PS9HSZ --result verified-202612230912-PS9HSZ --commit 04631fdaa1fb1bd8985797b27fea7016e54d96d5
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -408,6 +457,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612230912-PS9HSZ --result verified-202612230912-PS9HSZ --commit afc8ed2866a081c3e31a347a6f2878e946dbc8d4
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-23T09:19:06.148Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612230912-PS9HSZ
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T09:18:54.738Z, excerpt_hash=sha256:0f9014eb5ddd104663b05c28b618b8108c9d0aa866b7d01c4a5cb283c503bf69
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230912-PS9HSZ/blueprint/resolved-snapshot.json
+- old_digest: 669a25e5032558f12bb7ac36e0d0de587438ca41332c15231d14a28b08ad9c67
+- current_digest: 669a25e5032558f12bb7ac36e0d0de587438ca41332c15231d14a28b08ad9c67
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612230912-PS9HSZ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612230912-PS9HSZ --result verified-202612230912-PS9HSZ --commit 04631fdaa1fb1bd8985797b27fea7016e54d96d5
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
