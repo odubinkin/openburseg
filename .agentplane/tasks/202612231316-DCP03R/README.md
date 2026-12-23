@@ -1,10 +1,11 @@
 ---
 id: "202612231316-DCP03R"
 title: "Allow building entry with friendly attacks disabled and release 0.4.4"
-status: "DOING"
+result_summary: "Restored building entry with friendly attacks blocked and published v0.4.4"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T13:20:27.813Z"
+  updated_at: "2026-12-23T13:20:34.688Z"
   updated_by: "CODER"
   note: "Restored building entry with friendly attacks blocked and published v0.4.4"
   attempts: 0
@@ -39,11 +40,16 @@ quality_review:
     - "bb62987dfee4"
   findings:
     - "Mixed selections preserve previous orders for incompatible units. Release tag matches Cargo."
-commit: null
+commit:
+  hash: "bb62987dfee4e2b48f5611e42e6ec41232dd35a2"
+  message: "🐛 DCP03R code: allow building entry with friendly attacks disabled in 0.4.4"
 comments:
   -
     author: "CODER"
     body: "Start: Preserve valid facility orders in both control schemes, test protection and publish the approved patch tag."
+  -
+    author: "CODER"
+    body: "Verified: Restored building entry with friendly attacks blocked and published v0.4.4. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -64,8 +70,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Restored building entry with friendly attacks blocked and published v0.4.4"
+  -
+    type: "verify"
+    at: "2026-12-23T13:20:34.688Z"
+    author: "CODER"
+    state: "ok"
+    note: "Restored building entry with friendly attacks blocked and published v0.4.4"
+  -
+    type: "status"
+    at: "2026-12-23T13:20:34.900Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Restored building entry with friendly attacks blocked and published v0.4.4. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T13:20:27.867Z"
+doc_updated_at: "2026-12-23T13:20:34.901Z"
 doc_updated_by: "CODER"
 description: "Keep valid refinery, repair and capture orders while blocking friendly attacks. Test controls and publish v0.4.4."
 sections:
@@ -135,6 +154,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612231316-DCP03R --result verified-202612231316-DCP03R --commit bb62987dfee4e2b48f5611e42e6ec41232dd35a2
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-23T13:20:34.688Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Restored building entry with friendly attacks blocked and published v0.4.4
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T13:20:27.867Z, excerpt_hash=sha256:13f06468600e3a99dc6bcfc33417c931e14794796d3029fe8ac1e3abd04725b4
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231316-DCP03R/blueprint/resolved-snapshot.json
+    - old_digest: 72ba68eaf8c2bbfb9d07a68a2ab4e5fa4aa8b37e12e26914d5c37f75a9ca01a1
+    - current_digest: 72ba68eaf8c2bbfb9d07a68a2ab4e5fa4aa8b37e12e26914d5c37f75a9ca01a1
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612231316-DCP03R
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612231316-DCP03R --result verified-202612231316-DCP03R --commit 949ad1f83f4a475f8dfa2863436a4b4833c8aa0e
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -230,6 +279,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612231316-DCP03R --result verified-202612231316-DCP03R --commit bb62987dfee4e2b48f5611e42e6ec41232dd35a2
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-23T13:20:34.688Z — VERIFY — ok
+
+By: CODER
+
+Note: Restored building entry with friendly attacks blocked and published v0.4.4
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T13:20:27.867Z, excerpt_hash=sha256:13f06468600e3a99dc6bcfc33417c931e14794796d3029fe8ac1e3abd04725b4
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231316-DCP03R/blueprint/resolved-snapshot.json
+- old_digest: 72ba68eaf8c2bbfb9d07a68a2ab4e5fa4aa8b37e12e26914d5c37f75a9ca01a1
+- current_digest: 72ba68eaf8c2bbfb9d07a68a2ab4e5fa4aa8b37e12e26914d5c37f75a9ca01a1
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612231316-DCP03R
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612231316-DCP03R --result verified-202612231316-DCP03R --commit 949ad1f83f4a475f8dfa2863436a4b4833c8aa0e
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
