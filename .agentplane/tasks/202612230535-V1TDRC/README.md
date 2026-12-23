@@ -1,10 +1,11 @@
 ---
 id: "202612230535-V1TDRC"
 title: "Gate web intro on Web Audio activation"
-status: "DOING"
+result_summary: "Web Audio activation now precedes the intro, with a Click to start fallback."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "src/bin/audio_output/web.rs"
   findings:
     - "Both Chromium autoplay policies passed with a stub renderer. Ten Node tests pass including gesture and bank coverage."
-commit: null
+commit:
+  hash: "008a1039fbe03997907e92548f70ab8fab577c60"
+  message: "🐛 V1TDRC code: wait for Web Audio activation before starting the intro"
 comments:
   -
     author: "CODER"
     body: "Start: Gate web startup on audio activation and test immediate and blocked playback."
+  -
+    author: "CODER"
+    body: "Verified: Web startup waits for running audio. Both Chromium autoplay policies and ten web tests passed."
 events:
   -
     type: "status"
@@ -58,8 +64,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "10 web tests passed, smoke syntax, rustfmt and diff checks passed. Chromium verified automatic and click startup with a stub renderer."
+  -
+    type: "status"
+    at: "2026-12-23T05:37:43.964Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Web startup waits for running audio. Both Chromium autoplay policies and ten web tests passed."
 doc_version: 3
-doc_updated_at: "2026-12-23T05:37:22.337Z"
+doc_updated_at: "2026-12-23T05:37:43.965Z"
 doc_updated_by: "CODER"
 description: "Attempt immediate audio startup and show Click to start before the intro when autoplay is blocked."
 sections:
