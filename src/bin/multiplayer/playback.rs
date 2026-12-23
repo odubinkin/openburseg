@@ -111,7 +111,7 @@ pub(super) async fn open(assets: &GameAssets, sound: &mut Sound<'_>) -> net::Res
     drop(bytes);
     let mut player = replay.player()?;
     let step = if player.view().settings.fast { 16 } else { 20 };
-    let mut field = Battlefield::default();
+    let mut field = Battlefield::new(sound.settings);
     let mut tick = replay.start();
     let mut last = now();
     let mut paused = false;
@@ -129,7 +129,7 @@ pub(super) async fn open(assets: &GameAssets, sound: &mut Sound<'_>) -> net::Res
             last = time
         }
         let ui = Ui::new();
-        field.draw(&ui, assets, player.view(), false, false, 0, tick);
+        field.replay(&ui, assets, player.view(), tick);
         ui.rect(742., 0., 218., 48., BG);
         ui.rect(740., 222., 220., 378., BG);
         ui.rect(0., 559., 740., 41., BG);

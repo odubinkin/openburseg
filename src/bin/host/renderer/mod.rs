@@ -271,6 +271,53 @@ impl Renderer {
         })
     }
 
+    /// Present the campaign scene built from a filtered seat, with the same GPU and software paths.
+    #[cfg(not(test))]
+    pub(super) fn present_seat(
+        &mut self,
+        a: &GameAssets,
+        frames: &openburseg::presentation::live::MissionFrames,
+        frame: super::FrameView,
+        texture: &super::ScreenTexture,
+        hide: bool,
+    ) -> Result<()> {
+        let mut scene = frames.scene(self.generation)?;
+        let view = self
+            .preferences
+            .and_then(|p| p.project(scene.sprites().camera, scene.sprites().region));
+        if hide && view.is_none() {
+            scene = scene.without_cursor();
+        }
+        if self.backend == Backend::Macroquad {
+            match self.native(a, &scene, view, 0) {
+                Ok(color) => {
+                    if let Some(project) = view {
+                        let cursor = if hide {
+                            None
+                        } else {
+                            frame.scene_cursor(scene.sprites(), project)
+                        };
+                        self.present_extended(&color, cursor);
+                    } else {
+                        super::draw_live(&color, frame.left, frame.top, frame.scale);
+                    }
+                    self.view = view;
+                    self.presented = Some(scene);
+                    self.awaiting_zoom_anchor = false;
+                    return Ok(());
+                }
+                Err(reason) => {
+                    recover(reason);
+                    self.synchronize();
+                }
+            }
+        }
+        self.view = None;
+        frame.present(texture, &scene.picture(a)?);
+        self.presented = Some(scene);
+        Ok(())
+    }
+
     /// Present the world and HUD with one projection during play and fades.
     ///
     /// - `color` Resolved world after optional filtering.

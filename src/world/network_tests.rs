@@ -3,7 +3,7 @@ use super::*;
 use crate::{
     mission::{Heading, HealthRatio, StructureSpawn, UnitSpawn},
     network::*,
-    presentation::live::{network::LocalView, MissionFrames},
+    presentation::live::{navigation::Navigation, Camera, MissionFrames},
 };
 
 fn fixture() -> (GameAssets, World) {
@@ -106,12 +106,10 @@ fn two_renderers_blind_refresh_and_revoked_contacts() {
         .keys()
         .find(|id| id.kind == BUILDING)
         .unwrap();
-    let local = LocalView {
-        origin: (20, 20),
-        selection: vec![building, own, enemy],
-        cursor: Some(Cell { x: 25, y: 25 }),
-        placement: Some((2, 2)),
-    };
+    let camera = Camera { x: 640, y: 640 };
+    let navigation = Navigation::new((160, 160));
+    let mut remote = control::SeatScene::new(&assets, guest.view().unwrap(), 0).unwrap();
+    remote.click(&assets, a.view(), Cell { x: 22, y: 21 });
     assert_eq!(handle(&b, 2), None);
     let hidden = Cell { x: 26, y: 24 };
     for tick in 1..=10 {
@@ -170,15 +168,35 @@ fn two_renderers_blind_refresh_and_revoked_contacts() {
         let fresh = deliver(&stream.cut(tick + 1, tick * 20).unwrap());
         assert_eq!(guest.view(), Some(a.view()));
         assert_eq!(&fresh.view, a.view());
-        let direct = MissionFrames::seat_frame(&assets.battlefield, a.view(), &local, tick + 2);
-        let remote =
-            MissionFrames::seat_frame(&assets.battlefield, guest.view().unwrap(), &local, tick + 2);
-        assert_eq!(direct, remote);
-        assert!(!remote.radar.is_empty());
-        assert!(remote.facility.unwrap().production.is_some());
+        let mut direct = control::SeatScene::new(&assets, a.view(), tick + 2).unwrap();
+        direct.click(&assets, a.view(), Cell { x: 22, y: 21 });
+        remote
+            .sync(&assets, guest.view().unwrap(), tick + 2)
+            .unwrap();
+        let render = |scene: &control::SeatScene| {
+            let mut frames = MissionFrames::default();
+            frames.seed_battlefield(
+                &assets,
+                scene.world(),
+                camera,
+                &scene.control,
+                &navigation,
+                0,
+                tick as u32,
+            );
+            assert!(frames.published().unwrap().radar_visible());
+            frames.raster(&assets).unwrap().rgba
+        };
+        assert_eq!(render(&direct), render(&remote));
+        assert!(remote.world().buildings()[0]
+            .construction
+            .production
+            .is_some());
+        assert!(a.view().entities.contains_key(&building));
+        assert!(a.view().entities.contains_key(&own));
         if tick >= 3 {
             assert!(a.resolve(enemy).is_none());
-            assert!(!remote.selected.contains(&enemy))
+            assert!(!guest.view().unwrap().entities.contains_key(&enemy));
         }
         if tick == 5 {
             assert_ne!(handle(&a, 2).unwrap(), enemy)
@@ -865,4 +883,103 @@ fn off_map_impacts_ignore_local_camera_material() {
         )
     };
     assert_eq!(run(None), run(Some(host.assets().world_rules.wall_base)));
+}
+
+#[test]
+fn seat_scene_shares_campaign_selection_and_emits_visible_handles() {
+    use crate::world::control::{SeatScene, Selection};
+    let (a, w) = fixture();
+    let p = projection(&a, &w, 0);
+    let v = p.view();
+    let mut s = SeatScene::new(&a, v, 0).unwrap();
+    assert!(!s.world().map.at(Cell { x: 50, y: 24 }).revealed);
+    assert!(s.click(&a, v, Cell { x: 24, y: 24 }).is_none());
+    assert!(matches!(s.control.selection, Some(Selection::Unit(_))));
+    let (ids, intent) = s.click(&a, v, Cell { x: 26, y: 24 }).unwrap();
+    assert_eq!(v.entities[&ids[0]].owner, v.house());
+    assert!(matches!(intent,orders::Intent::Attack(h) if v.entities[&h].owner==2));
+}
+
+#[test]
+fn seat_yard_uses_campaign_panel_and_submits_without_local_production() {
+    let mut assets = crate::test_fixtures::assets();
+    let mut game = Authority::prepare(&mut assets, 1, room([0, 1, 2], 2), [1; 32], [7; 3]).unwrap();
+    game.go();
+    for seat in [0, 1] {
+        let v = game.view(seat).unwrap();
+        let a = game.assets();
+        let (&yard, e) = v
+            .entities
+            .iter()
+            .find(|(h, e)| h.kind == BUILDING && e.model == 8 && e.owner == v.house())
+            .unwrap();
+        let pose = e.pose.as_ref().unwrap();
+        let cell = Position {
+            x: pose.x,
+            y: pose.y,
+        }
+        .cell()
+        .unwrap();
+        let mut scene = control::SeatScene::new(a, v, 0).unwrap();
+        scene.cancel();
+        scene.click(a, v, cell);
+        scene.click(a, v, cell);
+        let id = scene.control.panel.unwrap();
+        let grid = a.live.product_grid(a, scene.world(), id);
+        let slot = grid.iter().position(|&k| (0..19).contains(&k)).unwrap();
+        let modal = control::product::ProductModal::new(0, 0, a.live.modal_positions(false)[slot]);
+        crate::presentation::live::production_panel_frame_observed(
+            a,
+            scene.world(),
+            id,
+            slot,
+            0,
+            Some(modal.cursor),
+            Some(&modal),
+            None,
+        )
+        .unwrap();
+        let (subjects, intent) = scene.product(v, grid[slot]).unwrap();
+        assert_eq!(subjects, vec![yard]);
+        assert_eq!(intent, orders::Intent::Produce(grid[slot] as u8));
+        assert!(scene
+            .world()
+            .building(id)
+            .unwrap()
+            .construction
+            .production
+            .is_none());
+        assert!(scene.control.panel.is_none());
+    }
+}
+
+#[test]
+fn seat_selection_survives_roster_compaction_but_not_replacement() {
+    let (a, w) = fixture();
+    let mut v = projection(&a, &w, 0).view().clone();
+    let own = *v
+        .entities
+        .iter()
+        .find(|(h, e)| h.kind == UNIT && e.owner == v.house())
+        .unwrap()
+        .0;
+    let mut extra = v.entities[&own].clone();
+    let other = Handle {
+        kind: UNIT,
+        serial: own.serial + 100,
+    };
+    extra.pose.as_mut().unwrap().x += 256;
+    v.entities.insert(other, extra);
+    let mut scene = control::SeatScene::new(&a, &v, 0).unwrap();
+    scene.rectangle((24 * 32, 24 * 32), (26 * 32, 25 * 32));
+    assert_eq!(scene.group.members().len(), 2);
+    v.entities.remove(&own);
+    scene.sync(&a, &v, 1).unwrap();
+    let (ids, _) = scene.click(&a, &v, Cell { x: 28, y: 24 }).unwrap();
+    assert_eq!(ids, vec![other]);
+    let replacement = v.entities.remove(&other).unwrap();
+    v.entities.insert(own, replacement);
+    scene.sync(&a, &v, 2).unwrap();
+    assert!(scene.control.selection.is_none());
+    assert!(scene.group.members().is_empty());
 }

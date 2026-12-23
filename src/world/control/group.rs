@@ -11,6 +11,14 @@ pub struct MouseGroup {
 }
 
 impl MouseGroup {
+    /// Preserve selection and recall when a replica compacts its visible roster.
+    pub(super) fn remap(&self, resolve: impl Fn(UnitId) -> Option<UnitId>) -> Self {
+        Self {
+            active: self.active.iter().copied().filter_map(&resolve).collect(),
+            previous: self.previous.iter().copied().filter_map(resolve).collect(),
+        }
+    }
+
     /// Current group in stable selection order.
     ///
     /// Returns the selected unit identifiers in stable selection order.
@@ -234,8 +242,24 @@ impl MouseGroup {
         control: &mut Control,
         cell: Cell,
     ) -> Result<Option<Input>, LiveError> {
+        match self.primary(assets, world, control, cell) {
+            Primary::Order => self.order(assets, world, control, cell)?,
+            Primary::Building => return Ok(Some(Input::A(cell))),
+            Primary::Selected => {}
+        }
+        Ok(None)
+    }
+
+    /// Resolve selection before choosing the local or network order sink.
+    pub(super) fn primary(
+        &mut self,
+        assets: &GameAssets,
+        world: &mut World,
+        control: &mut Control,
+        cell: Cell,
+    ) -> Primary {
         if !world.map.active(cell) {
-            return Ok(None);
+            return Primary::Selected;
         }
         self.reconcile(world, control);
         let tile = world.map.at(cell);
@@ -245,8 +269,7 @@ impl MouseGroup {
         if let Some(Selection::Unit(selected)) = control.selection {
             let switching = unit.is_some_and(|id| id != selected && Self::eligible(world, id));
             if Self::eligible(world, selected) && !switching {
-                self.order(assets, world, control, cell)?;
-                return Ok(None);
+                return Primary::Order;
             }
         }
 
@@ -255,14 +278,14 @@ impl MouseGroup {
             if matches!(control.selection, Some(Selection::Unit(_))) {
                 control.selection = None;
             }
-            return Ok(Some(Input::A(cell)));
+            return Primary::Building;
         }
         control.retained_building = None;
         control.selection = unit.map(Selection::Unit);
         self.active
             .extend(unit.filter(|&id| Self::eligible(world, id)));
         control.sync_indicator_selection(world);
-        Ok(None)
+        Primary::Selected
     }
 
     /// Cancel an armed field action or clear the current selection and mouse group.
@@ -324,6 +347,12 @@ impl MouseGroup {
         control.sync_indicator_selection(world);
         Ok(())
     }
+}
+
+pub(super) enum Primary {
+    Selected,
+    Building,
+    Order,
 }
 
 #[cfg(test)]

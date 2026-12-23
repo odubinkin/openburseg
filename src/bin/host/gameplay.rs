@@ -136,17 +136,7 @@ impl Host {
             let projection = picking.radar_projection(extended, frame);
             radar = projection.filter(|_| frame.radar_visible());
             if let Some((v, point)) = projection.filter(|_| extended.is_some()) {
-                hud = frame.pieces().iter().any(|item| {
-                    let DescriptorId::Ui(role) = item.id else {
-                        return false;
-                    };
-                    if matches!(role, UiRole::Cursor | UiRole::Selection | UiRole::Radar) {
-                        return false;
-                    }
-                    let (x, y) = v.hud().place(role, item.position);
-                    (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
-                        && (y..y + item.piece.rows() as f64 * 8. * v.ui).contains(&point.1)
-                });
+                hud = hud_hit(frame, v, point);
             }
         }
         let selecting = self.mouse.selecting() && self.modern_field();
@@ -776,4 +766,23 @@ impl Host {
         );
         Ok(ControlFlow::Continue(()))
     }
+}
+
+/// Filter displayed HUD pieces before either field accepts a pointer order.
+pub(super) fn hud_hit(
+    frame: &live::SpriteFrameSnapshot,
+    v: live::view::View,
+    point: live::view::Pair,
+) -> bool {
+    frame.pieces().iter().any(|item| {
+        let DescriptorId::Ui(role) = item.id else {
+            return false;
+        };
+        if matches!(role, UiRole::Cursor | UiRole::Selection | UiRole::Radar) {
+            return false;
+        }
+        let (x, y) = v.hud().place(role, item.position);
+        (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
+            && (y..y + item.piece.rows() as f64 * 8. * v.ui).contains(&point.1)
+    })
 }

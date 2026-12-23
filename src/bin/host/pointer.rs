@@ -130,15 +130,21 @@ impl Host {
         {
             return None;
         }
+        view.scene_cursor(frame, project)
+    }
+}
+
+impl FrameView {
+    pub(super) fn scene_cursor(self, frame: &SpriteFrameSnapshot, project: View) -> Option<Vec2> {
         if let Some((x, y)) = frame.relative_cursor {
             let (x, y) = project.project((f64::from(x), f64::from(y)));
             Some(vec2(x as f32, y as f32))
         } else if frame.placement_mode {
-            let cell = frame.placement.filter(|_| view.mouse_inside)?;
+            let cell = frame.placement.filter(|_| self.mouse_inside)?;
             let (x, y) = project.project((cell.x as f64 * 32., cell.y as f64 * 32.));
             Some(vec2(x as f32, y as f32))
         } else {
-            view.window_mouse
+            self.window_mouse
         }
     }
 }

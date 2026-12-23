@@ -463,8 +463,13 @@ pub(super) async fn run(
             Choice::Exit => return Ok(Destination::Exit),
             Choice::Multiplayer => {
                 #[cfg(not(test))]
-                super::multiplayer::menu(assets, audio, simulation.sound_preferences().effects)
-                    .await;
+                super::multiplayer::menu(
+                    assets,
+                    audio,
+                    simulation.sound_preferences().effects,
+                    settings,
+                )
+                .await;
                 opening = TitleOpening::new(outgoing, palette, false);
             }
             Choice::Continue => {

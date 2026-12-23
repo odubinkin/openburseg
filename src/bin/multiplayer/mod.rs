@@ -23,6 +23,7 @@ use super::HostAudio;
 
 /// Bridge replicated game cues to the host audio output.
 struct Sound<'a> {
+    settings: &'a super::host::settings::Settings,
     /// Audio output used during multiplayer.
     output: &'a mut HostAudio,
     /// Dispatcher that turns game cues into playback requests.
@@ -220,8 +221,14 @@ fn edit(value: &mut String, max: usize) {
 /// - `assets` game assets used by the menu and match.
 /// - `audio` host audio output.
 /// - `effects` whether sound effects are enabled.
-pub(super) async fn menu(assets: &mut GameAssets, audio: &mut HostAudio, effects: bool) {
+pub(super) async fn menu(
+    assets: &mut GameAssets,
+    audio: &mut HostAudio,
+    effects: bool,
+    settings: &super::host::settings::Settings,
+) {
     let mut sound = Sound {
+        settings,
         output: audio,
         dispatch: Default::default(),
     };
@@ -614,7 +621,7 @@ async fn guest_room(
     let mut client = Client::new(assets, "Guest".into(), now())?;
     client.recording = record;
     let mut socket = Some(connect(address, code, false)?);
-    let mut field = Battlefield::default();
+    let mut field = Battlefield::new(sound.settings);
     let mut retry = 0;
     let mut deadline = None;
     loop {
@@ -857,7 +864,7 @@ async fn host_room(
             next_frame().await
         }
         let mut game = server.prepare(assets, now())?;
-        let mut field = Battlefield::default();
+        let mut field = Battlefield::new(sound.settings);
         loop {
             io.pump(&mut server, Some(&mut game), now())?;
             sound.play(game.assets(), &server.cues);
@@ -902,10 +909,7 @@ async fn host_room(
                     game.submit(0, order)?;
                 }
                 Event::Refresh => {
-                    field
-                        .local
-                        .selection
-                        .retain(|id| view.entities.contains_key(id));
+                    field = Battlefield::new(sound.settings);
                     field.notice = "Local view refreshed".into()
                 }
                 Event::Leave => {

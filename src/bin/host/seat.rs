@@ -1,0 +1,338 @@
+//! Campaign display and input for one filtered multiplayer seat.
+use super::*;
+use mouse::{BasePan, BattleMouse, CameraMouse, Gesture};
+use openburseg::{
+    assets::Result,
+    network::{orders::Intent, Handle, PlayerWorldView},
+    world::{
+        control::{product::Action, SeatScene, Selection},
+        scripts::GameRandom,
+    },
+};
+type Order = Option<(Vec<Handle>, Intent)>;
+
+pub(crate) struct Seat<'a> {
+    settings: &'a settings::Settings,
+    renderer: renderer::Renderer,
+    texture: ScreenTexture,
+    scene: SeatScene,
+    camera: Camera,
+    nav: Navigation,
+    mouse: BattleMouse,
+    pan: CameraMouse,
+    clock: FrameClock,
+    modal: Option<ProductModal>,
+    rng: GameRandom,
+    edges: u8,
+    pointer: Option<Vec2>,
+}
+impl<'a> Seat<'a> {
+    pub(crate) fn new(
+        settings: &'a settings::Settings,
+        a: &GameAssets,
+        v: &PlayerWorldView,
+        tick: u64,
+    ) -> Result<Self> {
+        let scene = SeatScene::new(a, v, tick)?;
+        let mut camera = Camera::new(scene.world());
+        if let Some(mut pan) = BasePan::new(scene.world(), camera) {
+            while !pan.advance(&mut camera) {}
+        }
+        let nav = Navigation::new(camera.initial_cursor(scene.world()));
+        let mut renderer = renderer::Renderer::new();
+        renderer.configure(settings.graphics(renderer.graphics()));
+        Ok(Self {
+            settings,
+            texture: renderer.screen_texture(),
+            renderer,
+            scene,
+            camera,
+            nav,
+            mouse: Default::default(),
+            pan: Default::default(),
+            clock: Default::default(),
+            modal: None,
+            rng: GameRandom::new([3, 5, 7]),
+            edges: 0,
+            pointer: None,
+        })
+    }
+
+    pub(crate) fn panel(&self) -> bool {
+        self.scene.control.panel.is_some()
+    }
+
+    pub(crate) fn draw(
+        &mut self,
+        a: &GameAssets,
+        v: &PlayerWorldView,
+        tick: u64,
+        active: bool,
+    ) -> Result<Order> {
+        self.scene.sync(a, v, tick)?;
+        self.renderer.synchronize();
+        let mut frame = FrameView::sample();
+        let (primary, secondary) = if self.settings.left_hand() {
+            (MouseButton::Right, MouseButton::Left)
+        } else {
+            (MouseButton::Left, MouseButton::Right)
+        };
+        let left = active && is_mouse_button_pressed(primary);
+        let right = active && is_mouse_button_pressed(secondary);
+        let credits = v.economy.credits.max(0) as u32;
+        if !active {
+            self.mouse.cancel();
+            self.edges = 0;
+            self.clock.clear();
+        } else {
+            self.clock.add_frame(get_frame_time());
+        }
+        if let Some(id) = self.scene.control.panel {
+            return self.draw_panel(a, v, id, frame, tick, (active, left, right));
+        }
+        self.modal = None;
+        let region = self.scene.world().map.region;
+        if active {
+            if let Some(center) = self.renderer.layout(&mut frame, region, self.camera) {
+                self.pan.center = Some(center);
+            }
+        }
+        let extended = self.renderer.view;
+        let previous = self.renderer.presented.as_ref().map(|p| p.sprites());
+        let projection = previous.and_then(|s| frame.radar_projection(extended, s));
+        let radar = active
+            && self.pan.radar(
+                projection.filter(|_| previous.is_some_and(|s| s.radar_visible())),
+                left && !self.mouse.selecting(),
+                is_mouse_button_down(primary),
+            );
+        let hud = extended.is_some()
+            && projection
+                .zip(previous)
+                .is_some_and(|((view, p), s)| gameplay::hud_hit(s, view, p));
+        if !active || radar || hud {
+            frame.mouse = None;
+            frame.mouse_inside = false;
+        }
+        let modern = self.settings.modern_mouse()
+            && self
+                .scene
+                .control
+                .ready_placement(self.scene.world())
+                .is_none()
+            && self.scene.world().palace.targeting.is_none();
+        let mut order = None;
+        if active {
+            self.nav.mouse(frame.mouse, left);
+            let actions = if modern {
+                keyboard_actions
+            } else {
+                gameplay_actions
+            };
+            if modern {
+                let ordering = matches!(self.scene.control.selection, Some(Selection::Unit(_)));
+                self.mouse.sample(
+                    self.mouse.hit(frame, self.camera, extended),
+                    left,
+                    right && !radar,
+                    is_mouse_button_down(primary),
+                    ordering,
+                );
+                self.mouse.sample_pad(
+                    &self.renderer,
+                    &self.nav,
+                    ordering,
+                    frame,
+                    self.camera,
+                    get_frame_time(),
+                );
+            } else {
+                self.mouse.cancel();
+                if right {
+                    order = self.scene.secondary(a, modern);
+                } else if left && frame.mouse_inside {
+                    if let Some(cell) =
+                        extended
+                            .and_then(|view| frame.extended_cell(view))
+                            .or_else(|| {
+                                self.camera.placement_cell(
+                                    a,
+                                    self.scene.world(),
+                                    &self.scene.control,
+                                    self.nav.point(),
+                                )
+                            })
+                    {
+                        order = self.scene.click(a, v, cell);
+                    }
+                }
+            }
+            self.edges |= actions(true);
+            if is_key_pressed(KeyCode::H) || gamepad::return_to_base() {
+                self.pan.base_pan = BasePan::new(self.scene.world(), self.camera);
+            }
+            if let Some(focus) = self.scene.focus(
+                a,
+                gamepad::cycle_forward(),
+                is_key_pressed(KeyCode::R) || gamepad::recall_selection(),
+            ) {
+                self.pan.base_pan = BasePan::focus(self.scene.world(), self.camera, focus);
+            }
+            while order.is_none() && !self.panel() && self.clock.take_tick() {
+                if let Some((x, y)) = self.pan.center.take() {
+                    self.camera = Camera {
+                        x: x - 160,
+                        y: y - 112,
+                    };
+                    self.camera.pan(region, 0, 0);
+                    self.pan.base_pan = None;
+                }
+                let pan = gamepad::pan()
+                    | gameplay_directions([
+                        KeyCode::Up,
+                        KeyCode::Down,
+                        KeyCode::Left,
+                        KeyCode::Right,
+                    ]);
+                let relative = cursor_directions();
+                if pan != 0
+                    || relative != 0
+                    || self
+                        .pan
+                        .base_pan
+                        .as_mut()
+                        .is_some_and(|p| p.advance(&mut self.camera))
+                {
+                    self.pan.base_pan = None;
+                }
+                let mode = self
+                    .nav
+                    .mode(a, self.scene.world(), &self.scene.control, self.camera);
+                let obs = self.nav.step(
+                    &mut self.camera,
+                    region,
+                    mode,
+                    relative,
+                    pan,
+                    actions(false) | std::mem::take(&mut self.edges),
+                );
+                let input = self.nav.command(
+                    obs.action,
+                    self.camera,
+                    a,
+                    self.scene.world(),
+                    &self.scene.control,
+                );
+                let gesture = self.mouse.pending.pop_front().or(match input {
+                    Some(Input::A(c)) => Some(Gesture::Click(c)),
+                    Some(Input::B) => Some(Gesture::Cancel),
+                    _ => None,
+                });
+                match gesture {
+                    Some(Gesture::Click(c)) => order = self.scene.click(a, v, c),
+                    Some(Gesture::Cancel) => order = self.scene.secondary(a, modern),
+                    Some(Gesture::Box(a, b)) => self.scene.rectangle(a, b),
+                    None => {}
+                }
+                self.nav.finish_input(
+                    self.camera,
+                    self.nav
+                        .mode(a, self.scene.world(), &self.scene.control, self.camera),
+                );
+            }
+        }
+        let mut frames = live::MissionFrames::default();
+        frames.modern_mouse = modern;
+        frames.request_group(self.scene.group.members());
+        frames.request_pointer(extended.and_then(|v| frame.extended_cell(v)));
+        frames.request_view(self.renderer.preferences);
+        frames.seed_battlefield(
+            a,
+            self.scene.world(),
+            self.camera,
+            &self.scene.control,
+            &self.nav,
+            credits,
+            tick as u32,
+        );
+        self.renderer.present_seat(
+            a,
+            &frames,
+            frame,
+            &self.texture,
+            radar
+                || self.mouse.rectangle(frame).is_some()
+                || frames
+                    .published()
+                    .is_some_and(|f| self.mouse.pad_rectangle(f).is_some())
+                || !active,
+        )?;
+        self.mouse.draw_selection(frame, &self.renderer);
+        Ok(order)
+    }
+
+    /// The panel remains local while the host continues to advance the match.
+    fn draw_panel(
+        &mut self,
+        a: &GameAssets,
+        v: &PlayerWorldView,
+        id: BuildingId,
+        frame: FrameView,
+        tick: u64,
+        (active, left, right): (bool, bool, bool),
+    ) -> Result<Order> {
+        let credits = v.economy.credits.max(0) as u32;
+        let world = self.scene.world();
+        let starport = world.building(id).is_some_and(|b| b.kind.id() == 11);
+        let grid = a.live.product_grid(a, world, id);
+        let slots = a.live.modal_positions(starport);
+        let modal = self
+            .modal
+            .get_or_insert_with(|| ProductModal::new(tick as u32, 0, slots[0]));
+        let hit = frame
+            .mouse
+            .and_then(|(x, y)| a.live.panel_hit_kind(x, y, grid.len(), starport));
+        if active && (right || is_key_pressed(KeyCode::Escape)) {
+            modal.request_exit();
+        }
+        if active && (left || self.pointer != frame.window_mouse) {
+            if let Some(slot) = hit {
+                modal.pointer_select(slot, &slots, &grid);
+            }
+            self.pointer = frame.window_mouse;
+        }
+        if active {
+            self.edges |= (modal_buttons(true, false) & 0x8f)
+                | gameplay_actions(true)
+                | (u8::from(left && hit.is_some()) << 6);
+        }
+        if modal.selection >= grid.len() {
+            *modal = ProductModal::new(tick as u32, 0, slots[0]);
+        }
+        let mut confirmed = None;
+        while active && self.clock.take_tick() {
+            let buttons = (modal_buttons(false, false) & 0x8f)
+                | gameplay_actions(false)
+                | std::mem::take(&mut self.edges);
+            let obs = self
+                .scene
+                .step_panel(modal, buttons, &grid, &slots, &mut self.rng, starport);
+            if let Action::Confirm(choice) = obs.action {
+                confirmed = Some(choice);
+                break;
+            }
+        }
+        let (image, _) = live::production_panel_frame_observed(
+            a,
+            self.scene.world(),
+            id,
+            modal.selection,
+            credits,
+            Some(modal.cursor),
+            Some(modal),
+            None,
+        )?;
+        frame.present(&self.texture, &image);
+        Ok(confirmed.and_then(|k| self.scene.product(v, k)))
+    }
+}

@@ -3,7 +3,9 @@
 mod group;
 pub use group::MouseGroup;
 mod input;
+mod seat;
 mod selection;
+pub use seat::SeatScene;
 
 pub mod product;
 use super::{

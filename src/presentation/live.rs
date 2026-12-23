@@ -22,7 +22,6 @@ mod descriptors;
 mod frames;
 pub mod hud;
 pub mod navigation;
-pub mod network;
 pub mod projection;
 pub use frames::scene;
 mod images;

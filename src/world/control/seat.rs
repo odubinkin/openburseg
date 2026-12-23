@@ -1,0 +1,480 @@
+//! Adapt only the contacts and terrain disclosed to one seat to campaign UI queries.
+//! This world has no scheduler. Never advance it or resolve gameplay orders here.
+use super::*;
+use crate::{
+    assets::{AssetError, Result},
+    battlefield::MapTemplate,
+    mission::{
+        Heading, HealthRatio, HouseSetup, MissionConditions, MissionDefinition, Order, Region,
+        Setup, StructureMode, StructureSpawn, UnitSpawn,
+    },
+    network::{orders::Intent, Handle, PlayerWorldView, BUILDING, UNIT},
+    world::{map::WorldMap, MotionState, UnitLocation},
+};
+
+/// Local arena indices are scoped to one visible roster. Only handles leave this adapter.
+pub struct SeatScene {
+    world: World,
+    units: Vec<Handle>,
+    buildings: Vec<Handle>,
+    /// Campaign selection and modal state.
+    pub control: Control,
+    /// Locally selected units.
+    pub group: MouseGroup,
+}
+
+impl SeatScene {
+    /// Build display records from a blank, fully shrouded map.
+    pub fn new(assets: &GameAssets, v: &PlayerWorldView, clock: u64) -> Result<Self> {
+        let house = House::from_id(v.house().into())?;
+        let mut units = vec![];
+        let mut buildings = vec![];
+        let mut setup = vec![Setup::House(HouseSetup {
+            house,
+            human: true,
+            initial_credits: 0,
+            credit_goal: 0,
+            unit_limit: 60,
+        })];
+        let mut focus = None;
+        for (&h, e) in &v.entities {
+            let Some(p) = &e.pose else { continue };
+            if h.kind != UNIT && h.kind != BUILDING {
+                continue;
+            }
+            let cell = Position { x: p.x, y: p.y }
+                .cell()
+                .ok_or_else(|| AssetError::invalid("invalid contact position"))?;
+            let owner = House::from_id(e.owner.into())?;
+            match h.kind {
+                UNIT => {
+                    units.push(h);
+                    setup.push(Setup::Unit(UnitSpawn {
+                        owner,
+                        kind: FieldKind::from_id(e.model)?,
+                        cell,
+                        heading: Heading::from_byte(p.heading),
+                        order: Order::Guard,
+                        health: HealthRatio::from_raw(256),
+                    }));
+                }
+                BUILDING => {
+                    if owner == house {
+                        focus.get_or_insert(cell);
+                    }
+                    buildings.push(h);
+                    setup.push(Setup::Structure(StructureSpawn {
+                        owner,
+                        kind: BuildingKind::from_id(e.model)?,
+                        cell,
+                        mode: StructureMode::Direct,
+                    }));
+                }
+                _ => {}
+            }
+        }
+        let mission = MissionDefinition {
+            house,
+            stage: 9,
+            region: Region::Full,
+            map_id: 0,
+            initial_cells: [focus.unwrap_or(Cell { x: 32, y: 32 }); 2],
+            legacy_labels: Default::default(),
+            header_option: 0,
+            conditions: MissionConditions {
+                victory_flags: 0,
+                ending_flags: 0,
+            },
+            setup,
+        };
+        let map = WorldMap::from_cells(
+            &mission,
+            &assets.world_rules,
+            &MapTemplate {
+                side: 64,
+                cells: vec![0; 4096],
+            },
+        )?;
+        let world = World::initialize_map(
+            mission,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+            &mut GameRandom::new([1, 2, 3]),
+            map,
+            None,
+        )?;
+        if world.units.len() != units.len() || world.buildings.len() != buildings.len() {
+            return Err(AssetError::invalid("unrepresentable seat roster"));
+        }
+        let mut scene = Self {
+            control: Control::for_mission(&world),
+            world,
+            units,
+            buildings,
+            group: Default::default(),
+        };
+        scene.update_records(assets, v, clock)?;
+        Ok(scene)
+    }
+
+    /// Immutable input to the campaign renderer.
+    pub fn world(&self) -> &World {
+        &self.world
+    }
+
+    /// Refresh contacts, preserving selection by wire identity across roster changes.
+    pub fn sync(&mut self, a: &GameAssets, v: &PlayerWorldView, clock: u64) -> Result<()> {
+        let handles = |kind| {
+            v.entities
+                .iter()
+                .filter_map(move |(&h, e)| (h.kind == kind && e.pose.is_some()).then_some(h))
+        };
+        if self
+            .units
+            .iter()
+            .zip(self.world.units.iter())
+            .any(|(h, u)| {
+                v.entities.get(h).is_some_and(|e| {
+                    usize::from(e.owner) != u.owner.id() || usize::from(e.model) != u.kind.id()
+                })
+            })
+            || self
+                .buildings
+                .iter()
+                .zip(self.world.buildings.iter())
+                .any(|(h, b)| {
+                    v.entities.get(h).is_some_and(|e| {
+                        usize::from(e.owner) != b.owner.id() || usize::from(e.model) != b.kind.id()
+                    })
+                })
+            || handles(UNIT).ne(self.units.iter().copied())
+            || handles(BUILDING).ne(self.buildings.iter().copied())
+        {
+            let mut next = Self::new(a, v, clock)?;
+            let building = |id: BuildingId| {
+                next.buildings
+                    .iter()
+                    .position(|&h| h == self.buildings[id.0])
+                    .map(BuildingId)
+            };
+            let unit = |id: UnitId| {
+                next.units
+                    .iter()
+                    .position(|&h| h == self.units[id.0])
+                    .map(UnitId)
+            };
+            next.control.selection = self.control.selection.and_then(|s| match s {
+                Selection::Building(id) => building(id).map(Selection::Building),
+                Selection::Unit(id) => unit(id).map(Selection::Unit),
+            });
+            next.control.retained_building = self.control.retained_building.and_then(building);
+            next.control.previous_building = self.control.previous_building.and_then(building);
+            let owned =
+                |id: &BuildingId| next.world.buildings[id.0].owner == next.world.mission.house;
+            next.control.panel = self.control.panel.and_then(building).filter(owned);
+            next.world.palace.targeting =
+                self.world.palace.targeting.and_then(building).filter(owned);
+            next.group = self.group.remap(unit);
+            if matches!(self.control.selection, Some(Selection::Unit(_)))
+                && next.control.selection.is_none()
+            {
+                next.control.selection = next.group.members().first().copied().map(Selection::Unit);
+            }
+            next.group.reconcile(&next.world, &mut next.control);
+            next.world.observe_selection_marker(next.control.selection);
+            *self = next;
+            return Ok(());
+        }
+        self.update_records(a, v, clock)
+    }
+
+    fn update_records(&mut self, a: &GameAssets, v: &PlayerWorldView, clock: u64) -> Result<()> {
+        let w = &mut self.world;
+        w.sound_cues.clear();
+        let e = &v.economy;
+        let h = &mut w.houses[v.house() as usize];
+        h.credits = e.credits;
+        h.storage = e.storage;
+        h.power_produced = e.power;
+        h.power_used = e.usage;
+        h.technology = e.technology;
+        for i in 0..4096u16 {
+            let t = w.map.at_mut(Cell {
+                x: (i % 64) as u8,
+                y: (i / 64) as u8,
+            });
+            t.unit = None;
+            let data = v.cells.get(&i);
+            t.revealed = data.is_some();
+            t.ground = data.map_or(0, |d| d.ground);
+            t.overlay = data.map_or(a.world_rules.fog[15], |d| d.overlay);
+        }
+        for (i, h) in self.units.iter().enumerate() {
+            let e = &v.entities[h];
+            let p = e.pose.as_ref().unwrap();
+            let (x, y) = p.sample(clock);
+            let pos = Position {
+                x: x.clamp(0, 16383),
+                y: y.clamp(0, 16383),
+            };
+            let u = &mut w.units[i];
+            u.location = UnitLocation::Deployed(pos);
+            u.health = e.health;
+            u.animation_frame = e.animation;
+            u.motion = MotionState::new(Heading::from_byte(p.heading));
+            u.motion.secondary.current = Heading::from_byte(p.turret);
+            u.spice.load = e.cargo.unwrap_or_default();
+            if let Some(c) = pos.cell() {
+                w.map.at_mut(c).unit = Some(u.id);
+            }
+        }
+        for (i, h) in self.buildings.iter().enumerate() {
+            let e = &v.entities[h];
+            let b = &mut w.buildings[i];
+            b.health = e.health;
+            let s = &mut b.construction;
+            s.visual.facility_frame = e.animation;
+            s.turret_sector = e.pose.as_ref().unwrap().turret;
+            if let Some(f) = &e.facility {
+                s.upgrade_level = f.upgrade;
+                s.upgrade_available = f.upgradable;
+                s.credit_blocked = f.blocked;
+                s.repairing = f.repairing;
+                s.palace.cooldown = f.cooldown;
+                s.palace.ready = f.ready;
+                s.production = if let Some(q) = &f.production {
+                    s.choice = q.product.into();
+                    let product = if q.structure {
+                        Product::Structure(BuildingKind::from_id(q.product.into())?)
+                    } else {
+                        Product::Field(FieldKind::from_id(q.product.into())?)
+                    };
+                    Some(ProductionOrder {
+                        product,
+                        remaining: q.remaining,
+                        fraction: q.fraction,
+                        paused: q.paused,
+                        unit: None,
+                        structure: None,
+                        dependency_managed: false,
+                        completion_observed: q.remaining == 0,
+                        pickup_dispatched: false,
+                        paid: 0,
+                    })
+                } else {
+                    None
+                };
+            }
+        }
+        w.starport.rows.clear();
+        for q in &v.market.quotes {
+            w.starport.rows.push(crate::world::starport::MarketRow {
+                kind: FieldKind::from_id(q.product.into())?,
+                stock: q.stock.min(255) as u8,
+                price: q.price,
+                ordered: 0,
+            });
+        }
+        w.update_radar();
+        w.refresh_radar(&a.radar);
+        self.group.reconcile(w, &mut self.control);
+        w.observe_selection_marker(self.control.selection);
+        Ok(())
+    }
+}
+
+impl SeatScene {
+    /// Select through campaign controls and return only an order for the authority.
+    pub fn click(
+        &mut self,
+        a: &GameAssets,
+        v: &PlayerWorldView,
+        c: Cell,
+    ) -> Option<(Vec<Handle>, Intent)> {
+        let w = &mut self.world;
+        let cell = c.index() as u16;
+        if let Some((id, _)) = self.control.ready_placement(w) {
+            return Some((vec![self.buildings[id.0]], Intent::Place(cell)));
+        }
+        if let Some(id) = w.palace.targeting.take() {
+            use crate::world::palace::Weapon;
+            let ability = match a.world_rules.palace_weapon[v.house() as usize] {
+                Weapon::Missile => 1,
+                Weapon::Fremen => 2,
+                Weapon::Saboteur => 3,
+            };
+            return Some((
+                vec![self.buildings[id.0]],
+                Intent::Palace {
+                    ability,
+                    target: Some(cell),
+                },
+            ));
+        }
+        if !w.map.active(c) {
+            return None;
+        }
+        self.group.remember(w, &self.control);
+        let action = if self
+            .group
+            .prepare_own_building_click(w, &mut self.control, c)
+        {
+            group::Primary::Building
+        } else {
+            self.group.primary(a, w, &mut self.control, c)
+        };
+        match action {
+            group::Primary::Selected => None,
+            group::Primary::Building => {
+                let id = w.map.at(c).building?;
+                self.control.choose_building(a, w, c, id).ok()?;
+                None
+            }
+            group::Primary::Order => {
+                let Selection::Unit(id) = self.control.selection? else {
+                    return None;
+                };
+                let t = w.map.at(c);
+                let kind = w.unit(id)?.kind.id();
+                let intent = if kind == 16 && v.cells.get(&cell).is_some_and(|t| t.spice) {
+                    Intent::Harvest(cell)
+                } else if t.unit == Some(id) {
+                    match kind {
+                        17 => Intent::Deploy,
+                        16 => Intent::Return,
+                        _ => Intent::Guard,
+                    }
+                } else if let Some(target) = t
+                    .unit
+                    .map(|i| self.units[i.0])
+                    .or_else(|| t.building.map(|i| self.buildings[i.0]))
+                    .filter(|h| v.entities[h].owner != v.house() && !matches!(kind, 16 | 17))
+                {
+                    Intent::Attack(target)
+                } else if matches!(w.map.spice_class(a, c), 11 | 14) && !matches!(kind, 16 | 17) {
+                    Intent::AttackGround(cell)
+                } else {
+                    Intent::Move(cell)
+                };
+                let mut ids: Vec<_> = self
+                    .group
+                    .members()
+                    .iter()
+                    .map(|i| self.units[i.0])
+                    .collect();
+                if ids.is_empty() {
+                    ids.push(self.units[id.0])
+                }
+                ids.sort();
+                Some((ids, intent))
+            }
+        }
+    }
+
+    /// Complete a campaign panel choice without locally starting production.
+    pub fn product(&mut self, v: &PlayerWorldView, choice: i16) -> Option<(Vec<Handle>, Intent)> {
+        let id = self.control.panel?;
+        let h = self.buildings[id.0];
+        let e = v.entities.get(&h)?;
+        let f = e.facility.as_ref()?;
+        let intent = match choice {
+            -1 | 28 => {
+                self.control.panel = None;
+                return None;
+            }
+            -2 | 29 => Intent::Repair(true),
+            30 => Intent::Repair(false),
+            -3 if f.repairing => Intent::Repair(false),
+            -3 => Intent::Cancel,
+            0..=26 if e.model == 11 => Intent::Purchase {
+                revision: v.market.revision,
+                items: vec![(choice as u8, 1)],
+            },
+            19 if e.model == 8 && f.upgradable => Intent::Upgrade,
+            27 if f.upgradable => Intent::Upgrade,
+            0..=26 if f.products & (1 << choice) != 0 => Intent::Produce(choice as u8),
+            _ => return None,
+        };
+        self.control.panel = None;
+        Some((vec![h], intent))
+    }
+    /// Drag selection uses the same world-pixel bounds as the campaign.
+    pub fn rectangle(&mut self, a: (i32, i32), b: (i32, i32)) {
+        self.group.rectangle(&self.world, &mut self.control, a, b)
+    }
+    /// Classic secondary input repeats production from the selected facility.
+    pub fn secondary(&mut self, a: &GameAssets, modern: bool) -> Option<(Vec<Handle>, Intent)> {
+        if !modern
+            && self.world.palace.targeting.is_none()
+            && self.control.ready_placement(&self.world).is_none()
+        {
+            if let Some(Selection::Building(id)) = self.control.selection {
+                let b = self.world.building(id)?;
+                if b.owner == self.world.mission.house {
+                    if matches!(b.kind.id(), 3 | 4 | 5 | 7 | 8 | 10)
+                        && !b.construction.repairing
+                        && b.construction.production.is_none()
+                        && !self.control.quick_production_blocked(a, &self.world, id)
+                    {
+                        let k = product(&self.world, id, b.construction.choice)?.kind();
+                        return Some((vec![self.buildings[id.0]], Intent::Produce(k as u8)));
+                    }
+                    return None;
+                }
+            }
+        }
+        self.cancel();
+        None
+    }
+
+    /// Cancel targeting or drop the local selection.
+    pub fn cancel(&mut self) {
+        self.group.remember(&self.world, &self.control);
+        if self.world.palace.targeting.take().is_none() {
+            self.group.cancel(&mut self.world, &mut self.control);
+        }
+    }
+}
+
+impl SeatScene {
+    /// Advance local panel animation and resolve the campaign grid selection.
+    pub fn step_panel(
+        &mut self,
+        modal: &mut product::ProductModal,
+        buttons: u8,
+        grid: &[i16],
+        positions: &[(i32, i32)],
+        rng: &mut GameRandom,
+        market: bool,
+    ) -> product::Observation {
+        if market {
+            modal.step_market(
+                buttons,
+                grid,
+                positions,
+                rng,
+                &mut self.world.starport.animation,
+            )
+        } else {
+            modal.step(buttons, grid, positions, rng)
+        }
+    }
+    /// Resolve camera shortcuts against the same visible actors as selection.
+    pub fn focus(
+        &mut self,
+        a: &GameAssets,
+        cycle: Option<bool>,
+        recall: bool,
+    ) -> Option<Selection> {
+        if recall {
+            self.group
+                .recall(a, &mut self.world, &mut self.control)
+                .ok()?;
+            self.control.selection
+        } else {
+            self.group.cycle(&mut self.world, &mut self.control, cycle?)
+        }
+    }
+}

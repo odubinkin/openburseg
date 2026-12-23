@@ -41,6 +41,8 @@ mod gamepad;
 mod gameplay;
 mod mouse;
 pub(super) mod saves;
+#[cfg(not(test))]
+pub(super) mod seat;
 pub(super) mod settings;
 use gameplay::GameplayTexture;
 #[cfg(all(target_os = "macos", not(test)))]
