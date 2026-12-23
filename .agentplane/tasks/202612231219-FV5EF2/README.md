@@ -1,10 +1,11 @@
 ---
 id: "202612231219-FV5EF2"
 title: "Restore campaign orders and audio for every multiplayer seat"
-status: "DOING"
+result_summary: "Restore player orders and per-seat audio for all seven audited paths"
+status: "DONE"
 priority: "high"
 owner: "CODER"
-revision: 11
+revision: 13
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T12:26:40.531Z"
+  updated_at: "2026-12-23T12:26:49.158Z"
   updated_by: "CODER"
-  note: "869 passed and 109 ignored. Desktop, WebAssembly, formatting and staged asset checks passed."
+  note: "Restore player orders and per-seat audio for all seven audited paths"
   attempts: 0
 quality_review:
   state: "pass"
@@ -39,7 +40,9 @@ quality_review:
     - "docs/specs/multiplayer-orders-and-audio.md"
   findings:
     - "Campaign orders remain distinct and seat audio respects owner, visibility and cooldowns."
-commit: null
+commit:
+  hash: "a8122f58c44bd8d60d6c1eed59d54653ec1daf53"
+  message: "🎮 FV5EF2 code: share player orders and route campaign audio to multiplayer seats"
 comments:
   -
     author: "CODER"
@@ -50,6 +53,9 @@ comments:
   -
     author: "CODER"
     body: "Start: Supply the missing human flag in the synthetic control and rerun unchanged verification."
+  -
+    author: "CODER"
+    body: "Verified: Restore player orders and per-seat audio for all seven audited paths. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -78,8 +84,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "869 passed and 109 ignored. Desktop, WebAssembly, formatting and staged asset checks passed."
+  -
+    type: "verify"
+    at: "2026-12-23T12:26:49.158Z"
+    author: "CODER"
+    state: "ok"
+    note: "Restore player orders and per-seat audio for all seven audited paths"
+  -
+    type: "status"
+    at: "2026-12-23T12:26:49.249Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Restore player orders and per-seat audio for all seven audited paths. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T12:26:40.581Z"
+doc_updated_at: "2026-12-23T12:26:49.250Z"
 doc_updated_by: "CODER"
 description: "Document and correct seven audited discrepancies across combat, routing, projectile orders, base attacks, destruction, contact and delivery. Preserve campaign behavior and use synthetic fixtures without extracted data."
 sections:
@@ -122,6 +141,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-23T12:26:49.158Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Restore player orders and per-seat audio for all seven audited paths
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T12:26:40.581Z, excerpt_hash=sha256:5c9e2ce5cb36aa8e22c35271c56dcc3fe1e0e01b70920de3690e5dcca7af2031
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231219-FV5EF2/blueprint/resolved-snapshot.json
+    - old_digest: 4d6b838963de7927feb3f10e3302efe0067d17cc2b57be5318d34f66b4e538bc
+    - current_digest: 4d6b838963de7927feb3f10e3302efe0067d17cc2b57be5318d34f66b4e538bc
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612231219-FV5EF2
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612231219-FV5EF2 --result verified-202612231219-FV5EF2 --commit f948c846998dd23893d13efffd187fb3167c273a
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -220,6 +269,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-23T12:26:49.158Z — VERIFY — ok
+
+By: CODER
+
+Note: Restore player orders and per-seat audio for all seven audited paths
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T12:26:40.581Z, excerpt_hash=sha256:5c9e2ce5cb36aa8e22c35271c56dcc3fe1e0e01b70920de3690e5dcca7af2031
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231219-FV5EF2/blueprint/resolved-snapshot.json
+- old_digest: 4d6b838963de7927feb3f10e3302efe0067d17cc2b57be5318d34f66b4e538bc
+- current_digest: 4d6b838963de7927feb3f10e3302efe0067d17cc2b57be5318d34f66b4e538bc
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612231219-FV5EF2
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612231219-FV5EF2 --result verified-202612231219-FV5EF2 --commit f948c846998dd23893d13efffd187fb3167c273a
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
