@@ -28,7 +28,9 @@ extern "C" {
     ///
     /// Returns the browser bridge's integer status.
     fn dune2_web_audio_open(rate: u32, frames: u32) -> i32;
-    /// Return one once the browser has allowed the first stream to play.
+    /// Check whether the browser has allowed the first stream to play.
+    ///
+    /// Returns `0` while waiting for the audio context to run and `1` once playback is allowed.
     fn dune2_web_audio_ready() -> i32;
     /// Discard blocks produced before the engine reset.
     fn dune2_web_audio_reset();
