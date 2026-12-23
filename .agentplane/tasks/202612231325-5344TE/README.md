@@ -1,10 +1,11 @@
 ---
 id: "202612231325-5344TE"
 title: "Merge local main into network"
-status: "DOING"
+result_summary: "Merged main into network and verified game controls"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "git merge-base --is-ancestor main HEAD"
   findings:
     - "Both parents confirmed and graphical tests passed."
-commit: null
+commit:
+  hash: "e5dd3d0e44eff81b3323c7992a83e57d6fae9388"
+  message: "🔀 5344TE code: merge main into network and reconcile building clicks"
 comments:
   -
     author: "CODER"
     body: "Start: merge local main into network and verify reconciled game controls."
+  -
+    author: "CODER"
+    body: "Verified: graphical tests passed and merge e5dd3d0 contains local main at 799df48."
 events:
   -
     type: "status"
@@ -64,8 +70,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Merged local main into network and verified graphical tests"
+  -
+    type: "status"
+    at: "2026-12-23T13:28:01.180Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: graphical tests passed and merge e5dd3d0 contains local main at 799df48."
 doc_version: 3
-doc_updated_at: "2026-12-23T13:27:53.422Z"
+doc_updated_at: "2026-12-23T13:28:01.181Z"
 doc_updated_by: "CODER"
 description: "Integrate main at 799df48 into network, preserve multiplayer behavior and verify locally."
 sections:
