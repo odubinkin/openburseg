@@ -160,6 +160,7 @@ impl MissionSimulation {
                     if let Some(stock) = &mut self.world.starport_stock[kind] {
                         if *stock < 10 {
                             *stock += 1;
+                            self.world.invalidate_market_quotes();
                             frame.report.replenished = Some(kind);
                         }
                     }

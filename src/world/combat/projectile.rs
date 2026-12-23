@@ -217,9 +217,27 @@ impl World {
         // An offset air launch may start outside the physical map. The
         // source tests the additive packed cell for reveal independently
         // of the actual subcell coordinate retained for flight.
-        if k != 18 && !self.field_observers(id).contains(self.mission.house) {
+        if k != 18 {
             if let Some(cell) = pos.impact_cell() {
-                self.reveal_radius(assets, cell, 2)?;
+                // A local campaign observes launch flashes. In a match only the
+                // firing side and the attacked house participate, never a third seat.
+                if self.skirmish.is_some() {
+                    let victim = match shot.target {
+                        Target::Unit(q) => self.unit(q).map(|u| u.owner),
+                        Target::Building(b) => self.building(b).map(|b| b.owner),
+                        _ => None,
+                    };
+                    for observer in [Some(shot.owner), victim].into_iter().flatten() {
+                        let house = if observer == House::Fremen {
+                            House::Atreides
+                        } else {
+                            observer
+                        };
+                        self.reveal_for_house(assets, house, cell, 2)?;
+                    }
+                } else if !self.field_observers(id).contains(self.mission.house) {
+                    self.reveal_for_house(assets, self.mission.house, cell, 2)?;
+                }
             }
         }
         *random = rng;

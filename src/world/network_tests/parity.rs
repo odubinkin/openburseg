@@ -82,7 +82,7 @@ fn self_click_arms_blinks_disarms_and_secondary_finishes() {
                 .seat_feedback(House::Atreides)
                 .any(|c| c == Cue::Effect(20)));
             let yard = w.map.at(c).building.unwrap();
-            assert_eq!(w.building(yard).unwrap().construction.upgrade_level, 0);
+            assert_eq!(w.building(yard).unwrap().construction.upgrade_level, 1);
         } else {
             assert_eq!(w.unit(id).unwrap().order, Order::from_id(10).unwrap());
         }
@@ -893,62 +893,45 @@ fn build_structure(
 }
 
 #[test]
-fn multiplayer_building_placement_and_manual_upgrade_chain() {
-    let mut a = crate::test_fixtures::assets();
-    a.world_rules.buildings[3].upgrade_levels = [1, 1, 0];
-    a.world_rules.buildings[4].upgrade_levels = [1; 3];
-    a.world_rules.buildings[5].upgrade_levels = [1, 0, 0];
-    a.world_rules.buildings[7].upgrade_levels = [1, 0, 0];
-    a.world_rules.buildings[10].upgrade_levels = [1, 1, 0];
-    let g = host(&mut a);
+fn multiplayer_factory_defaults_and_upgrades_match_the_campaign_for_every_house() {
+    let mut assets = crate::test_fixtures::assets();
+    let g = host(&mut assets);
     let a = g.assets();
-    for (seat, owner) in [House::Atreides, House::Harkonnen, House::Ordos]
-        .into_iter()
-        .enumerate()
-    {
+    for seat in 0..3 {
         for kind in [3, 5, 7, 10] {
             let mut w = g.world().clone();
             let yard = BuildingId(seat);
-            let k = BuildingKind::from_id(kind).unwrap();
-            let mut rng = GameRandom::new([5; 3]);
+            let owner = w.buildings[seat].owner;
             w.houses[owner.id()].credits = 100000;
+            let mut campaign = w.clone();
+            campaign.skirmish = None;
+            campaign.mission.house = owner;
+            campaign.mission.map_id = 1;
+            let mut rng = GameRandom::new([5; 3]);
+            let mut local_rng = rng;
+            let k = BuildingKind::from_id(kind).unwrap();
             let id = build_structure(&mut w, a, yard, k, &mut rng);
-            assert!(!w.ordinary_product_grid(a, id).contains(&27));
-            build_structure(
-                &mut w,
-                a,
-                yard,
-                BuildingKind::from_id(18).unwrap(),
-                &mut rng,
-            );
-            let chain = match (kind, owner) {
-                (5, House::Harkonnen) => &[(5, 0)][..],
-                (5, _) => &[(5, 0), (5, 1)],
-                (7, _) => &[(7, 0), (7, 1)],
-                (10, House::Ordos) => &[(10, 0), (10, 1), (7, 0), (7, 1)],
-                (10, House::Atreides) => &[(10, 0), (10, 1)],
-                (10, _) => &[(10, 0), (10, 1), (10, 2)],
-                (_, House::Ordos) => &[(3, 0), (3, 1), (4, 0), (4, 1), (4, 3)],
-                _ => &[(3, 0), (3, 1), (4, 0), (4, 1), (4, 2), (4, 3)],
-            };
-            for (i, &expected) in chain.iter().enumerate() {
-                let b = w.building(id).unwrap();
-                assert_eq!((b.kind.id(), b.construction.upgrade_level), expected);
-                let grid = w.ordinary_product_grid(a, id);
-                assert_eq!(grid.contains(&27), i + 1 < chain.len());
-                if expected.0 == 4 {
-                    assert_eq!(grid.contains(&10), expected.1 == 3);
+            let local = build_structure(&mut campaign, a, yard, k, &mut local_rng);
+            for outpost in [false, true] {
+                if outpost {
+                    let radar = BuildingKind::from_id(18).unwrap();
+                    build_structure(&mut w, a, yard, radar, &mut rng);
+                    build_structure(&mut campaign, a, yard, radar, &mut local_rng);
                 }
-                if i + 1 < chain.len() {
-                    assert_eq!(
-                        control::Control::default()
-                            .confirm_product(a, &mut w, &mut rng, id, 27, false)
-                            .unwrap(),
-                        control::InputResult::Changed
-                    );
-                    for _ in 0..10 {
-                        w.building_economy_tick(a, id, &mut rng).unwrap();
-                    }
+                let b = w.building(id).unwrap();
+                let expected = campaign.building(local).unwrap();
+                assert_eq!(b.kind, expected.kind);
+                assert_eq!(
+                    b.construction.upgrade_level,
+                    expected.construction.upgrade_level
+                );
+                assert_eq!(
+                    w.ordinary_product_grid(a, id),
+                    campaign.ordinary_product_grid(a, local)
+                );
+                if kind == 3 {
+                    assert_eq!(b.kind.id(), 4);
+                    assert_eq!(w.production_mask(a, id).unwrap() & (1 << 10) != 0, outpost);
                 }
             }
         }
@@ -958,7 +941,11 @@ fn multiplayer_building_placement_and_manual_upgrade_chain() {
 #[test]
 fn projected_yard_upgrade_requires_live_infrastructure_for_each_house() {
     let mut a = crate::test_fixtures::assets();
-    a.world_rules.buildings[8].upgrade_levels = [99, 0, 0];
+    a.world_rules.buildings[8].upgrade_levels = [1, 0, 0];
+    // Keep room for the upgrade card in the fifteen-slot campaign grid.
+    for k in [2, 5, 11, 13] {
+        a.catalog.buildings[k].stats.minimum_technology = 99;
+    }
     a.catalog.buildings[16].stats.prerequisites = 1 << 9;
     let mut g = host(&mut a);
     for seat in 0..3 {
@@ -967,7 +954,8 @@ fn projected_yard_upgrade_requires_live_infrastructure_for_each_house() {
         let owner = w.buildings[seat].owner;
         w.houses[owner.id()].credits = 100000;
         let mut rng = GameRandom::new([5; 3]);
-        assert_eq!(w.buildings[seat].construction.upgrade_level, 0);
+        // Exercise the ordinary upgrade path on a yard without the late-stage bonus.
+        w.buildings[seat].construction.upgrade_level = 0;
         assert!(!w.can_upgrade_building(g.assets(), id));
         let outpost = build_structure(
             &mut w,
@@ -1183,4 +1171,262 @@ fn pending_order_does_not_delay_another_houses_frigate() {
     assert!(w.deliver_produced(a, port, &mut rng).unwrap().is_some());
     assert_eq!(w.starport.pending[House::Atreides.id()].len(), 1);
     assert!(!w.frigate_blocked(w.unit(ship).unwrap()));
+}
+
+#[test]
+fn friendly_facility_orders_match_campaign_and_reject_incompatible_units() {
+    for seat in [0, 1] {
+        for (kind, facility) in [(16, 12), (9, 13)] {
+            let mut assets = crate::test_fixtures::assets();
+            assets.world_rules.buildings[facility].allowed_cargo = 1 << kind;
+            let mut g = host(&mut assets);
+            let w = g.simulation.world_mut().unwrap();
+            let port = BuildingId(seat);
+            let unit = UnitId(seat);
+            let other = UnitId(seat + 3);
+            let owner = w.buildings[seat].owner;
+            let c = w.buildings[seat].origin;
+            w.buildings[seat].kind = BuildingKind::from_id(facility as u16).unwrap();
+            let u = w.unit_mut(unit).unwrap();
+            u.kind = FieldKind::from_id(kind).unwrap();
+            u.health = 1;
+            let start = u.cell().unwrap();
+            let mut campaign = w.clone();
+            campaign.skirmish = None;
+            campaign.mission.house = owner;
+            control::Control::default()
+                .contextual_command(g.assets(), &mut campaign, unit, c, None)
+                .unwrap();
+            let p = projection(g.assets(), g.world(), seat as u8);
+            let mut scene = SeatScene::new(g.assets(), p.view(), 0).unwrap();
+            scene.click(g.assets(), p.view(), start);
+            let (mut ids, intent) = scene
+                .click(g.assets(), p.view(), c)
+                .expect("facility order");
+            ids.push(handle(&p, Actor::Unit(other)));
+            let receipt = issue(&mut g, &p, ids, intent);
+            assert_eq!(receipt.partial(), Some((1, 2)));
+            let received = g.world().unit(unit).unwrap();
+            assert_eq!(received.movement_target, Some(Target::Building(port)));
+            assert_eq!(
+                received.movement_target,
+                campaign.unit(unit).unwrap().movement_target
+            );
+            assert_eq!(received.order, campaign.unit(unit).unwrap().order);
+            assert_eq!(g.world().unit(other).unwrap().attack_target, None);
+            let mut scene = SeatScene::new(g.assets(), p.view(), 0).unwrap();
+            scene.click(
+                g.assets(),
+                p.view(),
+                g.world().unit(other).unwrap().cell().unwrap(),
+            );
+            assert!(scene.click(g.assets(), p.view(), c).is_none());
+            assert!(matches!(
+                scene.control.selection,
+                Some(control::Selection::Building(_))
+            ));
+        }
+    }
+}
+
+#[test]
+fn capacity_restrictions_reach_each_seat_even_with_hidden_units() {
+    let mut assets = crate::test_fixtures::assets();
+    let g = host(&mut assets);
+    let a = g.assets();
+    for seat in 0..3 {
+        let mut w = g.world().clone();
+        let owner = w.buildings[seat].owner;
+        let port = BuildingId(seat);
+        w.buildings[seat].kind = BuildingKind::from_id(11).unwrap();
+        for full in [true, false] {
+            w.houses[owner.id()].quota_used = if full { 20 } else { 3 };
+            w.tick_building_indicator(a, port);
+            assert_eq!(w.starport_accepts_orders(&w.buildings[seat]), !full);
+            let p = projection(a, &w, seat as u8);
+            let view = deliver(&Snapshot::new(1, 0, p.view().clone()).unwrap()).view;
+            let scene = SeatScene::new(a, &view, 0).unwrap();
+            let local = scene.world();
+            assert_eq!(local.houses[owner.id()].unit_limit, 20);
+            assert_eq!(
+                local.houses[owner.id()].quota_used,
+                w.houses[owner.id()].quota_used
+            );
+            assert_eq!(
+                local.buildings[0].construction.restriction,
+                w.buildings[seat].construction.restriction
+            );
+        }
+    }
+}
+
+#[test]
+fn full_ground_pool_blocks_guest_palace_until_a_slot_is_free() {
+    let mut assets = crate::test_fixtures::assets();
+    let game = Host::new(&mut assets, room([0, 1, EMPTY], EMPTY), [7; 3]).unwrap();
+    let mut w = game.world().clone();
+    let a = game.assets();
+    let palace = BuildingId(1);
+    w.buildings[1].kind = BuildingKind::from_id(2).unwrap();
+    w.buildings[1].construction.palace.ready = true;
+    for blocked in [true, false] {
+        w.field_allocations.availability.ground_blocked = blocked;
+        w.tick_building_indicator(a, palace);
+        assert_eq!(w.usable_palace_charge(palace).is_none(), blocked);
+        let identity = projection(a, &w, 1).view().identity.clone();
+        let p = Projection::new(identity, game.room().settings(), &w, a).unwrap();
+        let view = deliver(&Snapshot::new(1, 0, p.view().clone()).unwrap()).view;
+        let scene = SeatScene::new(a, &view, 0).unwrap();
+        let local = scene.world();
+        assert_eq!(local.houses[House::Atreides.id()].unit_limit, 30);
+        assert_eq!(local.usable_palace_charge(BuildingId(0)).is_none(), blocked);
+    }
+}
+
+#[test]
+fn attack_and_capture_sight_do_not_reach_bystanders() {
+    let mut assets = crate::test_fixtures::assets();
+    assets.world_rules.buildings[8].sight = 3;
+    let g = host(&mut assets);
+    let a = g.assets();
+    for seat in [0, 1] {
+        let mut w = g.world().clone();
+        let mut rng = GameRandom::new([4; 3]);
+        let victim = BuildingId(1 - seat);
+        let attacker = UnitId(seat);
+        let origin = w.unit(attacker).unwrap().cell().unwrap();
+        w.skirmish.as_mut().unwrap().sight.fill(0);
+        projectile_order(&mut w, a, attacker, Target::Building(victim), &mut rng);
+        let edge = Cell {
+            x: origin.x + 2,
+            ..origin
+        };
+        assert!(projection(a, &w, (1 - seat) as u8)
+            .view()
+            .visible(edge.index() as u16));
+        assert!(!projection(a, &w, 2).view().visible(edge.index() as u16));
+        w.skirmish.as_mut().unwrap().sight.fill(0);
+        w.buildings[victim.0].health = 1;
+        w.unit_mut(attacker).unwrap().kind = FieldKind::from_id(2).unwrap();
+        let c = w.buildings[victim.0].origin;
+        w.enter_hostile_building(a, attacker, victim, &mut rng)
+            .unwrap();
+        let edge = Cell { x: c.x - 3, ..c };
+        assert!(projection(a, &w, seat as u8)
+            .view()
+            .visible(edge.index() as u16));
+        assert!(!projection(a, &w, 2).view().visible(edge.index() as u16));
+    }
+}
+
+#[test]
+fn automatic_turret_can_track_aircraft_without_disclosing_the_contact() {
+    let mut assets = crate::test_fixtures::assets();
+    let g = host(&mut assets);
+    let a = g.assets();
+    for seat in [0, 1] {
+        let mut w = g.world().clone();
+        let turret = BuildingId(seat);
+        let origin = w.buildings[seat].origin;
+        w.buildings[seat].kind = BuildingKind::from_id(16).unwrap();
+        let enemy = UnitId(1 - seat);
+        let u = w.unit_mut(enemy).unwrap();
+        u.kind = FieldKind::from_id(1).unwrap();
+        u.location = UnitLocation::Deployed(Position::center(Cell {
+            x: origin.x + 5,
+            ..origin
+        }));
+        w.skirmish.as_mut().unwrap().sight.fill(0);
+        let target = Target::Unit(enemy);
+        for previous in [None, Some(target)] {
+            assert_eq!(
+                w.defensive_target(a, turret, previous, 570).unwrap(),
+                Some(target)
+            );
+            assert!(!w.combat_visible(w.buildings[seat].owner, target));
+        }
+    }
+}
+
+#[test]
+fn starport_stock_refreshes_without_resetting_campaign_prices() {
+    let mut assets = crate::test_fixtures::assets();
+    let mut g = host(&mut assets);
+    let original = g.world().current_market();
+    assert_eq!(g.world().starport.price_timer, 18000);
+    let mut local = g.world().clone();
+    local.skirmish = None;
+    local.buildings[0].kind = BuildingKind::from_id(11).unwrap();
+    let mut rng = GameRandom::new([3; 3]);
+    local
+        .open_starport(g.assets(), BuildingId(0), &mut rng)
+        .unwrap();
+    for (quote, row) in original.quotes.iter().zip(&local.starport.rows) {
+        assert_eq!(quote.price, row.price.max(1));
+        assert_eq!(quote.stock, u16::from(row.stock));
+    }
+    let w = g.simulation.world_mut().unwrap();
+    w.starport_stock[9] = Some(6);
+    w.invalidate_market_quotes();
+    let market = g.world().current_market();
+    assert!(market.revision > original.revision);
+    for seat in [0, 1] {
+        let p = projection(g.assets(), g.world(), seat);
+        let quote = p
+            .view()
+            .market
+            .quotes
+            .iter()
+            .find(|q| q.product == 9)
+            .unwrap();
+        assert_eq!(quote.stock, 6);
+        assert_eq!(
+            quote.price,
+            original
+                .quotes
+                .iter()
+                .find(|q| q.product == 9)
+                .unwrap()
+                .price
+        );
+    }
+    g.simulation.world_mut().unwrap().starport.price_timer = 2;
+    g.step().unwrap();
+    assert_eq!(g.world().starport.price_timer, 1);
+    g.step().unwrap();
+    assert_eq!(g.world().starport.price_timer, 18000);
+    assert!(g.world().current_market().revision > market.revision);
+}
+
+#[test]
+#[ignore = "requires extracted stock assets"]
+fn stock_skirmish_yards_reach_siege_tanks_through_the_campaign_catalog() {
+    let mut assets = GameAssets::load("assets").unwrap();
+    let g = host(&mut assets);
+    let a = g.assets();
+    for seat in 0..3 {
+        let mut w = g.world().clone();
+        let yard = BuildingId(seat);
+        let owner = w.buildings[seat].owner;
+        let mut rng = GameRandom::new([5; 3]);
+        w.houses[owner.id()].credits = 100000;
+        for kind in [9, 12, 18, 3] {
+            let grid = w.ordinary_product_grid(a, yard);
+            assert!(
+                grid.contains(&kind),
+                "{owner:?}: expected {kind} in {grid:?}"
+            );
+            let id = build_structure(
+                &mut w,
+                a,
+                yard,
+                BuildingKind::from_id(kind as u16).unwrap(),
+                &mut rng,
+            );
+            if kind == 3 {
+                assert_eq!(w.buildings[id.0].kind.id(), 4);
+                assert!(w.ordinary_product_grid(a, id).contains(&10));
+            }
+        }
+    }
 }

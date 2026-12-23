@@ -3,6 +3,25 @@
 use super::*;
 
 impl World {
+    /// Use one traversal decision for selection, order validation and dispatch.
+    pub(in crate::world) fn can_enter_facility(
+        &self,
+        assets: &GameAssets,
+        unit: UnitId,
+        cell: Cell,
+        building: BuildingId,
+    ) -> Result<bool, LiveError> {
+        let traversal = self
+            .traversal_at(assets, cell)
+            .ok_or(LiveError::InvalidPosition)?;
+        let actor = self
+            .traversal_actor(assets, unit, Some(Target::Building(building)))
+            .ok_or(LiveError::MissingUnit)?;
+        Ok(traversal
+            .building
+            .is_some_and(|target| target.entry(actor) != Entry::Denied))
+    }
+
     /// Complete a player placement and dispatch the new refinery's own harvester.
     /// The caller owns the transaction, including rollback of transport RNG.
     pub(in crate::world) fn place_player_product(
@@ -582,16 +601,7 @@ impl Control {
         } else if field == Some(id) {
             3
         } else if let Some(b) = t.building {
-            let traversal = world
-                .traversal_at(assets, c)
-                .ok_or(LiveError::InvalidPosition)?;
-            let actor = world
-                .traversal_actor(assets, id, Some(Target::Building(b)))
-                .ok_or(LiveError::MissingUnit)?;
-            if traversal
-                .building
-                .is_some_and(|f| f.entry(actor) != Entry::Denied)
-            {
+            if world.can_enter_facility(assets, id, c, b)? {
                 1
             } else if world
                 .building(b)

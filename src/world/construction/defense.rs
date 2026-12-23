@@ -35,7 +35,7 @@ impl World {
                         || (!assets
                             .world_rules
                             .related(self.mission.house, b.owner, u.owner)
-                            && self.combat_visible(b.owner, Target::Unit(q))))
+                            && (u.kind.id() == 1 || self.combat_visible(b.owner, Target::Unit(q)))))
             }) {
                 if let Some(p) = self.script_target_position(assets, Target::Unit(q)) {
                     let range = i32::from(limit)
@@ -88,11 +88,7 @@ impl World {
                     best = Some(Target::Unit(u.id));
                     best_distance = d;
                 }
-            } else if self.skirmish.is_none()
-                && u.kind.id() == 1
-                && d < best_distance
-                && d < i32::from(limit) * 3
-            {
+            } else if u.kind.id() == 1 && d < best_distance && d < i32::from(limit) * 3 {
                 best = Some(Target::Unit(u.id));
                 break;
             }

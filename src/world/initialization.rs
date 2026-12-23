@@ -291,9 +291,8 @@ impl World {
                     let maximum = def.stats.max_health;
                     let mut construction = construction::BuildingState::new(spawn.owner, maximum);
                     let initial = world.constructor_state(catalog, rules, spawn.owner, spawn.kind);
-                    construction.upgrade_level = if world.skirmish.is_none()
-                        && lookup
-                        && spawn.owner == world.mission.house
+                    construction.upgrade_level = if lookup
+                        && world.manual_owner(spawn.owner)
                         && spawn.kind.id() == 8
                         && world.mission.stage >= 7
                     {

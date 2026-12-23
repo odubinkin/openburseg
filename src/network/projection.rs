@@ -56,10 +56,16 @@ fn anchor(tick: u64, p: Position, heading: u8, turret: u8) -> Pose {
 /// - `world` authoritative simulation state.
 ///
 /// Returns the house's economy snapshot with command counters unset.
-fn economy(world: &World, house: House) -> Economy {
+fn economy(world: &World, assets: &GameAssets, house: House) -> Economy {
     let h = &world.houses[house.id()];
     let (income, unit_losses, structure_losses) = world.owner_totals(house);
+    let capacity = world.production_capacity(assets, house);
     Economy {
+        unit_limit: h.unit_limit,
+        quota_used: h.quota_used,
+        ground_full: capacity.ground_full,
+        aircraft_full: capacity.aircraft_full,
+        structures_full: capacity.structures_full,
         income,
         unit_losses,
         structure_losses,
@@ -103,7 +109,7 @@ impl Projection {
                 winner: None,
             },
             tick: 0,
-            economy: economy(world, *house),
+            economy: economy(world, assets, *house),
             market: world.current_market(),
             cells: BTreeMap::new(),
             entities: BTreeMap::new(),
@@ -237,7 +243,7 @@ impl Projection {
         let house = House::ALL[self.view.house() as usize];
         self.view.tick = tick;
         self.view.status = status;
-        self.view.economy = economy(world, house);
+        self.view.economy = economy(world, assets, house);
         self.view.market = world.current_market();
         for terrain in self.view.cells.values_mut() {
             terrain.visible = false
@@ -340,12 +346,13 @@ impl Projection {
             let id = self.contact(Actor::Building(b.id))?;
             let state = &b.construction;
             let facility = own.then(|| Facility {
+                faction: state.faction.id() as u8,
                 products: if b.kind.id() == 11 {
                     0
                 } else {
                     world.production_mask(assets, b.id).unwrap_or_default()
                 },
-                upgradable: world.can_upgrade_building(assets, b.id),
+                upgradable: world.panel_upgrade_product(assets, b.id).is_some(),
                 production: state.production.map(|q| Production {
                     product: q.product.kind() as u8,
                     structure: matches!(q.product, Product::Structure(_)),

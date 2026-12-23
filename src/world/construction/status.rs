@@ -402,18 +402,30 @@ impl World {
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `id` The identity of the structure involved in the operation.
     pub fn tick_building_indicator(&mut self, assets: &GameAssets, id: BuildingId) {
+        self.update_building_indicator(assets, id, None);
+    }
+
+    /// The authority checks every player. A projected world draws only local indicators.
+    pub(in crate::world) fn update_building_indicator(
+        &mut self,
+        assets: &GameAssets,
+        id: BuildingId,
+        projected_capacity: Option<Capacity>,
+    ) {
         let Some(b) = self.building(id) else { return };
-        if b.destroying || b.health == 0 || b.owner != self.mission.house {
+        if b.destroying || b.health == 0 || !self.manual_owner(b.owner) {
             return;
         }
         let kind = b.kind.id();
         let repairing = b.construction.repairing;
-        let restriction = production_restriction(
-            kind,
-            b.owner,
-            b.construction.upgrade.is_some(),
-            self.production_capacity(assets, b.owner),
-        );
+        let capacity =
+            projected_capacity.unwrap_or_else(|| self.production_capacity(assets, b.owner));
+        let restriction =
+            production_restriction(kind, b.owner, b.construction.upgrade.is_some(), capacity);
+        if self.skirmish.is_some() {
+            self.buildings[id.0].construction.restriction = restriction;
+            return;
+        }
         match kind {
             8 | 2 => {
                 let ready = if kind == 8 {

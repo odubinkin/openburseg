@@ -40,30 +40,42 @@ impl World {
     /// Read the currently advertised starport market.
     /// Returns a copy of the skirmish quotes, or the default empty market in other modes.
     pub(crate) fn current_market(&self) -> Market {
-        self.skirmish
-            .as_ref()
-            .map(|net| net.market.clone())
-            .unwrap_or_default()
-    }
-    /// Refresh starport prices and advance the quote revision.
-    ///
-    /// - `assets` catalog of base product prices.
-    /// - `rng` simulation random state used to vary prices.
-    pub(super) fn reprice(&mut self, assets: &GameAssets, rng: &mut GameRandom) {
-        let market = &mut self.skirmish.as_mut().unwrap().market;
-        market.revision += 1;
-        market.quotes.clear();
-        for product in [2, 3, 7, 9, 10, 13, 14, 15, 16] {
-            let k = usize::from(product);
-            let stock = *self.starport_stock[k].get_or_insert(5);
-            let price = starport::price(assets.catalog.fields[k].stats.cost, rng).max(1);
-            market.quotes.push(Quote {
-                product,
-                price,
-                stock,
-            });
+        let Some(net) = &self.skirmish else {
+            return Market::default();
+        };
+        Market {
+            revision: net.market_revision,
+            quotes: self
+                .starport
+                .rows
+                .iter()
+                .map(|row| Quote {
+                    product: row.kind.id() as u8,
+                    price: row.price.max(1),
+                    stock: self.starport_stock[row.kind.id()].unwrap_or_default(),
+                })
+                .collect(),
         }
     }
+
+    /// Publish campaign prices without opening a local menu.
+    pub(super) fn reprice(
+        &mut self,
+        assets: &GameAssets,
+        rng: &mut GameRandom,
+    ) -> std::result::Result<(), LiveError> {
+        self.refresh_market_rows(assets, rng)?;
+        self.invalidate_market_quotes();
+        Ok(())
+    }
+
+    /// Price changes, purchases and replenishment invalidate earlier quotes.
+    pub(in crate::world) fn invalidate_market_quotes(&mut self) {
+        if let Some(net) = &mut self.skirmish {
+            net.market_revision += 1;
+        }
+    }
+
     /// Validate and apply a starport purchase.
     ///
     /// - `assets` definitions used by starport production.
@@ -108,11 +120,7 @@ impl World {
         )?;
         h.credits -= cost;
         require(self.starport_order_batch(assets, id, &orders, rng)? == total)?;
-        let market = &mut self.skirmish.as_mut().unwrap().market;
-        for quote in &mut market.quotes {
-            quote.stock = self.starport_stock[quote.product as usize].unwrap_or_default()
-        }
-        market.revision += 1;
+        self.invalidate_market_quotes();
         Ok(())
     }
     /// Apply a unit order after checking ownership and the current actor.
@@ -176,11 +184,15 @@ impl World {
                                 b.placed()
                                     && !b.destroying
                                     && b.footprint.contains(&c)
-                                    && !assets.world_rules.related(
-                                        self.mission.house,
-                                        owner,
-                                        b.owner,
-                                    ),
+                                    && if b.owner == owner {
+                                        self.can_enter_facility(assets, id, c, q)?
+                                    } else {
+                                        !assets.world_rules.related(
+                                            self.mission.house,
+                                            owner,
+                                            b.owner,
+                                        )
+                                    },
                             )?;
                             (c, Target::Building(q))
                         }

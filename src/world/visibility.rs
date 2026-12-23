@@ -775,9 +775,9 @@ impl World {
         ))
     }
 
-    /// Record a construction reveal for the issuing house. The campaign map also
+    /// Record a sight event for its observer. The campaign map also
     /// drives contact callbacks, while seats reconstruct their shroud from the mask.
-    pub(super) fn reveal_construction(
+    pub(super) fn reveal_for_house(
         &mut self,
         assets: &GameAssets,
         owner: House,
@@ -812,7 +812,7 @@ impl World {
         sight_at_visit: Option<u8>,
     ) -> Result<(), LiveError> {
         if let Some((center, radius)) = Self::building_sight(assets, kind, origin) {
-            self.reveal_construction(assets, owner, center, sight_at_visit.unwrap_or(radius))?;
+            self.reveal_for_house(assets, owner, center, sight_at_visit.unwrap_or(radius))?;
         }
         Ok(())
     }

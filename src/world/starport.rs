@@ -321,6 +321,17 @@ impl World {
         if b.kind.id() != 11 || b.owner != self.mission.house || b.destroying {
             return Err(LiveError::InvalidPosition);
         }
+        self.refresh_market_rows(assets, rng)?;
+        self.starport.animation.open();
+        Ok(())
+    }
+
+    /// Read live stock and reuse campaign prices until the shared price clock expires.
+    pub(super) fn refresh_market_rows(
+        &mut self,
+        assets: &GameAssets,
+        rng: &mut GameRandom,
+    ) -> Result<(), LiveError> {
         let refresh = self.starport.price_timer as i16 <= 0;
         let mut rows = Vec::new();
         for (k, qty) in self.starport_stock.iter().enumerate() {
@@ -347,7 +358,6 @@ impl World {
             self.starport.cached_prices[rows.len()] = u16::MAX;
         }
         self.starport.rows = rows;
-        self.starport.animation.open();
         if refresh {
             self.starport.price_timer = 0x4650;
         }

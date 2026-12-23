@@ -388,9 +388,6 @@ impl World {
                     .sort
             });
             if self.panel_upgrade_product(assets, id).is_some() {
-                if self.mission.map_id == crate::world::skirmish::NETWORK_MAP {
-                    products.truncate(14);
-                }
                 products.push(count);
             }
             grid.extend(products.into_iter().take(15).map(|v| v as i16));

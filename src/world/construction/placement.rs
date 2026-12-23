@@ -354,7 +354,7 @@ impl World {
                     {
                         continue;
                     }
-                    self.reveal_construction(assets, owner, c, 1)?;
+                    self.reveal_for_house(assets, owner, c, 1)?;
                     let clear_overlay = (pass == 1 && owner == selected)
                         || (pass == 0 && self.map.at(c).is_exposed(rules));
                     self.map
@@ -454,7 +454,7 @@ impl World {
         for &c in &b.footprint {
             // Seat shroud edges use the four neighbors, even for a corner of a large footprint.
             if self.skirmish.is_some() {
-                self.reveal_construction(assets, owner, c, 1)?;
+                self.reveal_for_house(assets, owner, c, 1)?;
             }
             self.release_registered_field(assets, c)?;
             // E6CC removes each cell's effects immediately after its field
@@ -607,7 +607,7 @@ impl World {
             w.buildings[b.0].health = assets.catalog.buildings[8].stats.max_health;
             w.buildings[b.0].cargo_status = CargoStatus::Empty;
             w.buildings[b.0].construction.foundation_damage = false;
-            if w.skirmish.is_none() && w.mission.stage >= 7 {
+            if w.mission.stage >= 7 {
                 w.buildings[b.0].construction.upgrade_level = 1;
             }
             w.map.finish_mcv_registration(c);

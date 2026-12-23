@@ -15,6 +15,7 @@ use crate::{
 /// Local arena indices are scoped to one visible roster. Only handles leave this adapter.
 pub struct SeatScene {
     world: World,
+    structures_full: bool,
     units: Vec<Handle>,
     buildings: Vec<Handle>,
     /// Campaign selection and modal state.
@@ -39,7 +40,7 @@ impl SeatScene {
             human: true,
             initial_credits: 0,
             credit_goal: 0,
-            unit_limit: 60,
+            unit_limit: v.economy.unit_limit,
         })];
         let mut focus = None;
         for (&h, e) in &v.entities {
@@ -124,6 +125,7 @@ impl SeatScene {
         let mut scene = Self {
             control: Control::for_mission(&world),
             world,
+            structures_full: v.economy.structures_full,
             units,
             buildings,
             group: Default::default(),
@@ -135,8 +137,11 @@ impl SeatScene {
     /// Campaign status markers depend on the local selection and palace targeting.
     pub fn refresh_indicators(&mut self, a: &GameAssets) {
         self.control.sync_indicator_selection(&mut self.world);
+        let mut capacity = self.world.production_capacity(a, self.world.mission.house);
+        capacity.structures_full = self.structures_full;
         for i in 0..self.buildings.len() {
-            self.world.tick_building_indicator(a, BuildingId(i));
+            self.world
+                .update_building_indicator(a, BuildingId(i), Some(capacity));
         }
     }
 
@@ -217,6 +222,11 @@ impl SeatScene {
         w.sound_cues.clear();
         let e = &v.economy;
         let h = &mut w.houses[v.house() as usize];
+        h.unit_limit = e.unit_limit;
+        h.quota_used = e.quota_used;
+        w.field_allocations.availability.ground_blocked = e.ground_full;
+        w.field_allocations.availability.aircraft_open = !e.aircraft_full;
+        self.structures_full = e.structures_full;
         h.credits = e.credits;
         h.storage = e.storage;
         h.power_produced = e.power;
@@ -315,6 +325,7 @@ impl SeatScene {
             s.visual.facility_frame = e.animation;
             s.turret_sector = e.pose.as_ref().unwrap().turret;
             if let Some(f) = &e.facility {
+                s.faction = House::from_id(f.faction.into())?;
                 s.upgrade_level = f.upgrade;
                 s.choice = f.choice;
                 s.upgrade = f
@@ -413,7 +424,7 @@ impl SeatScene {
         self.group.remember(w, &self.control);
         let action = if self
             .group
-            .prepare_own_building_click(w, &mut self.control, c)
+            .prepare_own_building_click(a, w, &mut self.control, c)
         {
             group::Primary::Building
         } else {

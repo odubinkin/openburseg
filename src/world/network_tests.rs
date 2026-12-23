@@ -418,7 +418,7 @@ fn all_house_assignments_share_limits_and_keep_their_own_technology() {
                         let owner = House::ALL[id as usize];
                         let mut buildings = w.buildings().iter().filter(|b| b.owner == owner);
                         let yard = buildings.next().unwrap();
-                        assert_eq!((yard.kind.id(), yard.construction.upgrade_level), (8, 0));
+                        assert_eq!((yard.kind.id(), yard.construction.upgrade_level), (8, 1));
                         assert_eq!(
                             yard.health,
                             host.assets().catalog.buildings[8].stats.max_health
@@ -756,10 +756,8 @@ fn last_market_item_commits_once_without_a_loser_debit() {
         }
     }
     w.starport_stock[9] = Some(1);
-    let market = &mut w.skirmish.as_mut().unwrap().market;
-    let q = market.quotes.iter_mut().find(|q| q.product == 9).unwrap();
-    q.stock = 1;
-    let price = q.price;
+    let market = w.current_market();
+    let price = market.quotes.iter().find(|q| q.product == 9).unwrap().price;
     let revision = market.revision;
     let views = [0, 1, 2].map(|seat| {
         Projection::new(

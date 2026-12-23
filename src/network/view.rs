@@ -70,6 +70,11 @@ impl Wire for Market {
     }
 }
 record!(Economy {
+    unit_limit: u16,
+    quota_used: u16,
+    ground_full: bool,
+    aircraft_full: bool,
+    structures_full: bool,
     income: u64,
     unit_losses: u32,
     structure_losses: u32,
@@ -156,7 +161,7 @@ record!(Production {
     fraction: u8,
     paused: bool
 });
-record!(Facility{products:u32,upgradable:bool,production:Option<Production>,blocked:bool,repairing:bool,upgrade:u8,upgrading:Option<u8>,choice:u16,cooldown:u16,ready:bool});
+record!(Facility{faction:u8,products:u32,upgradable:bool,production:Option<Production>,blocked:bool,repairing:bool,upgrade:u8,upgrading:Option<u8>,choice:u16,cooldown:u16,ready:bool});
 // Visible sprite inputs only. Never transfer a carrier roster or a target identity.
 record!(UnitVisual {
     firing: bool,
@@ -329,7 +334,8 @@ impl PlayerWorldView {
                 } else {
                     FIELD_COUNT
                 };
-                if f.products >> count != 0
+                if f.faction >= 6
+                    || f.products >> count != 0
                     || f.production.as_ref().is_some_and(|p| {
                         p.structure != (e.model == 8) || p.product as usize >= count
                     })

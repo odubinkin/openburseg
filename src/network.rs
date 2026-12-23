@@ -24,9 +24,9 @@ pub use view::*;
 pub use wire::{Error, Result};
 
 /// Version of the replicated view and snapshot layout.
-pub const SCHEMA: u16 = 3;
+pub const SCHEMA: u16 = 4;
 /// Version of the rules used for multiplayer compatibility checks.
-pub const RULES: u16 = 4;
+pub const RULES: u16 = 5;
 /// Maximum host packet length in bytes.
 pub const MAX_HOST: usize = 65536;
 /// Maximum guest packet length in bytes.

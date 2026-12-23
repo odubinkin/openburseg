@@ -756,13 +756,12 @@ impl World {
         self.recompute_owner_capacity(assets, u.owner);
         // Capture reveals from the occupied building's origin, unlike
         // construction, which reveals from its footprint center.
-        if let Err(error) = self.reveal_radius(
+        self.reveal_for_house(
             assets,
+            self.issuer_house(u.owner),
             b.origin,
             assets.world_rules.buildings[b.kind.id()].sight,
-        ) {
-            return Err(error); // coverage-exclude: Reveal visits allocated actors whose order restarts use the validated UNIT program.
-        }
+        )?;
         self.map
             .paint_building_footprint(&self.buildings[id.0], &self.field_allocations);
         self.register_building_visibility(id);

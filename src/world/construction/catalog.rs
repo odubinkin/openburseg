@@ -514,31 +514,6 @@ pub(in crate::world) fn placed_constructor_choice(
     }
 }
 
-// Campaign stage skips can assume an already upgraded factory. Network
-// construction starts at zero, including the Ordos heavy factory.
-fn network_upgrade(
-    catalog: &TypeCatalog,
-    rules: &WorldRules,
-    kind: BuildingKind,
-    faction: House,
-    level: u8,
-    owned: u32,
-) -> bool {
-    let k = kind.id();
-    if !has_outpost(owned) || (k == 8 && !yard_upgrade_ready(catalog, owned)) {
-        return false;
-    }
-    // Keep house exceptions even when the mission thresholds are ignored.
-    match (k, faction, level) {
-        (5, House::Harkonnen, _) | (10, House::Atreides, 1..) => false,
-        (7, House::Harkonnen, 0) => true,
-        _ => rules.buildings[k]
-            .upgrade_levels
-            .get(usize::from(level))
-            .is_some_and(|&v| v != 0),
-    }
-}
-
 impl World {
     /// E580 initializes a reserved building before the placement changes
     /// the infrastructure. The enemy upgrade transform follows the initial
@@ -575,11 +550,7 @@ impl World {
         kind: BuildingKind,
     ) -> super::DeferredStructure {
         let tech = self.mission.stage.saturating_sub(1);
-        let base = if self.skirmish.is_some() {
-            0
-        } else {
-            base_constructor_upgrade(kind, owner)
-        };
+        let base = base_constructor_upgrade(kind, owner);
         let owned = self.houses[owner.id()].technology;
         let mask = availability_mask(
             catalog,
@@ -601,12 +572,8 @@ impl World {
             identity: None,
             upgrade_available: self.manual_owner(owner)
                 && catalog.buildings[kind.id()].stats.flags & 2 != 0
-                && if self.skirmish.is_some() {
-                    network_upgrade(catalog, rules, kind, owner, base, owned)
-                } else {
-                    upgrade_eligible(catalog, rules, kind, owner, base, tech, owned)
-                },
-            upgrade_level: if self.skirmish.is_some() || self.manual_owner(owner) {
+                && upgrade_eligible(catalog, rules, kind, owner, base, tech, owned),
+            upgrade_level: if self.manual_owner(owner) {
                 base
             } else {
                 enemy_upgrade_level(kind, owner, tech, base)
@@ -643,7 +610,7 @@ impl World {
     /// Returns the production mask if it is available.
     pub fn production_mask(&self, assets: &GameAssets, id: BuildingId) -> Option<u32> {
         let b = self.building(id)?;
-        let mut mask = mask_for(
+        let mask = mask_for(
             &assets.catalog,
             b,
             self.issuer_house(b.owner),
@@ -654,14 +621,6 @@ impl World {
             // can lag a reservation or release until the next visit.
             b.construction.restriction.is_some(),
         );
-        // The late campaign grants siege tanks directly. In multiplayer
-        // the last heavy factory upgrade must still unlock them.
-        if self.mission.map_id == crate::world::skirmish::NETWORK_MAP
-            && b.kind.id() == 4
-            && b.construction.upgrade_level < 3
-        {
-            mask &= !(1 << 10);
-        }
         Some(mask)
     }
     /// Check whether the mission world can upgrade building.
@@ -672,17 +631,6 @@ impl World {
     /// Returns true when the mission world can upgrade building.
     pub fn can_upgrade_building(&self, assets: &GameAssets, id: BuildingId) -> bool {
         self.building(id).is_some_and(|b| {
-            if self.skirmish.is_some() {
-                return !b.destroying
-                    && network_upgrade(
-                        &assets.catalog,
-                        &assets.world_rules,
-                        b.kind,
-                        b.construction.faction,
-                        b.construction.upgrade_level,
-                        self.houses[b.owner.id()].technology,
-                    );
-            }
             !b.destroying
                 && can_upgrade(
                     &assets.catalog,
@@ -702,24 +650,13 @@ impl World {
     /// Returns the panel upgrade product if it is available.
     pub fn panel_upgrade_product(&self, assets: &GameAssets, id: BuildingId) -> Option<u16> {
         let b = self.building(id)?;
-        if self.mission.map_id == crate::world::skirmish::NETWORK_MAP {
-            // The seat has only the eligibility bit disclosed by the host.
-            let eligible = if self.skirmish.is_some() {
-                self.can_upgrade_building(assets, id)
-            } else {
-                b.construction.upgrade_available
-            };
-            return eligible.then(|| {
+        // A projected panel only knows the eligibility supplied by the authority.
+        if self.mission.map_id == crate::world::skirmish::NETWORK_MAP && self.skirmish.is_none() {
+            return b.construction.upgrade_available.then(|| {
                 if b.kind.id() == 8 {
                     16
                 } else {
-                    factory_default(
-                        b.kind.id(),
-                        b.owner,
-                        b.construction.faction,
-                        b.construction.upgrade_level,
-                        u32::MAX,
-                    )
+                    default_choice(b, self.houses[b.owner.id()].technology)
                 }
             });
         }

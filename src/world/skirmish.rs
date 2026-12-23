@@ -38,8 +38,8 @@ pub(super) struct MatchRules {
     pub(super) feedback: Vec<(u8, crate::network::Cue)>,
     /// Independent random state for cosmetic effects.
     pub cosmetic: GameRandom,
-    /// Current set of skirmish starport quotes.
-    pub market: crate::network::Market,
+    /// Stale-order guard for the shared Starport inventory.
+    pub market_revision: u64,
     /// Destination of the pending order and current flight, independently per house.
     pub preferred_ports: [Option<BuildingId>; 6],
     pub deliveries: [Option<(UnitId, BuildingId)>; 6],
@@ -568,7 +568,7 @@ impl Preset {
             deliveries: [None; 6],
             contacts: Default::default(),
             sight: Box::new([0; 4096]),
-            market: Default::default(),
+            market_revision: 0,
             cosmetic: GameRandom::new([2, 3, 4]),
         };
         let world = World::initialize_map(
@@ -645,7 +645,13 @@ impl<'a> Host<'a> {
                 return Err(error);
             }
         };
-        world.reprice(assets, &mut random);
+        for product in [2, 3, 7, 9, 10, 13, 14, 15, 16] {
+            world.starport_stock[product] = Some(5);
+        }
+        if world.reprice(assets, &mut random).is_err() {
+            assets.world_rules.relations = relations;
+            return Err(invalid("market"));
+        }
         world.refresh_sight(assets);
         let simulation = MissionSimulation::new(world, random, 0, u64::MAX);
         Ok(Self {
@@ -700,18 +706,18 @@ impl<'a> Host<'a> {
             return Ok(false);
         }
         let next = self.tick() + 1;
-        if next.is_multiple_of(1500) {
-            self.simulation
-                .transaction(|world, rng| {
-                    world.reprice(self.assets, rng);
-                    Ok(())
-                })
-                .map_err(|_| invalid("market"))?;
-        }
         let viewport = HOST_VIEWPORT;
         let Progress::Completed(_) = self.simulation.advance(self.assets, next, viewport) else {
             return Err(invalid("incomplete host pass"));
         };
+        if self.world().starport.price_timer == 0 {
+            self.simulation
+                .transaction(|w, rng| {
+                    w.reprice(self.assets, rng)?;
+                    Ok(())
+                })
+                .map_err(|_| invalid("market"))?;
+        }
         let world = self
             .simulation
             .world_mut()

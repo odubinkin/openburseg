@@ -204,24 +204,21 @@ impl MouseGroup {
     /// - `world` Current occupancy and reservations.
     /// - `id` Unit receiving the order.
     /// - `cell` Target tile.
+    ///
     /// Returns true if the order must be suppressed.
     fn blocked(assets: &GameAssets, world: &World, id: UnitId, cell: Cell) -> bool {
         let Some(b) = world.map.at(cell).building else {
             return false;
         };
-        if !world
+        if world
             .building(b)
-            .is_some_and(|b| b.owner == world.mission.house)
+            .is_none_or(|b| b.owner != world.mission.house)
         {
             return false;
         }
-        let actor = world.traversal_actor(assets, id, Some(Target::Building(b)));
-        let facility = world
-            .traversal_at(assets, cell)
-            .and_then(|tile| tile.building);
-        !actor
-            .zip(facility)
-            .is_some_and(|(unit, target)| target.entry(unit) != Entry::Denied)
+        !world
+            .can_enter_facility(assets, id, cell, b)
+            .unwrap_or(false)
     }
 
     /// Leave single-unit command mode when a protected building rejects entry.
@@ -243,22 +240,24 @@ impl MouseGroup {
         }
     }
 
-    /// In network play, forward a friendly building click to the selection handler.
+    /// Select a friendly building only when no selected unit can enter it.
     /// Returns true when the caller should forward the click as a building input.
     pub fn prepare_own_building_click(
         &mut self,
+        assets: &GameAssets,
         world: &World,
         control: &mut Control,
         cell: Cell,
     ) -> bool {
-        if !matches!(control.selection, Some(Selection::Unit(_)))
-            || !world.map.active(cell)
-            || !world
-                .map
-                .at(cell)
-                .building
-                .and_then(|id| world.building(id))
-                .is_some_and(|b| b.owner == world.mission.house)
+        let Some(Selection::Unit(selected)) = control.selection else {
+            return false;
+        };
+        if !world.map.active(cell)
+            || !Self::blocked(assets, world, selected, cell)
+            || self
+                .active
+                .iter()
+                .any(|&id| !Self::blocked(assets, world, id, cell))
         {
             return false;
         }
