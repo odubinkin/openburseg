@@ -1,10 +1,11 @@
 ---
 id: "202612230526-CA6546"
 title: "Version the browser asset pack script"
-status: "DOING"
+result_summary: "Fingerprint Docker browser script and WASM filenames"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 18
+revision: 19
 origin:
   system: "manual"
 depends_on: []
@@ -41,11 +42,16 @@ quality_review:
     - "Both browser smoke runs, isolated Docker integration, stale-script simulation, Compose config, policy routing, and doctor."
   findings:
     - "Fingerprinted filenames match content, and the older picker can still open local selection with the new HTML."
-commit: null
+commit:
+  hash: "448664a29986af3cfb6b34049b650e2945a67347"
+  message: "🐛 CA6546 code: fingerprint deployed browser scripts and WASM"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: hashed Docker filenames resolve to the same build, the hosted pack starts the browser game, and the previous picker still allows local selection."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Both browser build variants passed. The Docker distribution loads the hosted pack using fingerprinted files, and older picker scripts leave a usable local fallback."
+  -
+    type: "status"
+    at: "2026-12-23T05:30:50.638Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: hashed Docker filenames resolve to the same build, the hosted pack starts the browser game, and the previous picker still allows local selection."
 doc_version: 3
-doc_updated_at: "2026-12-23T05:30:38.299Z"
+doc_updated_at: "2026-12-23T05:30:50.639Z"
 doc_updated_by: "CODER"
 description: "Prevent a cached local-only picker script from being paired with the hosted-pack HTML and keep the input visible as a safe fallback."
 sections:
