@@ -313,7 +313,10 @@ impl World {
                 require(
                     kind == 8 && job.is_some_and(|q| q.remaining == 0) && self.map.active(cell(*c)),
                 )?;
-                require(self.place_produced(assets, id, cell(*c))? != PlacementResult::Rejected)
+                require(
+                    self.place_player_product(assets, id, cell(*c), HOST_VIEWPORT, rng)?
+                        != PlacementResult::Rejected,
+                )
             }
             Repair(on) => {
                 require(
@@ -347,15 +350,7 @@ impl World {
                         && target.is_none_or(|c| self.map.active(cell(c)))
                         && target.is_some(),
                 )?;
-                require(self.palace_action(
-                    assets,
-                    id,
-                    target.map(cell),
-                    Viewport {
-                        origin: Cell { x: 1, y: 1 },
-                    },
-                    rng,
-                )?)?;
+                require(self.palace_action(assets, id, target.map(cell), HOST_VIEWPORT, rng)?)?;
                 if weapon == 1 {
                     require(
                         self.palace_launch(assets, cell(target.unwrap()), rng)?

@@ -2,6 +2,42 @@
 
 use super::*;
 
+impl World {
+    /// Complete a player placement and dispatch the new refinery's own harvester.
+    /// The caller owns the transaction, including rollback of transport RNG.
+    pub(in crate::world) fn place_player_product(
+        &mut self,
+        assets: &GameAssets,
+        yard: BuildingId,
+        origin: Cell,
+        viewport: Viewport,
+        rng: &mut GameRandom,
+    ) -> Result<PlacementResult, LiveError> {
+        let placed = self.place_produced(assets, yard, origin)?;
+        if let PlacementResult::Building(id) = placed {
+            let building = self.building(id).ok_or(LiveError::InvalidPosition)?;
+            if building.kind.id() == 12 {
+                let owner = self.issuer_house(building.owner);
+                let entrance = Cell {
+                    x: origin.x + 2,
+                    y: origin.y + 1,
+                };
+                if let Some(harvester) = self.spawn_transport(
+                    assets,
+                    owner,
+                    FieldKind::from_id(16).unwrap(),
+                    Some(Target::Cell(entrance)),
+                    viewport,
+                    rng,
+                )? {
+                    self.unit_mut(harvester)?.home = Some(Target::Building(id));
+                }
+            }
+        }
+        Ok(placed)
+    }
+}
+
 impl Control {
     /// Apply the with panel entry.
     ///
@@ -287,7 +323,7 @@ impl Control {
                     world.control_cells.anchor = c;
                     self.change_mode(assets, world, ControlMode::BuildingPlacement)?;
                     let origin = world.selected_cell();
-                    let placed = world.place_produced(assets, id, origin)?;
+                    let placed = world.place_player_product(assets, id, origin, viewport, rng)?;
                     if placed == PlacementResult::Rejected {
                         // Preflight already detached the admitted child
                         // and acknowledged the input. The failed placement
@@ -300,26 +336,6 @@ impl Control {
                             .sound_cues
                             .push(crate::audio::dispatch::Cue::Effect(20));
                         return Ok(InputResult::PlacementRejected);
-                    }
-                    if let PlacementResult::Building(refinery) = placed {
-                        if kind.id() == 12 {
-                            // A newly placed Refinery orders its own delivery
-                            // before FIELD or the periodic replacement check.
-                            let entrance = Cell {
-                                x: origin.x + 2,
-                                y: origin.y + 1,
-                            };
-                            if let Some(harvester) = world.spawn_transport(
-                                assets,
-                                world.mission.house,
-                                FieldKind::from_id(16).unwrap(),
-                                Some(Target::Cell(entrance)),
-                                viewport,
-                                rng,
-                            )? {
-                                world.unit_mut(harvester)?.home = Some(Target::Building(refinery));
-                            }
-                        }
                     }
                     self.change_mode(assets, world, ControlMode::Normal)?;
                     world.control_cells.placement = None;

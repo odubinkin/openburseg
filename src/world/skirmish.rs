@@ -11,6 +11,11 @@ use scheduler::{MissionSimulation, Progress};
 use scripts::{GameRandom, Viewport};
 use std::collections::{BTreeSet, VecDeque};
 
+/// Skirmish simulation never depends on a player's camera.
+const HOST_VIEWPORT: Viewport = Viewport {
+    origin: Cell { x: 1, y: 1 },
+};
+
 /// World state used by multiplayer skirmish rules.
 #[derive(Debug, Clone)]
 pub(super) struct MatchRules {
@@ -31,7 +36,7 @@ pub(super) struct MatchRules {
     pub cosmetic: GameRandom,
     /// Current set of skirmish starport quotes.
     pub market: crate::network::Market,
-    /// Per-cell mask of houses that currently see that cell.
+    /// Per-cell mask of houses that have explored that cell.
     pub sight: Box<[u8; 4096]>,
 }
 impl World {
@@ -126,17 +131,33 @@ impl World {
             self.refresh_skirmish_technology(house)
         }
     }
-    /// Visit active cells covered by the house's current units and structures.
-    ///
-    /// - `assets` definitions that supply sight radii and footprints.
-    /// - `house` house whose vision is being calculated.
-    /// - `reveal` callback invoked with each covered map cell.
+    /// Projection and order validation use the same committed discovery mask.
     pub(crate) fn observe_sight(
         &self,
         assets: &GameAssets,
         house: House,
         mut reveal: impl FnMut(Cell),
     ) {
+        let Some(net) = &self.skirmish else {
+            return self.observe_radius(assets, house, reveal);
+        };
+        let bit = 1 << house.id();
+        for (index, &mask) in net.sight.iter().enumerate() {
+            if mask & bit != 0 {
+                reveal(Cell {
+                    x: (index % 64) as u8,
+                    y: (index / 64) as u8,
+                });
+            }
+        }
+    }
+
+    /// Visit active cells covered by the house's current units and structures.
+    ///
+    /// - `assets` definitions that supply sight radii and footprints.
+    /// - `house` house whose vision is being calculated.
+    /// - `reveal` callback invoked with each covered map cell.
+    fn observe_radius(&self, assets: &GameAssets, house: House, mut reveal: impl FnMut(Cell)) {
         let rules = &assets.world_rules;
         let mut area = |center: Cell, radius: u8| {
             for c in WorldMap::radius_cells(center, radius).filter(|&c| self.map.active(c)) {
@@ -171,13 +192,13 @@ impl World {
             (s.income[i], s.unit_losses[i], s.structure_losses[i])
         })
     }
-    /// Rebuild the visibility mask for every house.
+    /// Add discoveries without losing sight when a scout moves or dies.
     ///
     /// - `assets` battlefield and actor definitions used to calculate sight.
-    fn refresh_sight(&mut self, assets: &GameAssets) {
-        let mut sight = [0u8; 4096];
+    pub(super) fn refresh_sight(&mut self, assets: &GameAssets) {
+        let mut sight = *self.skirmish.as_ref().unwrap().sight;
         for h in House::ALL {
-            self.observe_sight(assets, h, |c| sight[c.index()] |= 1 << h.id());
+            self.observe_radius(assets, h, |c| sight[c.index()] |= 1 << h.id());
         }
         let net = self.skirmish.as_mut().unwrap();
         *net.sight = sight;
@@ -645,9 +666,7 @@ impl<'a> Host<'a> {
                 })
                 .map_err(|_| invalid("market"))?;
         }
-        let viewport = Viewport {
-            origin: Cell { x: 1, y: 1 },
-        };
+        let viewport = HOST_VIEWPORT;
         let Progress::Completed(_) = self.simulation.advance(self.assets, next, viewport) else {
             return Err(invalid("incomplete host pass"));
         };

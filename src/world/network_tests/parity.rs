@@ -435,3 +435,210 @@ fn panel_rejection_stays_open_and_close_sound_is_local() {
     assert_eq!(s.take_sounds(), [Sound::Effect(38)]);
     assert!(s.take_sounds().is_empty());
 }
+
+#[test]
+fn second_refinery_dispatches_its_own_harvester_for_host_and_guest() {
+    for seat in [0, 1] {
+        let mut assets = crate::test_fixtures::assets();
+        let mut game = host(&mut assets);
+        let mut w = game.world().clone();
+        let a = game.assets();
+        let owner = House::ALL[game.room().houses[seat] as usize];
+        let yard = w
+            .buildings()
+            .iter()
+            .find(|b| b.owner == owner && b.kind.id() == 8)
+            .unwrap()
+            .id;
+        let refinery = BuildingKind::from_id(12).unwrap();
+        let original = w
+            .units()
+            .iter()
+            .find(|u| u.owner == owner && u.kind.id() == 16)
+            .unwrap()
+            .id;
+        let mut rng = GameRandom::new([5; 3]);
+        assert!(w
+            .request_production(
+                a,
+                yard,
+                construction::Product::Structure(refinery),
+                &mut rng
+            )
+            .unwrap());
+        w.buildings[yard.0]
+            .construction
+            .production
+            .as_mut()
+            .unwrap()
+            .remaining = 1;
+        w.building_economy_tick(a, yard, &mut rng).unwrap();
+        let site = (0..4096)
+            .map(|i| Cell {
+                x: (i % 64) as u8,
+                y: (i / 64) as u8,
+            })
+            .find(|&c| w.placement(a, owner, refinery, c).valid)
+            .unwrap();
+        let mut p = projection(a, &w, seat as u8);
+        let h = handle(&p, Actor::Building(yard));
+        *game.simulation.world_mut().unwrap() = w;
+        let place = Intent::Place(site.index() as u16);
+        assert!(issue(&mut game, &p, vec![h], place.clone()).accepted);
+        assert!(!issue(&mut game, &p, vec![h], place).accepted);
+        let a = game.assets();
+        let mut w = game.world().clone();
+        let new_refinery = w.map.at(site).building.unwrap();
+        assert_eq!(
+            w.buildings()
+                .iter()
+                .filter(|b| b.owner == owner && b.kind == refinery && b.placed())
+                .count(),
+            2
+        );
+        let mut harvesters = w
+            .units()
+            .iter()
+            .filter(|u| u.owner == owner && u.kind.id() == 16 && u.allocated() && u.id != original);
+        let payload = harvesters.next().unwrap();
+        assert!(harvesters.next().is_none());
+        assert_eq!(payload.home, Some(Target::Building(new_refinery)));
+        let cargo = payload.id;
+        let UnitLocation::InCarrier(carrier) = payload.location else {
+            panic!("expected a carryall")
+        };
+        let entrance = Cell {
+            x: site.x + 2,
+            y: site.y + 1,
+        };
+        assert_eq!(w.unit(carrier).unwrap().owner, owner);
+        assert_eq!(
+            w.unit(carrier).unwrap().movement_target,
+            Some(Target::Cell(entrance))
+        );
+        p.observe(&w, a, 1, running()).unwrap();
+        let contact = handle(&p, Actor::Unit(cargo));
+        assert!(p.view().entities[&contact].transported);
+        // Synthetic programs do not fly the route. Exercise the real arrival callback.
+        w.unit_mut(carrier).unwrap().location = UnitLocation::Deployed(Position::center(entrance));
+        assert!(w
+            .unload_carrier_for_unit(a, carrier, Some(&mut rng))
+            .unwrap());
+        w.refresh_sight(a);
+        p.observe(&w, a, 2, running()).unwrap();
+        let v = deliver(&Snapshot::new(1, 0, p.view().clone()).unwrap()).view;
+        assert!(!v.entities[&contact].transported);
+        let scene = SeatScene::new(a, &v, 2).unwrap();
+        assert_eq!(
+            scene
+                .world()
+                .units()
+                .iter()
+                .filter(|u| u.owner == owner && u.kind.id() == 16)
+                .count(),
+            2
+        );
+    }
+}
+
+#[test]
+fn losing_the_only_scout_preserves_live_targets_until_they_leave_explored_ground() {
+    let mut assets = crate::test_fixtures::assets();
+    assets.world_rules.fields[9].sight = 3;
+    let mut game = host(&mut assets);
+    let a = game.assets();
+    let mut w = game.world().clone();
+    let scout = UnitId(0);
+    let base = w.unit(scout).unwrap().cell().unwrap();
+    let enemies = [UnitId(1), UnitId(2)];
+    let center = Cell { x: 32, y: 32 };
+    let mut p = projection(a, &w, 0);
+    assert!(!p.view().visible(center.index() as u16));
+    let mut at = |id, x| {
+        let u = w.unit_mut(id).unwrap();
+        u.kind = FieldKind::from_id(9).unwrap();
+        u.location = UnitLocation::Deployed(Position::center(Cell { x, ..center }));
+    };
+    at(scout, 32);
+    at(enemies[0], 31);
+    at(enemies[1], 33);
+    w.refresh_sight(a);
+    p.observe(&w, a, 1, running()).unwrap();
+    let contacts = enemies.map(|id| handle(&p, Actor::Unit(id)));
+    let mut stream = Stream::new(p.view()).unwrap();
+    let mut guest = WorldReplica::default();
+    guest.install(deliver(&stream.cut(1, 20).unwrap())).unwrap();
+    guest.caught_up(p.view().identity.stream, 0, 1).unwrap();
+    w.death_animation(a, scout).unwrap();
+    w.release_unit(a, scout).unwrap();
+    for (tick, x) in [(2, 31), (3, 30), (4, 23)] {
+        let c = Cell { x, ..center };
+        w.unit_mut(enemies[0]).unwrap().location = UnitLocation::Deployed(Position::center(c));
+        w.refresh_sight(a);
+        let cues = p.observe(&w, a, tick, running()).unwrap();
+        let batch = stream
+            .observe(p.view(), &cues, tick * 20)
+            .unwrap()
+            .or_else(|| stream.seal(tick * 20).unwrap())
+            .unwrap();
+        guest
+            .apply(&Batch::parse(&batch.encode()).unwrap())
+            .unwrap();
+        let view = guest.view().unwrap();
+        assert!(view.visible(center.index() as u16));
+        assert_eq!(view.entities.contains_key(&contacts[0]), tick < 4);
+        assert!(view.entities.contains_key(&contacts[1]));
+        assert_eq!(
+            w.combat_visible(House::Atreides, Target::Unit(enemies[0])),
+            tick < 4
+        );
+        let fresh = projection(a, &w, 0);
+        assert_eq!(fresh.view().visible(c.index() as u16), tick < 4);
+        if tick < 4 {
+            assert_eq!(
+                view.entities[&contacts[0]]
+                    .pose
+                    .as_ref()
+                    .unwrap()
+                    .sample(tick)
+                    .0,
+                Position::center(c).x
+            );
+            let scene = SeatScene::new(a, view, tick).unwrap();
+            assert_eq!(scene.world().units().len(), 2);
+        } else {
+            assert!(p.resolve(contacts[0]).is_none());
+            assert!(!view.cells.contains_key(&(c.index() as u16)));
+        }
+    }
+
+    // Send a new order from the base after the scout is gone. Only the
+    // opponent still on explored ground should resolve as a live target.
+    let tank = w
+        .create_positioned_ground(
+            a,
+            House::Atreides,
+            FieldKind::from_id(9).unwrap(),
+            Cell {
+                x: base.x + 1,
+                ..base
+            },
+            Heading::from_byte(0),
+            allocation::FieldPresence::Deployed,
+            &mut GameRandom::new([2; 3]),
+        )
+        .unwrap()
+        .unwrap();
+    w.refresh_sight(a);
+    p.observe(&w, a, 5, running()).unwrap();
+    let subject = handle(&p, Actor::Unit(tank));
+    *game.simulation.world_mut().unwrap() = w;
+    for (i, x) in [(0, 23), (1, 33)] {
+        let action = Intent::Click(Cell { x, ..center }.index() as u16, Some(contacts[i]));
+        assert_eq!(issue(&mut game, &p, vec![subject], action).accepted, i == 1);
+    }
+    assert_eq!(
+        game.world().unit(tank).unwrap().attack_target,
+        Some(Target::Unit(enemies[1]))
+    );
+}

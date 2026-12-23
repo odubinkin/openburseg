@@ -32,7 +32,7 @@ Exercise synthetic worlds through real order execution, filtered projections, sn
 
 ## Implementation and regression map
 
-The compatible pair is view schema 3 and rules 2. Both endpoints must upgrade together. Replays with an older view schema require the corresponding earlier client. Campaign saves keep their existing format.
+The compatible pair is view schema 3 and rules 3. Both endpoints must upgrade together. Replays with an older schema or rules version require the corresponding earlier client. Campaign saves keep their existing format.
 
 - **1–4 and 9** — [SeatScene](../../src/world/control/seat.rs) emits a cell and optional handle. [Host execution](../../src/world/skirmish/execute.rs) validates each subject and resolves the operand before calling the shared command handler. A second primary click disarms a special action. Secondary input leaves it armed with zero time remaining for the next actor pass.
 - **5–7** — Both modes use the ordinary product confirmation path, including protected completions and refunds. The owner receives the retained choice and remaining upgrade work. The first funded economy visit clears a credit block. A subsequent visit advances the order.
