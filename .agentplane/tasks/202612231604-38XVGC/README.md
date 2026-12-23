@@ -1,10 +1,11 @@
 ---
 id: "202612231604-38XVGC"
 title: "Listen on all LAN interfaces when hosting"
-status: "DOING"
+result_summary: "Verified LAN wildcard hosting and copyable non-loopback addresses, 15 network tests passed and graphical build checked."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 16
+revision: 18
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T16:09:08.201Z"
+  updated_at: "2026-12-23T16:09:22.758Z"
   updated_by: "CODER"
   note: "Verified LAN wildcard hosting and copyable non-loopback addresses, 15 network tests passed and graphical build checked."
   attempts: 0
@@ -40,7 +41,9 @@ quality_review:
     - "cargo test --offline --lib network::"
   findings:
     - "Host takes only an optional relay URL. Direct join retains IP and port parsing. LAN addresses are deduplicated, filtered by trusted ranges and paginated for copying."
-commit: null
+commit:
+  hash: "7b91eacfdc980599200095960ed39fee152e3403"
+  message: "🌐 38XVGC code: host on all LAN interfaces and show copyable addresses"
 comments:
   -
     author: "CODER"
@@ -51,6 +54,9 @@ comments:
   -
     author: "CODER"
     body: "Start: Resume after identifying the allowed code scope, with unchanged implementation and validation."
+  -
+    author: "CODER"
+    body: "Verified: Verified LAN wildcard hosting and copyable non-loopback addresses, 15 network tests passed and graphical build checked.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -91,8 +97,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified LAN wildcard hosting and copyable non-loopback addresses, 15 network tests passed and graphical build checked."
+  -
+    type: "verify"
+    at: "2026-12-23T16:09:22.758Z"
+    author: "CODER"
+    state: "ok"
+    note: "Verified LAN wildcard hosting and copyable non-loopback addresses, 15 network tests passed and graphical build checked."
+  -
+    type: "status"
+    at: "2026-12-23T16:09:22.915Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Verified LAN wildcard hosting and copyable non-loopback addresses, 15 network tests passed and graphical build checked.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T16:09:08.362Z"
+doc_updated_at: "2026-12-23T16:09:22.916Z"
 doc_updated_by: "CODER"
 description: "Separate direct join input from hosting, listen on available IPv4 and IPv6 interfaces on port 8788, preserve relay and test locally."
 sections:
@@ -191,6 +210,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612231604-38XVGC --result verified-202612231604-38XVGC --commit 7b91eacfdc980599200095960ed39fee152e3403
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-23T16:09:22.758Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Verified LAN wildcard hosting and copyable non-loopback addresses, 15 network tests passed and graphical build checked.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T16:09:08.362Z, excerpt_hash=sha256:8e4fd173263f44acb1ea7fcb11a859047044e3270178f6a08c3c427b20271f12
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231604-38XVGC/blueprint/resolved-snapshot.json
+    - old_digest: 37a528363cef246102ae7b1ebabd86ba61a02b7c806a26323c4e9e31a784047a
+    - current_digest: 37a528363cef246102ae7b1ebabd86ba61a02b7c806a26323c4e9e31a784047a
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612231604-38XVGC
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612231604-38XVGC --result verified-202612231604-38XVGC --commit 1f77b05693e9256b81cde4e58f819857f827a296
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -311,6 +360,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612231604-38XVGC --result verified-202612231604-38XVGC --commit 7b91eacfdc980599200095960ed39fee152e3403
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-23T16:09:22.758Z — VERIFY — ok
+
+By: CODER
+
+Note: Verified LAN wildcard hosting and copyable non-loopback addresses, 15 network tests passed and graphical build checked.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T16:09:08.362Z, excerpt_hash=sha256:8e4fd173263f44acb1ea7fcb11a859047044e3270178f6a08c3c427b20271f12
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231604-38XVGC/blueprint/resolved-snapshot.json
+- old_digest: 37a528363cef246102ae7b1ebabd86ba61a02b7c806a26323c4e9e31a784047a
+- current_digest: 37a528363cef246102ae7b1ebabd86ba61a02b7c806a26323c4e9e31a784047a
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612231604-38XVGC
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612231604-38XVGC --result verified-202612231604-38XVGC --commit 1f77b05693e9256b81cde4e58f819857f827a296
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
