@@ -354,9 +354,7 @@ impl World {
                     {
                         continue;
                     }
-                    if owner == selected {
-                        self.reveal_radius(assets, c, 1)?;
-                    }
+                    self.reveal_construction(assets, owner, c, 1)?;
                     let clear_overlay = (pass == 1 && owner == selected)
                         || (pass == 0 && self.map.at(c).is_exposed(rules));
                     self.map
@@ -454,6 +452,10 @@ impl World {
             .buildings
             .insert(id, ScriptState { vm, delay: 0 });
         for &c in &b.footprint {
+            // Seat shroud edges use the four neighbors, even for a corner of a large footprint.
+            if self.skirmish.is_some() {
+                self.reveal_construction(assets, owner, c, 1)?;
+            }
             self.release_registered_field(assets, c)?;
             // E6CC removes each cell's effects immediately after its field
             // actor. Nested release/link callbacks can observe earlier cells.

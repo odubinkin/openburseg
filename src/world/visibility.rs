@@ -761,6 +761,39 @@ impl World {
         Ok(())
     }
 
+    /// Use the same footprint center and sight table for placement, BUILD and initial vision.
+    pub(super) fn building_sight(
+        assets: &GameAssets,
+        kind: BuildingKind,
+        origin: Cell,
+    ) -> Option<(Cell, u8)> {
+        let shape = &assets.battlefield.animations.footprints
+            [usize::from(assets.catalog.buildings[kind.id()].footprint_id)];
+        Some((
+            WorldMap::building_sight_center(origin, shape)?,
+            assets.world_rules.buildings[kind.id()].sight,
+        ))
+    }
+
+    /// Record a construction reveal for the issuing house. The campaign map also
+    /// drives contact callbacks, while seats reconstruct their shroud from the mask.
+    pub(super) fn reveal_construction(
+        &mut self,
+        assets: &GameAssets,
+        owner: House,
+        center: Cell,
+        radius: u8,
+    ) -> Result<(), LiveError> {
+        if let Some(net) = &mut self.skirmish {
+            for cell in WorldMap::radius_cells(center, radius).filter(|&c| self.map.active(c)) {
+                net.sight[cell.index()] |= 1 << owner.id();
+            }
+        } else if owner == self.mission.house {
+            self.reveal_radius(assets, center, radius)?;
+        }
+        Ok(())
+    }
+
     /// Reveal the building sight.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -778,14 +811,8 @@ impl World {
         origin: Cell,
         sight_at_visit: Option<u8>,
     ) -> Result<(), LiveError> {
-        if owner == self.mission.house {
-            let shape = &assets.battlefield.animations.footprints
-                [usize::from(assets.catalog.buildings[kind.id()].footprint_id)];
-            if let Some(center) = WorldMap::building_sight_center(origin, shape) {
-                let radius =
-                    sight_at_visit.unwrap_or(assets.world_rules.buildings[kind.id()].sight);
-                self.reveal_radius(assets, center, radius)?;
-            }
+        if let Some((center, radius)) = Self::building_sight(assets, kind, origin) {
+            self.reveal_construction(assets, owner, center, sight_at_visit.unwrap_or(radius))?;
         }
         Ok(())
     }

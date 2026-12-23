@@ -505,11 +505,7 @@ impl World {
             turns: None,
             script: None,
         };
-        if actor.position().is_none()
-            || (actor.kind.id() == 26
-                && actor.transport.frigate_waiting
-                && self.starport.outstanding != 0)
-        {
+        if actor.position().is_none() || self.frigate_blocked(&actor) {
             return Ok(report);
         }
         let before = self.clone();

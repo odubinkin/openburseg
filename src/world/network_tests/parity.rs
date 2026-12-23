@@ -1022,3 +1022,165 @@ fn projected_yard_upgrade_requires_live_infrastructure_for_each_house() {
             .is_some());
     }
 }
+
+#[test]
+fn construction_clears_the_entire_guest_footprint_and_concrete_edges() {
+    let mut assets = crate::test_fixtures::assets();
+    assets.world_rules.buildings[3].sight = 0;
+    assets.world_rules.placement_neighbors.fill(1);
+    assets.battlefield.classes[43] = 4;
+    let game = host(&mut assets);
+    let a = game.assets();
+    let owner = House::Harkonnen;
+    for product in [0, 1, 3] {
+        let mut w = game.world().clone();
+        let kind = BuildingKind::from_id(product).unwrap();
+        for c in WorldMap::radius_cells(w.buildings[1].origin, 8) {
+            if !w.map.at(c).has_registered_object() {
+                w.map.at_mut(c).ground = 43;
+            }
+        }
+        let origin = WorldMap::radius_cells(w.buildings[1].origin, 8)
+            .find(|&c| w.placement(a, owner, kind, c).valid)
+            .unwrap();
+        w.skirmish.as_mut().unwrap().sight.fill(0);
+        w.construct(a, owner, kind, origin).unwrap();
+        let guest = projection(a, &w, 1);
+        let opponent = projection(a, &w, 0);
+        let scene = SeatScene::new(a, guest.view(), 0).unwrap();
+        let footprint = if kind.is_terrain() {
+            let shape = &a.battlefield.animations.footprints
+                [a.catalog.buildings[product as usize].footprint_id as usize];
+            let painted: Vec<_> = cells(origin, shape)
+                .unwrap()
+                .into_iter()
+                .filter(|&c| w.map.at(c).ground == a.world_rules.concrete)
+                .collect();
+            assert!(!painted.is_empty());
+            painted
+        } else {
+            w.building(w.map.building_at(origin).unwrap())
+                .unwrap()
+                .footprint
+                .clone()
+        };
+        for c in footprint {
+            assert_eq!(
+                scene.world().map.shroud_mask(c, false),
+                0,
+                "product {product} at {c:?}"
+            );
+            assert!(!opponent.view().visible(c.index() as u16));
+        }
+    }
+}
+
+#[test]
+fn palace_infantry_explores_for_atreides_as_it_moves() {
+    let mut assets = crate::test_fixtures::assets();
+    assets.world_rules.fields[3].sight = 1;
+    let game = host(&mut assets);
+    let a = game.assets();
+    let mut w = game.world().clone();
+    let id = UnitId(0);
+    let u = w.unit_mut(id).unwrap();
+    u.owner = House::Fremen;
+    u.kind = FieldKind::from_id(3).unwrap();
+    let mut path = vec![];
+    for x in 28..34 {
+        let c = Cell { x, y: 32 };
+        w.unit_mut(id).unwrap().location = UnitLocation::Deployed(Position::center(c));
+        w.refresh_sight(a);
+        path.push(Cell { x: x + 1, ..c }.index() as u16);
+        let ally = projection(a, &w, 0);
+        let enemy = projection(a, &w, 1);
+        assert!(path
+            .iter()
+            .all(|&i| ally.view().visible(i) && !enemy.view().visible(i)));
+    }
+}
+
+#[test]
+#[ignore = "requires extracted stock assets"]
+fn stock_guest_starport_rejects_orders_during_unloading_and_departs() {
+    let mut assets = GameAssets::load("assets").unwrap();
+    let mut g = host(&mut assets);
+    let owner = House::Harkonnen;
+    let mut w = g.world().clone();
+    let a = g.assets();
+    let kind = BuildingKind::from_id(11).unwrap();
+    let origin = WorldMap::radius_cells(w.buildings[1].origin, 10)
+        .find(|&c| w.placement(a, owner, kind, c).valid)
+        .unwrap();
+    w.construct(a, owner, kind, origin).unwrap();
+    let port = w.map.building_at(origin).unwrap();
+    *g.simulation.world_mut().unwrap() = w;
+    let buy = |g: &mut Host<'_>, count| {
+        let p = projection(g.assets(), g.world(), 1);
+        let h = handle(&p, Actor::Building(port));
+        issue(
+            g,
+            &p,
+            vec![h],
+            Intent::Purchase {
+                revision: p.view().market.revision,
+                items: vec![(9, count)],
+            },
+        )
+        .accepted
+    };
+    assert!(buy(&mut g, 2));
+    let chain = g.world().starport.pending[owner.id()].clone();
+    g.simulation.world_mut().unwrap().starport.delivery_timer[owner.id()] = 1;
+    let mut landed = false;
+    for _ in 0..4000 {
+        g.step().unwrap();
+        if !landed && g.world().buildings[port.0].access.occupant.is_some() {
+            landed = true;
+            let credits = g.world().houses[owner.id()].credits;
+            assert!(!buy(&mut g, 1));
+            assert_eq!(g.world().houses[owner.id()].credits, credits);
+        }
+        if landed && g.world().market_frigate(owner).is_none() {
+            assert!(chain
+                .iter()
+                .all(|&id| g.world().unit(id).unwrap().cell().is_some()));
+            assert!(buy(&mut g, 1));
+            return;
+        }
+    }
+    panic!("Starport delivery did not complete");
+}
+
+#[test]
+fn pending_order_does_not_delay_another_houses_frigate() {
+    let mut assets = crate::test_fixtures::assets();
+    let game = host(&mut assets);
+    let a = game.assets();
+    let mut w = game.world().clone();
+    let mut rng = GameRandom::new([5; 3]);
+    let order = [(FieldKind::from_id(9).unwrap(), 1, 1)];
+    for seat in 0..2 {
+        w.buildings[seat].kind = BuildingKind::from_id(11).unwrap();
+        assert_eq!(
+            w.starport_order_batch(a, BuildingId(seat), &order, &mut rng)
+                .unwrap(),
+            1
+        );
+    }
+    let owner = House::Harkonnen;
+    w.starport.delivery_timer[owner.id()] = 1;
+    let viewport = scripts::Viewport {
+        origin: Cell { x: 1, y: 1 },
+    };
+    assert!(w.starport_house_tick(a, owner, viewport, &mut rng).unwrap());
+    let ship = w.market_frigate(owner).unwrap();
+    assert!(w.starport_accepts_orders(&w.buildings[0]));
+    assert!(!w.starport_accepts_orders(&w.buildings[1]));
+    let port = BuildingId(1);
+    assert!(w.unload_starport_chain(a, ship, port).unwrap());
+    assert!(w.frigate_blocked(w.unit(ship).unwrap()));
+    assert!(w.deliver_produced(a, port, &mut rng).unwrap().is_some());
+    assert_eq!(w.starport.pending[House::Atreides.id()].len(), 1);
+    assert!(!w.frigate_blocked(w.unit(ship).unwrap()));
+}

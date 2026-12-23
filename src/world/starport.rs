@@ -384,6 +384,37 @@ impl World {
         );
         out
     }
+    /// The campaign owns one flight. A match can have one per trading house.
+    pub(super) fn market_frigate(&self, owner: House) -> Option<UnitId> {
+        match &self.skirmish {
+            None => self.starport.frigate,
+            Some(net) => net.deliveries[owner.id()]
+                .map(|(ship, _)| ship)
+                .filter(|&ship| self.unit(ship).is_some()),
+        }
+    }
+
+    /// Check the last BUILD result and the owner's flight before accepting payment.
+    pub(super) fn starport_accepts_orders(&self, port: &super::Building) -> bool {
+        port.construction.restriction.is_none() && self.market_frigate(port.owner).is_none()
+    }
+
+    /// Both the scheduler and direct FIELD passes must resume the ship on the same tick.
+    pub(super) fn frigate_blocked(&self, ship: &super::Unit) -> bool {
+        if ship.kind.id() != 26 || !ship.transport.frigate_waiting {
+            return false;
+        }
+        match &self.skirmish {
+            None => self.starport.outstanding != 0,
+            Some(net) => net.deliveries[ship.owner.id()].is_some_and(|(id, port)| {
+                id == ship.id
+                    && self
+                        .building(port)
+                        .is_some_and(|b| b.access.occupant.is_some())
+            }),
+        }
+    }
+
     /// 028AD6/FA84: one visible purchase debits the cached price, calls
     /// the owner order loop and closes the menu even when allocation fails
     /// (the constructor failure refunds the source amount).
@@ -410,7 +441,7 @@ impl World {
         // Unlike the ordinary quick-production gate, market confirmation
         // reads the building's last BUILD result directly. The flag
         // starts clear before the first pass.
-        if b.construction.restriction.is_some() {
+        if !w.starport_accepts_orders(&b) {
             w.sound_cues.push(crate::audio::dispatch::Cue::Effect(47));
             *self = w;
             return Ok(false);
@@ -418,8 +449,7 @@ impl World {
         let Some(row) = w.starport.row(kind.id()).copied() else {
             return Ok(false);
         };
-        if w.starport.frigate.is_some()
-            || row.stock as i8 <= 0
+        if row.stock as i8 <= 0
             || (w.houses[b.owner.id()].credits as u32) < (row.price as i16 as i32 as u32)
             || (kind.id() == 1 && !w.field_availability().aircraft_open)
         {
@@ -535,7 +565,11 @@ impl World {
                 };
                 self.unit_mut(q)?.transport.ordered = true;
                 self.buildings[id.0].cargo_status = CargoStatus::Reserved;
-                self.starport.preferred = Some(id);
+                if let Some(net) = &mut self.skirmish {
+                    net.preferred_ports[h.id()] = Some(id);
+                } else {
+                    self.starport.preferred = Some(id);
+                }
                 if self.starport.delivery_timer[h.id()] == 0 {
                     self.starport.delivery_timer[h.id()] =
                         assets.world_rules.starport_delay[h.id()];
@@ -579,9 +613,11 @@ impl World {
         w.starport.delivery_timer[h] = if timer as i16 > 0 { timer } else { 0 };
         let mut delivered = false;
         if w.starport.delivery_timer[h] == 0 {
-            let target = w
-                .starport
-                .preferred
+            let preferred = w
+                .skirmish
+                .as_ref()
+                .map_or(w.starport.preferred, |net| net.preferred_ports[h]);
+            let target = preferred
                 .and_then(|id| w.remembered_structure_record(id))
                 .filter(|(owner, kind, _)| *owner == house && kind.id() == 11)
                 .map(|(_, _, destination)| destination)
@@ -616,6 +652,9 @@ impl World {
                         }
                     }
                     w.unit_mut(ship)?.transport.cargo = chain;
+                    if let (Some(net), Some(port)) = (&mut w.skirmish, destination) {
+                        net.deliveries[h] = Some((ship, port));
+                    }
                     w.starport.frigate = Some(ship);
                     w.starport.delivery_timer[h] = assets.world_rules.starport_delay[h];
                     delivered = true;
@@ -671,11 +710,12 @@ impl World {
         b.access.occupant = Some(head);
         b.construction.cargo_tail = tail.to_vec();
         w.set_building_cargo_status(id, CargoStatus::Ready);
+        let frigate = w.market_frigate(p.owner);
         let p = w.unit_mut(ship)?;
         p.transport.cargo.clear();
         p.transport.frigate_waiting = true;
         p.movement_target = None;
-        if let Some(frigate) = w.starport.frigate {
+        if let Some(frigate) = frigate {
             w.refresh_unit_sprite(assets, frigate)?;
         }
         *self = w;
@@ -698,15 +738,24 @@ impl World {
             let mut cargo = vec![head];
             cargo.extend(b.construction.cargo_tail);
             for q in cargo {
+                if self.skirmish.is_some() && self.unit(q).is_some_and(|u| u.transport.ordered) {
+                    self.starport.outstanding = self.starport.outstanding.saturating_sub(1);
+                }
                 if self.unit(q).is_some() {
                     self.release_unit(assets, q)?;
                 }
             }
-            self.starport.outstanding = 0;
+            if self.skirmish.is_none() {
+                self.starport.outstanding = 0;
+            }
         }
         if let Some(ship) = self
-            .starport
-            .frigate
+            .market_frigate(b.owner)
+            .filter(|&ship| {
+                self.skirmish
+                    .as_ref()
+                    .is_none_or(|net| net.deliveries[b.owner.id()] == Some((ship, id)))
+            })
             .filter(|&q| self.unit(q).is_some_and(|u| u.transport.frigate_waiting))
         {
             self.release_unit(assets, ship)?;

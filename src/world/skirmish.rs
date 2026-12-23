@@ -40,6 +40,9 @@ pub(super) struct MatchRules {
     pub cosmetic: GameRandom,
     /// Current set of skirmish starport quotes.
     pub market: crate::network::Market,
+    /// Destination of the pending order and current flight, independently per house.
+    pub preferred_ports: [Option<BuildingId>; 6],
+    pub deliveries: [Option<(UnitId, BuildingId)>; 6],
     /// Hostile observers from the preceding sight pass, by live unit.
     contacts: std::collections::BTreeMap<UnitId, u8>,
     /// Per-cell mask of houses that have explored that cell.
@@ -170,7 +173,11 @@ impl World {
                 reveal(c)
             }
         };
-        for u in self.units.iter().filter(|u| u.owner == house && u.alive()) {
+        for u in self.units.iter().filter(|u| {
+            u.alive()
+                && (u.owner == house
+                    || (self.skirmish.is_some() && rules.related(house, u.owner, house)))
+        }) {
             if let Some(c) = u.cell() {
                 area(c, rules.fields[u.kind.id()].sight)
             }
@@ -180,10 +187,8 @@ impl World {
             .iter()
             .filter(|b| b.owner == house && b.placed() && !b.destroying)
         {
-            let shape = &assets.battlefield.animations.footprints
-                [usize::from(assets.catalog.buildings[b.kind.id()].footprint_id)];
-            if let Some(center) = WorldMap::building_sight_center(b.origin, shape) {
-                area(center, rules.buildings[b.kind.id()].sight)
+            if let Some((center, radius)) = Self::building_sight(assets, b.kind, b.origin) {
+                area(center, radius)
             }
         }
     }
@@ -559,6 +564,8 @@ impl Preset {
             income: [0; 6],
             unit_losses: [0; 6],
             structure_losses: [0; 6],
+            preferred_ports: [None; 6],
+            deliveries: [None; 6],
             contacts: Default::default(),
             sight: Box::new([0; 4096]),
             market: Default::default(),

@@ -335,7 +335,7 @@ impl World {
                     self.houses[owner.id()].credits.saturating_add(refund);
                 Ok(())
             }
-            Purchase { revision, items } if kind == 11 => {
+            Purchase { revision, items } if kind == 11 && self.starport_accepts_orders(b) => {
                 self.purchase(assets, id, owner, *revision, items, rng)
             }
             Palace { ability, target } => {

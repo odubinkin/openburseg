@@ -311,10 +311,7 @@ impl MissionSimulation {
                     // cargo/reserve actors. A waiting frigate is skipped before
                     // the actor prefix, including effects and owner latching.
                     if let Some(unit) = self.world.unit(id).filter(|u| u.position().is_some()) {
-                        if unit.kind.id() == 26
-                            && unit.transport.frigate_waiting
-                            && self.world.starport.outstanding != 0
-                        {
+                        if self.world.frigate_blocked(unit) {
                             frame.report.skipped_frigates += 1;
                             cursor.advance();
                             continue;
