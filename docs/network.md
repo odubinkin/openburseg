@@ -46,9 +46,11 @@ With an empty list, only native clients can join. Keep one relay replica.
 
 The web project's `web-build` service reads `BURSEG_RELAY` (full WSS URL)
 when compiling the game. Redeploy the web project after changing it.
-Without a configured endpoint the field shows an example only.
+Without a build override, the multiplayer menu defaults to `wss://ob-relay.dubinkin.me`.
 Desktop builds use the same build-time variable. A custom address is saved
 as `relay_url` in `settings.ini` on Back or online play and takes precedence.
+You can also edit that file before launching the game, for example
+`relay_url=wss://relay.example.com`.
 Clear the field to restore the build default. Browser edits last until reload.
 
 ## Operate a relay

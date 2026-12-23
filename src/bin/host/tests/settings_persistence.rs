@@ -146,7 +146,12 @@ fn relay_settings_survive_restart_and_other_menu_changes() {
     let load = || settings::Settings::read(Some(path.clone()));
     let mut session = load();
     let default = session.relay_url().to_owned();
-    assert_eq!(default, option_env!("BURSEG_RELAY").unwrap_or_default());
+    match option_env!("BURSEG_RELAY") {
+        None | Some("") => assert_eq!(default, "wss://ob-relay.dubinkin.me"),
+        Some(url) => assert_eq!(default, url),
+    }
+    std::fs::write(&path, "relay_url=wss://manual.example.com\n").unwrap();
+    assert_eq!(load().relay_url(), "wss://manual.example.com");
     let custom = if default == "wss://other.example.org:8443/game" {
         "wss://second.example.org"
     } else {

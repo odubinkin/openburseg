@@ -538,7 +538,7 @@ fn valid_relay(url: &str) -> bool {
 fn default_relay() -> &'static str {
     option_env!("BURSEG_RELAY")
         .filter(|url| valid_relay(url))
-        .unwrap_or_default()
+        .unwrap_or("wss://ob-relay.dubinkin.me")
 }
 
 /// Write a complete replacement beside the current file before renaming it.

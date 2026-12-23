@@ -301,7 +301,7 @@ pub(super) async fn menu(
             297.,
             486.,
             if url.is_empty() {
-                "wss://relay.example.com"
+                "Use default relay"
             } else {
                 &url
             },
