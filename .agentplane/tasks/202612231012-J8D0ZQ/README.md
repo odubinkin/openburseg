@@ -1,10 +1,11 @@
 ---
 id: "202612231012-J8D0ZQ"
 title: "Restore multiplayer harvesting, repairs, shroud edges and combat visuals"
-status: "DOING"
+result_summary: "Restore harvesting, repair, fog edges and combat feedback in multiplayer"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T10:21:01.346Z"
+  updated_at: "2026-12-23T10:21:09.976Z"
   updated_by: "CODER"
-  note: "All six new visual regressions passed within 853 passing tests. Desktop and wasm graphical checks and formatting passed."
+  note: "Restore harvesting, repair, fog edges and combat feedback in multiplayer"
   attempts: 0
 quality_review:
   state: "pass"
@@ -39,11 +40,16 @@ quality_review:
     - "src/network/projection.rs"
   findings:
     - "Only authoritative clips produce explosions. A scout death remains visible to its owner without revealing nearby effects."
-commit: null
+commit:
+  hash: "5e40101d1d45053138b417d51b667aec61f6d7d7"
+  message: "🎮 J8D0ZQ code: restore multiplayer harvesting, repair, shroud and combat animation"
 comments:
   -
     author: "CODER"
     body: "Start: Investigate disappearing units and restore campaign effects, shroud and activity indicators on network seats."
+  -
+    author: "CODER"
+    body: "Verified: Restore harvesting, repair, fog edges and combat feedback in multiplayer. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -58,8 +64,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "All six new visual regressions passed within 853 passing tests. Desktop and wasm graphical checks and formatting passed."
+  -
+    type: "verify"
+    at: "2026-12-23T10:21:09.976Z"
+    author: "CODER"
+    state: "ok"
+    note: "Restore harvesting, repair, fog edges and combat feedback in multiplayer"
+  -
+    type: "status"
+    at: "2026-12-23T10:21:10.073Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Restore harvesting, repair, fog edges and combat feedback in multiplayer. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T10:21:01.396Z"
+doc_updated_at: "2026-12-23T10:21:10.073Z"
 doc_updated_by: "CODER"
 description: "Use campaign visual paths for network seats, trace battle removals and verify with offline regression tests."
 sections:
@@ -105,6 +124,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-23T10:21:09.976Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Restore harvesting, repair, fog edges and combat feedback in multiplayer
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T10:21:01.396Z, excerpt_hash=sha256:82548ff2e5030955d0276079256e7564605140d488f9c55272920184c6e13311
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231012-J8D0ZQ/blueprint/resolved-snapshot.json
+    - old_digest: d08423c8efaf4840a91b8deee74a68c03ee52f6f8fdb4576a343bb50664cb241
+    - current_digest: d08423c8efaf4840a91b8deee74a68c03ee52f6f8fdb4576a343bb50664cb241
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612231012-J8D0ZQ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612231012-J8D0ZQ --result verified-202612231012-J8D0ZQ --commit b32834b4db35f1d971a646608c67ca721dad1525
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -190,6 +239,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-23T10:21:09.976Z — VERIFY — ok
+
+By: CODER
+
+Note: Restore harvesting, repair, fog edges and combat feedback in multiplayer
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T10:21:01.396Z, excerpt_hash=sha256:82548ff2e5030955d0276079256e7564605140d488f9c55272920184c6e13311
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231012-J8D0ZQ/blueprint/resolved-snapshot.json
+- old_digest: d08423c8efaf4840a91b8deee74a68c03ee52f6f8fdb4576a343bb50664cb241
+- current_digest: d08423c8efaf4840a91b8deee74a68c03ee52f6f8fdb4576a343bb50664cb241
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612231012-J8D0ZQ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612231012-J8D0ZQ --result verified-202612231012-J8D0ZQ --commit b32834b4db35f1d971a646608c67ca721dad1525
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
