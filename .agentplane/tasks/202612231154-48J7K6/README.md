@@ -1,10 +1,11 @@
 ---
 id: "202612231154-48J7K6"
 title: "Deliver each refinery harvester and keep explored multiplayer cells visible"
-status: "DOING"
+result_summary: "Deliver additional harvesters and preserve explored visibility"
+status: "DONE"
 priority: "high"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T11:59:03.594Z"
+  updated_at: "2026-12-23T11:59:11.223Z"
   updated_by: "CODER"
-  note: "865 tests passed, 109 ignored. Native and wasm checks, formatting, staged scope and asset review passed."
+  note: "Deliver additional harvesters and preserve explored visibility"
   attempts: 0
 quality_review:
   state: "pass"
@@ -39,11 +40,16 @@ quality_review:
     - "src/world/skirmish.rs"
   findings:
     - "Both seats receive the second harvester. Scout loss preserves live enemies until they leave explored territory."
-commit: null
+commit:
+  hash: "94e52f52fbbe9019415e80e2caf1e9b5e7eec215"
+  message: "🎮 48J7K6 code: dispatch refinery harvesters and keep explored cells visible"
 comments:
   -
     author: "CODER"
     body: "Start: Restore refinery delivery and the approved persistent explored-cell visibility rule."
+  -
+    author: "CODER"
+    body: "Verified: Deliver additional harvesters and preserve explored visibility. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -58,8 +64,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "865 tests passed, 109 ignored. Native and wasm checks, formatting, staged scope and asset review passed."
+  -
+    type: "verify"
+    at: "2026-12-23T11:59:11.223Z"
+    author: "CODER"
+    state: "ok"
+    note: "Deliver additional harvesters and preserve explored visibility"
+  -
+    type: "status"
+    at: "2026-12-23T11:59:11.309Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Deliver additional harvesters and preserve explored visibility. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T11:59:03.643Z"
+doc_updated_at: "2026-12-23T11:59:11.309Z"
 doc_updated_by: "CODER"
 description: "Share player placement and delivery with campaign. Persist per-house explored visibility for skirmish projection, combat and orders. Update specs and synthetic regressions without altering campaign rules."
 sections:
@@ -105,6 +124,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-23T11:59:11.223Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Deliver additional harvesters and preserve explored visibility
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T11:59:03.643Z, excerpt_hash=sha256:e25701efd137f2867ccd5ed04ee2ef54fcd5d7a738a0dde8e4084b16554ec445
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231154-48J7K6/blueprint/resolved-snapshot.json
+    - old_digest: 6ec9d9a84957670da68b450341f4398cfdda6730b1196e4b13202848ef570650
+    - current_digest: 6ec9d9a84957670da68b450341f4398cfdda6730b1196e4b13202848ef570650
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612231154-48J7K6
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612231154-48J7K6 --result verified-202612231154-48J7K6 --commit e8f7904aa0139c527b2d001f2bfa9d74ce71558a
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -195,6 +244,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-23T11:59:11.223Z — VERIFY — ok
+
+By: CODER
+
+Note: Deliver additional harvesters and preserve explored visibility
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T11:59:03.643Z, excerpt_hash=sha256:e25701efd137f2867ccd5ed04ee2ef54fcd5d7a738a0dde8e4084b16554ec445
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231154-48J7K6/blueprint/resolved-snapshot.json
+- old_digest: 6ec9d9a84957670da68b450341f4398cfdda6730b1196e4b13202848ef570650
+- current_digest: 6ec9d9a84957670da68b450341f4398cfdda6730b1196e4b13202848ef570650
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612231154-48J7K6
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612231154-48J7K6 --result verified-202612231154-48J7K6 --commit e8f7904aa0139c527b2d001f2bfa9d74ce71558a
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
