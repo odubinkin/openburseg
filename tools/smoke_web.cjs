@@ -1,5 +1,6 @@
 // Browser smoke checks for a distribution and explicitly selected local files.
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
@@ -18,6 +19,21 @@ const types = {
 (async () => {
   let browser;
   try {
+    const directory = await fs.readdir(dist);
+    const filenames = {};
+    const servedTypes = {};
+    for (const [name, type] of Object.entries(types)) {
+      const {name: stem, ext} = path.parse(name);
+      const filename = directory.find(entry =>
+        entry === name || (entry.startsWith(stem + ".") && entry.endsWith(ext)));
+      assert.ok(filename, `Missing ${name} in the browser build`);
+      if (filename !== name) {
+        const version = createHash("sha256").update(await fs.readFile(path.join(dist, filename))).digest("hex");
+        assert.equal(filename, `${stem}.${version}${ext}`);
+      }
+      filenames[name] = filename;
+      servedTypes[filename] = type;
+    }
     browser = await chromium.launch({headless: true, args: ["--enable-unsafe-swiftshader"]});
     const page = await browser.newPage({viewport: {width: 960, height: 720}});
     const origin = "https://openburseg.invalid";
@@ -26,17 +42,17 @@ const types = {
       const url = new URL(request.url());
       if (!["http:", "https:"].includes(url.protocol)) return;
       const allowed = url.pathname === "/" || url.pathname === "/favicon.ico" ||
-        Object.hasOwn(types, url.pathname.slice(1));
+        Object.hasOwn(servedTypes, url.pathname.slice(1));
       if (url.origin !== origin || !allowed) unexpectedRequests.push(url.pathname);
     });
     await page.route("**/*", async route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-      if (!Object.hasOwn(types, name)) {
+      if (!Object.hasOwn(servedTypes, name)) {
         return route.fulfill({status: name === "favicon.ico" ? 204 : 404});
       }
-      return route.fulfill({path: path.join(dist, name), contentType: types[name]});
+      return route.fulfill({path: path.join(dist, name), contentType: servedTypes[name]});
     });
     // A second processor measures both channels on the device thread.
     // Its reports survive graphics stalls that can delay main-thread polling.
@@ -58,8 +74,11 @@ const types = {
       }
       registerProcessor("openburseg-smoke-audio-probe", SmokeAudioProbe);
     `;
-    const workletSource = await fs.readFile(path.join(dist, "audio-worklet.js"), "utf8") + probeSource;
-    await page.addInitScript(source => {
+    const worklet = filenames["audio-worklet.js"];
+    const loaderSource = await fs.readFile(path.join(dist, filenames["mq_js_bundle.js"]), "utf8");
+    assert.ok(loaderSource.includes(`"${worklet}"`), "bundle does not reference the packaged worklet");
+    const workletSource = await fs.readFile(path.join(dist, worklet), "utf8") + probeSource;
+    await page.addInitScript(({source, worklet}) => {
       // Observe dimensions only. Ignore storage allocations and the test probe.
       window.frameTransfers = {uploads: 0, reads: 0};
       window.worldPasses = 0;
@@ -87,7 +106,7 @@ const types = {
       // packaged script through a local blob so the test needs no server.
       const addModule = AudioWorklet.prototype.addModule;
       AudioWorklet.prototype.addModule = function (requested, options) {
-        if (new URL(requested).pathname !== "/audio-worklet.js") {
+        if (new URL(requested).pathname !== "/" + worklet) {
           throw new Error("Unexpected worklet module: " + requested);
         }
         const url = URL.createObjectURL(new Blob([source], {type: "application/javascript"}));
@@ -166,13 +185,15 @@ const types = {
         }));
         return processor;
       };
-    }, workletSource);
+    }, {source: workletSource, worklet});
     const errors = [];
     page.on("pageerror", e => errors.push(String(e)));
     page.on("console", msg => {
       if (msg.type() === "error") errors.push(msg.text());
     });
     await page.goto(origin);
+    const pickerScript = page.locator('script[src^="pack-picker."]');
+    assert.equal(await pickerScript.getAttribute("src"), filenames["pack-picker.js"]);
     const favicon = await page.evaluate(async () => {
       const link = document.querySelector('link[rel="icon"]');
       const image = new Image();

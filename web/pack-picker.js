@@ -15,6 +15,7 @@
     }
 
     async function loadServerPack(url) {
+        controls.hidden = true;
         status.textContent = "Loading the server asset pack…";
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 10000);

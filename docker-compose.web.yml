@@ -16,7 +16,7 @@ services:
       - |
         staging=$$(mktemp -d /dist/.web-XXXXXXXX)
         trap 'rm -rf "$$staging"' EXIT
-        python3 tools/build_web.py --disk-reserve-mib 512 --output "$$staging/site"
+        python3 tools/build_web.py --disk-reserve-mib 512 --fingerprint --output "$$staging/site"
         # Enable the hosted pack only in the Compose deployment.
         sed -i 's/data-server-pack=""/data-server-pack="assets.pack"/' "$$staging/site/index.html"
         chmod 755 "$$staging"
