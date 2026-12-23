@@ -4,7 +4,7 @@ title: "Create the web assets volume automatically"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -25,6 +25,22 @@ verification:
   updated_by: "CODER"
   note: "Verified automatic volume creation, the empty-volume gate, the documented upload and startup, HTTP responses, and pack retention after down."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-23T05:09:11.333Z"
+  updated_by: "EVALUATOR"
+  note: "A fresh deployment creates its assets volume and follows the documented workflow."
+  evaluated_sha: "88d0477ab1f22f8627b23a0339dd5877e10e843e"
+  blueprint_digest: "adf29a0f983fed4186a6e5efb6b8a98e4610dbd280d695a473b410b9901446c6"
+  evidence_refs:
+    - ".agentplane/tasks/202612230507-CM6ZKD/README.md"
+    - ".agentplane/tasks/202612230507-CM6ZKD/quality/20261223-050911333-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612230507-CM6ZKD/quality/20261223-050911333-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612230507-CM6ZKD/quality/20261223-050911333-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612230507-CM6ZKD/blueprint/resolved-snapshot.json"
+    - "Resolved Compose config, isolated deployment, HTTP checks, README upload command, git diff --check, AgentPlane doctor, and routing check."
+  findings:
+    - "The empty volume gates compilation, the documented upload opens the gate, and a regular Compose down preserves the pack."
 commit: null
 comments:
   -

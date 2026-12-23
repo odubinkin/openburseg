@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230507-CM6ZKD",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T05:09:11.333Z",
+  "verdict": "pass",
+  "summary": "A fresh deployment creates its assets volume and follows the documented workflow.",
+  "evaluated_sha": "88d0477ab1f22f8627b23a0339dd5877e10e843e",
+  "blueprint_digest": "adf29a0f983fed4186a6e5efb6b8a98e4610dbd280d695a473b410b9901446c6",
+  "findings": [
+    "The empty volume gates compilation, the documented upload opens the gate, and a regular Compose down preserves the pack."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230507-CM6ZKD/README.md",
+    "Resolved Compose config, isolated deployment, HTTP checks, README upload command, git diff --check, AgentPlane doctor, and routing check."
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
