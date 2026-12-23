@@ -259,6 +259,8 @@ pub(crate) struct Settings {
     path: Option<PathBuf>,
     /// User preferences available in the current session.
     preferences: Preferences,
+    /// Multiplayer endpoint, separate from per-frame menu snapshots.
+    relay_url: Option<String>,
     /// Last mode observed from the macOS window.
     #[cfg(any(target_os = "macos", test))]
     observed_fullscreen: Option<bool>,
@@ -397,10 +399,10 @@ impl Settings {
     /// - `path` Settings file path when file storage is enabled.
     /// Returns the current overrides and their storage path.
     pub(super) fn read(path: Option<PathBuf>) -> Self {
-        let preferences = path
+        let contents = path
             .as_ref()
             .and_then(|path| match fs::read_to_string(path) {
-                Ok(text) => Some(Preferences::parse(&text)),
+                Ok(text) => Some(text),
                 Err(error) => {
                     if error.kind() != io::ErrorKind::NotFound {
                         eprintln!("OpenBurseg: could not read {}: {error}", path.display());
@@ -411,7 +413,15 @@ impl Settings {
             .unwrap_or_default();
         Self {
             path,
-            preferences,
+            preferences: Preferences::parse(&contents),
+            relay_url: contents
+                .lines()
+                .filter_map(|line| line.split_once('='))
+                .filter(|(key, _)| key.trim() == "relay_url")
+                .map(|(_, value)| value.trim())
+                .filter(|url| valid_relay(url))
+                .next_back()
+                .map(str::to_owned),
             ..Self::default()
         }
     }
@@ -474,12 +484,61 @@ impl Settings {
             return;
         }
         self.preferences.update(before, after);
+        self.save();
+    }
+
+    /// Return the saved endpoint or the build's default server.
+    pub(crate) fn relay_url(&self) -> &str {
+        self.relay_url.as_deref().unwrap_or_else(|| default_relay())
+    }
+
+    /// Remember a menu edit. Clearing the field restores the default.
+    /// - `url` Endpoint entered in the multiplayer menu.
+    pub(crate) fn save_relay(&mut self, url: &str) {
+        if !url.is_empty() && !valid_relay(url) {
+            return;
+        }
+        let value = (!url.is_empty() && url != default_relay()).then_some(url);
+        if self.relay_url.as_deref() != value {
+            self.relay_url = value.map(str::to_owned);
+            self.save();
+        }
+    }
+
+    /// Write all settings together so other menus preserve the endpoint.
+    fn save(&self) {
         if let Some(path) = &self.path {
-            if let Err(error) = replace(path, &self.preferences.encode()) {
+            let mut contents = self.preferences.encode();
+            if let Some(url) = &self.relay_url {
+                contents.push_str(&format!("relay_url={url}\n"));
+            }
+            if let Err(error) = replace(path, &contents) {
                 eprintln!("OpenBurseg: could not write {}: {error}", path.display());
             }
         }
     }
+}
+
+/// Accept a single printable endpoint without credentials or query data.
+/// - `url` Candidate from the settings file or multiplayer menu.
+fn valid_relay(url: &str) -> bool {
+    url.len() <= 160
+        && url.bytes().all(|b| b.is_ascii_graphic())
+        && !url.contains(['@', '#', '?', '\\'])
+        && (url
+            .strip_prefix("wss://")
+            .is_some_and(|host| !host.is_empty() && !host.starts_with('/'))
+            || url
+                .strip_prefix("ws://")
+                .and_then(|host| host.parse::<std::net::SocketAddr>().ok())
+                .is_some_and(|addr| addr.ip().is_loopback()))
+}
+
+/// Return the endpoint used before a player chooses another server.
+fn default_relay() -> &'static str {
+    option_env!("BURSEG_RELAY")
+        .filter(|url| valid_relay(url))
+        .unwrap_or_default()
 }
 
 /// Write a complete replacement beside the current file before renaming it.

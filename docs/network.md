@@ -22,6 +22,35 @@ Confirm **Surrender** to give up your seat. Losing all qualifying structures and
 
 Enable **Record replay** before joining. At results, select **Save replay** before leaving or starting a rematch. The browser downloads an `.obsr` file. Desktop recordings live under `replays` in the [application data directory](../README.md). Choose **Watch replay** to view a local recording. Space pauses, **Earlier** and **Later** seek by 1,000 ticks. The viewer marks gaps after replacement snapshots. Each recording contains only one seat's observations. Keep recordings private if they reveal your strategy.
 
+## Deploy with Docker Compose and Dokploy
+
+Point both DNS names at the Traefik host. The two Compose projects share
+the external `dokploy-network` and use the `websecure` entrypoint and
+`letsencrypt` resolver. Replace these example values in the server environment.
+
+```sh
+# Relay project
+export TRAEFIK_DOMAIN=relay.example.com
+export BURSEG_ORIGINS=https://game.example.com
+docker compose -f docker-compose.relay.yml up -d --build
+
+# Web project
+export FRONTEND_TRAEFIK_DOMAIN=game.example.com
+export BURSEG_RELAY=wss://relay.example.com
+docker compose -f docker-compose.web.yml up -d --build
+```
+
+The relay needs `TRAEFIK_DOMAIN` (hostname only). For browser access,
+set `BURSEG_ORIGINS` to a comma-separated list of exact allowed origins.
+With an empty list, only native clients can join. Keep one relay replica.
+
+The web project's `web-build` service reads `BURSEG_RELAY` (full WSS URL)
+when compiling the game. Redeploy the web project after changing it.
+Without a configured endpoint the field shows an example only.
+Desktop builds use the same build-time variable. A custom address is saved
+as `relay_url` in `settings.ini` on Back or online play and takes precedence.
+Clear the field to restore the build default. Browser edits last until reload.
+
 ## Operate a relay
 
 Build the standalone binary with `cargo build --locked --release -p openburseg-relay`. It needs no assets or ROM. A typical deployment runs it behind a TLS reverse proxy.

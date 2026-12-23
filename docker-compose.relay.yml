@@ -1,0 +1,27 @@
+name: openburseg-relay
+
+services:
+  relay:
+    build:
+      context: .
+      dockerfile: Dockerfile.relay
+    restart: unless-stopped
+    environment:
+      BURSEG_BIND: "0.0.0.0:8787"
+      BURSEG_ROOMS: "${BURSEG_ROOMS:-128}"
+      # Exact browser origins. Native clients do not send Origin.
+      BURSEG_ORIGINS: "${BURSEG_ORIGINS:-}"
+    networks:
+      - dokploy-network
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: dokploy-network
+      traefik.http.routers.openburseg-relay.rule: "Host(`${TRAEFIK_DOMAIN:?Set TRAEFIK_DOMAIN to the public relay hostname}`)"
+      traefik.http.routers.openburseg-relay.entrypoints: websecure
+      traefik.http.routers.openburseg-relay.tls: "true"
+      traefik.http.routers.openburseg-relay.tls.certresolver: letsencrypt
+      traefik.http.services.openburseg-relay.loadbalancer.server.port: "8787"
+
+networks:
+  dokploy-network:
+    external: true

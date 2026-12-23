@@ -29,7 +29,22 @@ struct Sound<'a> {
     /// Dispatcher that turns game cues into playback requests.
     dispatch: openburseg::audio::dispatch::Dispatcher,
 }
-impl Sound<'_> {
+impl<'a> Sound<'a> {
+    /// Prepare audio for one match or replay.
+    fn new(
+        settings: &'a super::host::settings::Settings,
+        output: &'a mut HostAudio,
+        effects: bool,
+    ) -> Self {
+        let mut sound = Self {
+            settings,
+            output,
+            dispatch: Default::default(),
+        };
+        sound.dispatch.preferences.effects = effects;
+        sound
+    }
+
     /// Play newly received multiplayer cues.
     ///
     /// - `assets` sound banks and game data.
@@ -232,19 +247,13 @@ pub(super) async fn menu(
     assets: &mut GameAssets,
     audio: &mut HostAudio,
     effects: bool,
-    settings: &super::host::settings::Settings,
+    settings: &mut super::host::settings::Settings,
 ) {
-    let mut sound = Sound {
-        settings,
-        output: audio,
-        dispatch: Default::default(),
-    };
-    sound.dispatch.preferences.effects = effects;
     show_mouse(true);
     next_frame().await;
     let font = settings_font(assets);
     let mut lan = String::from("127.0.0.1");
-    let mut url = option_env!("BURSEG_RELAY").unwrap_or("").to_string();
+    let mut url = settings.relay_url().to_owned();
     let mut code = String::new();
     let mut focus = 0;
     let mut message = String::new();
@@ -256,6 +265,7 @@ pub(super) async fn menu(
         };
         ui.page("Private skirmish    /    Two or three houses");
         if ui.button(58., 536., 130., "Back") || is_key_pressed(KeyCode::Escape) {
+            settings.save_relay(&url);
             break;
         }
         let mut launch = None;
@@ -291,7 +301,7 @@ pub(super) async fn menu(
             297.,
             486.,
             if url.is_empty() {
-                "wss://relay.example.org"
+                "wss://relay.example.com"
             } else {
                 &url
             },
@@ -326,6 +336,7 @@ pub(super) async fn menu(
             record = !record
         }
         if ui.button(321., 411., 238., "Watch replay") {
+            let mut sound = Sound::new(settings, audio, effects);
             message = match playback::open(assets, &mut sound).await {
                 Ok(()) => String::new(),
                 Err(e) => format!("Cannot open replay ({e:?})"),
@@ -350,6 +361,13 @@ pub(super) async fn menu(
         }
         if let Some((host, online)) = launch {
             next_frame().await;
+            if online {
+                settings.save_relay(&url);
+                if url.is_empty() {
+                    url = settings.relay_url().to_owned();
+                }
+            }
+            let mut sound = Sound::new(settings, audio, effects);
             let result = if host {
                 #[cfg(not(target_arch = "wasm32"))]
                 {

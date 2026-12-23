@@ -137,3 +137,32 @@ fn pause_persists_preferences_across_loads_without_writing_for_actions() {
         assert_eq!(restarted.graphics(Graphics::default()), reloaded);
     }
 }
+
+#[test]
+fn relay_settings_survive_restart_and_other_menu_changes() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!("relay-settings-{}.ini", std::process::id()));
+    let load = || settings::Settings::read(Some(path.clone()));
+    let mut session = load();
+    let default = session.relay_url().to_owned();
+    assert_eq!(default, option_env!("BURSEG_RELAY").unwrap_or_default());
+    let custom = if default == "wss://other.example.org:8443/game" {
+        "wss://second.example.org"
+    } else {
+        "wss://other.example.org:8443/game"
+    };
+    session.save_relay(custom);
+    let mut restarted = load();
+    assert_eq!(restarted.relay_url(), custom);
+    restarted.request_window_mode(Some(true));
+    restarted.save_relay("wss://example.org\nmusic=false");
+    restarted.save_relay("wss://user:password@example.org");
+    assert_eq!(load().relay_url(), custom);
+    let ini = std::fs::read_to_string(&path).unwrap();
+    assert!(ini.contains(&format!("relay_url={custom}\n")));
+    assert!(ini.contains("window_mode=fullscreen"));
+    restarted.save_relay("");
+    assert_eq!(load().relay_url(), default);
+    std::fs::remove_file(path).unwrap();
+}
