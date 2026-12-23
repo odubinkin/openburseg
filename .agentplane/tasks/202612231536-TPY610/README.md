@@ -1,10 +1,11 @@
 ---
 id: "202612231536-TPY610"
 title: "Unify multiplayer orders, capacity, vision, combat and market with campaign rules"
-status: "DOING"
+result_summary: "Shared campaign orders, progression, vision and Starport rules across network seats"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T15:47:55.231Z"
+  updated_at: "2026-12-23T15:48:10.798Z"
   updated_by: "CODER"
-  note: "Verified campaign parity across seats, stock gameplay regressions, owner visibility boundaries and graphical compilation at f6d02d1b5b23."
+  note: "Shared campaign orders, progression, vision and Starport rules across network seats"
   attempts: 0
 quality_review:
   state: "pass"
@@ -41,11 +42,16 @@ quality_review:
     - "node .agentplane/policy/check-routing.mjs"
   findings:
     - "Private projections expose owner capacity without exposing hidden aircraft. Offline library and graphical checks pass at f6d02d1b5b23."
-commit: null
+commit:
+  hash: "f6d02d1b5b233e6ec6e8b9f9579d46e274d8b3fd"
+  message: "🐛 TPY610 code: share campaign orders and progression across multiplayer seats"
 comments:
   -
     author: "CODER"
     body: "Start: Apply approved multiplayer parity audit using common campaign logic."
+  -
+    author: "CODER"
+    body: "Verified: Campaign and multiplayer orders, limits, combat, production and market regression tests passed."
 events:
   -
     type: "status"
@@ -60,8 +66,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified campaign parity across seats, stock gameplay regressions, owner visibility boundaries and graphical compilation at f6d02d1b5b23."
+  -
+    type: "verify"
+    at: "2026-12-23T15:48:10.798Z"
+    author: "CODER"
+    state: "ok"
+    note: "Shared campaign orders, progression, vision and Starport rules across network seats"
+  -
+    type: "status"
+    at: "2026-12-23T15:48:10.890Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Campaign and multiplayer orders, limits, combat, production and market regression tests passed."
 doc_version: 3
-doc_updated_at: "2026-12-23T15:47:55.283Z"
+doc_updated_at: "2026-12-23T15:48:10.891Z"
 doc_updated_by: "CODER"
 description: "Apply the approved parity audit across campaign and multiplayer houses. Share gameplay paths, keep camera independence and fog isolation, cover host and guest regressions."
 sections:
@@ -106,6 +125,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-23T15:48:10.798Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Shared campaign orders, progression, vision and Starport rules across network seats
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T15:47:55.283Z, excerpt_hash=sha256:edaf00203b8f4a21d0ca9611d768e11478c24318957ac690a285f6e49dee9584
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231536-TPY610/blueprint/resolved-snapshot.json
+    - old_digest: 23c4c1ccde407090db27cf1bb40b2b8dcdd8ed37608d04061ac74af4094babbd
+    - current_digest: 23c4c1ccde407090db27cf1bb40b2b8dcdd8ed37608d04061ac74af4094babbd
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612231536-TPY610
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612231536-TPY610 --result verified-202612231536-TPY610 --commit 00a2ce906cf459a2e785f0485c00ee55ddfeaa42
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -166,6 +215,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-23T15:48:10.798Z — VERIFY — ok
+
+By: CODER
+
+Note: Shared campaign orders, progression, vision and Starport rules across network seats
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T15:47:55.283Z, excerpt_hash=sha256:edaf00203b8f4a21d0ca9611d768e11478c24318957ac690a285f6e49dee9584
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612231536-TPY610/blueprint/resolved-snapshot.json
+- old_digest: 23c4c1ccde407090db27cf1bb40b2b8dcdd8ed37608d04061ac74af4094babbd
+- current_digest: 23c4c1ccde407090db27cf1bb40b2b8dcdd8ed37608d04061ac74af4094babbd
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612231536-TPY610
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612231536-TPY610 --result verified-202612231536-TPY610 --commit 00a2ce906cf459a2e785f0485c00ee55ddfeaa42
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
