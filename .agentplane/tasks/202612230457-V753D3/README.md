@@ -1,10 +1,11 @@
 ---
 id: "202612230457-V753D3"
 title: "Add a Docker Compose deployment for the web build"
-status: "DOING"
+result_summary: "verified-202612230457-V753D3"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 15
+revision: 17
 origin:
   system: "manual"
 depends_on: []
@@ -21,7 +22,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T05:02:00.254Z"
+  updated_at: "2026-12-23T05:02:10.924Z"
   updated_by: "CODER"
   note: "verified-202612230457-V753D3"
   attempts: 0
@@ -41,11 +42,16 @@ quality_review:
     - "Compose config, end-to-end Docker test, CLI reserve defaults, git show --check, AgentPlane doctor, and policy routing checks."
   findings:
     - "The pack gates the isolated build. Nginx reads only the generated distribution and returns 404 for the pack."
-commit: null
+commit:
+  hash: "2a59a70067a8e763ad3a34b179c7127008d17f29"
+  message: "🧩 V753D3 task: persist verification evidence"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612230457-V753D3. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -66,8 +72,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612230457-V753D3"
+  -
+    type: "verify"
+    at: "2026-12-23T05:02:10.924Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612230457-V753D3"
+  -
+    type: "status"
+    at: "2026-12-23T05:02:11.054Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612230457-V753D3. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T05:02:00.306Z"
+doc_updated_at: "2026-12-23T05:02:11.055Z"
 doc_updated_by: "CODER"
 description: "Build the data-free WASM distribution after a read-only named volume contains assets.pack, then serve the result behind Traefik."
 sections:
@@ -144,6 +163,36 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-23T05:02:10.924Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612230457-V753D3
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T05:02:00.306Z, excerpt_hash=sha256:211aca3dceeba33273d5be1e2f462d72486011a976f321d98adf0ad596ea2483
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230457-V753D3/blueprint/resolved-snapshot.json
+    - old_digest: 6ec8e8fae0cca69f97724e8eb27757ee6c0a16a39bfd9af50c6a9bed301d579f
+    - current_digest: 6ec8e8fae0cca69f97724e8eb27757ee6c0a16a39bfd9af50c6a9bed301d579f
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612230457-V753D3
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612230457-V753D3 --result verified-202612230457-V753D3 --commit 2a59a70067a8e763ad3a34b179c7127008d17f29
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the Compose configuration and builder Dockerfile. Stop the Compose project if deployed and preserve the user-supplied asset volume."
   Findings: |-
@@ -154,6 +203,10 @@ sections:
     Command: python3 tools/build_web.py --help with local and GitHub-hosted environments. Result: pass. Evidence: defaults are 20480 MiB locally and 2048 MiB on hosted CI; a negative override exits with status 2. Scope: disk reserve CLI.
 
     Command: git diff --check. Result: pass. Evidence: no whitespace errors. Scope: task diff.
+extensions:
+  implementation_commit:
+    hash: "89abbf9af510ee14aff2a35c9e32300b108ad8d3"
+    message: "✨ V753D3 code: add Docker Compose deployment for web"
 id_source: "generated"
 ---
 ## Summary
@@ -233,6 +286,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612230457-V753D3 --result verified-202612230457-V753D3 --commit 89abbf9af510ee14aff2a35c9e32300b108ad8d3
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-23T05:02:10.924Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612230457-V753D3
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T05:02:00.306Z, excerpt_hash=sha256:211aca3dceeba33273d5be1e2f462d72486011a976f321d98adf0ad596ea2483
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230457-V753D3/blueprint/resolved-snapshot.json
+- old_digest: 6ec8e8fae0cca69f97724e8eb27757ee6c0a16a39bfd9af50c6a9bed301d579f
+- current_digest: 6ec8e8fae0cca69f97724e8eb27757ee6c0a16a39bfd9af50c6a9bed301d579f
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612230457-V753D3
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612230457-V753D3 --result verified-202612230457-V753D3 --commit 2a59a70067a8e763ad3a34b179c7127008d17f29
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
