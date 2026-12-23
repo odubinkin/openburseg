@@ -1,10 +1,11 @@
 ---
 id: "202612230517-XD7T0T"
 title: "Load the optional hosted asset pack in the browser"
-status: "DOING"
+result_summary: "Load the optional hosted asset pack and preserve local fallback"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -41,11 +42,16 @@ quality_review:
     - "Compose integration on an isolated project, Chromium startup matrix, standalone smoke, git diff check, doctor, and routing check."
   findings:
     - "The deployment starts on an empty volume and exposes only assets.pack. Missing, malformed, and oversized responses fall back to local selection."
-commit: null
+commit:
+  hash: "560eb9674c927a384d793d2a31e908f563cd25f4"
+  message: "✨ XD7T0T code: load the optional hosted asset pack"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: the Compose site starts without assets and automatically loads a valid public pack, with local selection available on fallback."
 events:
   -
     type: "status"
@@ -60,8 +66,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified optional asset volume startup, exact Nginx endpoint, automatic Chromium loading and fallback, and unchanged standalone local-only smoke behavior."
+  -
+    type: "status"
+    at: "2026-12-23T05:20:58.729Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: the Compose site starts without assets and automatically loads a valid public pack, with local selection available on fallback."
 doc_version: 3
-doc_updated_at: "2026-12-23T05:20:45.798Z"
+doc_updated_at: "2026-12-23T05:20:58.730Z"
 doc_updated_by: "CODER"
 description: "Start the Compose web stack without assets, serve the optional public pack from its volume, and use local selection whenever a hosted pack cannot be loaded."
 sections:
