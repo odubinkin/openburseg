@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231604-38XVGC",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T16:09:06.489Z",
+  "verdict": "pass",
+  "summary": "Wildcard host sockets and the LAN invitation UI match the approved plan. Graphical build and 15 network tests passed.",
+  "evaluated_sha": "7b91eacfdc980599200095960ed39fee152e3403",
+  "blueprint_digest": "37a528363cef246102ae7b1ebabd86ba61a02b7c806a26323c4e9e31a784047a",
+  "findings": [
+    "Host takes only an optional relay URL. Direct join retains IP and port parsing. LAN addresses are deduplicated, filtered by trusted ranges and paginated for copying."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231604-38XVGC/README.md",
+    "src/network/native.rs",
+    "src/bin/multiplayer/mod.rs",
+    "cargo test --offline --lib network::"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No interactive multi-device test was run."
+  ]
+}
