@@ -1169,3 +1169,5 @@ fn seat_terrain_animation_matches_running_host_after_snapshot_and_deltas() {
         );
     }
 }
+
+mod visuals;

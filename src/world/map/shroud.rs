@@ -3,6 +3,29 @@
 use super::*;
 
 impl WorldMap {
+    /// Compute the campaign edge without queuing contacts on a display-only map.
+    pub(in crate::world) fn shroud_mask(&self, c: Cell, exterior_row_revealed: bool) -> usize {
+        if !self.at(c).revealed {
+            15
+        } else {
+            // East and west can cross rows. At the two linear endpoints
+            // their probes land in padding, so only north/south can use
+            // a mark from the exterior rows.
+            Direction::CARDINAL
+                .into_iter()
+                .enumerate()
+                .fold(0, |mask, (i, direction)| {
+                    let revealed = packed_neighbor(c, direction.packed_step(SIDE as i16))
+                        .map(|p| self.at(p).revealed)
+                        .unwrap_or(
+                            exterior_row_revealed
+                                && matches!(direction, Direction::North | Direction::South),
+                        );
+                    mask | (usize::from(!revealed) << i)
+                })
+        }
+    }
+
     /// Resolve the next shroud tile and queue the field contact on a partial edge.
     ///
     /// - `c` Cell whose overlay is being recomputed.
@@ -25,25 +48,7 @@ impl WorldMap {
         if !loading && t.revealed && !shroud_overlay {
             return None;
         }
-        let mask = if !t.revealed {
-            15
-        } else {
-            // East and west can cross rows. At the two linear endpoints
-            // their probes land in padding, so only north/south can use
-            // a mark from the exterior rows.
-            Direction::CARDINAL
-                .into_iter()
-                .enumerate()
-                .fold(0, |mask, (i, direction)| {
-                    let revealed = packed_neighbor(c, direction.packed_step(SIDE as i16))
-                        .map(|p| self.at(p).revealed)
-                        .unwrap_or(
-                            exterior_row_revealed
-                                && matches!(direction, Direction::North | Direction::South),
-                        );
-                    mask | (usize::from(!revealed) << i)
-                })
-        };
+        let mask = self.shroud_mask(c, exterior_row_revealed);
         // 01AADC observes only a field occupant on a marked shroud edge.
         // The zero and all-hidden masks do not run the contact callback.
         if (1..15).contains(&mask) {

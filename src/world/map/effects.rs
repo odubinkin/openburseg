@@ -158,6 +158,8 @@ impl SpriteResidency {
 /// The sprite animation used by the effects module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct SpriteAnimation {
+    /// The victim can see its own death even when the unit provided the last sight.
+    pub(crate) victim: Option<House>,
     /// Identity of the active clip, independent of recycled source storage.
     pub id: u64,
     /// Order of descriptor allocation, including replacement frames.
@@ -179,6 +181,76 @@ pub struct SpriteAnimation {
 }
 
 impl WorldMap {
+    /// Mirror only admitted, visible combat frames. A missing contact is never
+    /// interpreted as a kill. The host decides when to play an explosion.
+    pub(in crate::world) fn sync_seat_effects(
+        &mut self,
+        battlefield: &BattlefieldAssets,
+        view: &crate::network::PlayerWorldView,
+    ) {
+        use crate::network::{Handle, EFFECT};
+        let residency = &mut self.sprite_residency;
+        self.sprite_animations.retain(|clip| {
+            let handle = Handle {
+                kind: EFFECT,
+                serial: clip.id as u32,
+            };
+            let keep = view.entities.get(&handle).is_some_and(|e| {
+                e.model == clip.effect && usize::from(e.animation) == clip.frame_index
+            });
+            if !keep {
+                residency.release(MissionSprite::Effect(clip.id));
+            }
+            keep
+        });
+        for (handle, e) in &view.entities {
+            if handle.kind != EFFECT {
+                continue;
+            }
+            let id = u64::from(handle.serial);
+            if self.sprite_animations.iter().any(|a| a.id == id) {
+                continue;
+            }
+            let Some(pose) = &e.pose else { continue };
+            let position = Position {
+                x: pose.x,
+                y: pose.y,
+            };
+            let frame_index = usize::from(e.animation);
+            let Some(frame) = battlefield
+                .animations
+                .sprite_clips
+                .get(usize::from(e.model))
+                .and_then(|clip| clip.frames.get(frame_index))
+                .filter(|frame| frame.duration > 0)
+            else {
+                continue;
+            };
+            let Some(slot) = battlefield.sprites.slots.get(usize::from(frame.id)) else {
+                continue;
+            };
+            residency.select_shared_image(frame.id);
+            let publication = slot.frame.as_ref().map(|image| {
+                residency.admit(
+                    MissionSprite::Effect(id),
+                    SpritePriority::for_frame(slot.class, position.y, image),
+                )
+            });
+            self.sprite_animations.push(SpriteAnimation {
+                victim: None,
+                id,
+                publication,
+                effect: e.model,
+                position,
+                owner: House::ALL[usize::from(e.owner)],
+                slot: frame.id,
+                remaining: frame.duration,
+                frame_index,
+                counts_for_terrain: false,
+            });
+        }
+    }
+
     /// Obtain the sprite animations for the world map.
     ///
     /// Returns the sprite animations.
@@ -475,17 +547,14 @@ impl WorldMap {
         &mut self,
         battlefield: &BattlefieldAssets,
         cue: ImpactCue,
-    ) {
-        let Some(frame) = battlefield
+    ) -> Option<&mut SpriteAnimation> {
+        let frame = battlefield
             .animations
             .sprite_clips
             .get(usize::from(cue.effect))
-            .and_then(|c| c.frames.first())
-        else {
-            return;
-        };
+            .and_then(|c| c.frames.first())?;
         if frame.duration <= 0 {
-            return;
+            return None;
         }
         // The first successful AEDA insertion returns zero, although it
         // links an active node. AF64 therefore cannot change its duration.
@@ -507,6 +576,7 @@ impl WorldMap {
             )
         });
         self.sprite_animations.push(SpriteAnimation {
+            victim: None,
             id,
             publication,
             effect: cue.effect,
@@ -517,6 +587,7 @@ impl WorldMap {
             frame_index: 0,
             counts_for_terrain,
         });
+        self.sprite_animations.last_mut()
     }
 
     /// Advance the sprite animations.

@@ -439,14 +439,13 @@ impl World {
                 _ => {}
             }
         }
-        // Positioned scenario records allocate only a body. Deferred
-        // reinforcements use the ordinary constructor, including its
-        // hidden harvester terrain descriptor.
+        // Campaign scenario records allocate only a body. Skirmish starters
+        // need the same harvesting descriptor as newly produced units.
         for unit in world.units.iter() {
-            let deferred = unit.location == UnitLocation::Reserve;
+            let with_secondary = world.skirmish.is_some() || unit.location == UnitLocation::Reserve;
             world
                 .map
-                .admit_field_sprites(battlefield, &world.units, unit, deferred);
+                .admit_field_sprites(battlefield, &world.units, unit, with_secondary);
         }
         world.field_allocations.finalize_scenario();
         world.field_relation_order = world

@@ -255,6 +255,7 @@ impl Stream {
         for (&id, e) in &view.entities {
             match old.entities.get(&id) {
                 None => {
+                    urgent |= id.kind == EFFECT;
                     emit(bytes, APPEAR);
                     id.put(bytes);
                     e.put(bytes)
@@ -267,7 +268,7 @@ impl Stream {
                         renewals.push(id.serial);
                         continue;
                     }
-                    if id.kind == UNIT && before.pose != e.pose {
+                    if id.kind == EFFECT || (id.kind == UNIT && before.pose != e.pose) {
                         urgent = true;
                     }
                     let d = delta(before, e);

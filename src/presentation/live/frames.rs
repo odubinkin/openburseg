@@ -792,6 +792,14 @@ impl MissionFrames {
         }
     }
 
+    /// Refresh a filtered seat from current data while retaining indicator timing.
+    pub fn next_seat_frame(&self, tick: u32) -> Self {
+        Self {
+            history: self.history.seat_pulses(tick),
+            ..Self::default()
+        }
+    }
+
     /// Discard the old descriptors and keep the HUD's numeric bar keys.
     ///
     /// Returns the constructed mission frames.

@@ -23,6 +23,11 @@ pub struct SeatScene {
     pub group: MouseGroup,
 }
 
+// One off-map actor must not invalidate the entire battlefield on a roster change.
+fn contact_cell(p: &crate::network::Pose) -> Option<Cell> {
+    Position { x: p.x, y: p.y }.cell()
+}
+
 impl SeatScene {
     /// Build display records from a blank, fully shrouded map.
     pub fn new(assets: &GameAssets, v: &PlayerWorldView, clock: u64) -> Result<Self> {
@@ -42,9 +47,9 @@ impl SeatScene {
             if h.kind != UNIT && h.kind != BUILDING {
                 continue;
             }
-            let cell = Position { x: p.x, y: p.y }
-                .cell()
-                .ok_or_else(|| AssetError::invalid("invalid contact position"))?;
+            let Some(cell) = contact_cell(p) else {
+                continue;
+            };
             let owner = House::from_id(e.owner.into())?;
             match h.kind {
                 UNIT => {
@@ -135,9 +140,9 @@ impl SeatScene {
     /// Refresh contacts, preserving selection by wire identity across roster changes.
     pub fn sync(&mut self, a: &GameAssets, v: &PlayerWorldView, clock: u64) -> Result<()> {
         let handles = |kind| {
-            v.entities
-                .iter()
-                .filter_map(move |(&h, e)| (h.kind == kind && e.pose.is_some()).then_some(h))
+            v.entities.iter().filter_map(move |(&h, e)| {
+                (h.kind == kind && e.pose.as_ref().and_then(contact_cell).is_some()).then_some(h)
+            })
         };
         if self
             .units
@@ -225,6 +230,21 @@ impl SeatScene {
                 w.map.paint_owner_marker(cell, House::ALL[h as usize]);
             }
         }
+        // All marks must be installed before looking at neighboring cells.
+        // Preserve actual overlays and never reveal a tile outside the seat.
+        for (&index, tile) in &v.cells {
+            if tile.overlay != 0 {
+                continue;
+            }
+            let cell = Cell {
+                x: (index % 64) as u8,
+                y: (index / 64) as u8,
+            };
+            let mask = w.map.shroud_mask(cell, false);
+            if mask != 0 {
+                w.map.at_mut(cell).overlay = a.world_rules.fog[mask];
+            }
+        }
         for (i, h) in self.units.iter().enumerate() {
             let e = &v.entities[h];
             let p = e.pose.as_ref().unwrap();
@@ -272,7 +292,6 @@ impl SeatScene {
                 s.upgrade_level = f.upgrade;
                 s.upgrade_available = f.upgradable;
                 s.credit_blocked = f.blocked;
-                s.repairing = f.repairing;
                 s.palace.cooldown = f.cooldown;
                 s.palace.ready = f.ready;
                 s.production = if let Some(q) = &f.production {
@@ -300,6 +319,15 @@ impl SeatScene {
             }
         }
         w.map.refresh_field_keys(&a.battlefield, &w.units);
+        for (i, h) in self.buildings.iter().enumerate() {
+            let e = &v.entities[h];
+            let repairing = e.health != 0 && e.facility.as_ref().is_some_and(|f| f.repairing);
+            if w.buildings[i].construction.repairing != repairing {
+                w.set_building_repair(a, BuildingId(i), repairing)
+                    .map_err(|_| AssetError::invalid("invalid replicated repair state"))?;
+            }
+        }
+        w.map.sync_seat_effects(&a.battlefield, v);
         w.starport.rows.clear();
         for q in &v.market.quotes {
             w.starport.rows.push(crate::world::starport::MarketRow {

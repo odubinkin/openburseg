@@ -24,6 +24,8 @@ pub struct Projection {
     contacts: BTreeMap<Actor, Handle>,
     /// Previous position and tick for sampled units.
     samples: BTreeMap<UnitId, (u64, Position)>,
+    /// Host clip IDs stay private and are forgotten on loss of sight.
+    effects: BTreeMap<u64, Handle>,
     /// Last allocated visible handle serial.
     serial: u32,
 }
@@ -45,16 +47,6 @@ fn anchor(tick: u64, p: Position, heading: u8, turret: u8) -> Pose {
         heading,
         turret,
     }
-}
-/// Locate a replicated pose on the map.
-///
-/// - `pose` projected pose to sample.
-/// - `tick` tick at which to evaluate the pose.
-///
-/// Returns the cell index if the sampled position lies on the map.
-fn cell_of(pose: &Pose, tick: u64) -> Option<u16> {
-    let (x, y) = pose.sample(tick);
-    Position { x, y }.cell().map(|c| c.index() as u16)
 }
 /// Collect economy and production information for one house.
 ///
@@ -119,6 +111,7 @@ impl Projection {
             view,
             contacts: BTreeMap::new(),
             samples: BTreeMap::new(),
+            effects: BTreeMap::new(),
             serial: 0,
         };
         result.observe(world, assets, 0, result.view.status.clone())?;
@@ -386,17 +379,50 @@ impl Projection {
         self.contacts.retain(|_, id| entities.contains_key(id));
         self.samples
             .retain(|unit, _| self.contacts.contains_key(&Actor::Unit(*unit)));
-        for (&id, e) in &self.view.entities {
-            if id.kind == EFFECT
-                && e.expires.is_some_and(|end| end > tick)
-                && e.pose
-                    .as_ref()
-                    .and_then(|p| cell_of(p, tick))
-                    .is_some_and(|c| self.view.visible(c))
-            {
-                entities.insert(id, e.clone());
+        // A sound cue is instantaneous. The drawable can survive many batches
+        // and must also exist on a guest joining in the middle of a clip.
+        for clip in world.map.sprite_animations() {
+            let Some(c) = clip.position.cell() else {
+                continue;
+            };
+            if clip.victim != Some(house) && !self.view.visible(c.index() as u16) {
+                continue;
             }
+            let handle = if let Some(&h) = self.effects.get(&clip.id) {
+                h
+            } else {
+                let h = self.allocate(EFFECT)?;
+                self.effects.insert(clip.id, h);
+                h
+            };
+            let animation = u8::try_from(clip.frame_index).map_err(|_| Error::Limit)?;
+            let expires = tick
+                .checked_add(clip.remaining.max(1) as u64)
+                .ok_or(Error::Limit)?;
+            let pose = self
+                .view
+                .entities
+                .get(&handle)
+                .filter(|old| old.animation == animation)
+                .and_then(|old| old.pose.clone())
+                .unwrap_or_else(|| anchor(tick, clip.position, 0, 0));
+            entities.insert(
+                handle,
+                Entity {
+                    visual: None,
+                    model: clip.effect,
+                    owner: clip.owner.id() as u8,
+                    health: 0,
+                    pose: Some(pose),
+                    transported: false,
+                    animation,
+                    cargo: None,
+                    facility: None,
+                    expires: Some(expires),
+                },
+            );
         }
+        self.effects.retain(|_, h| entities.contains_key(h));
         let mut cues = Vec::new();
         for impact in &world.impact_cues {
             let Some(c) = impact.position.cell() else {
@@ -410,24 +436,6 @@ impl Projection {
                 effect: impact.effect,
                 cell,
             });
-            let expires = tick
-                .checked_add(u64::from(impact.duration.unwrap_or(1).max(1)))
-                .ok_or(Error::Limit)?;
-            entities.insert(
-                self.allocate(EFFECT)?,
-                Entity {
-                    visual: None,
-                    model: impact.effect,
-                    owner: house.id() as u8,
-                    health: 0,
-                    pose: Some(anchor(tick, impact.position, 0, 0)),
-                    transported: false,
-                    animation: 0,
-                    cargo: None,
-                    facility: None,
-                    expires: Some(expires),
-                },
-            );
         }
         self.view.entities = entities;
         self.view.validate()?;

@@ -16,6 +16,7 @@ pub(crate) struct Seat<'a> {
     renderer: renderer::Renderer,
     texture: ScreenTexture,
     scene: SeatScene,
+    frames: live::MissionFrames,
     camera: Camera,
     nav: Navigation,
     mouse: BattleMouse,
@@ -46,6 +47,7 @@ impl<'a> Seat<'a> {
             texture: renderer.screen_texture(),
             renderer,
             scene,
+            frames: Default::default(),
             camera,
             nav,
             mouse: Default::default(),
@@ -241,7 +243,8 @@ impl<'a> Seat<'a> {
                 );
             }
         }
-        let mut frames = live::MissionFrames::default();
+        self.frames = self.frames.next_seat_frame(tick as u32);
+        let frames = &mut self.frames;
         frames.modern_mouse = modern;
         frames.request_group(self.scene.group.members());
         frames.request_pointer(extended.and_then(|v| frame.extended_cell(v)));
@@ -257,7 +260,7 @@ impl<'a> Seat<'a> {
         );
         self.renderer.present_seat(
             a,
-            &frames,
+            frames,
             frame,
             &self.texture,
             radar

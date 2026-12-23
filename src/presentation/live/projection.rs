@@ -312,6 +312,31 @@ pub struct SpriteTimeline {
     hud_selection: Option<Selection>,
 }
 impl SpriteTimeline {
+    /// A seat rebuilds geometry from every snapshot, even when only the local
+    /// pointer moved. Reuse pulse history without reusing stale HUD or actor data.
+    pub(super) fn seat_pulses(&self, tick: u32) -> Self {
+        let Some(last) = self.tick.filter(|&last| last <= tick) else {
+            return Self::default();
+        };
+        let mut pass = self.begin(tick);
+        let skipped = tick.saturating_sub(last).saturating_sub(1);
+        for pulse in pass.pulses.values_mut() {
+            let cycle = (u32::from(pulse.spec.period) + 1) * 2;
+            let first = u32::from(pulse.delay) + 1;
+            let steps = if skipped <= first {
+                skipped
+            } else {
+                first + (skipped - first) % cycle
+            };
+            for _ in 0..steps {
+                pulse.observe();
+            }
+        }
+        Self {
+            latest: pass.pulses,
+            ..Self::default()
+        }
+    }
     /// Obtain the reload for the sprite timeline.
     ///
     /// Returns the constructed sprite timeline.
