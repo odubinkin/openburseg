@@ -120,6 +120,21 @@ pub struct ReinforcementReport {
 }
 
 impl World {
+    /// Initial command for a newly spawned ground unit, aircraft or projectile.
+    pub(in crate::world) fn spawn_order(
+        &self,
+        assets: &GameAssets,
+        owner: House,
+        kind: FieldKind,
+    ) -> u16 {
+        let rule = &assets.world_rules.fields[kind.id()];
+        if self.manual_owner(owner) {
+            rule.player_order
+        } else {
+            rule.ai_order
+        }
+    }
+
     /// Source cell selector 0..7, including the independent width/height
     /// draws, absolute edge coordinates, and five related-building passes.
     /// Bound the coordinate draws before scanning the domain once.
@@ -356,12 +371,7 @@ impl World {
             return Ok(None);
         }
         self.register_field_at(assets, id, position)?;
-        let rule = &assets.world_rules.fields[kind.id()];
-        let command = if self.manual_owner(owner) {
-            rule.player_order
-        } else {
-            rule.ai_order
-        };
+        let command = self.spawn_order(assets, owner, kind);
         self.request_combat_order(assets, id, command)?;
         self.map
             .admit_field_sprites(&assets.battlefield, &self.units, &self.units[id.0], true);
@@ -393,13 +403,8 @@ impl World {
             return Err(LiveError::Pending(PendingEffect::Transport));
         }
         let air = meta.movement_class == 4;
-        let command = (matches!(location, UnitLocation::Deployed(_)) && air).then(|| {
-            if self.manual_owner(owner) {
-                assets.world_rules.fields[k].player_order
-            } else {
-                assets.world_rules.fields[k].ai_order
-            }
-        });
+        let command = (matches!(location, UnitLocation::Deployed(_)) && air)
+            .then(|| self.spawn_order(assets, owner, kind));
         let program = assets
             .programs
             .get(&Module::Unit)

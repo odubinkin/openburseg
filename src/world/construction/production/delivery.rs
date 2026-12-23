@@ -169,7 +169,7 @@ impl World {
             w.set_building_cargo_status(id, CargoStatus::Empty);
         }
         if let Some(voice) = voice.filter(|_| w.manual_owner(owner)) {
-            w.production_voice(owner, voice);
+            w.owner_voice(owner, voice);
         }
         *self = w;
         *rng = random;

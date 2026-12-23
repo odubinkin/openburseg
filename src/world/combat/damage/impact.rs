@@ -302,13 +302,13 @@ impl World {
         owner: House,
     ) -> Result<bool, LiveError> {
         let h = self.houses[owner.id()];
-        if owner != self.mission.house && h.attacked {
+        if !self.manual_owner(owner) && h.attacked {
             return Ok(false);
         }
         self.houses[owner.id()].attacked = true;
         if h.human {
             if h.attack_warning == 0 {
-                self.sound_cues.push(crate::audio::dispatch::Cue::Voice(48));
+                self.owner_voice(owner, 48);
                 self.houses[owner.id()].attack_warning = 8;
             }
         } else {
@@ -373,7 +373,7 @@ impl World {
         let Some(u) = self.unit(id).cloned() else {
             return Ok(());
         };
-        if u.owner == self.mission.house
+        if self.manual_owner(u.owner)
             || Target::Unit(id) == attacker
             || assets
                 .world_rules

@@ -4,7 +4,7 @@ title: "Restore campaign orders and audio for every multiplayer seat"
 status: "DOING"
 priority: "high"
 owner: "CODER"
-revision: 5
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -27,6 +27,12 @@ comments:
   -
     author: "CODER"
     body: "Start: Restore seven campaign paths and validate player symmetry using synthetic fixtures."
+  -
+    author: "CODER"
+    body: "Blocked: The synthetic campaign control lacks a human house, so it cannot exercise the expected base warning. Restore the fixture precondition and rerun the same suite."
+  -
+    author: "CODER"
+    body: "Start: Supply the missing human flag in the synthetic control and rerun unchanged verification."
 events:
   -
     type: "status"
@@ -35,8 +41,22 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Restore seven campaign paths and validate player symmetry using synthetic fixtures."
+  -
+    type: "status"
+    at: "2026-12-23T12:25:20.306Z"
+    author: "CODER"
+    from: "DOING"
+    to: "BLOCKED"
+    note: "Blocked: The synthetic campaign control lacks a human house, so it cannot exercise the expected base warning. Restore the fixture precondition and rerun the same suite."
+  -
+    type: "status"
+    at: "2026-12-23T12:25:24.395Z"
+    author: "CODER"
+    from: "BLOCKED"
+    to: "DOING"
+    note: "Start: Supply the missing human flag in the synthetic control and rerun unchanged verification."
 doc_version: 3
-doc_updated_at: "2026-12-23T12:20:05.423Z"
+doc_updated_at: "2026-12-23T12:25:24.395Z"
 doc_updated_by: "CODER"
 description: "Document and correct seven audited discrepancies across combat, routing, projectile orders, base attacks, destruction, contact and delivery. Preserve campaign behavior and use synthetic fixtures without extracted data."
 sections:
@@ -55,7 +75,11 @@ sections:
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: |-
+    Command: cargo test --offline --lib --bins
+    Result: fail
+    Evidence: Synthetic campaign control expected a base warning but fixture() has no human setup. The four network parity scenarios passed.
+    Scope: Configure the test house as human and rerun with no campaign change.
 id_source: "generated"
 ---
 ## Summary
@@ -88,3 +112,8 @@ Exercise all seven paths with synthetic data and both seat orders. Run cargo tes
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+Command: cargo test --offline --lib --bins
+Result: fail
+Evidence: Synthetic campaign control expected a base warning but fixture() has no human setup. The four network parity scenarios passed.
+Scope: Configure the test house as human and rerun with no campaign change.

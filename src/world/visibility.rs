@@ -198,7 +198,7 @@ impl Visibility {
             });
         }
         let meta = &catalog.fields[kind];
-        if meta.movement_flags & 0x8000 == 0 && kind != 25 {
+        if !contact_eligible(catalog, kind) && kind != 25 {
             return None;
         }
         if owner == selected || (selected == House::Atreides && owner == House::Fremen) {
@@ -420,18 +420,15 @@ impl World {
             self.house_automation[owner.id()] = true;
             self.house_automation[observer.id()] = true;
         }
-        if self.visibility.runtime
+        if self.skirmish.is_none()
+            && self.visibility.runtime
             && self.control_mode != super::control::ControlMode::Inactive
             && observation.effects
             && observation.hostile
             && observer == selected
             && kind != 25
         {
-            let timer = &mut self.houses[selected.id()].contact_warning;
-            if *timer == 0 {
-                self.sound_cues.push(crate::audio::dispatch::Cue::Voice(1));
-            }
-            *timer = 8;
+            self.warn_contact(selected);
             self.mark_contact_team(actor);
         }
         if observation.effects && observation.hostile && responds_to_order {
@@ -871,4 +868,9 @@ impl World {
     pub(super) fn exterior_shroud_rows(&self) -> super::map::ShroudExterior {
         [0, 63].map(|y| std::array::from_fn(|x| self.exterior_shroud_mark(Cell { x: x as u8, y })))
     }
+}
+
+/// Field types that can trigger the enemy contact warning.
+pub(super) fn contact_eligible(catalog: &TypeCatalog, kind: usize) -> bool {
+    kind != 25 && catalog.fields[kind].movement_flags & 0x8000 != 0
 }

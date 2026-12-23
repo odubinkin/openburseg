@@ -104,6 +104,19 @@ impl World {
         }
         self.apply_building_death_balance(assets, b.owner, b.kind);
         let owner = b.owner;
+        // A witness can see any part of the footprint. Send only one
+        // announcement even when several tiles were explored.
+        if let Some(net) = self.skirmish.as_mut() {
+            let witnesses = b
+                .footprint
+                .iter()
+                .fold(0u8, |mask, c| mask | net.sight[c.index()])
+                & !(1 << owner.id());
+            if witnesses != 0 {
+                net.feedback
+                    .push((witnesses, crate::network::Cue::Voice(21)));
+            }
+        }
         let b = &mut self.buildings[id.0];
         b.construction.production = None;
         b.construction.repair_remaining = 0;
@@ -176,7 +189,7 @@ impl World {
     ///
     /// - `owner` The house that owns or controls the entity.
     pub(super) fn announce_building_death(&mut self, owner: House) {
-        let voice = if owner != self.mission.house {
+        let voice = if !self.manual_owner(owner) {
             21
         } else {
             match owner {
@@ -186,8 +199,7 @@ impl World {
                 _ => -1,
             }
         };
-        self.sound_cues
-            .push(crate::audio::dispatch::Cue::Voice(voice));
+        self.owner_voice(owner, voice);
     }
 
     /// The map-only selector can hit an admission after its identity has

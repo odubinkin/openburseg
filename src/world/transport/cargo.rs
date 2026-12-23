@@ -525,9 +525,8 @@ impl World {
                 if !deployed {
                     return Ok(false);
                 }
-                if owner == self.mission.house {
-                    self.sound_cues
-                        .push(crate::audio::dispatch::Cue::Effect(24));
+                if self.manual_owner(owner) {
+                    self.owner_effect(owner, 24);
                 }
                 let p = self.unit_mut(carrier)?;
                 p.transport.cargo.remove(0);

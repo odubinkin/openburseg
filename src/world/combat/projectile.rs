@@ -147,11 +147,7 @@ impl World {
         {
             life = life.wrapping_mul(2);
         }
-        let command = if shot.owner == self.mission.house {
-            assets.world_rules.fields[k].player_order
-        } else {
-            assets.world_rules.fields[k].ai_order
-        };
+        let command = self.spawn_order(assets, shot.owner, shot.kind);
         let program = assets
             .programs
             .get(&Module::Unit)

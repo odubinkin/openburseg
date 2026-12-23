@@ -36,6 +36,8 @@ pub(super) struct MatchRules {
     pub cosmetic: GameRandom,
     /// Current set of skirmish starport quotes.
     pub market: crate::network::Market,
+    /// Hostile observers from the preceding sight pass, by live unit.
+    contacts: std::collections::BTreeMap<UnitId, u8>,
     /// Per-cell mask of houses that have explored that cell.
     pub sight: Box<[u8; 4096]>,
 }
@@ -78,7 +80,7 @@ impl World {
         self.feedback(Some(owner), None, crate::network::Cue::Effect(sound));
     }
 
-    pub(super) fn production_voice(&mut self, owner: House, voice: i16) {
+    pub(super) fn owner_voice(&mut self, owner: House, voice: i16) {
         self.sound_cues
             .push(crate::audio::dispatch::Cue::Voice(voice));
         self.feedback(Some(owner), None, crate::network::Cue::Voice(voice));
@@ -192,6 +194,13 @@ impl World {
             (s.income[i], s.unit_losses[i], s.structure_losses[i])
         })
     }
+    pub(super) fn warn_contact(&mut self, owner: House) {
+        if self.houses[owner.id()].contact_warning == 0 {
+            self.owner_voice(owner, 1);
+        }
+        self.houses[owner.id()].contact_warning = 8;
+    }
+
     /// Add discoveries without losing sight when a scout moves or dies.
     ///
     /// - `assets` battlefield and actor definitions used to calculate sight.
@@ -202,6 +211,31 @@ impl World {
         }
         let net = self.skirmish.as_mut().unwrap();
         *net.sight = sight;
+        let mut discovered = 0u8;
+        let mut contacts = std::collections::BTreeMap::new();
+        for u in self.units.iter().filter(|u| u.alive()) {
+            let Some(cell) = u.cell().filter(|&c| self.map.active(c)) else {
+                continue;
+            };
+            let kind = u.kind.id();
+            if !super::visibility::contact_eligible(&assets.catalog, kind) {
+                continue;
+            }
+            let mut observers = sight[cell.index()];
+            for house in House::ALL {
+                if assets
+                    .world_rules
+                    .related(self.mission.house, u.owner, house)
+                {
+                    observers &= !(1 << house.id());
+                }
+            }
+            if observers != 0 {
+                discovered |= observers & !net.contacts.get(&u.id).copied().unwrap_or_default();
+                contacts.insert(u.id, observers);
+            }
+        }
+        net.contacts = contacts;
         for (house, targets) in net.targets.iter_mut().enumerate() {
             targets.retain(|id, effect| {
                 self.units.get(id.0).is_some_and(|u| {
@@ -211,6 +245,11 @@ impl World {
                             .is_some_and(|c| net.sight[c.index()] & (1 << house) != 0)
                 })
             });
+        }
+        for house in House::ALL {
+            if discovered & (1 << house.id()) != 0 {
+                self.warn_contact(house);
+            }
         }
     }
     /// Check whether a house still has a surviving base or construction unit.
@@ -525,6 +564,7 @@ impl Preset {
             income: [0; 6],
             unit_losses: [0; 6],
             structure_losses: [0; 6],
+            contacts: Default::default(),
             sight: Box::new([0; 4096]),
             market: Default::default(),
             cosmetic: GameRandom::new([2, 3, 4]),

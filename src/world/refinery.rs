@@ -357,7 +357,7 @@ impl World {
         if b.access.occupant.is_none() {
             self.set_building_cargo_status(building, CargoStatus::Empty);
         }
-        let sound = (owner == self.mission.house && !direct_air)
+        let sound = (self.manual_owner(owner) && !direct_air)
             .then_some(owner.id() as u16 + if harvester { 0x44 } else { 0x1e });
         Ok(Some(RefineryExit {
             unit: id,

@@ -30,7 +30,9 @@ The normal path carries changes and short-lived events. A full snapshot initiali
 4. Selection, scrolling, zoom, options, production browsing and pending order markers respond locally. Opening a menu never freezes the match. Distinguish a rejected order, an interrupted connection and a state refresh. Provide **Request full state** and **Surrender** with confirmation for surrender.
 5. Show elimination separately from the match result. A remaining player can continue when another is eliminated. Offer **Save replay**, **Rematch** and **Leave** after the final result. Keep network play separate from campaign progression, local campaign saves and passwords.
 
-### Skirmish rules v3
+### Skirmish rules v4
+
+Apply [campaign orders and audio](multiplayer-orders-and-audio.md) independently for each participant. Only visible enemies can trigger contact and destruction announcements.
 
 | Decision | Required behavior |
 | --- | --- |

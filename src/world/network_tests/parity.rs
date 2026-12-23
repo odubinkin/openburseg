@@ -525,7 +525,8 @@ fn second_refinery_dispatches_its_own_harvester_for_host_and_guest() {
             .unload_carrier_for_unit(a, carrier, Some(&mut rng))
             .unwrap());
         w.refresh_sight(a);
-        p.observe(&w, a, 2, running()).unwrap();
+        let cues = p.observe(&w, a, 2, running()).unwrap();
+        assert!(cues.contains(&Cue::Effect(24)));
         let v = deliver(&Snapshot::new(1, 0, p.view().clone()).unwrap()).view;
         assert!(!v.entities[&contact].transported);
         let scene = SeatScene::new(a, &v, 2).unwrap();
@@ -538,6 +539,31 @@ fn second_refinery_dispatches_its_own_harvester_for_host_and_guest() {
                 .count(),
             2
         );
+        use crate::emc::{CallbackRequest, Module, Vm};
+        w.receive_refinery_payload(a, cargo, new_refinery).unwrap();
+        let reply = w
+            .building_callback_with_words(
+                a,
+                new_refinery,
+                CallbackRequest {
+                    module: Module::Build,
+                    slot: 7,
+                },
+                &Vm::inactive(Module::Build),
+                &mut rng,
+                crate::world::host::OperandWords::Entity,
+                None,
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(reply.reply.value, 1);
+        let voice = Cue::Voice(0x44 + owner.id() as i16);
+        assert!(p.observe(&w, a, 3, running()).unwrap().contains(&voice));
+        for other in House::ALL.into_iter().filter(|&h| h != owner) {
+            assert!(!w
+                .seat_feedback(other)
+                .any(|c| c == voice || c == Cue::Effect(24)));
+        }
     }
 }
 
@@ -641,4 +667,199 @@ fn losing_the_only_scout_preserves_live_targets_until_they_leave_explored_ground
         game.world().unit(tank).unwrap().attack_target,
         Some(Target::Unit(enemies[1]))
     );
+}
+
+#[test]
+fn manual_combat_orders_follow_house_across_seat_swaps() {
+    for houses in [[1, 0, 2], [0, 1, 2]] {
+        let mut assets = crate::test_fixtures::assets();
+        assets.world_rules.fields[20].player_order = Order::Guard as u16;
+        assets.world_rules.fields[20].ai_order = Order::Hunt as u16;
+        assets.catalog.fields[7].movement_class = 0;
+        let g = Host::new(&mut assets, room(houses, EMPTY), [7; 3]).unwrap();
+        let a = g.assets();
+        for seat in 0..2 {
+            let mut w = g.world().clone();
+            let mut rng = GameRandom::new([5; 3]);
+            let id = UnitId(seat);
+            let enemy = UnitId(1 - seat);
+            let owner = w.unit(id).unwrap().owner;
+            assert_eq!(owner.id(), houses[seat] as usize);
+            let pos = w.unit(id).unwrap().position().unwrap();
+            w.unit_mut(enemy).unwrap().kind = FieldKind::from_id(7).unwrap();
+            let victim = w.unit_mut(id).unwrap();
+            victim.order = Order::Guard;
+            victim.movement_target = None;
+            let hp = victim.health;
+            w.impact(a, 2, pos, 1, Some(Target::Unit(enemy)), &mut rng)
+                .unwrap();
+            let victim = w.unit(id).unwrap();
+            assert_eq!(victim.health, hp - 1);
+            assert_eq!(victim.movement_target, None);
+            assert_eq!(victim.order, Order::Guard);
+
+            let goal = Target::Cell(Cell { x: 36, y: 32 });
+            assert_eq!(
+                projectile_order(&mut w, a, id, goal, &mut rng),
+                Order::Guard
+            );
+
+            let actor = w.unit_mut(id).unwrap();
+            actor.kind = FieldKind::from_id(9).unwrap();
+            actor.location = UnitLocation::Deployed(Position::center(Cell { x: 32, y: 32 }));
+            actor.order = Order::Move;
+            actor.attack_target = Some(goal);
+            actor.movement_target = Some(goal);
+            for x in 31..=33 {
+                for y in 31..=33 {
+                    let tile = w.map.at_mut(Cell { x, y });
+                    tile.ground = 100;
+                    tile.overlay = 0;
+                }
+            }
+            let result = w.route_unit(a, id, Some(goal), &mut rng).unwrap();
+            assert_eq!(result.progress, live::RouteProgress::NoPath);
+            let actor = w.unit(id).unwrap();
+            assert_eq!(actor.attack_target, None);
+            assert_eq!(actor.order, Order::AreaGuard);
+        }
+    }
+}
+
+#[test]
+fn base_voices_follow_the_owner_and_only_visible_losses_reach_opponents() {
+    let mut assets = crate::test_fixtures::assets();
+    let g = host(&mut assets);
+    let a = g.assets();
+    for (seat, owner, voice) in [
+        (0, House::Atreides, 23),
+        (1, House::Harkonnen, 22),
+        (2, House::Ordos, 24),
+    ] {
+        let mut w = g.world().clone();
+        let b = w
+            .buildings()
+            .iter()
+            .find(|b| b.owner == owner && b.kind.id() == 8)
+            .unwrap()
+            .clone();
+        let mut mine = projection(a, &w, seat);
+        let observer = (seat + 1) % 3;
+        let mut witness = projection(a, &w, observer);
+        let mut hidden = projection(a, &w, (seat + 2) % 3);
+        let mask = 1 << g.room().houses[observer as usize];
+        for c in b.footprint.iter().rev().take(2) {
+            w.skirmish.as_mut().unwrap().sight[c.index()] |= mask;
+        }
+        let mut rng = GameRandom::new([5; 3]);
+        w.impact(a, 2, Position::center(b.origin), 1, None, &mut rng)
+            .unwrap();
+        assert_eq!(w.houses[owner.id()].attack_warning, 8);
+        w.react_to_building_attack(a, owner).unwrap();
+        assert_eq!(
+            mine.observe(&w, a, 1, running())
+                .unwrap()
+                .iter()
+                .filter(|&&c| c == Cue::Voice(48))
+                .count(),
+            1
+        );
+        w.skirmish.as_mut().unwrap().feedback.clear();
+        w.houses[owner.id()].attack_warning = 0;
+        w.react_to_building_attack(a, owner).unwrap();
+        assert!(w.damage_building(a, b.id, b.health).unwrap());
+        let cues = mine.observe(&w, a, 2, running()).unwrap();
+        assert!(cues.contains(&Cue::Voice(48)));
+        assert!(cues.contains(&Cue::Voice(voice)));
+        assert!(!cues.contains(&Cue::Voice(21)));
+        assert_eq!(
+            witness.observe(&w, a, 2, running()).unwrap(),
+            vec![Cue::Voice(21)]
+        );
+        assert!(hidden.observe(&w, a, 2, running()).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn contact_voice_requires_new_hostile_sight_and_respects_cooldown() {
+    let mut assets = crate::test_fixtures::assets();
+    assets.catalog.fields[9].movement_flags |= 0x8000;
+    let g = host(&mut assets);
+    let a = g.assets();
+    for seat in [0, 1] {
+        let mut w = g.world().clone();
+        let owner = w.unit(UnitId(seat)).unwrap().owner;
+        let mut p = projection(a, &w, seat as u8);
+        let id = UnitId(1 - seat);
+        let here = w.unit(UnitId(seat)).unwrap().position().unwrap();
+        let far = Position::center(Cell { x: 32, y: 32 });
+        let enemy = w.unit(id).unwrap().owner;
+        let mut check = |w: &mut World, tick, at, house, expected| {
+            let u = w.unit_mut(id).unwrap();
+            u.kind = FieldKind::from_id(9).unwrap();
+            u.location = UnitLocation::Deployed(at);
+            u.owner = house;
+            w.skirmish.as_mut().unwrap().feedback.clear();
+            w.refresh_sight(a);
+            let cues = p.observe(w, a, tick, running()).unwrap();
+            assert_eq!(
+                cues.contains(&Cue::Voice(1)),
+                expected,
+                "seat {seat}, tick {tick}"
+            );
+        };
+        check(&mut w, 1, far, enemy, false);
+        if owner == House::Atreides {
+            check(&mut w, 2, here, House::Fremen, false);
+        }
+        check(&mut w, 3, here, enemy, true);
+        check(&mut w, 4, far, enemy, false);
+        check(&mut w, 5, here, enemy, false);
+        w.houses[owner.id()].contact_warning = 0;
+        check(&mut w, 6, here, enemy, false);
+        check(&mut w, 7, far, enemy, false);
+        check(&mut w, 8, here, enemy, true);
+    }
+}
+
+fn projectile_order(
+    w: &mut World,
+    a: &GameAssets,
+    id: UnitId,
+    target: Target,
+    rng: &mut GameRandom,
+) -> Order {
+    let unit = w.unit(id).unwrap();
+    let shot = combat::Shot {
+        origin: unit.position().unwrap(),
+        kind: FieldKind::from_id(20).unwrap(),
+        owner: unit.owner,
+        strength: 10,
+        target,
+        source: Some(Target::Unit(id)),
+        heavy_bullet: false,
+    };
+    let launched = w.spawn_projectile(a, shot, rng).unwrap().unwrap();
+    w.unit(launched).unwrap().order
+}
+
+#[test]
+fn campaign_keeps_distinct_projectile_orders_and_local_warnings() {
+    let (mut a, mut w) = fixture();
+    a.world_rules.fields[20].player_order = Order::Guard as u16;
+    a.world_rules.fields[20].ai_order = Order::Hunt as u16;
+    let mut rng = GameRandom::new([5; 3]);
+    for (id, expected) in [(UnitId(0), Order::Guard), (UnitId(1), Order::Hunt)] {
+        let target = Target::Cell(Cell { x: 30, y: 30 });
+        assert_eq!(projectile_order(&mut w, &a, id, target, &mut rng), expected);
+    }
+    // The minimal mission fixture contains only actors and buildings.
+    w.houses[House::Atreides.id()].human = true;
+    w.sound_cues.clear();
+    w.react_to_building_attack(&a, House::Atreides).unwrap();
+    w.react_to_building_attack(&a, House::Atreides).unwrap();
+    w.warn_contact(House::Atreides);
+    w.warn_contact(House::Atreides);
+    assert_eq!(w.sound_cues, vec![Sound::Voice(48), Sound::Voice(1)]);
+    assert!(w.seat_feedback(House::Atreides).next().is_none());
 }

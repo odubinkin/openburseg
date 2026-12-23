@@ -413,8 +413,7 @@ impl World {
             7 if b.kind.id() == 12 => {
                 if let Some(exit) = self.deliver_refinery(assets, id, random)? {
                     if let Some(sound) = exit.sound {
-                        self.sound_cues
-                            .push(crate::audio::dispatch::Cue::Voice(sound as i16));
+                        self.owner_voice(b.owner, sound as i16);
                     }
                     1
                 } else {

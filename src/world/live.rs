@@ -389,7 +389,7 @@ impl World {
                     if matches!(actor.transport.link, Some(Target::Building(b)) if self.buildings.get(b.0).is_some_and(|v| v.kind.id() == 13))
                     {
                         self.request_route_transport(assets, id, rng)?;
-                    } else if actor.owner == self.mission.house {
+                    } else if self.manual_owner(actor.owner) {
                         self.unit_mut(id)?.attack_target = None;
                         // Replacing the UNIT context clears any delay written
                         // by the failed route before this order dispatch.
