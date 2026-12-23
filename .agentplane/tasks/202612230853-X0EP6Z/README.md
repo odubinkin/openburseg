@@ -1,10 +1,11 @@
 ---
 id: "202612230853-X0EP6Z"
 title: "Remove deprecated rustls provider call in relay"
-status: "DOING"
+result_summary: "verified-202612230853-X0EP6Z"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 18
+revision: 20
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-23T13:16:12.146Z"
+  updated_at: "2026-12-23T13:16:20.364Z"
   updated_by: "CODER"
   note: "verified-202612230853-X0EP6Z"
   attempts: 0
@@ -38,7 +39,9 @@ quality_review:
     - "cargo build --offline --locked -p openburseg --features graphical --bin openburseg"
   findings:
     - "Source check reports 270 pre-existing violations in unchanged src files; one workspace test consequently fails. Other workspace tests and graphical tests pass."
-commit: null
+commit:
+  hash: "8f1ec66001a9f53b19ae072ed571b0fc3ffed7e6"
+  message: "🔧 X0EP6Z code: replace deprecated rustls provider"
 comments:
   -
     author: "CODER"
@@ -55,6 +58,9 @@ comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612230853-X0EP6Z. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -109,8 +115,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612230853-X0EP6Z"
+  -
+    type: "verify"
+    at: "2026-12-23T13:16:20.364Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612230853-X0EP6Z"
+  -
+    type: "status"
+    at: "2026-12-23T13:16:20.461Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612230853-X0EP6Z. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-23T13:16:12.199Z"
+doc_updated_at: "2026-12-23T13:16:20.461Z"
 doc_updated_by: "CODER"
 description: "Use the existing rustls default feature-selected builder for explicitly supplied trust anchors, with the same roots and no client certificate configuration."
 sections:
@@ -209,6 +228,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612230853-X0EP6Z --result verified-202612230853-X0EP6Z --commit 8f1ec66001a9f53b19ae072ed571b0fc3ffed7e6
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-23T13:16:20.364Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612230853-X0EP6Z
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T13:16:12.199Z, excerpt_hash=sha256:021250ef7e9a7770eb0c04374ae65813bbe7cdee8670b719e7a7e6c7ecaecbf6
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230853-X0EP6Z/blueprint/resolved-snapshot.json
+    - old_digest: 871cf41d982fd855808192218b767e21608587e899dcd83c94ac174929b40fd5
+    - current_digest: 871cf41d982fd855808192218b767e21608587e899dcd83c94ac174929b40fd5
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612230853-X0EP6Z
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612230853-X0EP6Z --result verified-202612230853-X0EP6Z --commit c14e354926c9ca2df8e081542b11db0b5136a816
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -344,6 +393,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612230853-X0EP6Z --result verified-202612230853-X0EP6Z --commit 8f1ec66001a9f53b19ae072ed571b0fc3ffed7e6
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-23T13:16:20.364Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612230853-X0EP6Z
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T13:16:12.199Z, excerpt_hash=sha256:021250ef7e9a7770eb0c04374ae65813bbe7cdee8670b719e7a7e6c7ecaecbf6
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230853-X0EP6Z/blueprint/resolved-snapshot.json
+- old_digest: 871cf41d982fd855808192218b767e21608587e899dcd83c94ac174929b40fd5
+- current_digest: 871cf41d982fd855808192218b767e21608587e899dcd83c94ac174929b40fd5
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612230853-X0EP6Z
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612230853-X0EP6Z --result verified-202612230853-X0EP6Z --commit c14e354926c9ca2df8e081542b11db0b5136a816
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
