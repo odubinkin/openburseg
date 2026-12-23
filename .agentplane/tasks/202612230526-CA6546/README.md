@@ -4,7 +4,7 @@ title: "Version the browser asset pack script"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 17
+revision: 18
 origin:
   system: "manual"
 depends_on: []
@@ -25,6 +25,22 @@ verification:
   updated_by: "CODER"
   note: "Both browser build variants passed. The Docker distribution loads the hosted pack using fingerprinted files, and older picker scripts leave a usable local fallback."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-23T05:30:43.172Z"
+  updated_by: "EVALUATOR"
+  note: "Desktop and deployment artifacts passed their packaging and Chromium checks."
+  evaluated_sha: "448664a29986af3cfb6b34049b650e2945a67347"
+  blueprint_digest: "ef1e6492d6c8b56799b2ee3aa7234a9fa7d22494ec6728775b69d3ac75081bb8"
+  evidence_refs:
+    - ".agentplane/tasks/202612230526-CA6546/README.md"
+    - ".agentplane/tasks/202612230526-CA6546/quality/20261223-053043172-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612230526-CA6546/quality/20261223-053043172-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612230526-CA6546/quality/20261223-053043172-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612230526-CA6546/blueprint/resolved-snapshot.json"
+    - "Both browser smoke runs, isolated Docker integration, stale-script simulation, Compose config, policy routing, and doctor."
+  findings:
+    - "Fingerprinted filenames match content, and the older picker can still open local selection with the new HTML."
 commit: null
 comments:
   -

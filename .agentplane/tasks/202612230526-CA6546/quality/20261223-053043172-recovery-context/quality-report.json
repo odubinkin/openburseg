@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230526-CA6546",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T05:30:43.172Z",
+  "verdict": "pass",
+  "summary": "Desktop and deployment artifacts passed their packaging and Chromium checks.",
+  "evaluated_sha": "448664a29986af3cfb6b34049b650e2945a67347",
+  "blueprint_digest": "ef1e6492d6c8b56799b2ee3aa7234a9fa7d22494ec6728775b69d3ac75081bb8",
+  "findings": [
+    "Fingerprinted filenames match content, and the older picker can still open local selection with the new HTML."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230526-CA6546/README.md",
+    "Both browser smoke runs, isolated Docker integration, stale-script simulation, Compose config, policy routing, and doctor."
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
