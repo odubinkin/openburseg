@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230849-GBVKF1",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T08:53:37.032Z",
+  "verdict": "pass",
+  "summary": "Formatting is clean and the extracted source groups stay within the existing limit.",
+  "evaluated_sha": "b97f2e93dee7fde32cdb54f0bca6d13b2cd505cf",
+  "blueprint_digest": "4f4ca094e7a03c02f10b1f39efd81c0230582cb8ed92efa747c605d465bea893",
+  "findings": [
+    "Reviewed the split modules and direct method implementations. Both Rust suites retained their baseline test counts and the WASM graphical build checked successfully."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230849-GBVKF1/README.md",
+    "b97f2e93dee7",
+    "agentplane doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

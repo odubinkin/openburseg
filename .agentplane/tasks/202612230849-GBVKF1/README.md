@@ -4,7 +4,7 @@ title: "Normalize workspace Rust formatting"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 4
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -17,11 +17,29 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-23T08:53:36.404Z"
+  updated_by: "CODER"
+  note: "Workspace formatting and source-check pass. Offline Rust, graphical client and browser unit tests and the graphical WASM check passed. Fifteen over-budget files now meet the existing cap."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-23T08:53:37.032Z"
+  updated_by: "EVALUATOR"
+  note: "Formatting is clean and the extracted source groups stay within the existing limit."
+  evaluated_sha: "b97f2e93dee7fde32cdb54f0bca6d13b2cd505cf"
+  blueprint_digest: "4f4ca094e7a03c02f10b1f39efd81c0230582cb8ed92efa747c605d465bea893"
+  evidence_refs:
+    - ".agentplane/tasks/202612230849-GBVKF1/README.md"
+    - ".agentplane/tasks/202612230849-GBVKF1/quality/20261223-085337032-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612230849-GBVKF1/quality/20261223-085337032-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612230849-GBVKF1/quality/20261223-085337032-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612230849-GBVKF1/blueprint/resolved-snapshot.json"
+    - "b97f2e93dee7"
+    - "agentplane doctor"
+    - "node .agentplane/policy/check-routing.mjs"
+  findings:
+    - "Reviewed the split modules and direct method implementations. Both Rust suites retained their baseline test counts and the WASM graphical build checked successfully."
 commit: null
 comments:
   -
@@ -35,8 +53,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Apply workspace formatting and split over-budget modules while preserving behavior."
+  -
+    type: "verify"
+    at: "2026-12-23T08:53:36.404Z"
+    author: "CODER"
+    state: "ok"
+    note: "Workspace formatting and source-check pass. Offline Rust, graphical client and browser unit tests and the graphical WASM check passed. Fifteen over-budget files now meet the existing cap."
 doc_version: 3
-doc_updated_at: "2026-12-23T08:50:09.992Z"
+doc_updated_at: "2026-12-23T08:53:36.457Z"
 doc_updated_by: "CODER"
 description: "Apply rustfmt and split files that would exceed the source-check size limit without changing runtime behavior or keeping test-only compatibility wrappers."
 sections:
@@ -52,9 +76,45 @@ sections:
     3. Check the WASM graphical target with offline Cargo, review the decomposition and test imports, and run `git diff --check`, `ap doctor`, and the routing check.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-23T08:53:36.404Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Workspace formatting and source-check pass. Offline Rust, graphical client and browser unit tests and the graphical WASM check passed. Fifteen over-budget files now meet the existing cap.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T08:53:36.125Z, excerpt_hash=sha256:ae21ba5565349dc218c1ebd64e4d393d892822e95baca705229257d6e6332528
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230849-GBVKF1/blueprint/resolved-snapshot.json
+    - old_digest: 4f4ca094e7a03c02f10b1f39efd81c0230582cb8ed92efa747c605d465bea893
+    - current_digest: 4f4ca094e7a03c02f10b1f39efd81c0230582cb8ed92efa747c605d465bea893
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612230849-GBVKF1
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612230849-GBVKF1
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the formatting commit if separately authorized, then rerun validation."
-  Findings: ""
+  Findings: |-
+    - `cargo fmt --all -- --check` passed with no diagnostics.
+    - `cargo run --offline --locked -q -p openburseg-source-check` passed with zero violations.
+    - `cargo test --offline --locked --workspace --quiet` passed with 791 tests. `cargo test --offline --locked -p openburseg --features graphical --bin openburseg --quiet` passed with 68 tests. `node --test web/*.test.cjs` passed with 13 tests.
+    - `cargo check --offline --locked --target wasm32-unknown-unknown -p openburseg --features graphical --bin openburseg --quiet` passed.
+    - `git diff --check`, `node .agentplane/policy/check-routing.mjs`, and `ap doctor` passed.
+    - Rustfmt drove 15 files above the existing source-check line cap. Three production groups moved to dedicated submodules and 56 existing tests moved to separate test files. The moved methods are direct implementations on their original types; no test-only wrapper was introduced. Normal and ignored test counts match the baseline.
 id_source: "generated"
 ---
 ## Summary
@@ -80,6 +140,36 @@ Format the Rust workspace, including existing transport code, and split only sou
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-23T08:53:36.404Z — VERIFY — ok
+
+By: CODER
+
+Note: Workspace formatting and source-check pass. Offline Rust, graphical client and browser unit tests and the graphical WASM check passed. Fifteen over-budget files now meet the existing cap.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-23T08:53:36.125Z, excerpt_hash=sha256:ae21ba5565349dc218c1ebd64e4d393d892822e95baca705229257d6e6332528
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612230849-GBVKF1/blueprint/resolved-snapshot.json
+- old_digest: 4f4ca094e7a03c02f10b1f39efd81c0230582cb8ed92efa747c605d465bea893
+- current_digest: 4f4ca094e7a03c02f10b1f39efd81c0230582cb8ed92efa747c605d465bea893
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612230849-GBVKF1
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612230849-GBVKF1
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -87,3 +177,10 @@ Format the Rust workspace, including existing transport code, and split only sou
 Revert the formatting commit if separately authorized, then rerun validation.
 
 ## Findings
+
+- `cargo fmt --all -- --check` passed with no diagnostics.
+- `cargo run --offline --locked -q -p openburseg-source-check` passed with zero violations.
+- `cargo test --offline --locked --workspace --quiet` passed with 791 tests. `cargo test --offline --locked -p openburseg --features graphical --bin openburseg --quiet` passed with 68 tests. `node --test web/*.test.cjs` passed with 13 tests.
+- `cargo check --offline --locked --target wasm32-unknown-unknown -p openburseg --features graphical --bin openburseg --quiet` passed.
+- `git diff --check`, `node .agentplane/policy/check-routing.mjs`, and `ap doctor` passed.
+- Rustfmt drove 15 files above the existing source-check line cap. Three production groups moved to dedicated submodules and 56 existing tests moved to separate test files. The moved methods are direct implementations on their original types; no test-only wrapper was introduced. Normal and ignored test counts match the baseline.
