@@ -1,10 +1,11 @@
 ---
 id: "202612231530-MFVF24"
 title: "Deploy the WSS relay and persist its endpoint"
-status: "DOING"
+result_summary: "Deploy relay independently and configure WSS in web builds"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -39,11 +40,16 @@ quality_review:
     - "cargo test --offline --locked --features graphical --bin openburseg settings"
   findings:
     - "No public hostname embedded. Browser origins explicitly configured."
-commit: null
+commit:
+  hash: "d0349a692eb0b5e04b6fea38817ea7c73672ca93"
+  message: "✨ MFVF24 code: deploy the relay separately and preserve multiplayer endpoints"
 comments:
   -
     author: "CODER"
     body: "Start: implement relay deployment and saved multiplayer endpoint in the current checkout."
+  -
+    author: "CODER"
+    body: "Verified: independent relay routing, client defaults, desktop persistence and browser compilation passed local checks."
 events:
   -
     type: "status"
@@ -58,8 +64,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Validated independent Compose projects, desktop and WASM cargo checks, relay tests and settings persistence with and without a build endpoint."
+  -
+    type: "status"
+    at: "2026-12-23T15:35:29.716Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: independent relay routing, client defaults, desktop persistence and browser compilation passed local checks."
 doc_version: 3
-doc_updated_at: "2026-12-23T15:35:22.320Z"
+doc_updated_at: "2026-12-23T15:35:29.717Z"
 doc_updated_by: "CODER"
 description: "Add Dokploy Compose deployment and configure multiplayer relay defaults and INI persistence."
 sections:
