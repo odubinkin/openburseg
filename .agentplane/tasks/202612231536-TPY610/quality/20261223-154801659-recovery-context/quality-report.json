@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231536-TPY610",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T15:48:01.659Z",
+  "verdict": "pass",
+  "summary": "Shared campaign rules verified across all houses, including stock progression and guest orders.",
+  "evaluated_sha": "f6d02d1b5b233e6ec6e8b9f9579d46e274d8b3fd",
+  "blueprint_digest": "23c4c1ccde407090db27cf1bb40b2b8dcdd8ed37608d04061ac74af4094babbd",
+  "findings": [
+    "Private projections expose owner capacity without exposing hidden aircraft. Offline library and graphical checks pass at f6d02d1b5b23."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231536-TPY610/README.md",
+    "src/world/network_tests/parity.rs",
+    "cargo test --offline -p openburseg --lib",
+    "agentplane doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No live two-client match. Peers need matching rules."
+  ]
+}
