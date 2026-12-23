@@ -1,8 +1,7 @@
 name: openburseg-web
 
-# Create the assets volume (openburseg-web-assets by default) and place
-# assets.pack at its root. Set FRONTEND_TRAEFIK_DOMAIN before running
-# docker compose -f docker-compose.web.yml up --build -d.
+# Compose creates the assets volume. The web build waits for assets.pack
+# at its root. See README.md for deployment and upload commands.
 services:
   web-build:
     build:
@@ -69,6 +68,5 @@ networks:
 
 volumes:
   assets:
-    external: true
     name: ${OPENBURSEG_WEB_ASSETS_VOLUME:-openburseg-web-assets}
   distribution:

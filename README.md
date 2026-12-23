@@ -338,3 +338,43 @@ from a single local file buffer. A keyboard or pointer gesture activates audio.
 Keep the pack outside the served directory.
 For custom paths, use `--output` and pass the distribution path as `--web-root`
 to the pack command.
+
+### Deploy with Docker Compose
+
+Set `FRONTEND_TRAEFIK_DOMAIN` to the public hostname. The deployment uses the
+existing `dokploy-network` network and a Traefik instance configured with the
+`websecure` entry point and `letsencrypt` certificate resolver.
+
+Compose creates `openburseg-web-assets` automatically, and the builder waits
+for a non-empty `assets.pack`. Set `OPENBURSEG_WEB_ASSETS_VOLUME` if you need
+a different volume name.
+
+If you deploy through Dokploy, start the deployment there and upload the pack
+from a separate shell on the same Docker host while the builder waits. If you
+run Compose directly, start the builder first.
+
+```sh
+export FRONTEND_TRAEFIK_DOMAIN=game.example.com
+docker compose -f docker-compose.web.yml up --build -d web-build
+```
+
+Copy your pack into the volume. The example reads the pack produced by
+`tools/pack_local.py` from the current checkout.
+
+```sh
+docker run --rm -i \
+  --mount "type=volume,src=${OPENBURSEG_WEB_ASSETS_VOLUME:-openburseg-web-assets},dst=/assets" \
+  nginx:alpine sh -ec 'cat > /assets/assets.pack.tmp && mv /assets/assets.pack.tmp /assets/assets.pack' \
+  < target/local-assets/assets.pack
+```
+
+If you started only the builder, bring up the full stack after the upload.
+
+```sh
+docker compose -f docker-compose.web.yml up -d
+```
+
+Nginx starts after the build succeeds and serves only the generated web files.
+Open the HTTPS site and choose the local pack in the browser to play. Use
+`docker compose -f docker-compose.web.yml down` to stop the deployment while
+keeping the pack. Adding `--volumes` deletes the assets volume and its contents.
