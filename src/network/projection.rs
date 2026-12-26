@@ -360,7 +360,11 @@ impl Projection {
                     fraction: q.fraction,
                     paused: q.paused,
                 }),
-                blocked: state.credit_blocked,
+                blocked: if b.kind.id() == 11 {
+                    !world.starport_accepts_orders(b)
+                } else {
+                    state.credit_blocked
+                },
                 repairing: state.repairing,
                 upgrade: state.upgrade_level,
                 upgrading: state.upgrade.map(|q| q.remaining),

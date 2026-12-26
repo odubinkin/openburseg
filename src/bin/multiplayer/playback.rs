@@ -134,8 +134,8 @@ pub(super) async fn open(assets: &GameAssets, sound: &mut Sound<'_>) -> net::Res
             last = time
         }
         let mut ui = Ui::new();
+        ui.navigate(&nav);
         field.replay(&ui, assets, player.view(), tick);
-        ui.use_pad(&nav, crate::host::sampled_pad());
         ui.rect(742., 0., 218., 48., BG);
         ui.rect(740., 222., 220., 378., BG);
         ui.rect(0., 559., 740., 41., BG);

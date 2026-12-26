@@ -264,6 +264,9 @@ pub struct StarportState {
     cached_prices: [u16; 10],
     /// The pending stored for this starport state.
     pub pending: [Vec<UnitId>; 6],
+    /// A filtered seat receives the queue size without local cargo IDs.
+    #[transient]
+    pub(crate) projected_pending: bool,
     /// The delivery timer stored for this starport state.
     pub delivery_timer: [u16; 6],
     /// The preferred associated with this starport state, when present.
@@ -405,7 +408,7 @@ impl World {
     }
 
     /// Check the last BUILD result and the owner's flight before accepting payment.
-    pub(super) fn starport_accepts_orders(&self, port: &super::Building) -> bool {
+    pub(crate) fn starport_accepts_orders(&self, port: &super::Building) -> bool {
         port.construction.restriction.is_none() && self.market_frigate(port.owner).is_none()
     }
 

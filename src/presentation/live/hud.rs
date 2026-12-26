@@ -516,7 +516,9 @@ impl LiveAssets {
                         BarKind::Production,
                     );
                 } else if k == 11 {
-                    if !world.starport.pending[b.owner.id()].is_empty() {
+                    if world.starport.projected_pending
+                        || !world.starport.pending[b.owner.id()].is_empty()
+                    {
                         let maximum = assets.world_rules.starport_delay[b.owner.id()];
                         out.secondary_bar = bar(
                             maximum.wrapping_sub(world.starport.delivery_timer[b.owner.id()]),

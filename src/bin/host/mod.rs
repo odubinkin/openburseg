@@ -39,16 +39,10 @@ pub(super) use surface::ScreenTexture;
 pub(super) type ScreenTexture = Texture2D;
 mod gamepad;
 
-/// Sample controller edges on menus that do not draw a gameplay frame.
+/// Sample controller edges before drawing menus or a multiplayer seat.
 #[cfg(not(test))]
 pub(super) fn menu_pad() -> u8 {
     gamepad::poll();
-    sampled_pad()
-}
-
-/// Reuse the sample taken by a rendered seat.
-#[cfg(not(test))]
-pub(super) fn sampled_pad() -> u8 {
     gamepad::buttons(true)
 }
 mod gameplay;
@@ -198,6 +192,11 @@ impl FrameView {
     /// Returns the view before restoring any retained mouse position.
     pub(super) fn sample() -> Self {
         gamepad::poll();
+        Self::from_sampled_pad()
+    }
+
+    /// Multiplayer menus and the seat share one controller sample per frame.
+    fn from_sampled_pad() -> Self {
         let width = screen_width();
         let height = screen_height();
         #[cfg(all(target_os = "macos", not(test)))]

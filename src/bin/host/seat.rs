@@ -87,7 +87,7 @@ impl<'a> Seat<'a> {
     ) -> Result<Order> {
         self.scene.sync(a, v, tick)?;
         self.renderer.synchronize();
-        let mut frame = FrameView::sample();
+        let mut frame = FrameView::from_sampled_pad();
         let (primary, secondary) = if self.settings.left_hand() {
             (MouseButton::Right, MouseButton::Left)
         } else {
@@ -360,7 +360,8 @@ impl<'a> Seat<'a> {
         let hit = frame
             .mouse
             .and_then(|(x, y)| a.live.panel_hit_kind(x, y, grid.len(), starport));
-        if active && (right || is_key_pressed(KeyCode::Escape)) {
+        if active && (right || gamepad::buttons(true) & 16 != 0 || is_key_pressed(KeyCode::Escape))
+        {
             modal.request_exit();
         }
         if active && (left || self.pointer != frame.window_mouse) {

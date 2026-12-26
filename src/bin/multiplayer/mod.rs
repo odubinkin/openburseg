@@ -774,6 +774,9 @@ async fn guest_room(
             field.partial(counts);
         }
         if let Some((code, detail)) = client.error.take() {
+            if code == 8 {
+                field.rejected();
+            }
             if code == 12 {
                 socket = None;
                 retry = u64::MAX;
@@ -794,6 +797,7 @@ async fn guest_room(
             return Err(Error::Unavailable);
         }
         if let Some(view) = client.replica.view() {
+            ui.navigate(&nav);
             let enabled = client.can_order();
             let event = field.draw(
                 &ui,
@@ -828,7 +832,6 @@ async fn guest_room(
                 Event::Issue(ids, intent) if enabled => {
                     client.order(ids, intent)?;
                 }
-                Event::Refresh if client.connected => client.request(0)?,
                 Event::Leave => return Ok(()),
                 Event::Save => field.save(client.replay.as_ref()),
                 _ => (),
@@ -1028,10 +1031,11 @@ async fn host_room(
                     field.partial(counts);
                 }
                 if !receipt.accepted {
-                    field.notice = "Order rejected".into()
+                    field.rejected()
                 }
             }
-            let ui = Ui::new();
+            let mut ui = Ui::new();
+            ui.navigate(&nav);
             let view = game.view(0)?;
             let enabled = phase == PLAY && !view.defeated();
             let event = field.draw(&ui, game.assets(), view, true, enabled, 0, game.tick());
@@ -1058,10 +1062,6 @@ async fn host_room(
                         intent,
                     };
                     game.submit(0, order)?;
-                }
-                Event::Refresh => {
-                    field = Battlefield::new(sound.settings);
-                    field.notice = "Local view refreshed".into()
                 }
                 Event::Leave => {
                     server.abort();

@@ -572,6 +572,33 @@ fn second_refinery_dispatches_its_own_harvester_for_host_and_guest() {
 }
 
 #[test]
+fn only_scout_aircraft_open_a_continuous_strip_for_their_owner() {
+    let mut assets = crate::test_fixtures::assets();
+    for k in [0, 1, 26] {
+        assets.world_rules.fields[k].sight = 0;
+    }
+    let g = host(&mut assets);
+    for k in [0, 1, 26] {
+        let mut w = g.world().clone();
+        for x in 26..=38 {
+            let u = w.unit_mut(UnitId(0)).unwrap();
+            u.kind = FieldKind::from_id(k).unwrap();
+            u.location = UnitLocation::Deployed(Position::center(Cell { x, y: 32 }));
+            w.refresh_sight(g.assets());
+        }
+        let own = projection(g.assets(), &w, 0);
+        let other = projection(g.assets(), &w, 1);
+        for x in 26..=38 {
+            for y in 29..=35 {
+                let i = Cell { x, y }.index() as u16;
+                assert_eq!(own.view().visible(i), k == 1 && (30..=34).contains(&y));
+                assert!(!other.view().visible(i));
+            }
+        }
+    }
+}
+
+#[test]
 fn losing_the_only_scout_preserves_live_targets_until_they_leave_explored_ground() {
     let mut assets = crate::test_fixtures::assets();
     assets.world_rules.fields[9].sight = 3;
@@ -1117,14 +1144,30 @@ fn stock_guest_starport_rejects_orders_during_unloading_and_departs() {
         )
         .accepted
     };
-    assert!(buy(&mut g, 2));
+    assert!(buy(&mut g, 1));
+    g.step().unwrap();
+    let timer = g.world().starport.delivery_timer[owner.id()];
+    assert!(buy(&mut g, 1));
+    assert_eq!(g.world().starport.delivery_timer[owner.id()], timer);
     let chain = g.world().starport.pending[owner.id()].clone();
-    g.simulation.world_mut().unwrap().starport.delivery_timer[owner.id()] = 1;
+    assert_eq!(chain.len(), 2);
+    let p = projection(g.assets(), g.world(), 1);
+    let mut scene = SeatScene::new(g.assets(), p.view(), g.tick()).unwrap();
+    assert!(scene.world().starport.projected_pending);
+    assert_eq!(scene.world().starport.delivery_timer[owner.id()], timer);
     let mut landed = false;
     for _ in 0..4000 {
         g.step().unwrap();
         if !landed && g.world().buildings[port.0].access.occupant.is_some() {
             landed = true;
+            let p = projection(g.assets(), g.world(), 1);
+            scene.sync(g.assets(), p.view(), g.tick()).unwrap();
+            assert!(!scene.world().starport.projected_pending);
+            let local = scene.world().map.building_at(origin).unwrap();
+            scene.control.panel = Some(local);
+            assert!(scene.product(p.view(), 9).is_none());
+            assert_eq!(scene.control.panel, Some(local));
+            assert_eq!(scene.take_sounds(), [Sound::Effect(47)]);
             let credits = g.world().houses[owner.id()].credits;
             assert!(!buy(&mut g, 1));
             assert_eq!(g.world().houses[owner.id()].credits, credits);

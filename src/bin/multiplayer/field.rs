@@ -7,8 +7,6 @@ use net::{Handle, PlayerWorldView, DRAW};
 pub enum Event {
     /// Send an order for the selected actors.
     Issue(Vec<Handle>, Intent),
-    /// Request a fresh replicated view.
-    Refresh,
     /// Leave the current match or playback.
     Leave,
     /// Save the available replay.
@@ -26,7 +24,7 @@ pub struct Battlefield<'a> {
     pub notice: String,
     confirm: u8,
     options: bool,
-    partial: Option<(f64, String)>,
+    feedback_message: Option<(f64, String)>,
 }
 impl Drop for Battlefield<'_> {
     fn drop(&mut self) {
@@ -42,7 +40,7 @@ impl<'a> Battlefield<'a> {
             notice: String::new(),
             confirm: 0,
             options: false,
-            partial: None,
+            feedback_message: None,
         }
     }
     pub fn feedback(&mut self, cues: &[net::Cue]) -> Vec<openburseg::audio::dispatch::Cue> {
@@ -57,8 +55,12 @@ impl<'a> Battlefield<'a> {
         seat.sounds()
     }
 
+    pub fn rejected(&mut self) {
+        self.feedback_message = Some((get_time() + 3., "Order rejected".into()));
+    }
+
     pub fn partial(&mut self, (ok, total): (usize, usize)) {
-        self.partial = Some((
+        self.feedback_message = Some((
             get_time() + 3.,
             format!("Order applied to {ok}/{total} units"),
         ));
@@ -147,11 +149,22 @@ impl<'a> Battlefield<'a> {
         clock: u64,
     ) -> Event {
         clear_background(BLACK);
-        if is_key_pressed(KeyCode::Escape) && !self.seat.as_ref().is_some_and(Seat::panel) {
+        let was_open = self.options || self.confirm != 0;
+        if v.status.winner.is_some() {
+            self.options = false;
+            self.confirm = 0;
+        } else if self.confirm != 0 && (ui.back() || ui.pad & 128 != 0) {
+            self.confirm = 0;
+        } else if (is_key_pressed(KeyCode::Escape) || ui.pad & 128 != 0)
+            && !self.seat.as_ref().is_some_and(Seat::panel)
+        {
             self.options = !self.options;
             self.confirm = 0;
+        } else if self.options && ui.back() {
+            self.options = false;
         }
         let active = enabled
+            && !was_open
             && !self.options
             && self.confirm == 0
             && v.status.winner.is_none()
@@ -165,7 +178,7 @@ impl<'a> Battlefield<'a> {
                 show_mouse(true);
             }
         }
-        if let Some((until, message)) = &self.partial {
+        if let Some((until, message)) = &self.feedback_message {
             if get_time() < *until {
                 ui.text(16., 555., 19., message, GOLD);
             }
@@ -239,15 +252,9 @@ impl<'a> Battlefield<'a> {
             if ui.button(746., 337., 198., "Leave") {
                 return Event::Leave;
             }
-            if ui.button(746., 377., 198., "Request full state") {
-                return Event::Refresh;
-            }
             return Event::None;
         }
         if self.options || !enabled {
-            if ui.button(746., 237., 198., "Request full state") {
-                return Event::Refresh;
-            }
             if enabled && ui.button(746., 357., 198., "Surrender") {
                 self.confirm = 1
             }

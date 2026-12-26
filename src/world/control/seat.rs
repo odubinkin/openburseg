@@ -372,6 +372,8 @@ impl SeatScene {
             }
         }
         w.map.sync_seat_effects(&a.battlefield, v);
+        w.starport.projected_pending = v.economy.pending_delivery > 0;
+        w.starport.delivery_timer[v.house() as usize] = v.economy.delivery;
         w.starport.rows.clear();
         for q in &v.market.quotes {
             w.starport.rows.push(crate::world::starport::MarketRow {
@@ -480,6 +482,22 @@ impl SeatScene {
         let h = self.buildings[id.0];
         let e = v.entities.get(&h)?;
         let f = e.facility.as_ref()?;
+        if e.model == 11 && (0..=26).contains(&choice) {
+            let economy = &v.economy;
+            let available = v.market.quotes.iter().any(|q| {
+                q.product == choice as u8 && q.stock > 0 && economy.credits >= i32::from(q.price)
+            });
+            if f.blocked
+                || !available
+                || economy.quota_used >= economy.unit_limit
+                || (choice == 1 && economy.aircraft_full)
+            {
+                self.world
+                    .sound_cues
+                    .push(crate::audio::dispatch::Cue::Effect(47));
+                return None;
+            }
+        }
         let sound = if matches!(choice, -4 | -5 | 31 | 32) {
             47
         } else {

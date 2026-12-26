@@ -154,6 +154,26 @@ mod tests {
     }
 
     #[test]
+    fn results_navigation_skips_rematch_for_guests_and_b_never_confirms() {
+        for host in [false, true] {
+            let mut nav = Navigation::default();
+            let mut frame = |pad| {
+                nav.begin(pad);
+                [257., 297., 337.].map(|y| {
+                    (host || y != 297.) && nav.control(Rect::new(746., y, 198., 32.), false).1
+                })
+            };
+            frame(0);
+            frame(0);
+            frame(2);
+            assert_eq!(frame(64), [false, host, !host]);
+            assert_eq!(frame(16 | 64), [false; 3]);
+            frame(2);
+            assert_eq!(frame(64), [false, false, true]);
+        }
+    }
+
+    #[test]
     fn disappearing_lobby_choice_never_confirms_its_replacement() {
         let mut nav = Navigation::default();
         let house = Rect::new(58., 361., 152., 32.);
