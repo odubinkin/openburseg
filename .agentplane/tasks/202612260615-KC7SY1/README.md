@@ -1,10 +1,11 @@
 ---
 id: "202612260615-KC7SY1"
 title: "Clickable HUD portraits and adaptive field cursor"
-status: "DOING"
+result_summary: "OpenBurseg 0.4.5 adds clickable portraits, quick production and optional adaptive pixel cursors enabled by default."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-26T06:23:57.629Z"
+  updated_at: "2026-12-26T06:24:05.950Z"
   updated_by: "CODER"
-  note: "Passed cargo test --offline --lib --bins (748) and cargo test --offline --lib --bins --features graphical (818), cargo check --offline --features graphical --bin openburseg, git diff --check and staged source review. Cargo versions match at 0.4.5, only original pixel masks added."
+  note: "OpenBurseg 0.4.5 adds clickable portraits, quick production and optional adaptive pixel cursors enabled by default."
   attempts: 0
 quality_review:
   state: "pass"
@@ -39,11 +40,16 @@ quality_review:
     - "git show --stat 5b7f258503cc"
   findings:
     - "Both layouts and handedness paths use published geometry. Synthetic tests verify deployment, production, entry, movement, attack and stock fallback."
-commit: null
+commit:
+  hash: "5b7f258503cc9bdbafee33340a418d2fdd788209"
+  message: "🖱️ KC7SY1 code: enable HUD portrait shortcuts and adaptive cursors in OpenBurseg 0.4.5"
 comments:
   -
     author: "CODER"
     body: "Start: Implement the approved HUD shortcuts and adaptive cursor using synthetic checks."
+  -
+    author: "CODER"
+    body: "Verified: OpenBurseg 0.4.5 adds clickable portraits, quick production and optional adaptive pixel cursors enabled by default.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -64,8 +70,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Passed cargo test --offline --lib --bins (748) and cargo test --offline --lib --bins --features graphical (818), cargo check --offline --features graphical --bin openburseg, git diff --check and staged source review. Cargo versions match at 0.4.5, only original pixel masks added."
+  -
+    type: "verify"
+    at: "2026-12-26T06:24:05.950Z"
+    author: "CODER"
+    state: "ok"
+    note: "OpenBurseg 0.4.5 adds clickable portraits, quick production and optional adaptive pixel cursors enabled by default."
+  -
+    type: "status"
+    at: "2026-12-26T06:24:06.045Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: OpenBurseg 0.4.5 adds clickable portraits, quick production and optional adaptive pixel cursors enabled by default.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-26T06:23:57.683Z"
+doc_updated_at: "2026-12-26T06:24:06.045Z"
 doc_updated_by: "CODER"
 description: "Route portrait shortcuts, persist adaptive targeting with original pixel artwork, bump OpenBurseg to 0.4.5 and verify with synthetic inputs."
 sections:
@@ -135,6 +154,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612260615-KC7SY1 --result verified-202612260615-KC7SY1 --commit 5b7f258503cc9bdbafee33340a418d2fdd788209
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-26T06:24:05.950Z — VERIFY — ok
+
+    By: CODER
+
+    Note: OpenBurseg 0.4.5 adds clickable portraits, quick production and optional adaptive pixel cursors enabled by default.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-26T06:23:57.683Z, excerpt_hash=sha256:4a42213d2e73b76a41ea4e74fa5a843292193d35256db5607c5167fac6368a00
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612260615-KC7SY1/blueprint/resolved-snapshot.json
+    - old_digest: 440f5f702423954f2b11cbb268fb5b70dd988edd66a99ed1a595e1c6784078f1
+    - current_digest: 440f5f702423954f2b11cbb268fb5b70dd988edd66a99ed1a595e1c6784078f1
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612260615-KC7SY1
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612260615-KC7SY1 --result verified-202612260615-KC7SY1 --commit 60cbf0b4bf31595712e74865ed3cd8b7274dd0a0
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -225,6 +274,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612260615-KC7SY1 --result verified-202612260615-KC7SY1 --commit 5b7f258503cc9bdbafee33340a418d2fdd788209
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-26T06:24:05.950Z — VERIFY — ok
+
+By: CODER
+
+Note: OpenBurseg 0.4.5 adds clickable portraits, quick production and optional adaptive pixel cursors enabled by default.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-26T06:23:57.683Z, excerpt_hash=sha256:4a42213d2e73b76a41ea4e74fa5a843292193d35256db5607c5167fac6368a00
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612260615-KC7SY1/blueprint/resolved-snapshot.json
+- old_digest: 440f5f702423954f2b11cbb268fb5b70dd988edd66a99ed1a595e1c6784078f1
+- current_digest: 440f5f702423954f2b11cbb268fb5b70dd988edd66a99ed1a595e1c6784078f1
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612260615-KC7SY1
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612260615-KC7SY1 --result verified-202612260615-KC7SY1 --commit 60cbf0b4bf31595712e74865ed3cd8b7274dd0a0
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
