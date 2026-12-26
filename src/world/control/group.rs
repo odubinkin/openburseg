@@ -411,11 +411,20 @@ mod tests {
             let sprites = scene.sprites();
             assert_eq!(sprites.cursor_banks().unwrap().0[0], expected);
             if kind == 2 {
-                let index = sprites.pieces().iter().position(|p| p.id == DescriptorId::Ui(UiRole::Cursor)).unwrap();
-                assert_eq!(sprites.pieces()[index].position, (152, 88));
-                for offset in 0..4 {
-                    let tile = scene.sprite_tile(&assets, index, offset).unwrap();
-                    assert!(tile.pixels.iter().any(|&value| value != 0));
+                let halves = sprites.pieces().iter().enumerate()
+                    .filter(|(_, p)| p.id == DescriptorId::Ui(UiRole::Cursor))
+                    .collect::<Vec<_>>();
+                assert_eq!(halves.len(), 2);
+                for (index, part) in halves {
+                    let y = if part.piece.tile.flip_y() { 96 } else { 80 };
+                    assert_eq!(part.position, (144, y));
+                    assert_eq!((part.piece.columns(), part.piece.rows()), (4, 2));
+                    for offset in 0..8 {
+                        let tile = scene.sprite_tile(&assets, index, offset).unwrap();
+                        assert!(tile.pixels.iter().all(|byte| {
+                            matches!(byte >> 4, 0 | 9 | 11) && matches!(byte & 15, 0 | 9 | 11)
+                        }));
+                    }
                 }
             }
         }
