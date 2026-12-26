@@ -19,7 +19,11 @@ use net::{
 };
 mod field;
 mod playback;
-use super::HostAudio;
+use super::{
+    multiplayer_input::{Field, Navigation},
+    HostAudio,
+};
+use std::cell::RefCell;
 
 /// Bridge replicated game cues to the host audio output.
 struct Sound<'a> {
@@ -91,7 +95,9 @@ fn now() -> u64 {
     (get_time() * 1000.) as u64
 }
 /// Layout and input mappings for the current screen.
-struct Ui {
+struct Ui<'a> {
+    nav: Option<&'a RefCell<Navigation>>,
+    pad: u8,
     /// Game settings glyphs for the connection and lobby screens.
     font: Option<Texture2D>,
     /// Scale from logical coordinates to window pixels.
@@ -103,7 +109,21 @@ struct Ui {
     /// Pointer position in logical coordinates.
     mouse: Vec2,
 }
-impl Ui {
+impl<'a> Ui<'a> {
+    fn navigate(&mut self, nav: &'a RefCell<Navigation>) {
+        self.use_pad(nav, crate::host::menu_pad());
+    }
+
+    fn use_pad(&mut self, nav: &'a RefCell<Navigation>, pad: u8) {
+        self.pad = pad;
+        nav.borrow_mut().begin(self.pad);
+        self.nav = Some(nav);
+    }
+
+    fn back(&self) -> bool {
+        is_key_pressed(KeyCode::Escape) || self.nav.is_some_and(|n| n.borrow().back)
+    }
+
     /// Derive the UI transform for the current window.
     /// Returns a viewport transform and pointer sample for this frame.
     fn new() -> Self {
@@ -114,6 +134,8 @@ impl Ui {
         let y = (screen_height() - 600. * scale) / 2.;
         let (mx, my) = mouse_position();
         Self {
+            nav: None,
+            pad: 0,
             font: None,
             scale,
             x,
@@ -181,7 +203,15 @@ impl Ui {
     ///
     /// Returns whether the user clicked the button.
     fn button(&self, x: f32, y: f32, w: f32, label: &str) -> bool {
-        let hover = Rect::new(x, y, w, 32.).contains(self.mouse);
+        let bounds = Rect::new(x, y, w, 32.);
+        let hover = bounds.contains(self.mouse);
+        let click = hover && is_mouse_button_pressed(MouseButton::Left);
+        let (focused, activate) = self.nav.map_or((false, click), |nav| {
+            nav.borrow_mut().control(bounds, click)
+        });
+        if focused {
+            self.rect(x - 2., y - 2., w + 4., 36., GOLD);
+        }
         self.rect(x, y, w, 32., if hover { GOLD } else { PANEL });
         let size = if self.font.is_some() {
             19_f32.min((w - 16.) / (label.len().max(1) as f32 * 0.54))
@@ -189,8 +219,44 @@ impl Ui {
             19.
         };
         self.text(x + 8., y + 22., size, label, if hover { BG } else { PALE });
-        hover && is_mouse_button_pressed(MouseButton::Left)
+        activate
     }
+    /// Display the end of a long endpoint at a readable size while editing.
+    fn text_field(&self, field: Field, value: &str, focus: Option<Field>) -> bool {
+        let (x, y, width, hint) = match field {
+            Field::Lan => (236., 164., 474., "Enter host IP"),
+            Field::Relay => (58., 297., 486., "Use default relay"),
+            Field::Code => (58., 341., 250., "Room code"),
+        };
+        if focus != Some(field) {
+            return self.button(x, y, width, if value.is_empty() { hint } else { value });
+        }
+        let advance = 19. * 0.54;
+        let capacity = ((width - 20.) / advance) as usize;
+        let start = value.chars().count().saturating_sub(capacity);
+        let visible = value
+            .char_indices()
+            .nth(start)
+            .map_or("", |(i, _)| &value[i..]);
+        let activated = self.button(x, y, width, visible);
+        self.rect(x, y + 33., width, 2., GOLD);
+        if get_time().fract() < 0.65 {
+            let caret = x + 9. + visible.chars().count() as f32 * advance;
+            self.rect(
+                caret,
+                y + 6.,
+                2.,
+                20.,
+                if Rect::new(x, y, width, 32.).contains(self.mouse) {
+                    BG
+                } else {
+                    PALE
+                },
+            );
+        }
+        activated
+    }
+
     /// Draw the common multiplayer page frame.
     ///
     /// - `subtitle` caption shown under the page title.
@@ -217,27 +283,46 @@ fn settings_font(assets: &GameAssets) -> Texture2D {
     font.set_filter(FilterMode::Nearest);
     font
 }
-/// Apply text input to the active field.
-///
-/// - `max` maximum character input threshold.
-/// - `value` editable text buffer.
-fn edit(value: &mut String, max: usize) {
+/// Keep keyboard requests tied to entering an editor, never to the render loop.
+fn keyboard(show: bool) {
+    #[cfg(not(target_os = "linux"))]
+    {
+        miniquad::window::set_ime_enabled(show);
+        miniquad::window::show_keyboard(show);
+    }
+    // Miniquad's Linux backends do not implement the virtual keyboard request.
+    #[cfg(target_os = "linux")]
+    if show && crate::multiplayer_input::steam_session(|key| std::env::var(key).ok()) {
+        std::thread::spawn(|| {
+            crate::multiplayer_input::open_keyboard(|program, args| {
+                std::process::Command::new(program)
+                    .args(args)
+                    .status()
+                    .is_ok_and(|s| s.success())
+            });
+        });
+    }
+}
+
+fn edit(field: Field, value: &mut String) {
     if is_key_pressed(KeyCode::Backspace) {
         value.pop();
     }
     while let Some(c) = get_char_pressed() {
-        if value.len() < max && c.is_ascii_graphic() {
-            value.push(c)
-        }
+        field.append(value, c);
     }
-    if is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::LeftSuper) {
-        if is_key_pressed(KeyCode::V) {
-            if let Some(s) = miniquad::window::clipboard_get() {
-                *value = s.trim().chars().take(max).collect()
+    if (is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::LeftSuper))
+        && is_key_pressed(KeyCode::V)
+    {
+        if let Some(s) = miniquad::window::clipboard_get() {
+            value.clear();
+            for c in s.trim().chars().take(field.limit()) {
+                field.append(value, c);
             }
         }
     }
 }
+
 /// Run the multiplayer menu and enter the selected mode.
 ///
 /// - `assets` game assets used by the menu and match.
@@ -255,16 +340,28 @@ pub(super) async fn menu(
     let mut lan = String::new();
     let mut url = settings.relay_url().to_owned();
     let mut code = String::new();
-    let mut focus = 0;
+    let nav = RefCell::new(Navigation::default());
+    let mut focus = None;
     let mut message = String::new();
     let mut record = true;
     loop {
-        let ui = Ui {
-            font: Some(font.clone()),
-            ..Ui::new()
-        };
+        let mut ui = Ui::new();
+        ui.navigate(&nav);
+        ui.font = Some(font.clone());
+        let was_editing = focus.is_some();
+        let leave_editor = ui.back()
+            || is_key_pressed(KeyCode::Enter)
+            || ui.pad & 15 != 0
+            || is_mouse_button_pressed(MouseButton::Left);
+        if leave_editor {
+            focus = None;
+        }
+        let mut activate = None;
         ui.page("Private skirmish    /    Two or three houses");
-        if ui.button(58., 536., 130., "Back") || is_key_pressed(KeyCode::Escape) {
+        if ui.button(58., 536., 130., "Back") || (!was_editing && ui.back()) {
+            if was_editing {
+                keyboard(false);
+            }
             settings.save_relay(&url);
             break;
         }
@@ -282,17 +379,8 @@ pub(super) async fn menu(
             if ui.button(58., 164., 150., "Host") {
                 launch = Some((true, false))
             }
-            if ui.button(
-                236.,
-                164.,
-                474.,
-                if lan.is_empty() && focus != 1 {
-                    "Enter host IP"
-                } else {
-                    &lan
-                },
-            ) {
-                focus = 1
+            if ui.text_field(Field::Lan, &lan, focus) {
+                activate = Some(Field::Lan)
             }
             if ui.button(722., 164., 150., "Join") {
                 launch = Some((false, false))
@@ -306,29 +394,15 @@ pub(super) async fn menu(
             );
         }
         ui.text(58., 279., 23., "Internet   /   WSS relay endpoint", GOLD);
-        if ui.button(
-            58.,
-            297.,
-            486.,
-            if url.is_empty() {
-                "Use default relay"
-            } else {
-                &url
-            },
-        ) {
-            focus = 2
+        if ui.text_field(Field::Relay, &url, focus) {
+            activate = Some(Field::Relay)
         }
         #[cfg(not(target_arch = "wasm32"))]
         if ui.button(560., 297., 185., "Create room") {
             launch = Some((true, true))
         }
-        if ui.button(
-            58.,
-            341.,
-            250.,
-            if code.is_empty() { "Room code" } else { &code },
-        ) {
-            focus = 3
+        if ui.text_field(Field::Code, &code, focus) {
+            activate = Some(Field::Code)
         }
         if ui.button(320., 341., 210., "Join by code") {
             launch = Some((false, true))
@@ -346,28 +420,45 @@ pub(super) async fn menu(
             record = !record
         }
         if ui.button(321., 411., 238., "Watch replay") {
+            if was_editing {
+                keyboard(false);
+            }
             let mut sound = Sound::new(settings, audio, effects);
             message = match playback::open(assets, &mut sound).await {
                 Ok(()) => String::new(),
                 Err(e) => format!("Cannot open replay ({e:?})"),
             };
-            focus = 0;
+            focus = None;
+            next_frame().await;
+            continue;
         }
         ui.text(58., 494., 20., &message, GOLD);
-        match focus {
-            1 => {
-                ui.rect(58., 197., 486., 2., GOLD);
-                edit(&mut lan, 64)
-            }
-            2 => {
-                ui.rect(58., 330., 486., 2., GOLD);
-                edit(&mut url, 160)
-            }
-            3 => {
-                ui.rect(58., 374., 250., 2., GOLD);
-                edit(&mut code, 8)
-            }
-            _ => while get_char_pressed().is_some() {},
+        ui.text(
+            550.,
+            558.,
+            18.,
+            if focus.is_some() {
+                "Enter / B   Finish editing"
+            } else {
+                "A   Select / Edit      B   Back"
+            },
+            PALE,
+        );
+        if let Some(field) = activate {
+            focus = Some(field);
+            keyboard(true);
+        } else if was_editing && focus.is_none() {
+            keyboard(false);
+        }
+        if let Some(field) = focus {
+            let value = match field {
+                Field::Lan => &mut lan,
+                Field::Relay => &mut url,
+                Field::Code => &mut code,
+            };
+            edit(field, value);
+        } else {
+            while get_char_pressed().is_some() {}
         }
         if let Some((host, online)) = launch {
             next_frame().await;
@@ -403,7 +494,7 @@ pub(super) async fn menu(
                 Error::Version => error(4).into(),
                 _ => format!("Connection ended ({e:?}). Check the local pack, endpoint and room."),
             });
-            focus = 0;
+            focus = None;
         }
         next_frame().await
     }
@@ -650,6 +741,7 @@ async fn guest_room(
     client.recording = record;
     let mut socket = Some(connect(address, code, false)?);
     let mut field = Battlefield::new(sound.settings);
+    let nav = RefCell::new(Navigation::default());
     let mut retry = 0;
     let mut deadline = None;
     loop {
@@ -744,6 +836,7 @@ async fn guest_room(
             sound.play(assets, &client.cues, &mut field);
             client.cues.clear();
         } else {
+            ui.navigate(&nav);
             ui.font = Some(font.clone());
             ui.page("Guest");
             if let Some(state) = client
@@ -770,7 +863,7 @@ async fn guest_room(
                 )
             }
             ui.text(58., 485., 20., &field.notice, GOLD);
-            if ui.button(58., 532., 144., "Leave") || is_key_pressed(KeyCode::Escape) {
+            if ui.button(58., 532., 144., "Leave") || ui.back() {
                 return Ok(());
             }
         }
@@ -805,28 +898,37 @@ async fn host_room(
     let mut bot_choice = false;
     let font = settings_font(assets);
     let mut confirmation = None;
+    let nav = RefCell::new(Navigation::default());
+    let dialog = RefCell::new(Navigation::default());
     loop {
         while server.state().phase == OPEN {
             io.pump(&mut server, None, now())?;
-            let ui = Ui {
-                font: Some(font.clone()),
-                ..Ui::new()
-            };
-            if relay.is_some() {
-                ui.page(&io.address().unwrap_or_else(|| "Connecting...".into()));
-            } else if addresses.is_empty() {
-                ui.page("No LAN address found");
+            let mut ui = Ui::new();
+            ui.font = Some(font.clone());
+            if confirmation.is_some() {
+                ui.navigate(&dialog);
+                ui.page("Confirm start");
             } else {
-                ui.page("LAN   /   Click IP to copy");
-                for (row, address) in addresses.iter().skip(page * 2).take(2).enumerate() {
-                    let label = address.to_string();
-                    if ui.button(380., 34. + row as f32 * 36., 390., &label) {
-                        miniquad::window::clipboard_set(&label);
-                        notice = format!("Copied {label}");
+                ui.navigate(&nav);
+            }
+            if confirmation.is_none() {
+                if relay.is_some() {
+                    ui.page(&io.address().unwrap_or_else(|| "Connecting...".into()));
+                } else if addresses.is_empty() {
+                    ui.page("No LAN address found");
+                } else {
+                    ui.page("LAN   /   Click IP to copy");
+                    for (row, address) in addresses.iter().skip(page * 2).take(2).enumerate() {
+                        let label = address.to_string();
+                        if ui.button(380., 34. + row as f32 * 36., 390., &label) {
+                            miniquad::window::clipboard_set(&label);
+                            notice = format!("Copied {label}");
+                        }
                     }
-                }
-                if pages > 1 && ui.button(778., 52., 94., &format!("{}/{} >", page + 1, pages)) {
-                    page = (page + 1) % pages;
+                    if pages > 1 && ui.button(778., 52., 94., &format!("{}/{} >", page + 1, pages))
+                    {
+                        page = (page + 1) % pages;
+                    }
                 }
             }
             if let Some(start @ Action::StartWithout { guests, .. }) = confirmation {
@@ -860,9 +962,7 @@ async fn host_room(
                         if let Err(e) = server.configure(start, now()) {
                             notice = format!("Lobby: {e:?}");
                         }
-                    } else if ui.button(320., 360., 152., "Cancel")
-                        || is_key_pressed(KeyCode::Escape)
-                    {
+                    } else if ui.button(320., 360., 152., "Cancel") || ui.back() {
                         confirmation = None;
                     }
                 }
@@ -906,7 +1006,7 @@ async fn host_room(
             } else {
                 ui.text(58., 488., 20., &notice, GOLD)
             }
-            if ui.button(58., 532., 150., "Close room") || is_key_pressed(KeyCode::Escape) {
+            if ui.button(58., 532., 150., "Close room") || ui.back() {
                 return Ok(());
             }
             next_frame().await

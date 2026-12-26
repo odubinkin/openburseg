@@ -24,9 +24,11 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
     paths.sort_unstable();
     paths.reverse();
     let mut page = 0;
+    let nav = RefCell::new(Navigation::default());
     loop {
         next_frame().await;
-        let ui = Ui::new();
+        let mut ui = Ui::new();
+        ui.navigate(&nav);
         ui.page("Local seat recordings");
         for (row, path) in paths.iter().skip(page * 9).take(9).enumerate() {
             if ui.button(
@@ -42,7 +44,7 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
                 return Ok(Some(bytes));
             }
         }
-        if ui.button(60., 530., 150., "Back") || is_key_pressed(KeyCode::Escape) {
+        if ui.button(60., 530., 150., "Back") || ui.back() {
             return Ok(None);
         }
         if page > 0 && ui.button(490., 530., 180., "Newer") {
@@ -74,11 +76,13 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
         fn obs_read_replay(ptr: *mut u8, n: usize) -> i32;
     }
     unsafe { obs_pick_replay() };
+    let nav = RefCell::new(Navigation::default());
     loop {
         next_frame().await;
-        let ui = Ui::new();
+        let mut ui = Ui::new();
+        ui.navigate(&nav);
         ui.page("Choose a local .obsr recording");
-        if ui.button(60., 530., 150., "Back") || is_key_pressed(KeyCode::Escape) {
+        if ui.button(60., 530., 150., "Back") || ui.back() {
             return Ok(None);
         }
         match unsafe { obs_replay_size() } {
@@ -115,6 +119,7 @@ pub(super) async fn open(assets: &GameAssets, sound: &mut Sound<'_>) -> net::Res
     let mut tick = replay.start();
     let mut last = now();
     let mut paused = false;
+    let nav = RefCell::new(Navigation::default());
     loop {
         next_frame().await;
         let time = now();
@@ -128,8 +133,9 @@ pub(super) async fn open(assets: &GameAssets, sound: &mut Sound<'_>) -> net::Res
         } else {
             last = time
         }
-        let ui = Ui::new();
+        let mut ui = Ui::new();
         field.replay(&ui, assets, player.view(), tick);
+        ui.use_pad(&nav, crate::host::sampled_pad());
         ui.rect(742., 0., 218., 48., BG);
         ui.rect(740., 222., 220., 378., BG);
         ui.rect(0., 559., 740., 41., BG);
@@ -148,7 +154,7 @@ pub(super) async fn open(assets: &GameAssets, sound: &mut Sound<'_>) -> net::Res
             &format!("{status}   {tick} / {}{gap}", replay.end()),
             GOLD,
         );
-        if ui.button(748., 10., 198., "Back") || is_key_pressed(KeyCode::Escape) {
+        if ui.button(748., 10., 198., "Back") || ui.back() {
             return Ok(());
         }
         if ui.button(748., 238., 198., if paused { "Play" } else { "Pause" })

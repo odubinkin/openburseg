@@ -1,0 +1,188 @@
+//! Controller focus for immediate-mode multiplayer menus.
+use macroquad::prelude::Rect;
+
+#[derive(Default)]
+pub(crate) struct Navigation {
+    controls: Vec<Rect>,
+    focus: Option<Rect>,
+    confirm: bool,
+    pub(crate) back: bool,
+}
+
+impl Navigation {
+    /// Navigate the previous frame's layout. Only controls drawn again can activate.
+    pub(crate) fn begin(&mut self, buttons: u8) {
+        self.back = buttons & 16 != 0;
+        self.confirm = buttons & 64 != 0 && !self.back;
+        let current = self.focus.filter(|r| self.controls.contains(r));
+        self.focus = match current {
+            None => {
+                self.confirm = false;
+                self.controls
+                    .iter()
+                    .copied()
+                    .min_by_key(|r| (r.y as i32, r.x as i32))
+            }
+            Some(from) => {
+                let distance = |r: &Rect| {
+                    let dy = (r.y - from.y) as i32;
+                    let dx = (r.center().x - from.center().x) as i32;
+                    match buttons & 15 {
+                        1 | 5 | 9 if dy < 0 => Some((-dy, dx.abs())),
+                        2 | 6 | 10 if dy > 0 => Some((dy, dx.abs())),
+                        4 if dy == 0 && dx < 0 => Some((-dx, 0)),
+                        8 if dy == 0 && dx > 0 => Some((dx, 0)),
+                        _ => None,
+                    }
+                };
+                self.controls
+                    .iter()
+                    .copied()
+                    .filter_map(|r| distance(&r).map(|d| (d, r)))
+                    .min_by_key(|(d, _)| *d)
+                    .map(|(_, r)| r)
+                    .or(Some(from))
+            }
+        };
+        self.controls.clear();
+    }
+
+    /// Register one enabled control and return its focus and activation states.
+    pub(crate) fn control(&mut self, bounds: Rect, click: bool) -> (bool, bool) {
+        self.controls.push(bounds);
+        if click {
+            self.focus = Some(bounds);
+        }
+        let focused = self.focus == Some(bounds);
+        (focused, click || (focused && self.confirm))
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Field {
+    Lan,
+    Relay,
+    Code,
+}
+
+impl Field {
+    pub(crate) fn limit(self) -> usize {
+        match self {
+            Self::Lan => 64,
+            Self::Relay => 160,
+            Self::Code => 8,
+        }
+    }
+
+    pub(crate) fn append(self, value: &mut String, c: char) {
+        if value.len() < self.limit() && c.is_ascii_graphic() {
+            value.push(c);
+        }
+    }
+}
+
+/// Detect a Deck or Steam gaming session without starting Steam on ordinary desktops.
+#[cfg(any(test, target_os = "linux"))]
+pub(crate) fn steam_session(env: impl Fn(&str) -> Option<String>) -> bool {
+    env("SteamDeck").as_deref() == Some("1")
+        || env("STEAM_GAMEPADUI").as_deref() == Some("1")
+        || env("GAMESCOPE_WAYLAND_DISPLAY").is_some()
+        || env("XDG_CURRENT_DESKTOP").is_some_and(|s| s.contains("gamescope"))
+}
+
+/// The URI contains no user text. Steam may also be available without a URI handler.
+#[cfg(any(test, target_os = "linux"))]
+pub(crate) fn open_keyboard(mut run: impl FnMut(&str, &[&str]) -> bool) {
+    const URI: &str = "steam://open/keyboard";
+    if !run("xdg-open", &[URI]) {
+        run("steam", &["-ifrunning", URI]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn steam_keyboard_uses_the_uri_handler_then_falls_back_only_on_failure() {
+        assert!(!steam_session(|_| None));
+        assert!(steam_session(|k| (k == "SteamDeck").then(|| "1".into())));
+        assert!(steam_session(
+            |k| (k == "XDG_CURRENT_DESKTOP").then(|| "gamescope".into())
+        ));
+        for success in [true, false] {
+            let mut calls = vec![];
+            open_keyboard(|program, args| {
+                calls.push(format!("{} {}", program, args.join(" ")));
+                success
+            });
+            assert_eq!(calls[0], "xdg-open steam://open/keyboard");
+            assert_eq!(calls.len(), if success { 1 } else { 2 });
+            if !success {
+                assert_eq!(calls[1], "steam -ifrunning steam://open/keyboard");
+            }
+        }
+    }
+
+    #[test]
+    fn follow_rows_and_activate_only_the_selected_control() {
+        let mut nav = Navigation::default();
+        let mut frame = |buttons| {
+            nav.begin(buttons);
+            [
+                (58., 536., 130.),
+                (58., 164., 150.),
+                (236., 164., 474.),
+                (58., 297., 486.),
+                (58., 341., 250.),
+                (320., 341., 210.),
+            ]
+            .map(|(x, y, w)| nav.control(Rect::new(x, y, w, 32.), false))
+        };
+        frame(0);
+        assert!(frame(0)[1].0);
+        assert!(frame(8)[2].0);
+        assert!(frame(2)[3].0);
+        assert!(frame(2)[4].0);
+        assert!(frame(8)[5].0);
+        assert_eq!(
+            frame(64).map(|r| r.1),
+            [false, false, false, false, false, true]
+        );
+        assert!(frame(4)[4].0);
+        assert!(frame(1)[3].0);
+    }
+
+    #[test]
+    fn disappearing_lobby_choice_never_confirms_its_replacement() {
+        let mut nav = Navigation::default();
+        let house = Rect::new(58., 361., 152., 32.);
+        let leave = Rect::new(58., 532., 144., 32.);
+        nav.control(house, true);
+        nav.control(leave, false);
+        nav.begin(64);
+        assert_eq!(nav.control(leave, false), (false, false));
+        nav.begin(64);
+        assert_eq!(nav.control(leave, false), (true, false));
+        nav.begin(16);
+        assert!(nav.back);
+    }
+
+    #[test]
+    fn text_fields_keep_endpoint_punctuation_and_limit_room_codes() {
+        for field in [Field::Lan, Field::Relay, Field::Code] {
+            let mut text = String::new();
+            for c in " wss://a:1/\n".chars() {
+                field.append(&mut text, c);
+            }
+            assert_eq!(
+                text,
+                if field == Field::Code {
+                    "wss://a:"
+                } else {
+                    "wss://a:1/"
+                }
+            );
+        }
+    }
+}

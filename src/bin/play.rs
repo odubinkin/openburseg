@@ -31,6 +31,8 @@ mod graphics {
 mod host;
 #[cfg(not(test))]
 mod multiplayer;
+#[path = "multiplayer/input.rs"]
+mod multiplayer_input;
 mod startup_host;
 #[cfg(target_arch = "wasm32")]
 mod web_pack;

@@ -38,6 +38,19 @@ pub(super) use surface::ScreenTexture;
 #[cfg(test)]
 pub(super) type ScreenTexture = Texture2D;
 mod gamepad;
+
+/// Sample controller edges on menus that do not draw a gameplay frame.
+#[cfg(not(test))]
+pub(super) fn menu_pad() -> u8 {
+    gamepad::poll();
+    sampled_pad()
+}
+
+/// Reuse the sample taken by a rendered seat.
+#[cfg(not(test))]
+pub(super) fn sampled_pad() -> u8 {
+    gamepad::buttons(true)
+}
 mod gameplay;
 mod mouse;
 pub(super) mod saves;
