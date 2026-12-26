@@ -1,10 +1,11 @@
 ---
 id: "202612261615-6EPENE"
 title: "Support controller navigation and SteamOS text entry in multiplayer"
-status: "DOING"
+result_summary: "verified-202612261615-6EPENE"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 13
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-26T16:20:41.332Z"
+  updated_at: "2026-12-26T16:20:47.804Z"
   updated_by: "CODER"
   note: "verified-202612261615-6EPENE"
   attempts: 0
@@ -39,11 +40,16 @@ quality_review:
     - "src/bin/multiplayer/input.rs"
   findings:
     - "Removed controls cannot confirm a replacement. The keyboard launcher is exercised via simulated commands."
-commit: null
+commit:
+  hash: "438a0f88f6c6a7908eba9758baeac7e4f649fb19"
+  message: "🎮 6EPENE code: navigate multiplayer menus by controller and request Steam keyboard for text fields"
 comments:
   -
     author: "CODER"
     body: "Start: Wire controller navigation and SteamOS text input across multiplayer settings and lobby."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612261615-6EPENE. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -76,8 +82,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612261615-6EPENE"
+  -
+    type: "verify"
+    at: "2026-12-26T16:20:47.804Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612261615-6EPENE"
+  -
+    type: "status"
+    at: "2026-12-26T16:20:47.899Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612261615-6EPENE. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-26T16:20:41.388Z"
+doc_updated_at: "2026-12-26T16:20:47.900Z"
 doc_updated_by: "CODER"
 description: "Connect multiplayer menus and lobby to gamepad input and request a SteamOS keyboard for room codes."
 sections:
@@ -204,6 +223,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612261615-6EPENE --result verified-202612261615-6EPENE --commit 438a0f88f6c6a7908eba9758baeac7e4f649fb19
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-26T16:20:47.804Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612261615-6EPENE
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-26T16:20:41.388Z, excerpt_hash=sha256:5e55055403af098edcdc73b71213f9027a17da631ca85590495ff893e804e618
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612261615-6EPENE/blueprint/resolved-snapshot.json
+    - old_digest: 3949c2f3f39dae05f8b96cad35f910bac59aa5fd0b606bed5b5c6ccbd4dcd8a3
+    - current_digest: 3949c2f3f39dae05f8b96cad35f910bac59aa5fd0b606bed5b5c6ccbd4dcd8a3
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612261615-6EPENE
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612261615-6EPENE --result verified-202612261615-6EPENE --commit fed05e45d82392136660a2ff71a5919ebf4584f4
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -365,6 +414,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612261615-6EPENE --result verified-202612261615-6EPENE --commit 438a0f88f6c6a7908eba9758baeac7e4f649fb19
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-26T16:20:47.804Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612261615-6EPENE
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-26T16:20:41.388Z, excerpt_hash=sha256:5e55055403af098edcdc73b71213f9027a17da631ca85590495ff893e804e618
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612261615-6EPENE/blueprint/resolved-snapshot.json
+- old_digest: 3949c2f3f39dae05f8b96cad35f910bac59aa5fd0b606bed5b5c6ccbd4dcd8a3
+- current_digest: 3949c2f3f39dae05f8b96cad35f910bac59aa5fd0b606bed5b5c6ccbd4dcd8a3
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612261615-6EPENE
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612261615-6EPENE --result verified-202612261615-6EPENE --commit fed05e45d82392136660a2ff71a5919ebf4584f4
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
