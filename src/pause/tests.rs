@@ -716,12 +716,12 @@ fn controls_are_shared_by_startup_and_pause_and_exit_is_last() {
         assert_eq!(choose(&mut menu, &mut sim, if startup { 5 } else { 8 }), Outcome::Active);
         assert!(menu.controls_menu && menu.modern_mouse && !menu.left_hand);
         assert_eq!(menu.items().collect::<Vec<_>>(), [
-            Item::Back, Item::MouseMode, Item::LeftHand, Item::AttackOwnBase,
+            Item::Back, Item::MouseMode, Item::LeftHand, Item::AttackOwnBase, Item::AdaptiveCursor,
             Item::Guide(ControlGuide::KeyboardMouse), Item::Guide(ControlGuide::Gamepad),
         ]);
         let first = crate::presentation::pause::pause(&assets, &menu, &sim).unwrap();
         let mut previous = first.clone();
-        for (row, guide) in [(4, ControlGuide::KeyboardMouse), (5, ControlGuide::Gamepad)] {
+        for (row, guide) in [(5, ControlGuide::KeyboardMouse), (6, ControlGuide::Gamepad)] {
             assert_eq!(choose(&mut menu, &mut sim, row), Outcome::Active);
             assert_eq!(menu.guide, Some(guide));
             assert_eq!(menu.items().collect::<Vec<_>>(), [Item::Back]);
@@ -734,7 +734,7 @@ fn controls_are_shared_by_startup_and_pause_and_exit_is_last() {
                 assert_eq!(menu.option, 0);
                 assert_eq!(menu.guide, Some(guide));
             }
-            if row == 4 {
+            if row == 5 {
                 assert_eq!(choose(&mut menu, &mut sim, 0), Outcome::Active);
             } else {
                 assert_eq!(menu.step(&assets, &mut sim, 128).unwrap(), Outcome::Active);
@@ -743,6 +743,9 @@ fn controls_are_shared_by_startup_and_pause_and_exit_is_last() {
             assert_eq!(i32::from(menu.option), row);
             assert!(menu.controls_menu && menu.modern_mouse && !menu.left_hand);
         }
+        assert!(menu.adaptive_cursor);
+        choose(&mut menu, &mut sim, 4);
+        assert!(!menu.adaptive_cursor);
         assert!(menu.attack_own_base);
         choose(&mut menu, &mut sim, 3);
         assert!(!menu.attack_own_base);

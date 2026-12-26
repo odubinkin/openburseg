@@ -314,12 +314,12 @@ impl super::Host {
         // even on render-only frames that reuse the same simulation snapshot.
         let playing = source == BattlefieldSource::Playing;
         let selecting = playing && self.mouse_rectangle(frame).is_some();
-        let radar_pointer = |scene: &Scene| self.mouse.active
-            && frame.classic_radar_target(scene.sprites()).is_some();
+        let hud_pointer = |scene: &Scene| self.mouse.active
+            && (self.camera_mouse.over_portrait || frame.classic_radar_target(scene.sprites()).is_some());
         let classic_cursor = |scene: Scene| {
             let pad_box = playing && self.mouse.pad_rectangle(scene.sprites()).is_some();
-            let radar = playing && !scene.sprites().placement_mode && radar_pointer(&scene);
-            if selecting || pad_box || radar {
+            let hud = playing && !scene.sprites().placement_mode && hud_pointer(&scene);
+            if selecting || pad_box || hud {
                 scene.without_cursor()
             } else {
                 scene
@@ -375,7 +375,7 @@ impl super::Host {
                     } else {
                         super::draw_live(&color, frame.left, frame.top, frame.scale);
                         self.renderer.classic_fit = Some(frame);
-                        !radar_pointer(&scene)
+                        !hud_pointer(&scene)
                     };
                     self.last_palette = self.assets.battlefield.atlas.palette;
                     if source == BattlefieldSource::Playing {
@@ -413,7 +413,7 @@ impl super::Host {
         if source == BattlefieldSource::Playing {
             self.gameplay_texture = super::gameplay::GameplayTexture::Battlefield;
         }
-        let cursor = steps < 7 && !radar_pointer(&scene)
+        let cursor = steps < 7 && !hud_pointer(&scene)
             && super::pointer::snapshot_cursor_visible(&self.assets, scene.sprites());
         self.renderer.presented = Some(scene);
         Ok(cursor)

@@ -568,6 +568,7 @@ pub fn pause(
                     MouseMode => ("MOUSE MODE", if menu.modern_mouse { "MODERN" } else { "CLASSIC" }),
                     LeftHand => ("LEFT HAND MODE", toggle(menu.left_hand)),
                     AttackOwnBase => ("ATTACK OWN BASE", if menu.attack_own_base { "ALLOW" } else { "BLOCK" }),
+                    AdaptiveCursor => ("ADAPTIVE CURSOR", toggle(menu.adaptive_cursor)),
                     Sound => ("SOUND", ""),
                     Radar => ("RADAR", toggle(simulation.world().radar_enabled)),
                     Save => ("SAVE GAME", ""),

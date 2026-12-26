@@ -1,7 +1,7 @@
 //! Sample pointer gestures in the displayed view and consume them on simulation ticks.
 use super::*;
-use live::view::{Pair, View};
-use openburseg::{mission::Cell, world::control::{MouseGroup, Selection}};
+use live::{projection::UiRole, view::{Pair, View}};
+use openburseg::{mission::Cell, world::control::{panel_kind, MouseGroup, PanelKind, Selection}};
 use std::collections::VecDeque;
 
 /// A point in battlefield pixels.
@@ -237,6 +237,10 @@ impl BasePan {
 /// Camera requests cleared together at mission and panel boundaries.
 #[derive(Default)]
 pub(super) struct CameraMouse {
+    /// Use the menu arrow while the map cursor is masked by a portrait.
+    pub(super) over_portrait: bool,
+    /// Press on the published HUD, retained across render-only frames in either mouse mode.
+    pub(super) portrait: Option<(Selection, UiRole)>,
     /// Shoulder presses waiting for a gameplay tick in either mouse mode.
     pub(super) cycles: VecDeque<bool>,
     /// X or R waiting for a gameplay tick.
@@ -464,6 +468,37 @@ impl Host {
             eprintln!("OpenBurseg selection recall: {error}");
         }
         self.sprite_frames.observe_cursor_action(previous, self.control.selection);
+    }
+
+    /// Resolve the clicked portrait against live focus at the command tick.
+    pub(super) fn dispatch_portrait(&mut self) -> Option<Input> {
+        let (focus, role) = self.camera_mouse.portrait.take()?;
+        let world = self.simulation.world();
+        if self.control.selection != Some(focus) || world.palace.missile_countdown != 0 {
+            return None;
+        }
+        match (focus, role) {
+            (Selection::Building(id), UiRole::Primary) => {
+                Some(Input::A(world.building(id)?.origin))
+            }
+            (Selection::Building(id), UiRole::Secondary) => {
+                let b = world.building(id)?;
+                let state = &b.construction;
+                (b.owner == world.mission.house && matches!(panel_kind(b.kind.id()), Some(PanelKind::Yard | PanelKind::Factory))
+                    && state.production.is_none() && state.upgrade.is_none() && !state.repairing
+                    && world.palace.targeting.is_none()).then_some(Input::B)
+            }
+            (Selection::Unit(id), UiRole::Primary) => {
+                let cell = world.unit(id)?.position()?.cell()?;
+                if self.modern_field() {
+                    self.mouse.pending.push_front(Gesture::Click(cell));
+                    self.dispatch_mouse()
+                } else {
+                    Some(Input::A(cell))
+                }
+            }
+            _ => None,
+        }
     }
 
     /// Consume the next Modern gesture at a gameplay tick.

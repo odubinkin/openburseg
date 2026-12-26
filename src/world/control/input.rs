@@ -485,16 +485,7 @@ impl Control {
         } else if field == Some(id) {
             3
         } else if let Some(b) = t.building {
-            let traversal = world
-                .traversal_at(assets, c)
-                .ok_or(LiveError::InvalidPosition)?;
-            let actor = world
-                .traversal_actor(assets, id, Some(Target::Building(b)))
-                .ok_or(LiveError::MissingUnit)?;
-            if traversal
-                .building
-                .is_some_and(|f| f.entry(actor) != Entry::Denied)
-            {
+            if MouseGroup::can_enter(assets, world, id, c, b)? {
                 1
             } else if world
                 .building(b)

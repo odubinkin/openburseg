@@ -115,7 +115,7 @@ impl Host {
         let frame = self.sprite_frames.published();
         let frame = frame?;
         if self.mouse_rectangle(view).is_some() || self.mouse.pad_rectangle(frame).is_some()
-            || (self.mouse.active && view.radar_target(project, frame).is_some())
+            || (self.mouse.active && (self.camera_mouse.over_portrait || view.radar_target(project, frame).is_some()))
         {
             return None;
         }

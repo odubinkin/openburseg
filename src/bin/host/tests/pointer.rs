@@ -436,7 +436,7 @@ fn modern_mouse_selects_orders_and_cancels_in_both_hands() {
         observe(&mut host, center);
         assert_eq!(host.control.selection, Some(Selection::Unit(id)));
         for _ in 0..8 { observe(&mut host, center); }
-        assert_eq!(host.sprite_frames.cursor_state().keys()[0], Some(live::cursor::CursorShape::Slot(5)));
+        assert_eq!(host.sprite_frames.cursor_state().keys()[0], Some(live::cursor::CursorShape::Slot(0)));
         assert_eq!(graphics::white_pointer_tip(), None);
         let start = graphics::Frame { mouse: ((x+10) as f32, (y+10) as f32), buttons: primary, ..center };
         let end = graphics::Frame { mouse: ((x-10) as f32, (y-10) as f32), ..start };
@@ -913,4 +913,85 @@ fn own_base_click_selects_instead_of_ordering_single_units_and_groups_when_block
             }
         }
     }
+}
+
+#[test]
+fn hud_portraits_dispatch_the_focused_action_in_both_layouts() {
+    use live::{projection::{DescriptorId, UiRole}, view::{Mode, View}};
+    for extended in [false, true] {
+        for role in [UiRole::Primary, UiRole::Secondary] {
+            let mut host = authored_mission();
+            host.settings = settings::Settings::with_mouse(extended, extended);
+            let world = host.simulation.world();
+            let yard = world.buildings().iter().find(|b| b.owner == House::Atreides && b.kind.id() == 8).unwrap().id;
+            host.control.selection = Some(Selection::Building(yard));
+            host.control.retained_building = Some(yard);
+            if extended {
+                host.renderer.view = View::new((960., 672.), 1., host.camera, world.map.region,
+                    Mode::Extended(1.5), false, 2.5);
+            }
+            let idle = graphics::Frame::default();
+            for _ in 0..8 { observe(&mut host, idle); }
+            let frame = host.sprite_frames.published().unwrap();
+            let icon = frame.pieces().iter().find(|item| item.id == DescriptorId::Ui(role)).unwrap();
+            let mouse = if let Some(view) = host.renderer.view {
+                let (x, y) = view.hud().place(role, icon.position);
+                (x as f32 + 3., y as f32 + 3.)
+            } else {
+                (icon.position.0 as f32 * 3. + 3., icon.position.1 as f32 * 3. + 3.)
+            };
+            let hover = graphics::Frame { mouse, ..idle };
+            let buttons: &'static [_] = if extended { &[MouseButton::Right] } else { &[MouseButton::Left] };
+            observe(&mut host, hover);
+            assert_eq!(graphics::white_pointer_tip(), Some(mouse));
+            observe(&mut host, graphics::Frame { buttons, ..hover });
+            if role == UiRole::Primary {
+                assert_eq!(host.control.panel, Some(yard));
+            } else {
+                assert_eq!(host.control.panel, None);
+                let order = host.simulation.world().building(yard).unwrap().construction.production.unwrap();
+                observe(&mut host, hover);
+                observe(&mut host, graphics::Frame { buttons, ..hover });
+                let current = host.simulation.world().building(yard).unwrap().construction.production.unwrap();
+                assert_eq!(order.product, current.product);
+                assert!(current.remaining <= order.remaining);
+            }
+        }
+    }
+}
+
+#[test]
+fn unit_portrait_targets_the_unit_and_cursor_can_revert_to_stock() {
+    use live::{cursor::PointerArt, projection::{DescriptorId, UiRole}};
+    let mut assets = openburseg::authored_host_assets();
+    let cell = openburseg::mission::Cell { x: 25, y: 32 };
+    for scenario in assets.scenarios.values_mut() {
+        let vehicle = scenario.records.iter_mut().find(|r| r.key == 0x0801).unwrap();
+        vehicle.values[1] = 17;
+        vehicle.values[3] = 32 * 64 + 25;
+    }
+    for terrain in &mut assets.world_rules.terrain {
+        terrain.building_allowed = true;
+    }
+    let audio = HostAudio::without_device(&assets.audio.game, &assets.audio.tuning);
+    let simulation = MissionSimulation::load_scenario(&assets, House::Atreides, 1, GameRandom::cold_start()).unwrap();
+    let mut host = enter_directly(assets, simulation, audio);
+    let unit = host.simulation.world().map.at(cell).unit.unwrap();
+    host.control.selection = Some(Selection::Unit(unit));
+    host.camera = Camera { x: 624, y: 752 };
+    let idle = graphics::Frame { window: (320., 224.), mouse: (196., 160.), ..Default::default() };
+    for _ in 0..8 { observe(&mut host, idle); }
+    let frame = host.sprite_frames.published().unwrap();
+    assert_eq!(frame.cursor_banks().unwrap().0[0], CursorImage::Art(PointerArt::Move));
+    let icon = frame.pieces().iter().find(|item| item.id == DescriptorId::Ui(UiRole::Primary)).unwrap();
+    let mouse = (icon.position.0 as f32 + 2., icon.position.1 as f32 + 2.);
+    let mut menu = PauseMenu::open(&host.assets, &mut host.simulation, 0).unwrap();
+    let before = settings::Preferences::capture(&menu, &host.simulation);
+    menu.adaptive_cursor = false;
+    host.settings.record(before, settings::Preferences::capture(&menu, &host.simulation));
+    for _ in 0..8 { observe(&mut host, idle); }
+    assert_eq!(host.sprite_frames.published().unwrap().cursor_banks().unwrap().0[0], CursorImage::Slot(5));
+    observe(&mut host, graphics::Frame { mouse, buttons: &[MouseButton::Left], ..idle });
+    assert_eq!(host.simulation.world().clicked_cell(), cell);
+    assert!(host.simulation.world().unit(unit).unwrap().combat.effect.armed());
 }
