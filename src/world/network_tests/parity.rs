@@ -572,7 +572,7 @@ fn second_refinery_dispatches_its_own_harvester_for_host_and_guest() {
 }
 
 #[test]
-fn only_scout_aircraft_open_a_continuous_strip_for_their_owner() {
+fn zero_sight_aircraft_do_not_trace_their_route_through_fog() {
     let mut assets = crate::test_fixtures::assets();
     for k in [0, 1, 26] {
         assets.world_rules.fields[k].sight = 0;
@@ -591,9 +591,62 @@ fn only_scout_aircraft_open_a_continuous_strip_for_their_owner() {
         for x in 26..=38 {
             for y in 29..=35 {
                 let i = Cell { x, y }.index() as u16;
-                assert_eq!(own.view().visible(i), k == 1 && (30..=34).contains(&y));
+                assert!(!own.view().visible(i));
                 assert!(!other.view().visible(i));
             }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires extracted stock assets"]
+fn stock_ornithopter_flight_and_launch_match_campaign_discovery() {
+    let mut assets = GameAssets::load("assets").unwrap();
+    let g = host(&mut assets);
+    let a = g.assets();
+    let mut w = g.world().clone();
+    let id = UnitId(0);
+    let center = Cell { x: 32, y: 32 };
+    let u = w.unit_mut(id).unwrap();
+    u.kind = FieldKind::from_id(1).unwrap();
+    u.location = UnitLocation::Deployed(Position::center(center));
+    let owner = u.owner;
+    let mut campaign = w.clone();
+    campaign.skirmish = None;
+    campaign.mission.house = owner;
+    for c in WorldMap::radius_cells(center, 4) {
+        campaign.map.at_mut(c).revealed = false;
+        campaign.map.at_mut(c).overlay = a.world_rules.fog[15];
+    }
+    for firing in [false, true] {
+        if firing {
+            for world in [&mut campaign, &mut w] {
+                let shot = combat::Shot {
+                    origin: Position::center(center),
+                    kind: FieldKind::from_id(a.catalog.fields[1].projectile.unwrap()).unwrap(),
+                    owner,
+                    strength: 10,
+                    target: Target::Cell(Cell { x: 36, y: 32 }),
+                    source: Some(Target::Unit(id)),
+                    heavy_bullet: false,
+                };
+                world
+                    .spawn_projectile(a, shot, &mut GameRandom::new([5; 3]))
+                    .unwrap()
+                    .unwrap();
+            }
+        }
+        campaign.reveal_unit(a, id).unwrap();
+        w.refresh_sight(a);
+        let own = projection(a, &w, 0);
+        let other = projection(a, &w, 1);
+        assert_eq!(campaign.map.at(center).revealed, firing);
+        for c in WorldMap::radius_cells(center, 4) {
+            assert_eq!(
+                own.view().visible(c.index() as u16),
+                campaign.map.at(c).revealed
+            );
+            assert!(!other.view().visible(c.index() as u16));
         }
     }
 }

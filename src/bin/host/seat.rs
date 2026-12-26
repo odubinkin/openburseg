@@ -317,13 +317,17 @@ impl<'a> Seat<'a> {
             credits,
             tick as u32,
         );
+        if active {
+            self.mouse
+                .observe_position(frame.window_mouse, left || right);
+        }
+        let arrow = self.mouse.hud_arrow(frame, radar, portrait.is_some());
         self.renderer.present_seat(
             a,
             frames,
             frame,
             &self.texture,
-            radar
-                || portrait.is_some()
+            arrow.is_some()
                 || self.mouse.rectangle(frame).is_some()
                 || frames
                     .published()
@@ -331,8 +335,8 @@ impl<'a> Seat<'a> {
                 || !active,
         )?;
         let selection = self.mouse.draw_selection(frame, &self.renderer);
-        if active && portrait.is_some() && selection.is_none() {
-            if let Some(point) = frame.window_mouse {
+        if active {
+            if let Some(point) = selection.or(arrow) {
                 pointer::draw_arrow(point);
             }
         }

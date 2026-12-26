@@ -180,7 +180,22 @@ fn white_arrow_takes_over_only_inside_the_visible_radar() {
     let game_cursor = host.extended_cursor(sample(inside), project);
     assert_eq!(game_cursor, None);
 
-    let mut frame = pin!(sample(inside).finish_with_arrow(sample(inside).window_mouse));
+    let mut masked = sample(inside);
+    masked.mouse = None;
+    masked.mouse_inside = false;
+    let radar = masked.radar_target(project, frame).is_some();
+    let arrow = host.mouse.hud_arrow(masked, radar, false);
+    assert_eq!(arrow, sample(inside).window_mouse);
+    assert_eq!(
+        host.mouse.hud_arrow(
+            classic,
+            classic.classic_radar_target(frame).is_some(),
+            false
+        ),
+        classic.window_mouse
+    );
+    assert_eq!(host.mouse.hud_arrow(sample(outside), false, false), None);
+    let mut frame = pin!(sample(inside).finish_with_arrow(arrow));
     assert!(graphics::step(frame.as_mut(), mouse_frame).0.is_pending());
     assert_eq!(graphics::white_pointer_tip(), Some(inside));
     // The mouse moved before the published cursor switched to absolute mode.

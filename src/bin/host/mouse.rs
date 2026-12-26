@@ -106,6 +106,13 @@ impl BattleMouse {
         moved || click
     }
 
+    /// Keep the physical hotspot even when HUD input masks battlefield coordinates.
+    pub(super) fn hud_arrow(&self, frame: FrameView, radar: bool, portrait: bool) -> Option<Vec2> {
+        frame
+            .window_mouse
+            .filter(|_| self.active && (radar || portrait))
+    }
+
     /// Use the displayed game cursor for both the box and its arrow.
     /// - `frame` Battlefield snapshot being drawn.
     /// Returns the anchor and moving corner in world pixels for a visible drag.
