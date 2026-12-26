@@ -1,10 +1,11 @@
 ---
 id: "202612260630-17BE7B"
 title: "Match adaptive pointer size and contrast to the game HUD"
-status: "DOING"
+result_summary: "Matched adaptive cursors to the approved 32px white artwork and verified release notes and version 0.4.5."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-26T06:34:29.255Z"
+  updated_at: "2026-12-26T06:34:44.560Z"
   updated_by: "CODER"
-  note: "Command: cargo test --offline --locked --lib --bins --features graphical. Result: pass. Evidence: 818 passed, 104 ignored. Scope: cursor, pointer and workspace. Command: target/cursor-review-17BE7B/check and local comparison. Result: pass. Evidence: 2048 pixels match approved artwork at 1x and 5x with a centered hotspot. Scope: both packed and mirrored sprites. Command: git diff --cached --check, node .agentplane/policy/check-routing.mjs and ap doctor. Result: pass. Evidence: no errors or warnings from doctor, no extracted assets staged. Scope: release and repository hygiene."
+  note: "Matched adaptive cursors to the approved 32px white artwork and verified release notes and version 0.4.5."
   attempts: 0
 quality_review:
   state: "pass"
@@ -39,11 +40,16 @@ quality_review:
     - "docs/releases/v0.4.5.md"
   findings:
     - "Eight tiles mirrored vertically provide a 32px frame without expanding cursor banks."
-commit: null
+commit:
+  hash: "1cada605e501f13965d28ef6fc7b1e584aa12633"
+  message: "🎨 17BE7B code: match adaptive pointers to the white 32px battlefield cursors"
 comments:
   -
     author: "CODER"
     body: "Start: Prepare original white cursor artwork and local approval previews, with no commits until approved."
+  -
+    author: "CODER"
+    body: "Verified: Matched adaptive cursors to the approved 32px white artwork and verified release notes and version 0.4.5.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -58,8 +64,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Command: cargo test --offline --locked --lib --bins --features graphical. Result: pass. Evidence: 818 passed, 104 ignored. Scope: cursor, pointer and workspace. Command: target/cursor-review-17BE7B/check and local comparison. Result: pass. Evidence: 2048 pixels match approved artwork at 1x and 5x with a centered hotspot. Scope: both packed and mirrored sprites. Command: git diff --cached --check, node .agentplane/policy/check-routing.mjs and ap doctor. Result: pass. Evidence: no errors or warnings from doctor, no extracted assets staged. Scope: release and repository hygiene."
+  -
+    type: "verify"
+    at: "2026-12-26T06:34:44.560Z"
+    author: "CODER"
+    state: "ok"
+    note: "Matched adaptive cursors to the approved 32px white artwork and verified release notes and version 0.4.5."
+  -
+    type: "status"
+    at: "2026-12-26T06:34:44.657Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Matched adaptive cursors to the approved 32px white artwork and verified release notes and version 0.4.5.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-26T06:34:29.315Z"
+doc_updated_at: "2026-12-26T06:34:44.657Z"
 doc_updated_by: "CODER"
 description: "Author larger white move and entry pointers, check synthetic rendering and present local comparisons for user review before any commit."
 sections:
@@ -105,6 +124,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-26T06:34:44.560Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Matched adaptive cursors to the approved 32px white artwork and verified release notes and version 0.4.5.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-26T06:34:29.315Z, excerpt_hash=sha256:a196dd49b64c3c910b91ea5c627be88630b0fcd668a187d2a2e53ffe9fca4fcb
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612260630-17BE7B/blueprint/resolved-snapshot.json
+    - old_digest: 956e3987a32ed38511bfef27a28ba04b6e07e869a07f0f96d006d0afcfdd32a3
+    - current_digest: 956e3987a32ed38511bfef27a28ba04b6e07e869a07f0f96d006d0afcfdd32a3
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612260630-17BE7B
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612260630-17BE7B --result verified-202612260630-17BE7B --commit 8121340d03028b548a164037b497a0653ffb2890
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -166,6 +215,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-26T06:34:44.560Z — VERIFY — ok
+
+By: CODER
+
+Note: Matched adaptive cursors to the approved 32px white artwork and verified release notes and version 0.4.5.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-26T06:34:29.315Z, excerpt_hash=sha256:a196dd49b64c3c910b91ea5c627be88630b0fcd668a187d2a2e53ffe9fca4fcb
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612260630-17BE7B/blueprint/resolved-snapshot.json
+- old_digest: 956e3987a32ed38511bfef27a28ba04b6e07e869a07f0f96d006d0afcfdd32a3
+- current_digest: 956e3987a32ed38511bfef27a28ba04b6e07e869a07f0f96d006d0afcfdd32a3
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612260630-17BE7B
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612260630-17BE7B --result verified-202612260630-17BE7B --commit 8121340d03028b548a164037b497a0653ffb2890
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
