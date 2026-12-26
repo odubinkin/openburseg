@@ -1,10 +1,11 @@
 ---
 id: "202612261754-PGG83M"
 title: "Restore multiplayer aircraft visibility, starport orders and gamepad menus"
-status: "DOING"
+result_summary: "Matched campaign flight and launch visibility, restored controller navigation, starport feedback and minimap arrow, removed manual refresh buttons."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 20
+revision: 22
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-26T18:04:46.928Z"
+  updated_at: "2026-12-26T18:04:53.664Z"
   updated_by: "CODER"
   note: "Matched campaign flight and launch visibility, restored controller navigation, starport feedback and minimap arrow, removed manual refresh buttons."
   attempts: 0
@@ -40,7 +41,9 @@ quality_review:
     - "src/bin/host/tests/pointer.rs"
   findings:
     - "Reviewed changes against local main. Flight no longer reveals zero-sight tiles. Stock orders and campaign-style delivery display work. Automatic state recovery remains intact."
-commit: null
+commit:
+  hash: "2c2a5253dfbf4d7fd2995f9c0415736130d7be20"
+  message: "🎮 PGG83M code: match campaign aircraft discovery and restore minimap pointer"
 comments:
   -
     author: "CODER"
@@ -51,6 +54,9 @@ comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Matched campaign flight and launch visibility, restored controller navigation, starport feedback and minimap arrow, removed manual refresh buttons.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -109,8 +115,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Matched campaign flight and launch visibility, restored controller navigation, starport feedback and minimap arrow, removed manual refresh buttons."
+  -
+    type: "verify"
+    at: "2026-12-26T18:04:53.664Z"
+    author: "CODER"
+    state: "ok"
+    note: "Matched campaign flight and launch visibility, restored controller navigation, starport feedback and minimap arrow, removed manual refresh buttons."
+  -
+    type: "status"
+    at: "2026-12-26T18:04:53.756Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Matched campaign flight and launch visibility, restored controller navigation, starport feedback and minimap arrow, removed manual refresh buttons.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-26T18:04:46.981Z"
+doc_updated_at: "2026-12-26T18:04:53.756Z"
 doc_updated_by: "CODER"
 description: "Align aircraft exploration and repeated starport deliveries with campaign, handle B and Start and results navigation, remove manual refresh buttons."
 sections:
@@ -299,6 +318,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612261754-PGG83M --result verified-202612261754-PGG83M --commit 2c2a5253dfbf4d7fd2995f9c0415736130d7be20
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-26T18:04:53.664Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Matched campaign flight and launch visibility, restored controller navigation, starport feedback and minimap arrow, removed manual refresh buttons.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-26T18:04:46.981Z, excerpt_hash=sha256:e75b376224a85b524b55c9b42681ae11f291e0a6bbbd1e5b76dc5ffd1cccb417
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612261754-PGG83M/blueprint/resolved-snapshot.json
+    - old_digest: c713e398ef77ff3a17cbcfecd5f82f1f06e3d4e7f70d06b4a632828fce3910cd
+    - current_digest: c713e398ef77ff3a17cbcfecd5f82f1f06e3d4e7f70d06b4a632828fce3910cd
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612261754-PGG83M
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612261754-PGG83M --result verified-202612261754-PGG83M --commit 7591db0426427fa211c4a94e59b12f53dd5333be
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -540,6 +589,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612261754-PGG83M --result verified-202612261754-PGG83M --commit 2c2a5253dfbf4d7fd2995f9c0415736130d7be20
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-26T18:04:53.664Z — VERIFY — ok
+
+By: CODER
+
+Note: Matched campaign flight and launch visibility, restored controller navigation, starport feedback and minimap arrow, removed manual refresh buttons.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-26T18:04:46.981Z, excerpt_hash=sha256:e75b376224a85b524b55c9b42681ae11f291e0a6bbbd1e5b76dc5ffd1cccb417
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612261754-PGG83M/blueprint/resolved-snapshot.json
+- old_digest: c713e398ef77ff3a17cbcfecd5f82f1f06e3d4e7f70d06b4a632828fce3910cd
+- current_digest: c713e398ef77ff3a17cbcfecd5f82f1f06e3d4e7f70d06b4a632828fce3910cd
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612261754-PGG83M
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612261754-PGG83M --result verified-202612261754-PGG83M --commit 7591db0426427fa211c4a94e59b12f53dd5333be
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
