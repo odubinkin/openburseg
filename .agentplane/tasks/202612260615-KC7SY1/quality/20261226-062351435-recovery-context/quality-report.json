@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612260615-KC7SY1",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-26T06:23:51.435Z",
+  "verdict": "pass",
+  "summary": "The local 0.4.5 update satisfies the approved mouse, cursor and packaging scope.",
+  "evaluated_sha": "5b7f258503cc9bdbafee33340a418d2fdd788209",
+  "blueprint_digest": "440f5f702423954f2b11cbb268fb5b70dd988edd66a99ed1a595e1c6784078f1",
+  "findings": [
+    "Both layouts and handedness paths use published geometry. Synthetic tests verify deployment, production, entry, movement, attack and stock fallback."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612260615-KC7SY1/README.md",
+    "cargo test --offline --lib --bins --features graphical",
+    "git show --stat 5b7f258503cc"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Actual game palette and device-dependent behavior have not been playtested."
+  ]
+}
