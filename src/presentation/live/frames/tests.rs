@@ -626,6 +626,7 @@ fn frigate_raster_uses_the_image_bank_saved_with_the_sprite_snapshot() {
     let actor = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
     let (x, y) = (103, 72);
     let mut snapshot = SpriteFrameSnapshot {
+        hud_selection: None,
         region: world.map.region,
         placement: None,
         placement_mode: false,

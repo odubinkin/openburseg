@@ -22,6 +22,8 @@ pub(crate) struct Preferences {
     left_hand: Option<bool>,
     /// Whether orders against owned buildings are allowed.
     attack_own_base: Option<bool>,
+    /// Show the order under the pointer.
+    adaptive_cursor: Option<bool>,
     /// Whether to extend battlefield coverage.
     extended: Option<bool>,
     /// Last selected desktop window mode.
@@ -59,6 +61,7 @@ impl Preferences {
             modern_mouse: Some(menu.modern_mouse),
             left_hand: Some(menu.left_hand),
             attack_own_base: Some(menu.attack_own_base),
+            adaptive_cursor: Some(menu.adaptive_cursor),
             radar: Some(simulation.world().radar_enabled),
             extended: Some(graphics.extended),
             fullscreen: None,
@@ -90,6 +93,7 @@ impl Preferences {
                 }
                 "left_hand" => settings.left_hand = value.parse().ok(),
                 "attack_own_base" => settings.attack_own_base = value.parse().ok(),
+                "adaptive_cursor" => settings.adaptive_cursor = value.parse().ok(),
                 "radar" => settings.radar = value.parse().ok(),
                 "extended" => settings.extended = value.parse().ok(),
                 "window_mode" => {
@@ -146,6 +150,10 @@ impl Preferences {
                 "attack_own_base",
                 self.attack_own_base.map(|v| v.to_string()),
             ),
+            (
+                "adaptive_cursor",
+                self.adaptive_cursor.map(|v| v.to_string()),
+            ),
             ("radar", self.radar.map(|v| v.to_string())),
             ("extended", self.extended.map(|v| v.to_string())),
             (
@@ -189,6 +197,11 @@ impl Preferences {
             self.attack_own_base,
             before.attack_own_base,
             after.attack_own_base,
+        );
+        self.adaptive_cursor = changed(
+            self.adaptive_cursor,
+            before.adaptive_cursor,
+            after.adaptive_cursor,
         );
         self.radar = changed(self.radar, before.radar, after.radar);
         self.extended = changed(self.extended, before.extended, after.extended);
@@ -375,6 +388,11 @@ impl Settings {
         self.preferences.attack_own_base.unwrap_or(true)
     }
 
+    /// Existing settings files opt into contextual cursor hints.
+    pub(crate) fn adaptive_cursor(&self) -> bool {
+        self.preferences.adaptive_cursor.unwrap_or(true)
+    }
+
     /// Populate the pause menu's controls from saved preferences.
     ///
     /// - `menu` Pause controller that receives the active control choices.
@@ -382,6 +400,7 @@ impl Settings {
         menu.modern_mouse = self.modern_mouse();
         menu.left_hand = self.left_hand();
         menu.attack_own_base = self.attack_own_base();
+        menu.adaptive_cursor = self.adaptive_cursor();
     }
 
     /// Load the user's preferences from the desktop data directory.

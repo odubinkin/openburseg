@@ -633,6 +633,7 @@ pub fn pause(
                             "BLOCK"
                         },
                     ),
+                    AdaptiveCursor => ("ADAPTIVE CURSOR", toggle(menu.adaptive_cursor)),
                     Sound => ("SOUND", ""),
                     Radar => ("RADAR", toggle(simulation.world().radar_enabled)),
                     Save => ("SAVE GAME", ""),

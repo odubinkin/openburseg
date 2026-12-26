@@ -258,6 +258,8 @@ pub(crate) enum Item {
     LeftHand,
     /// Toggle orders against owned buildings.
     AttackOwnBase,
+    /// Show the contextual battlefield cursor.
+    AdaptiveCursor,
     /// Show a control reference.
     Guide(ControlGuide),
     /// Toggle the battlefield radar.
@@ -309,6 +311,8 @@ pub struct PauseMenu {
     pub left_hand: bool,
     /// Whether field units can attack owned buildings.
     pub attack_own_base: bool,
+    /// Show the contextual battlefield cursor.
+    pub adaptive_cursor: bool,
     /// Whether the Graphics subpage is open.
     pub graphics_menu: bool,
     /// Session preferences supplied by the host.
@@ -522,6 +526,7 @@ impl PauseMenu {
             modern_mouse: true,
             left_hand: false,
             attack_own_base: true,
+            adaptive_cursor: true,
             graphics_menu: false,
             graphics: Graphics::default(),
             fullscreen: None,

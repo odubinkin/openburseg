@@ -77,6 +77,8 @@ impl FramePiece {
 pub struct SpriteFrameSnapshot {
     /// The logical tick at which to perform the operation.
     pub tick: u32,
+    /// Focus associated with the visible HUD shortcuts.
+    pub hud_selection: Option<Selection>,
     /// The battlefield camera used for coordinate projection.
     pub camera: Camera,
     /// Playable geometry paired with the published camera.
@@ -156,6 +158,8 @@ impl BattlefieldPaint {
 pub struct MissionFrames {
     /// Show group markers when Modern battlefield controls are active.
     pub modern_mouse: bool,
+    /// When adaptive hints are enabled, carry the friendly fire preference.
+    pub adaptive_cursor: Option<bool>,
     /// Mouse group captured for the next battlefield observation.
     mouse_group: Vec<UnitId>,
     /// Window and display choices for the next prepared geometry.
@@ -284,7 +288,7 @@ impl MissionFrames {
             return;
         }
         let pointer = self.pointer_cell.filter(|_| !navigation.relative());
-        let request = CursorRequest::for_world(
+        let mut request = CursorRequest::for_world(
             assets,
             world,
             control,
@@ -292,6 +296,22 @@ impl MissionFrames {
             navigation.point(),
             navigation.relative_grid().or(pointer),
         );
+        if let (Some(attack_own), Some(Selection::Unit(id))) =
+            (self.adaptive_cursor, request.selected)
+        {
+            use super::cursor::{CursorShape, PointerArt};
+            use crate::world::control::{Hover, MouseGroup};
+            let (x, y) = navigation.point();
+            let action = pointer.or_else(|| camera.cell(x, y)).map(|cell| {
+                MouseGroup::hover(assets, world, id, cell, self.modern_mouse, attack_own)
+            });
+            request.primary = match action {
+                Some(Hover::Attack) => CursorShape::Slot(5),
+                Some(Hover::Enter) => CursorShape::Art(PointerArt::Enter),
+                Some(Hover::Move) => CursorShape::Art(PointerArt::Move),
+                _ => CursorShape::Slot(0),
+            };
+        }
         self.placement = pointer.filter(|_| request.grid_limit.is_some());
         // The only stock nonzero offset is consumed synchronously by
         // finish_placement before this neutral/selected hover.
@@ -861,6 +881,7 @@ impl MissionFrames {
                 camera,
                 region: world.map.region,
                 placement: None,
+                hud_selection: None,
                 placement_mode: false,
                 relative_cursor: None,
                 capture,

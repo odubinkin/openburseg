@@ -1,6 +1,7 @@
 //! Logical gameplay input: ordinary source A/B selection and confirmation.
 //! Modern mouse selection shares the same unit command resolver.
 mod group;
+pub(crate) use group::Hover;
 pub use group::MouseGroup;
 mod input;
 mod seat;

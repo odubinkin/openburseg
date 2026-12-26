@@ -1,6 +1,8 @@
 //! Logical cursor requests and display publication. Geometry changes at
 //! input time, while the two eight-tile images settle on independent
 //! display observations. This models visible timing, not a device queue.
+mod art;
+pub use art::PointerArt;
 use super::{descriptors::credit_tile, Camera, Point};
 use crate::{
     assets::GameAssets,
@@ -18,6 +20,8 @@ use crate::{
 pub enum CursorShape {
     /// The slot alternative for cursor shape.
     Slot(u16),
+    /// Original contextual pointer.
+    Art(PointerArt),
     /// The placement alternative for cursor shape.
     Placement(u8),
 }
@@ -30,6 +34,7 @@ impl CursorShape {
     pub fn frame(self, assets: &GameAssets) -> Option<&SpriteFrame> {
         let s = &assets.battlefield.sprites;
         match self {
+            Self::Art(_) => Some(&art::FRAME),
             Self::Slot(id) => s.slots.get(usize::from(id))?.frame.as_ref(),
             Self::Placement(score) => s.placement_cursors.get(usize::from(score)),
         }
@@ -43,6 +48,8 @@ pub enum CursorImage {
     Blank,
     /// The slot alternative for cursor image.
     Slot(u16),
+    /// Original contextual pointer.
+    Art(PointerArt),
     /// The placement secondary alternative for cursor image.
     PlacementSecondary,
 }
@@ -57,6 +64,7 @@ impl CursorImage {
         let s = &assets.battlefield.sprites;
         match self {
             Self::Blank => None,
+            Self::Art(art) => art.tile(i),
             Self::Slot(id) => s.cursor_image_tile(id, i),
             Self::PlacementSecondary => s.secondary_cursor.tile(i),
         }
@@ -335,6 +343,7 @@ impl CursorPublication {
                     self.images[1].request(CursorImage::PlacementSecondary);
                     return None;
                 }
+                CursorShape::Art(art) => self.images[0].request(CursorImage::Art(art)),
                 CursorShape::Slot(id) => self.images[0].request(CursorImage::Slot(id)),
             }
         }
@@ -392,6 +401,7 @@ impl CursorPublication {
     /// Restore the primary.
     pub(super) fn restore_primary(&mut self) {
         let image = match self.geometry[0] {
+            CursorShape::Art(art) => CursorImage::Art(art),
             CursorShape::Slot(id) => CursorImage::Slot(id),
             CursorShape::Placement(_) => CursorImage::Slot(1),
         };

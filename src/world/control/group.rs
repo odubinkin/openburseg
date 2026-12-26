@@ -1,6 +1,15 @@
 //! A transient mouse selection. The primary unit still drives the existing HUD.
 use super::*;
 
+/// Primary action preview for a battlefield cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hover {
+    Select,
+    Attack,
+    Enter,
+    Move,
+}
+
 /// Player-controlled units selected together for context orders.
 #[derive(Default)]
 pub struct MouseGroup {
@@ -221,6 +230,56 @@ impl MouseGroup {
             .unwrap_or(false)
     }
 
+    /// Preview the primary unit's order without applying command side effects.
+    pub(crate) fn hover(
+        assets: &GameAssets,
+        world: &World,
+        id: UnitId,
+        cell: Cell,
+        modern: bool,
+        attack_own_base: bool,
+    ) -> Hover {
+        if !world.map.active(cell) || !Self::eligible(world, id) {
+            return Hover::Select;
+        }
+        let tile = world.map.at(cell);
+        // A preview must not expose an unseen building under the fog.
+        if !selectable(assets, world, cell) {
+            return Hover::Move;
+        }
+        let field = tile.unit;
+        if field == Some(id) || (modern && field.is_some_and(|q| Self::eligible(world, q))) {
+            return Hover::Select;
+        }
+        let kind = world.unit(id).unwrap().kind.id();
+        if let Some(b) = tile.building {
+            if world
+                .can_enter_facility(assets, id, cell, b)
+                .unwrap_or(false)
+            {
+                return Hover::Enter;
+            }
+            if world.building(b).is_some_and(|v| {
+                v.owner == world.mission.house && (!attack_own_base || v.kind.id() == 13)
+            }) {
+                return Hover::Select;
+            }
+            if !matches!(kind, 16 | 17) {
+                return Hover::Attack;
+            }
+        }
+        if !matches!(kind, 16 | 17)
+            && (field.is_some_and(|q| {
+                world
+                    .unit(q)
+                    .is_some_and(|v| v.owner != world.mission.house)
+            }) || matches!(world.map.spice_class(assets, cell), 11 | 14))
+        {
+            return Hover::Attack;
+        }
+        Hover::Move
+    }
+
     /// Leave single-unit command mode when a protected building rejects entry.
     /// - `assets` Facility and unit rules.
     /// - `world` Mission used to resolve ownership at the time of the click.
@@ -421,6 +480,80 @@ mod tests {
     use crate::{mission::Heading, world::allocation::FieldPresence};
 
     #[test]
+    fn adaptive_pointer_publishes_entry_or_attack_for_the_same_enemy_yard() {
+        use crate::{
+            presentation::live::{
+                cursor::{CursorImage, PointerArt},
+                navigation::Navigation,
+                projection::{DescriptorId, UiRole},
+                Camera, MissionFrames,
+            },
+            test_fixtures,
+        };
+        let mut assets = test_fixtures::assets();
+        assets.catalog.buildings[8].stats.flags |= 0x80;
+        let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
+        world
+            .reveal_radius(&assets, Cell { x: 45, y: 43 }, 4)
+            .unwrap();
+        let camera = Camera {
+            x: 40 * 32,
+            y: 40 * 32,
+        };
+        let nav = Navigation::new((160, 96));
+        for (kind, expected) in [
+            (2, CursorImage::Art(PointerArt::Enter)),
+            (9, CursorImage::Slot(5)),
+        ] {
+            let actor = world
+                .create_positioned_ground(
+                    &assets,
+                    House::Atreides,
+                    FieldKind::from_id(kind).unwrap(),
+                    Cell {
+                        x: 35 + kind as u8,
+                        y: 41,
+                    },
+                    Heading::from_byte(64),
+                    FieldPresence::Deployed,
+                    &mut GameRandom::new([67, 127, 191]),
+                )
+                .unwrap()
+                .unwrap();
+            let control = Control {
+                selection: Some(Selection::Unit(actor)),
+                ..Default::default()
+            };
+            let mut frames = MissionFrames::default();
+            frames.adaptive_cursor = Some(false);
+            frames.seed_battlefield(&assets, &world, camera, &control, &nav, 50, 0);
+            let scene = frames.scene(0).unwrap();
+            let sprites = scene.sprites();
+            assert_eq!(sprites.cursor_banks().unwrap().0[0], expected);
+            if kind == 2 {
+                let halves = sprites
+                    .pieces()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| p.id == DescriptorId::Ui(UiRole::Cursor))
+                    .collect::<Vec<_>>();
+                assert_eq!(halves.len(), 2);
+                for (index, part) in halves {
+                    let y = if part.piece.tile.flip_y() { 96 } else { 80 };
+                    assert_eq!(part.position, (144, y));
+                    assert_eq!((part.piece.columns(), part.piece.rows()), (4, 2));
+                    for offset in 0..8 {
+                        let tile = scene.sprite_tile(&assets, index, offset).unwrap();
+                        assert!(tile.pixels.iter().all(|byte| {
+                            matches!(byte >> 4, 0 | 9 | 11) && matches!(byte & 15, 0 | 9 | 11)
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn protected_base_allows_refining_repair_and_infantry_capture() {
         let mut assets = crate::test_fixtures::assets();
         assets.catalog.buildings[8].stats.flags |= 0x80;
@@ -450,6 +583,10 @@ mod tests {
                 let mut group = MouseGroup::default();
                 let mut control = Control::default();
                 control.selection = Some(Selection::Unit(id));
+                assert_eq!(
+                    MouseGroup::hover(&assets, &world, id, cell, modern, false),
+                    Hover::Enter
+                );
                 if modern {
                     let tank = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
                     if kind == 16 {
@@ -537,8 +674,22 @@ mod tests {
         assert_eq!(group.members(), &[a, b]);
         assert_eq!(control.selection, Some(Selection::Unit(a)));
         let focus = control.selection;
+        for (x, expected) in [
+            (34, Hover::Select),
+            (33, Hover::Select),
+            (39, Hover::Attack),
+        ] {
+            assert_eq!(
+                MouseGroup::hover(&assets, &world, a, site(x), true, true),
+                expected
+            );
+        }
         for x in [37, 38] {
             world.map.at_mut(site(x)).ground = 5;
+            assert_eq!(
+                MouseGroup::hover(&assets, &world, a, site(x), true, true),
+                Hover::Move
+            );
             assert_eq!(
                 group.click(&assets, &mut world, &mut control, true, site(x)),
                 Ok(None)

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612260630-17BE7B",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-26T06:34:29.555Z",
+  "verdict": "pass",
+  "summary": "Approved artwork matches actual packed sprites and release metadata.",
+  "evaluated_sha": "1cada605e501f13965d28ef6fc7b1e584aa12633",
+  "blueprint_digest": "956e3987a32ed38511bfef27a28ba04b6e07e869a07f0f96d006d0afcfdd32a3",
+  "findings": [
+    "Eight tiles mirrored vertically provide a 32px frame without expanding cursor banks."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612260630-17BE7B/README.md",
+    "cargo test --offline --locked --lib --bins --features graphical",
+    "docs/releases/v0.4.5.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

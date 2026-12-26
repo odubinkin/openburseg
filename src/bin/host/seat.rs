@@ -122,11 +122,16 @@ impl<'a> Seat<'a> {
                 left && !self.mouse.selecting(),
                 is_mouse_button_down(primary),
             );
-        let hud = extended.is_some()
-            && projection
-                .zip(previous)
-                .is_some_and(|((view, p), s)| gameplay::hud_hit(s, view, p));
-        if !active || radar || hud {
+        let hud = projection
+            .zip(previous)
+            .and_then(|((view, p), s)| gameplay::hud_hit(s, view, p, extended.is_some()));
+        let portrait = hud.filter(|role| {
+            matches!(
+                role,
+                live::projection::UiRole::Primary | live::projection::UiRole::Secondary
+            )
+        });
+        if !active || radar || hud.is_some() {
             frame.mouse = None;
             frame.mouse_inside = false;
         }
@@ -139,6 +144,26 @@ impl<'a> Seat<'a> {
             && self.scene.world().palace.targeting.is_none();
         let mut order = None;
         if active {
+            if left && !radar && !self.mouse.selecting() {
+                if let Some((role, focus)) = portrait.zip(previous.and_then(|s| s.hud_selection)) {
+                    let input =
+                        mouse::portrait_input(self.scene.world(), &self.scene.control, focus, role);
+                    order = match input {
+                        Some(Input::A(cell))
+                            if self
+                                .scene
+                                .control
+                                .ready_placement(self.scene.world())
+                                .is_none()
+                                && self.scene.world().palace.targeting.is_none() =>
+                        {
+                            self.scene.click(a, v, cell)
+                        }
+                        Some(Input::B) => self.scene.secondary(a, false),
+                        _ => None,
+                    };
+                }
+            }
             self.nav.mouse(frame.mouse, left);
             let actions = if modern {
                 keyboard_actions
@@ -262,6 +287,8 @@ impl<'a> Seat<'a> {
         self.frames = self.frames.next_seat_frame(tick as u32);
         let frames = &mut self.frames;
         frames.modern_mouse = modern;
+        // SeatScene always switches friendly units and protects friendly buildings.
+        frames.adaptive_cursor = self.settings.adaptive_cursor().then_some(false);
         frames.request_group(self.scene.group.members());
         frames.request_pointer(extended.and_then(|v| frame.extended_cell(v)));
         frames.request_view(self.renderer.preferences);
@@ -296,13 +323,19 @@ impl<'a> Seat<'a> {
             frame,
             &self.texture,
             radar
+                || portrait.is_some()
                 || self.mouse.rectangle(frame).is_some()
                 || frames
                     .published()
                     .is_some_and(|f| self.mouse.pad_rectangle(f).is_some())
                 || !active,
         )?;
-        self.mouse.draw_selection(frame, &self.renderer);
+        let selection = self.mouse.draw_selection(frame, &self.renderer);
+        if active && portrait.is_some() && selection.is_none() {
+            if let Some(point) = frame.window_mouse {
+                pointer::draw_arrow(point);
+            }
+        }
         Ok(order)
     }
 

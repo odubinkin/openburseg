@@ -126,7 +126,8 @@ impl Host {
         let frame = frame?;
         if self.mouse_rectangle(view).is_some()
             || self.mouse.pad_rectangle(frame).is_some()
-            || (self.mouse.active && view.radar_target(project, frame).is_some())
+            || (self.mouse.active
+                && (self.camera_mouse.over_portrait || view.radar_target(project, frame).is_some()))
         {
             return None;
         }
@@ -248,7 +249,7 @@ impl FrameView {
 
 /// Draw a white desktop-style arrow with a black outline at a window position.
 /// - `point` The arrow tip and mouse hotspot in window coordinates.
-fn draw_arrow(point: Vec2) {
+pub(super) fn draw_arrow(point: Vec2) {
     let at = |x, y| point + vec2(x, y) * 1.5;
     // The outline and fill each join a head and a stem.
     draw_triangle(point, at(0.0, 18.0), at(7.0, 11.0), BLACK);

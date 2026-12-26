@@ -34,6 +34,10 @@ impl Host {
     ) -> FrameFlow {
         let (primary, secondary) = self.action_buttons();
         self.sprite_frames.modern_mouse = self.modern_field();
+        self.sprite_frames.adaptive_cursor = self
+            .settings
+            .adaptive_cursor()
+            .then(|| self.settings.attack_own_base());
         let (view, selection_view) = if self.control.panel.is_none()
             && self.panel_fade.is_none()
             && self.shown_panel.is_none()
@@ -121,6 +125,7 @@ impl Host {
             .or_else(|| self.sprite_frames.published());
         let extended = self.renderer.view;
         let mut hud = false;
+        let mut portrait = None;
         let mut radar = None;
         if let Some(frame) = frame {
             #[cfg(not(test))]
@@ -135,8 +140,12 @@ impl Host {
             view.mouse_inside = picking.mouse_inside;
             let projection = picking.radar_projection(extended, frame);
             radar = projection.filter(|_| frame.radar_visible());
-            if let Some((v, point)) = projection.filter(|_| extended.is_some()) {
-                hud = hud_hit(frame, v, point);
+            if let Some((v, point)) = projection {
+                let role = hud_hit(frame, v, point, extended.is_some());
+                hud = role.is_some();
+                if let Some(role @ (UiRole::Primary | UiRole::Secondary)) = role {
+                    portrait = frame.hud_selection.map(|focus| (focus, role));
+                }
             }
         }
         let selecting = self.mouse.selecting() && self.modern_field();
@@ -144,6 +153,12 @@ impl Host {
         let radar = self
             .camera_mouse
             .radar(radar, pressed, is_mouse_button_down(primary));
+        self.camera_mouse.over_portrait = portrait.is_some() && !selecting && !radar;
+        if pressed && self.camera_mouse.over_portrait && !self.halted {
+            self.mouse.active = true;
+            self.camera_mouse.portrait = portrait;
+            self.pending_mouse = None;
+        }
         if radar && pressed {
             self.pending_mouse = None;
         }
@@ -677,7 +692,9 @@ impl Host {
                 }
             }
             let observed_input = observed_input.or_else(|| {
-                if !callback_free && std::mem::take(&mut self.camera_mouse.recall) {
+                if !callback_free && self.camera_mouse.portrait.is_some() {
+                    self.dispatch_portrait()
+                } else if !callback_free && std::mem::take(&mut self.camera_mouse.recall) {
                     self.recall_focus();
                     None
                 } else if !callback_free && !self.camera_mouse.cycles.is_empty() {
@@ -774,16 +791,29 @@ pub(super) fn hud_hit(
     frame: &live::SpriteFrameSnapshot,
     v: live::view::View,
     point: live::view::Pair,
-) -> bool {
-    frame.pieces().iter().any(|item| {
+    extended: bool,
+) -> Option<UiRole> {
+    let mut hit = None;
+    for item in frame.pieces() {
         let DescriptorId::Ui(role) = item.id else {
-            return false;
+            continue;
         };
         if matches!(role, UiRole::Cursor | UiRole::Selection | UiRole::Radar) {
-            return false;
+            continue;
+        }
+        let portrait = matches!(role, UiRole::Primary | UiRole::Secondary);
+        if !extended && !portrait {
+            continue;
         }
         let (x, y) = v.hud().place(role, item.position);
-        (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
+        if (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
             && (y..y + item.piece.rows() as f64 * 8. * v.ui).contains(&point.1)
-    })
+        {
+            if portrait {
+                return Some(role);
+            }
+            hit = Some(role);
+        }
+    }
+    hit
 }

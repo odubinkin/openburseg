@@ -51,6 +51,7 @@ impl PauseMenu {
                         MouseMode,
                         LeftHand,
                         AttackOwnBase,
+                        AdaptiveCursor,
                         Guide(ControlGuide::KeyboardMouse),
                         Guide(ControlGuide::Gamepad),
                     ],
@@ -248,6 +249,10 @@ impl PauseMenu {
                 }
                 AttackOwnBase if toggle => {
                     self.attack_own_base = !self.attack_own_base;
+                    self.feedback(assets, simulation, 40);
+                }
+                AdaptiveCursor if toggle => {
+                    self.adaptive_cursor = !self.adaptive_cursor;
                     self.feedback(assets, simulation, 40);
                 }
                 Sound if confirm => self.switch_page(assets, true, None),

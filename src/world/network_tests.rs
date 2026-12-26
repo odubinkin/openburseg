@@ -945,8 +945,14 @@ fn seat_yard_uses_campaign_panel_and_submits_without_local_production() {
         let mut scene = control::SeatScene::new(a, v, 0).unwrap();
         scene.cancel();
         scene.click(a, v, cell);
+        // Both seats route a lower portrait press through the quick-production order.
+        let (subjects, intent) = scene.secondary(a, false).unwrap();
+        assert_eq!(subjects, vec![yard]);
+        assert!(matches!(intent, orders::Intent::Produce(_)));
+        assert!(scene.control.panel.is_none());
         scene.click(a, v, cell);
         let id = scene.control.panel.unwrap();
+        assert!(scene.world().building(id).unwrap().construction.production.is_none());
         let maximum = a.catalog.buildings[8].stats.max_health;
         assert_eq!(e.health, maximum);
         assert_eq!(scene.world().building(id).unwrap().health, maximum);

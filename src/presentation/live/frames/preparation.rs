@@ -269,6 +269,7 @@ impl MissionFrames {
         self.prepared = Some(PreparedFrame {
             coverage_view: self.view_request,
             sprites: Arc::new(SpriteFrameSnapshot {
+                hud_selection: control.selection,
                 tick,
                 camera,
                 region: world.map.region,
