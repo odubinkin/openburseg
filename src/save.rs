@@ -4,6 +4,21 @@ use std::{
     sync::Arc,
 };
 
+/// A single layout applies to every animation in a snapshot.
+pub(crate) struct Input<'a> {
+    pub(crate) bytes: &'a [u8],
+    pub(crate) network_victims: bool,
+}
+
+impl<'a> Input<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            bytes,
+            network_victims: false,
+        }
+    }
+}
+
 /// Symmetric encoding of a single mission state value.
 pub(crate) trait Save: Sized {
     /// Append this value in schema order.
@@ -12,15 +27,15 @@ pub(crate) trait Save: Sized {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self>;
+    fn read(input: &mut Input<'_>) -> Option<Self>;
 }
 /// Implement fixed-width little-endian encoding.
 macro_rules! number {
     ($($t:ty),*) => {$(
         impl Save for $t {
             fn write(&self,out:&mut Vec<u8>){out.extend(self.to_le_bytes())}
-            fn read(input:&mut &[u8])->Option<Self>{
-                let (bytes,rest)=input.split_first_chunk()?; *input=rest; Some(Self::from_le_bytes(*bytes))
+            fn read(input:&mut Input<'_>)->Option<Self>{
+                let (bytes,rest)=input.bytes.split_first_chunk()?; input.bytes=rest; Some(Self::from_le_bytes(*bytes))
             }
         }
     )*};
@@ -35,7 +50,7 @@ impl Save for usize {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         u64::read(input)?.try_into().ok()
     }
 }
@@ -48,7 +63,7 @@ impl Save for bool {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         match u8::read(input)? {
             0 => Some(false),
             1 => Some(true),
@@ -68,7 +83,7 @@ impl<T: Save> Save for Option<T> {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         Some(if bool::read(input)? {
             Some(T::read(input)?)
         } else {
@@ -87,7 +102,7 @@ impl<T: Save, const N: usize> Save for [T; N] {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         (0..N)
             .map(|_| T::read(input))
             .collect::<Option<Vec<_>>>()?
@@ -100,9 +115,9 @@ macro_rules! collection {
     ($ty:ty, $($t:ident),*) => {
         impl<$($t:Save+Ord),*> Save for $ty {
             fn write(&self,out:&mut Vec<u8>){self.len().write(out);for x in self{x.write(out)}}
-            fn read(input:&mut &[u8])->Option<Self>{
+            fn read(input:&mut Input<'_>)->Option<Self>{
                 let n=usize::read(input)?;
-                if n>input.len(){return None}
+                if n>input.bytes.len(){return None}
                 (0..n).map(|_|Save::read(input)).collect()
             }
         }
@@ -122,9 +137,9 @@ impl<T: Save> Save for Vec<T> {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         let n = usize::read(input)?;
-        if n > input.len() {
+        if n > input.bytes.len() {
             return None;
         }
         (0..n).map(|_| T::read(input)).collect()
@@ -143,9 +158,9 @@ impl<K: Save + Ord, V: Save> Save for BTreeMap<K, V> {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         let n = usize::read(input)?;
-        if n > input.len() {
+        if n > input.bytes.len() {
             return None;
         }
         (0..n)
@@ -162,7 +177,7 @@ impl<T: Save> Save for Arc<T> {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         Some(Self::new(T::read(input)?))
     }
 }
@@ -176,7 +191,7 @@ impl Save for String {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         String::from_utf8(Vec::read(input)?).ok()
     }
 }
@@ -190,7 +205,7 @@ impl<A: Save, B: Save> Save for (A, B) {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         Some((A::read(input)?, B::read(input)?))
     }
 }
@@ -301,15 +316,17 @@ impl Entry {
         if crc32fast::hash(data) != u32::from_le_bytes(*check) {
             return None;
         }
-        let mut input = data.get(4..)?;
+        let mut input = Input::new(data.get(4..)?);
         let entry = Self {
             millis: u64::read(&mut input)?,
             house: House::read(&mut input)?,
             stage: u8::read(&mut input)?,
         };
         let first_stage = if checkpoint { 2 } else { 1 };
-        (entry.house.id() < 3 && (first_stage..=9).contains(&entry.stage) && !input.is_empty())
-            .then_some(entry)
+        (entry.house.id() < 3
+            && (first_stage..=9).contains(&entry.stage)
+            && !input.bytes.is_empty())
+        .then_some(entry)
     }
 }
 impl Snapshot {
@@ -350,8 +367,20 @@ impl Snapshot {
         if raw.len() > MAX_BYTES {
             return None;
         }
-        let mut input = raw.as_slice();
-        let snapshot = Self::read(&mut input)?;
+        // Some network builds wrote an extra Option<House> per active effect
+        // under the same OBS1/OBS2 signatures. Retry the whole payload so an
+        // animation ID starting with 0 or 1 cannot select the layout locally.
+        let saved_stage = entry.stage - u8::from(checkpoint);
+        let mission = MissionDefinition::from_assets(assets, entry.house, saved_stage).ok()?;
+        let snapshot = [false, true].into_iter().find_map(|network_victims| {
+            let mut input = Input {
+                bytes: &raw,
+                network_victims,
+            };
+            let snapshot = Self::read(&mut input)?;
+            (input.bytes.is_empty() && snapshot.simulation.world().mission == mission)
+                .then_some(snapshot)
+        })?;
         let following = snapshot.simulation.next_victory_stage();
         if checkpoint {
             if following != Some(entry.stage) {
@@ -359,11 +388,6 @@ impl Snapshot {
             }
             MissionDefinition::from_assets(assets, entry.house, entry.stage).ok()?;
         } else if following.is_some() {
-            return None;
-        }
-        let saved_stage = entry.stage - u8::from(checkpoint);
-        let mission = MissionDefinition::from_assets(assets, entry.house, saved_stage).ok()?;
-        if !input.is_empty() || snapshot.simulation.world().mission != mission {
             return None;
         }
         Some(snapshot)

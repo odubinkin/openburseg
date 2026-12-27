@@ -40,9 +40,18 @@ pub fn derive_save(input: TokenStream) -> TokenStream {
         for (i, field) in fields.iter().enumerate() {
             let binding = format_ident!("field_{}", i);
             let key = field.ident.as_ref().map(|k| quote!(#k:));
-            if field.attrs.iter().any(|a| a.path().is_ident("transient")) {
+            if let Some(attr) = field.attrs.iter().find(|a| a.path().is_ident("transient")) {
                 pattern.push(quote!(#key _));
-                values.push(quote!(#key Default::default()));
+                // A transient field may need to consume bytes from an older layout.
+                if attr.meta.require_path_only().is_ok() {
+                    values.push(quote!(#key Default::default()));
+                } else {
+                    let reader = match attr.parse_args::<syn::Path>() {
+                        Ok(path) => path,
+                        Err(error) => return error.into_compile_error().into(),
+                    };
+                    values.push(quote!(#key #reader(input)?));
+                }
             } else {
                 pattern.push(quote!(#key #binding));
                 writes.push(quote!(crate::save::Save::write(#binding, out);));
@@ -67,7 +76,7 @@ pub fn derive_save(input: TokenStream) -> TokenStream {
     quote! {
         impl #generics crate::save::Save for #name #args #bounds {
             fn write(&self, out: &mut Vec<u8>) { match self { #(#writers),* } }
-            fn read(input: &mut &[u8]) -> Option<Self> {
+            fn read(input: &mut crate::save::Input<'_>) -> Option<Self> {
                 match #tag { #(#readers,)* _ => None }
             }
         }

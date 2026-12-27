@@ -155,10 +155,20 @@ impl SpriteResidency {
     }
 }
 
+/// Only the temporary network layout persisted this multiplayer visibility hint.
+fn read_effect_victim(input: &mut crate::save::Input<'_>) -> Option<Option<House>> {
+    if input.network_victims {
+        crate::save::Save::read(input)
+    } else {
+        Some(None)
+    }
+}
+
 /// The sprite animation used by the effects module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct SpriteAnimation {
     /// The victim can see its own death even when the unit provided the last sight.
+    #[transient(read_effect_victim)]
     pub(crate) victim: Option<House>,
     /// Identity of the active clip, independent of recycled source storage.
     pub id: u64,

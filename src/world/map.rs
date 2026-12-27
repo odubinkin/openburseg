@@ -346,9 +346,9 @@ impl Save for RetiredTerrainWrites {
     /// - `input` Unread snapshot bytes.
     ///
     /// Returns the marker for a valid legacy slot.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut crate::save::Input<'_>) -> Option<Self> {
         let len = usize::read(input)?;
-        if len > input.len() {
+        if len > input.bytes.len() {
             return None;
         }
         for _ in 0..len {
