@@ -1,10 +1,11 @@
 ---
 id: "202612270444-4ZKFPQ"
 title: "Restore loading of level seven saves"
-status: "DOING"
+result_summary: "Restored loading across both effect layouts and verified all 24 device copies and 818 library tests."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-27T04:48:54.890Z"
+  updated_at: "2026-12-27T04:49:02.594Z"
   updated_by: "CODER"
   note: "Restored loading across both effect layouts and verified all 24 device copies and 818 library tests."
   attempts: 0
@@ -39,11 +40,16 @@ quality_review:
     - "src/world/map/tests.rs"
   findings:
     - "Both reads use the same checksum, size, complete payload and mission checks. The field remains available for multiplayer visibility."
-commit: null
+commit:
+  hash: "f79460b4e8a64c61b70920dae0676c75628d836d"
+  message: "🐛 4ZKFPQ code: load campaign saves with either active effect layout"
 comments:
   -
     author: "CODER"
     body: "Start: reproduce stage seven loading using read-only device access."
+  -
+    author: "CODER"
+    body: "Verified: Restored loading across both effect layouts and verified all 24 device copies and 818 library tests.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -70,8 +76,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Restored loading across both effect layouts and verified all 24 device copies and 818 library tests."
+  -
+    type: "verify"
+    at: "2026-12-27T04:49:02.594Z"
+    author: "CODER"
+    state: "ok"
+    note: "Restored loading across both effect layouts and verified all 24 device copies and 818 library tests."
+  -
+    type: "status"
+    at: "2026-12-27T04:49:02.692Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Restored loading across both effect layouts and verified all 24 device copies and 818 library tests.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-27T04:48:54.949Z"
+doc_updated_at: "2026-12-27T04:49:02.693Z"
 doc_updated_by: "CODER"
 description: "Identify the failure using copied device saves and fix the loader with regression coverage where recoverable."
 sections:
@@ -172,6 +191,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612270444-4ZKFPQ --result verified-202612270444-4ZKFPQ --commit f79460b4e8a64c61b70920dae0676c75628d836d
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-27T04:49:02.594Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Restored loading across both effect layouts and verified all 24 device copies and 818 library tests.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-27T04:48:54.949Z, excerpt_hash=sha256:4727096cb4fc39be67ad026f7702f13bd7054707b89904123cc0b6686c975d81
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612270444-4ZKFPQ/blueprint/resolved-snapshot.json
+    - old_digest: 384d9d8b437d29d515ec2b9a467af4eda7d9cc26216dc71815414e983f66af2a
+    - current_digest: 384d9d8b437d29d515ec2b9a467af4eda7d9cc26216dc71815414e983f66af2a
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612270444-4ZKFPQ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612270444-4ZKFPQ --result verified-202612270444-4ZKFPQ --commit 4959c2aa5f23716ba96852dec7e622be79a09e5b
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -314,6 +363,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612270444-4ZKFPQ --result verified-202612270444-4ZKFPQ --commit f79460b4e8a64c61b70920dae0676c75628d836d
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-27T04:49:02.594Z — VERIFY — ok
+
+By: CODER
+
+Note: Restored loading across both effect layouts and verified all 24 device copies and 818 library tests.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-27T04:48:54.949Z, excerpt_hash=sha256:4727096cb4fc39be67ad026f7702f13bd7054707b89904123cc0b6686c975d81
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612270444-4ZKFPQ/blueprint/resolved-snapshot.json
+- old_digest: 384d9d8b437d29d515ec2b9a467af4eda7d9cc26216dc71815414e983f66af2a
+- current_digest: 384d9d8b437d29d515ec2b9a467af4eda7d9cc26216dc71815414e983f66af2a
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612270444-4ZKFPQ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612270444-4ZKFPQ --result verified-202612270444-4ZKFPQ --commit 4959c2aa5f23716ba96852dec7e622be79a09e5b
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
