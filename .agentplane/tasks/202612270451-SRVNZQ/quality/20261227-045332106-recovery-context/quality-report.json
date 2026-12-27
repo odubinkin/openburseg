@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612270451-SRVNZQ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-27T04:53:32.106Z",
+  "verdict": "pass",
+  "summary": "Sprite visibility matches campaign and legacy save prefixes are consumed.",
+  "evaluated_sha": "830256c3e367c8cd0f743b08cdf3e0a84a15930e",
+  "blueprint_digest": "fb2ebfefe488d02a6081943bf17d8cfa6a31eeb9053f4f6b95abfb745c27b73b",
+  "findings": [
+    "The regression checks published effect frames and hidden units. No multiplayer save feature or unrelated actor filtering changes."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612270451-SRVNZQ/README.md",
+    "cargo test --offline --lib",
+    "src/world/map/tests.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No live two-device match performed."
+  ]
+}
