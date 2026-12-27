@@ -1,10 +1,11 @@
 ---
 id: "202612270451-SRVNZQ"
 title: "Match campaign effect visibility in multiplayer"
-status: "DOING"
+result_summary: "Matched campaign effect visibility and kept legacy saves readable without a live victim field."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-27T04:53:31.596Z"
+  updated_at: "2026-12-27T04:53:34.873Z"
   updated_by: "CODER"
-  note: "Campaign-style shrouded effects render without unit or terrain disclosure. Legacy saves normalize on write. All 818 enabled library tests passed."
+  note: "Matched campaign effect visibility and kept legacy saves readable without a live victim field."
   attempts: 0
 quality_review:
   state: "pass"
@@ -39,11 +40,16 @@ quality_review:
     - "src/world/map/tests.rs"
   findings:
     - "The regression checks published effect frames and hidden units. No multiplayer save feature or unrelated actor filtering changes."
-commit: null
+commit:
+  hash: "830256c3e367c8cd0f743b08cdf3e0a84a15930e"
+  message: "🎮 SRVNZQ code: show campaign effects over shroud and skip legacy victim bytes"
 comments:
   -
     author: "CODER"
     body: "Start: match campaign effects and preserve both legacy save layouts."
+  -
+    author: "CODER"
+    body: "Verified: Matched campaign effect visibility and kept legacy saves readable without a live victim field.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -58,8 +64,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Campaign-style shrouded effects render without unit or terrain disclosure. Legacy saves normalize on write. All 818 enabled library tests passed."
+  -
+    type: "verify"
+    at: "2026-12-27T04:53:34.873Z"
+    author: "CODER"
+    state: "ok"
+    note: "Matched campaign effect visibility and kept legacy saves readable without a live victim field."
+  -
+    type: "status"
+    at: "2026-12-27T04:53:34.966Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Matched campaign effect visibility and kept legacy saves readable without a live victim field.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-27T04:53:31.648Z"
+doc_updated_at: "2026-12-27T04:53:34.967Z"
 doc_updated_by: "CODER"
 description: "Publish sprite effects over shroud without revealing actors or terrain. Remove victim from live effects and consume its optional legacy prefix only during save decoding."
 sections:
@@ -105,6 +124,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-27T04:53:34.873Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Matched campaign effect visibility and kept legacy saves readable without a live victim field.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-27T04:53:31.648Z, excerpt_hash=sha256:c270d214dded77ee956c1d9c1ffec61d3c6eb0921b89cab0988065b6a54ad518
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612270451-SRVNZQ/blueprint/resolved-snapshot.json
+    - old_digest: fb2ebfefe488d02a6081943bf17d8cfa6a31eeb9053f4f6b95abfb745c27b73b
+    - current_digest: fb2ebfefe488d02a6081943bf17d8cfa6a31eeb9053f4f6b95abfb745c27b73b
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612270451-SRVNZQ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612270451-SRVNZQ --result verified-202612270451-SRVNZQ --commit abd842cc4923b34c9267cba66fba23df4f8bafdb
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -187,6 +236,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-27T04:53:34.873Z — VERIFY — ok
+
+By: CODER
+
+Note: Matched campaign effect visibility and kept legacy saves readable without a live victim field.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-27T04:53:31.648Z, excerpt_hash=sha256:c270d214dded77ee956c1d9c1ffec61d3c6eb0921b89cab0988065b6a54ad518
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612270451-SRVNZQ/blueprint/resolved-snapshot.json
+- old_digest: fb2ebfefe488d02a6081943bf17d8cfa6a31eeb9053f4f6b95abfb745c27b73b
+- current_digest: fb2ebfefe488d02a6081943bf17d8cfa6a31eeb9053f4f6b95abfb745c27b73b
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612270451-SRVNZQ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612270451-SRVNZQ --result verified-202612270451-SRVNZQ --commit abd842cc4923b34c9267cba66fba23df4f8bafdb
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
