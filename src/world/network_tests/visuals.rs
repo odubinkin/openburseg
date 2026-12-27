@@ -217,7 +217,7 @@ fn visible_death_keeps_the_clip_after_actor_release_but_lost_contact_has_no_expl
 }
 
 #[test]
-fn last_scout_death_does_not_reveal_other_effects_or_contacts() {
+fn campaign_effects_play_over_shroud_without_revealing_contacts() {
     let (a, mut w) = fixture();
     let scout = UnitId(0);
     let c = Cell { x: 50, y: 24 };
@@ -229,6 +229,10 @@ fn last_scout_death_does_not_reveal_other_effects_or_contacts() {
         UnitLocation::Deployed(Position::center(Cell { x: 51, y: 24 }));
     w.death_animation(&a, UnitId(2)).unwrap();
     w.release_unit(&a, scout).unwrap();
+    let camera = Camera {
+        x: i32::from(c.x) * 32 - 128,
+        y: i32::from(c.y) * 32 - 96,
+    };
     for tick in 1..=9 {
         p.observe(&w, &a, tick, running()).unwrap();
         let v = &deliver(&Snapshot::new(tick, 0, p.view().clone()).unwrap()).view;
@@ -236,10 +240,19 @@ fn last_scout_death_does_not_reveal_other_effects_or_contacts() {
         let s = SeatScene::new(&a, v, tick).unwrap();
         assert!(s.world().units().is_empty());
         let effects = s.world().map.sprite_animations();
-        assert_eq!(effects.len(), usize::from(tick <= 8));
-        if let Some(clip) = effects.first() {
-            assert_eq!(clip.position, Position::center(c));
-            assert_eq!(clip.owner, w.map.sprite_animations()[0].owner);
+        let expected = w.map.sprite_animations();
+        assert_eq!(expected.len(), if tick <= 8 { 2 } else { 0 });
+        assert_eq!(effects.len(), expected.len());
+        let pieces = picture(&a, &s, &mut MissionFrames::default(), tick as u32, camera);
+        for effect in effects {
+            assert!(pieces.contains(&DescriptorId::Effect(effect.id, effect.frame_index)));
+        }
+        for clip in expected {
+            assert!(!v.visible(clip.position.cell().unwrap().index() as u16));
+            assert!(effects.iter().any(|a| a.position == clip.position
+                && a.owner == clip.owner
+                && a.effect == clip.effect
+                && a.frame_index == clip.frame_index));
         }
         w.advance_visual_animations(&a, 1);
     }

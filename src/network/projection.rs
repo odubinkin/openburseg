@@ -402,12 +402,8 @@ impl Projection {
         // A sound cue is instantaneous. The drawable can survive many batches
         // and must also exist on a guest joining in the middle of a clip.
         for clip in world.map.sprite_animations() {
-            let Some(c) = clip.position.cell() else {
-                continue;
-            };
-            if clip.victim != Some(house) && !self.view.visible(c.index() as u16) {
-                continue;
-            }
+            // Campaign descriptors draw effects even over shroud. Publishing
+            // the clip does not grant sight or create an actor contact.
             let handle = if let Some(&h) = self.effects.get(&clip.id) {
                 h
             } else {

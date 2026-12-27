@@ -57,15 +57,11 @@ impl World {
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `cue` The cue used by this operation.
-    fn push_impact(
-        &mut self,
-        assets: &GameAssets,
-        cue: ImpactCue,
-    ) -> Option<&mut crate::world::map::SpriteAnimation> {
+    fn push_impact(&mut self, assets: &GameAssets, cue: ImpactCue) {
         self.map
             .refresh_field_keys(&assets.battlefield, &self.units);
         self.impact_cues.push(cue);
-        self.map.start_sprite_animation(&assets.battlefield, cue)
+        self.map.start_sprite_animation(&assets.battlefield, cue);
     }
 
     /// Emit the impact.

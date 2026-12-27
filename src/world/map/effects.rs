@@ -155,22 +155,20 @@ impl SpriteResidency {
     }
 }
 
-/// Only the temporary network layout persisted this multiplayer visibility hint.
-fn read_effect_victim(input: &mut crate::save::Input<'_>) -> Option<Option<House>> {
+/// Some network builds prefixed every effect ID with the dead unit's house.
+fn read_effect_id(input: &mut crate::save::Input<'_>) -> Option<u64> {
+    use crate::save::Save;
     if input.network_victims {
-        crate::save::Save::read(input)
-    } else {
-        Some(None)
+        Option::<House>::read(input)?;
     }
+    u64::read(input)
 }
 
 /// The sprite animation used by the effects module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct SpriteAnimation {
-    /// The victim can see its own death even when the unit provided the last sight.
-    #[transient(read_effect_victim)]
-    pub(crate) victim: Option<House>,
     /// Identity of the active clip, independent of recycled source storage.
+    #[read_with(read_effect_id)]
     pub id: u64,
     /// Order of descriptor allocation, including replacement frames.
     pub publication: Option<u64>,
@@ -191,7 +189,7 @@ pub struct SpriteAnimation {
 }
 
 impl WorldMap {
-    /// Mirror only admitted, visible combat frames. A missing contact is never
+    /// Mirror the host’s combat frames, including effects over shroud. A missing contact is never
     /// interpreted as a kill. The host decides when to play an explosion.
     pub(in crate::world) fn sync_seat_effects(
         &mut self,
@@ -247,7 +245,6 @@ impl WorldMap {
                 )
             });
             self.sprite_animations.push(SpriteAnimation {
-                victim: None,
                 id,
                 publication,
                 effect: e.model,
@@ -557,14 +554,17 @@ impl WorldMap {
         &mut self,
         battlefield: &BattlefieldAssets,
         cue: ImpactCue,
-    ) -> Option<&mut SpriteAnimation> {
-        let frame = battlefield
+    ) {
+        let Some(frame) = battlefield
             .animations
             .sprite_clips
             .get(usize::from(cue.effect))
-            .and_then(|c| c.frames.first())?;
+            .and_then(|c| c.frames.first())
+        else {
+            return;
+        };
         if frame.duration <= 0 {
-            return None;
+            return;
         }
         // The first successful AEDA insertion returns zero, although it
         // links an active node. AF64 therefore cannot change its duration.
@@ -586,7 +586,6 @@ impl WorldMap {
             )
         });
         self.sprite_animations.push(SpriteAnimation {
-            victim: None,
             id,
             publication,
             effect: cue.effect,
@@ -597,7 +596,6 @@ impl WorldMap {
             frame_index: 0,
             counts_for_terrain,
         });
-        self.sprite_animations.last_mut()
     }
 
     /// Advance the sprite animations.

@@ -277,7 +277,6 @@ fn saves_with_active_effects_accept_both_animation_layouts() {
     let assets = crate::test_fixtures::assets();
     let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
     let effect = SpriteAnimation {
-        victim: Some(House::Ordos),
         id: 0x1234_5601,
         publication: None,
         effect: 0,
@@ -303,10 +302,7 @@ fn saves_with_active_effects_accept_both_animation_layouts() {
     let restored = Snapshot::decode(&assets, &canonical).unwrap();
     assert_eq!(
         restored.simulation.world().map.sprite_animations(),
-        &[SpriteAnimation {
-            victim: None,
-            ..effect
-        }]
+        &[effect]
     );
 
     // Recreate the network build's prefix before the animation ID.
@@ -314,7 +310,7 @@ fn saves_with_active_effects_accept_both_animation_layouts() {
     snap.write(&mut raw);
     let id = effect.id.to_le_bytes();
     let offset = raw.windows(id.len()).position(|w| w == id).unwrap();
-    for victim in [None, effect.victim] {
+    for victim in [None, Some(House::Ordos)] {
         let mut encoder =
             flate2::write::ZlibEncoder::new(canonical[..14].to_vec(), flate2::Compression::fast());
         encoder.write_all(&raw[..offset]).unwrap();
@@ -327,7 +323,7 @@ fn saves_with_active_effects_accept_both_animation_layouts() {
         let restored = Snapshot::decode(&assets, &bytes).unwrap();
         assert_eq!(
             restored.simulation.world().map.sprite_animations(),
-            &[SpriteAnimation { victim, ..effect }]
+            &[effect]
         );
         assert_eq!(restored.encode(123).unwrap(), canonical);
     }

@@ -333,9 +333,12 @@ impl World {
             u.owner
         };
         let sound = if u.combat.crushed { 35 } else { 30 };
-        let victim = u.owner;
-        self.feedback(Some(victim), pos.cell(), crate::network::Cue::Effect(sound));
-        if let Some(clip) = self.push_impact(
+        self.feedback(
+            Some(u.owner),
+            pos.cell(),
+            crate::network::Cue::Effect(sound),
+        );
+        self.push_impact(
             assets,
             ImpactCue {
                 effect,
@@ -343,9 +346,7 @@ impl World {
                 owner,
                 duration: None,
             },
-        ) {
-            clip.victim = Some(victim);
-        }
+        );
         self.sound_cues
             .push(crate::audio::dispatch::Cue::Effect(sound));
         Ok(())
