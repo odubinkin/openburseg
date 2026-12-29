@@ -40,3 +40,8 @@ selects the historical 5035cd4. For each speed alternate three reference
 and three candidate runs, each with 60 warm-up and 600 measured ticks.
 Misses count measured durations above the selected interval. Receipts,
 rejections and completed passes count all 660 ticks for each seat.
+
+After the alternating timings, load.py repeats both speeds once per build with
+three display adapters. It counts actual constructions after initialization
+in each disposable build. Display times include all 1,980 syncs per run.
+The separate observer runs do not contribute to authority timing samples.

@@ -18,6 +18,17 @@ def prepare(root, name, revision):
         #[cfg(test)]
         super::network_tests::fill_roster(&mut world, assets, &mut random);
 """ + anchor))
+    # Count actual adapter constructions in the disposable test build only.
+    scene = source / "src/world/control/seat/display.rs"
+    if not scene.exists():
+        scene = source / "src/world/control/seat.rs"
+    body = scene.read_text()
+    anchor = "pub fn new(assets: &GameAssets, v: &PlayerWorldView, clock: u64) -> Result<Self> {"
+    assert body.count(anchor) == 1
+    scene.write_text(body.replace(anchor, anchor + """
+        #[cfg(test)]
+        crate::world::network_tests::REBUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+"""))
     with (source / "src/world/network_tests.rs").open("a") as stream:
         stream.write("\n" + (HERE / "load.rs").read_text().partition("\n")[2])
     env = dict(os.environ, CARGO_TARGET_DIR=str(CACHE / ("load-" + name)),
@@ -29,14 +40,16 @@ def prepare(root, name, revision):
     return source, env, command
 
 
-def measure(build, speed):
+def measure(build, speed, display=False):
     source, env, command = build
     print(source.parent.name, speed, flush=True)
     result = subprocess.run([*command, "--", "--nocapture"], cwd=source,
-                            env=dict(env, LOAD_SPEED=speed), text=True, stdout=subprocess.PIPE)
+                            env=dict(env, LOAD_SPEED=speed, LOAD_DISPLAY=str(int(display))), text=True, stdout=subprocess.PIPE)
     print(result.stdout, flush=True)
     result.check_returncode()
-    if "1 passed;" not in result.stdout or "authority ticks=660 " not in result.stdout:
+    if display and "display updates=1980 " not in result.stdout:
+        raise RuntimeError("Incomplete display workload")
+    if "1 passed;" not in result.stdout or " ticks=660 " not in result.stdout:
         raise RuntimeError("Missing full roster measurement")
 
 
@@ -53,3 +66,6 @@ if __name__ == "__main__":
             for _ in range(3):
                 for build in builds:
                     measure(build, speed)
+        for speed in ("fast", "normal"):
+            for build in builds:
+                measure(build, speed, display=True)

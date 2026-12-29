@@ -617,6 +617,9 @@ impl World {
     /// Returns the production mask if it is available.
     pub fn production_mask(&self, assets: &GameAssets, id: BuildingId) -> Option<u32> {
         let b = self.building(id)?;
+        if let Some(mask) = b.construction.projected_products {
+            return Some(mask);
+        }
         let mask = mask_for(
             &assets.catalog,
             b,

@@ -34,6 +34,9 @@ pub(super) fn fill_roster(world: &mut World, assets: &GameAssets, rng: &mut scri
     world.refresh_sight(assets);
 }
 
+/// Count scene constructors only in the injected test harness.
+pub(crate) static REBUILDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 #[test]
 fn full_roster_load() {
     use orders::{Admission, Intent, Order as Cmd};
@@ -43,6 +46,13 @@ fn full_roster_load() {
     let interval = if settings.fast { 16 } else { 20 };
     let mut game = Authority::prepare(&mut a, 4, settings, [1; 32], [2; 3]).unwrap();
     game.go();
+    let display = std::env::var("LOAD_DISPLAY").unwrap() == "1";
+    let mut scenes: Vec<_> = (0..3)
+        .filter(|_| display)
+        .map(|seat| control::SeatScene::new(game.assets(), game.view(seat).unwrap(), 0).unwrap())
+        .collect();
+    let mut durations = Vec::new();
+    let mut rebuild_us = 0;
     let mut samples = Vec::new();
     let mut receipts = [0; 3];
     let mut rejected = [0; 3];
@@ -78,13 +88,33 @@ fn full_roster_load() {
         if tick > 60 {
             samples.push(start.elapsed().as_micros());
         }
+        for (seat, scene) in scenes.iter_mut().enumerate() {
+            let before = REBUILDS.load(std::sync::atomic::Ordering::Relaxed);
+            let start = std::time::Instant::now();
+            scene
+                .sync(game.assets(), game.view(seat as u8).unwrap(), tick)
+                .unwrap();
+            let elapsed = start.elapsed().as_nanos();
+            durations.push(elapsed);
+            if REBUILDS.load(std::sync::atomic::Ordering::Relaxed) != before {
+                rebuild_us += elapsed / 1000;
+            }
+        }
+    }
+    if display {
+        durations.sort();
+        let rebuilds = REBUILDS.load(std::sync::atomic::Ordering::Relaxed) - scenes.len();
+        println!("display updates={} rebuilds={rebuilds} rebuild_total_us={rebuild_us} mean_us={:.2} p95_us={} max_us={}",
+            durations.len(), durations.iter().sum::<u128>() as f64 / durations.len() as f64 / 1000.0,
+            durations[1880]/1000, durations[1979]/1000);
     }
     samples.sort();
     let budget = u128::from(interval) * 1000;
     let missed = samples.iter().filter(|&&us| us > budget).count();
     let mean = samples.iter().sum::<u128>() as f64 / samples.len() as f64;
     println!(
-        "authority ticks={} interval_ms={interval} passes={passes:?} receipts={receipts:?} rejected={rejected:?} missed={missed} mean_us={mean:.2} p95_us={} max_us={}",
+        "{} ticks={} interval_ms={interval} passes={passes:?} receipts={receipts:?} rejected={rejected:?} missed={missed} mean_us={mean:.2} p95_us={} max_us={}",
+        if display {"observer"} else {"authority"},
         game.tick(),
         samples[569],
         samples[599]

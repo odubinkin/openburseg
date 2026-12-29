@@ -1,6 +1,6 @@
 //! Radar display state. Raster rows and timed images are
 //! logical resources; no video memory, descriptor pool or device is modeled.
-use super::World;
+use super::{control::read::RadarRead, World};
 #[cfg(test)]
 use crate::mission::Region;
 use crate::{
@@ -189,13 +189,14 @@ impl RadarAssets {
     /// - `revealed` Whether revealed applies to this operation.
     ///
     /// Returns the cell color.
-    fn cell_color(&self, world: &World, cell: Cell, revealed: bool) -> u8 {
-        use super::control::read::RadarRead;
-        let Some(tile) = world.radar_cell(cell) else { return 12 };
+    fn cell_color(&self, world: &impl RadarRead, cell: Cell, revealed: bool) -> u8 {
+        let Some(tile) = world.radar_cell(cell) else {
+            return 12;
+        };
         let building_owner = tile.building;
         if !revealed {
-            return if building_owner == Some(world.mission.house) {
-                self.owner[world.mission.house.id()]
+            return if building_owner == Some(world.radar_house()) {
+                self.owner[world.radar_house().id()]
             } else {
                 12
             };
@@ -219,12 +220,12 @@ impl RadarAssets {
     /// - `revealed` Whether revealed applies to this operation.
     ///
     /// Returns the row.
-    fn row(&self, world: &World, y: usize, revealed: bool) -> Row {
-        let house = world.mission.house.id();
+    fn row(&self, world: &impl RadarRead, y: usize, revealed: bool) -> Row {
+        let house = world.radar_house().id();
         if y == 0 || y == SIDE - 1 {
             return std::array::from_fn(|x| self.border[house][x % 8]);
         }
-        let (margin, stride) = world.map.region.radar_grid();
+        let (margin, stride) = world.radar_grid();
         let mut row = std::array::from_fn(|x| {
             self.cell_color(
                 world,
@@ -390,10 +391,10 @@ impl RadarState {
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `world` The mission world with the current entity and terrain state.
-    fn draw_row(&mut self, assets: &RadarAssets, world: &World) {
+    fn draw_row(&mut self, assets: &RadarAssets, world: &impl RadarRead) {
         let y = self.next_row;
         let row = assets.row(world, y, self.revealed);
-        self.rows_mut(assets, world.mission.house)[y] = row;
+        self.rows_mut(assets, world.radar_house())[y] = row;
         self.next_row = (y + 1) % SIDE;
     }
     /// Advance the radar state.
@@ -438,7 +439,7 @@ impl RadarState {
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `world` The mission world with the current entity and terrain state.
-    fn refresh(&mut self, assets: &RadarAssets, world: &World) {
+    pub(super) fn refresh(&mut self, assets: &RadarAssets, world: &impl RadarRead) {
         self.animation = None;
         // One reset/fallthrough row, then 65 additional source row calls.
         for _ in 0..66 {

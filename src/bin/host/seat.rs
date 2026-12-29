@@ -173,11 +173,7 @@ impl<'a> Seat<'a> {
             frame.mouse_inside = false;
         }
         let modern = self.settings.modern_mouse()
-            && self
-                .scene
-                .control
-                .ready_placement(self.scene.world())
-                .is_none()
+            && self.scene.ready_placement(v).is_none()
             && self.scene.world().palace.targeting.is_none();
         let mut order = None;
         if active {
@@ -187,11 +183,7 @@ impl<'a> Seat<'a> {
                         mouse::portrait_input(self.scene.world(), &self.scene.control, focus, role);
                     order = match input {
                         Some(Input::A(cell))
-                            if self
-                                .scene
-                                .control
-                                .ready_placement(self.scene.world())
-                                .is_none()
+                            if self.scene.ready_placement(v).is_none()
                                 && self.scene.world().palace.targeting.is_none() =>
                         {
                             self.scene.click_with_policy(
@@ -417,9 +409,11 @@ impl<'a> Seat<'a> {
         (active, left, right): (bool, bool, bool),
     ) -> Result<Order> {
         let credits = v.economy.credits.max(0) as u32;
-        let world = self.scene.world();
-        let starport = world.building(id).is_some_and(|b| b.kind.id() == 11);
-        let grid = a.live.product_grid(a, world, id);
+        let Some((starport, grid)) = self.scene.panel_cards(a, v, id) else {
+            self.modal = None;
+            self.scene.control.panel = None;
+            return Ok(None);
+        };
         let slots = a.live.modal_positions(starport);
         let modal = self
             .modal

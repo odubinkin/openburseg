@@ -119,6 +119,9 @@ pub struct BuildingState {
     /// Seat-only panel decision. Live producers always evaluate prerequisites.
     #[transient]
     pub(super) projected_upgrade: Option<bool>,
+    /// Host-disclosed card mask for the compatibility renderer only.
+    #[transient]
+    pub(super) projected_products: Option<u32>,
     /// The upgrade associated with this building state, when present.
     pub upgrade: Option<Upgrade>,
     /// The production associated with this building state, when present.
@@ -180,6 +183,7 @@ impl BuildingState {
             upgrade_level: 0,
             upgrade_available: false,
             projected_upgrade: None,
+            projected_products: None,
             upgrade: None,
             production: None,
             retained_production_fraction: 0,

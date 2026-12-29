@@ -298,3 +298,76 @@ fn seat_terrain_animation_matches_running_host_after_snapshot_and_deltas() {
         );
     }
 }
+
+#[test]
+fn disclosed_cards_capture_and_stream_replacement() {
+    let (a, w) = fixture();
+    let mut v = projection(&a, &w, 0).view().clone();
+    let h = *v.entities.keys().find(|h| h.kind == BUILDING).unwrap();
+    let mut scene = control::SeatScene::new(&a, &v, 0).unwrap();
+    let id = BuildingId(0);
+    let original = a.live.product_grid(&a, scene.world(), id);
+    assert_eq!(scene.panel_cards(&a, &v, id).unwrap().1, original);
+    let f = v.entities.get_mut(&h).unwrap().facility.as_mut().unwrap();
+    f.products = 0;
+    f.upgradable = false;
+    scene.sync(&a, &v, 1).unwrap();
+    let cards = scene.panel_cards(&a, &v, id).unwrap().1;
+    assert_eq!(cards.len(), 3);
+    assert_eq!(cards, a.live.product_grid(&a, scene.world(), id));
+    scene.control.panel = Some(id);
+    scene.control.selection = Some(control::Selection::Building(id));
+    let b = v.entities.get_mut(&h).unwrap();
+    b.owner = 2;
+    b.facility = None;
+    scene.sync(&a, &v, 2).unwrap();
+    assert!(scene.panel_cards(&a, &v, id).is_none());
+    assert!(scene.control.panel.is_none() && scene.control.selection.is_none());
+    for rematch in [false, true] {
+        scene.click(&a, &v, Cell { x: 24, y: 24 });
+        assert!(scene.control.selection.is_some());
+        if rematch {
+            v.identity.match_id += 1;
+        } else {
+            v.identity.stream += 1;
+        }
+        assert!(scene.click(&a, &v, Cell { x: 26, y: 24 }).is_none());
+        scene.sync(&a, &v, 3).unwrap();
+        assert!(scene.control.selection.is_none() && scene.group.members().is_empty());
+    }
+}
+
+#[test]
+fn invisible_health_cannot_change_seat_frame_or_click() {
+    let (a, mut w) = fixture();
+    let first = projection(&a, &w, 0);
+    let hidden = w
+        .units
+        .iter()
+        .find(|u| u.owner == House::Harkonnen)
+        .unwrap();
+    assert!(!first.view().visible(hidden.cell().unwrap().index() as u16));
+    let id = hidden.id;
+    w.units[id.0].health -= 1;
+    let second = projection(&a, &w, 0);
+    assert_eq!(first.view(), second.view());
+    let observe = |v: &PlayerWorldView| {
+        let mut scene = control::SeatScene::new(&a, v, 0).unwrap();
+        scene.click(&a, v, Cell { x: 24, y: 24 });
+        let mut frames = MissionFrames::default();
+        frames.seed_battlefield(
+            &a,
+            scene.world(),
+            Camera { x: 640, y: 640 },
+            &scene.control,
+            &Navigation::new((160, 160)),
+            0,
+            0,
+        );
+        let pixels = frames.raster(&a).unwrap().rgba;
+        let cards = scene.panel_cards(&a, v, BuildingId(0));
+        let order = scene.click(&a, v, Cell { x: 26, y: 24 });
+        (pixels, cards, order, scene.take_sounds())
+    };
+    assert!(observe(first.view()) == observe(second.view()));
+}

@@ -142,6 +142,10 @@ pub(crate) struct RadarCell {
 
 /// Read map markers without granting access to simulation state.
 pub(crate) trait RadarRead {
+    /// Returns the observing house.
+    fn radar_house(&self) -> House;
+    /// Returns the map margin and scale.
+    fn radar_grid(&self) -> (usize, usize);
     /// Read the published radar sample.
     /// - `cell` Sample location.
     /// Returns the observed cell, or none for unknown terrain.
@@ -149,6 +153,14 @@ pub(crate) trait RadarRead {
 }
 
 impl RadarRead for World {
+    /// Returns the observing house.
+    fn radar_house(&self) -> House {
+        self.mission.house
+    }
+    /// Returns the map margin and scale.
+    fn radar_grid(&self) -> (usize, usize) {
+        self.map.region.radar_grid()
+    }
     /// Resolve campaign registration precedence.
     /// - `cell` Published map coordinate.
     /// Returns the ground and registered owners.
