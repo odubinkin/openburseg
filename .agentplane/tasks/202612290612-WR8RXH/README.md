@@ -1,10 +1,11 @@
 ---
 id: "202612290612-WR8RXH"
 title: "Detail campaign refactoring from concrete main differences"
-status: "DOING"
+result_summary: "Detailed zero-difference solo and network refactoring requirements"
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -40,11 +41,16 @@ quality_review:
     - "node .agentplane/policy/check-routing.mjs"
   findings:
     - "Separate zero-difference solo gate and network exceptions. Historical audit removed. Runtime parity remains a future implementation gate."
-commit: null
+commit:
+  hash: "1fe7dd0ddfbf49d2f1a819ef8810a851d0f96701"
+  message: "📝 WR8RXH docs: specify main behavior fixes and shared campaign implementation steps"
 comments:
   -
     author: "DOCS"
     body: "Start: Compare concrete rule changes and specify implementation slices."
+  -
+    author: "DOCS"
+    body: "Verified: Compared pinned main and network, checked implementation cases and links, passed routing and doctor."
 events:
   -
     type: "status"
@@ -59,8 +65,15 @@ events:
     author: "DOCS"
     state: "ok"
     note: "Verified 41 links, 12 concrete sections, pinned solo behavior, forward-only ROM practice, routing, doctor and whitespace."
+  -
+    type: "status"
+    at: "2026-12-29T06:18:51.276Z"
+    author: "DOCS"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Compared pinned main and network, checked implementation cases and links, passed routing and doctor."
 doc_version: 3
-doc_updated_at: "2026-12-29T06:18:47.593Z"
+doc_updated_at: "2026-12-29T06:18:51.277Z"
 doc_updated_by: "DOCS"
 description: "Replace discovery and historical audit requirements with evidence-backed implementation work in docs/specs/refactoring-06.md"
 sections:
