@@ -105,3 +105,79 @@ fn sizing_cost() {
         println!("512 batches x100 encode_us={old} length_us={new}");
     }
 }
+
+#[test]
+fn idle_ticks_keep_the_exact_cut_and_do_not_hide_cell_removal() {
+    let mut v = view();
+    let mut stream = Stream::new(&v).unwrap();
+    for tick in 1..=4 {
+        v.tick += 1;
+        if tick == 2 {
+            v.economy.credits -= 1;
+        }
+        if tick == 4 {
+            v.cells.pop_first();
+        }
+        let event = stream.observe(&v, &[], tick * 20).unwrap();
+        assert_eq!(event.is_some(), tick == 3);
+        assert_eq!(stream.last, v);
+    }
+    assert_eq!(stream.cut(2, 100).unwrap().view, v);
+}
+
+#[test]
+#[ignore = "release view copy profile for stationary, moving and crowded seats"]
+fn view_copy_cost() {
+    use crate::network::qualification::profile;
+    use std::{hint::black_box, time::Instant};
+    for count in [0, 1, 96] {
+        let mut v = view();
+        let actor = v
+            .entities
+            .iter()
+            .find(|(h, _)| h.kind == UNIT)
+            .unwrap()
+            .1
+            .clone();
+        for serial in 20000..20000 + count {
+            v.entities
+                .insert(Handle { kind: UNIT, serial }, actor.clone());
+        }
+        for _ in 0..3 {
+            let mut stream = Stream::new(&v).unwrap();
+            let mut guest = WorldReplica::default();
+            guest.install(stream.cut(1, 0).unwrap()).unwrap();
+            let mut reference = v.clone();
+            let mut full_ns = 0;
+            profile::start();
+            for frame in 1..=2000 {
+                v.tick += 1;
+                for serial in 20000..20000 + count {
+                    let e = v.entities.get_mut(&Handle { kind: UNIT, serial }).unwrap();
+                    let pose = e.pose.as_mut().unwrap();
+                    pose.tick = v.tick;
+                    pose.x = 2560 + (frame * 4) % 2048 + (serial as i32 % 12) * 256;
+                    pose.y = 2560 + ((serial as i32 - 20000) / 12) * 256;
+                    if count > 1 && (frame + serial as i32) % 80 == 0 {
+                        e.health = e.health.wrapping_sub(1).max(1);
+                    }
+                }
+                let start = Instant::now();
+                reference.clone_from(black_box(&v));
+                full_ns += start.elapsed().as_nanos();
+                let batch = stream.observe(&v, &[], v.tick * 20).unwrap();
+                assert_eq!(reference, stream.last);
+                assert_eq!(batch.is_some(), count != 0);
+                if let Some(batch) = batch {
+                    guest.apply(&batch).unwrap();
+                    assert_eq!(guest.view(), Some(&v));
+                }
+            }
+            let stats = profile::finish();
+            println!(
+                "moving={count} frames=2000 full_ns={full_ns} producer_candidate_ns={:?}",
+                stats.copies
+            );
+        }
+    }
+}

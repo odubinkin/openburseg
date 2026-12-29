@@ -222,7 +222,7 @@ impl Stream {
             return Err(Error::Gap);
         }
         let mut urgent = false;
-        let already_pending = !self.pending.is_empty();
+        let previous_bytes = self.pending.len();
         let bytes = &mut self.pending;
         let emit = |bytes: &mut Vec<u8>, tag: u8| {
             view.tick.put(bytes);
@@ -325,10 +325,16 @@ impl Stream {
         }
         #[cfg(all(test, not(target_arch = "wasm32")))]
         let timer = qualification::profile::timer();
-        self.last.clone_from(view);
+        // Every entity change emits an event. Terrain removals alone do not,
+        // so also check the map length before reusing this seat's observation.
+        if bytes.len() == previous_bytes && old.cells.len() == view.cells.len() {
+            self.last.tick = view.tick;
+        } else {
+            self.last.clone_from(view);
+        }
         #[cfg(all(test, not(target_arch = "wasm32")))]
         qualification::profile::elapsed(timer, |p, ns| p.copies[0] += ns);
-        if urgent || already_pending {
+        if urgent || previous_bytes != 0 {
             self.seal(now_ms)
         } else {
             Ok(None)
