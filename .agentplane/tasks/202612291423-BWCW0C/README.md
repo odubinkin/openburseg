@@ -4,7 +4,7 @@ title: "Compare final house statistics with animated campaign bars"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -17,11 +17,28 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-29T14:29:49.393Z"
+  updated_by: "CODER"
+  note: "854 default tests plus six graphical input tests passed. Reviewed actual game asset renders and terminal-only replication."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-29T14:29:49.684Z"
+  updated_by: "EVALUATOR"
+  note: "Verified house statistics and campaign animation"
+  evaluated_sha: "e4940798c9841eecdbad5bfa4a31faa1339d7724"
+  blueprint_digest: "166bc85f5c7183dec75ff214fbb4a825accb51fb5719ade2acf879d9f045bc5b"
+  evidence_refs:
+    - ".agentplane/tasks/202612291423-BWCW0C/README.md"
+    - ".agentplane/tasks/202612291423-BWCW0C/quality/20261229-142949684-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612291423-BWCW0C/quality/20261229-142949684-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612291423-BWCW0C/quality/20261229-142949684-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612291423-BWCW0C/blueprint/resolved-snapshot.json"
+    - "cargo test --offline"
+    - "cargo build --offline --features graphical"
+  findings:
+    - "All seats receive totals only after the match ends. Final frame renders for two and three houses."
 commit: null
 comments:
   -
@@ -35,8 +52,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: implement terminal house statistics and campaign bar animation."
+  -
+    type: "verify"
+    at: "2026-12-29T14:29:49.393Z"
+    author: "CODER"
+    state: "ok"
+    note: "854 default tests plus six graphical input tests passed. Reviewed actual game asset renders and terminal-only replication."
 doc_version: 3
-doc_updated_at: "2026-12-29T14:24:10.179Z"
+doc_updated_at: "2026-12-29T14:29:49.442Z"
 doc_updated_by: "CODER"
 description: "Send house totals only at match end and present campaign-style animated statistics for all active houses including bots."
 sections:
@@ -46,9 +69,60 @@ sections:
   Verify Steps: "Run cargo test --offline, cargo build --offline --features graphical, cargo test --offline --features graphical --bin openburseg multiplayer_input and git diff --check. Check pre-result privacy, final replication, two and three houses and replay."
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-29T14:29:49.393Z — VERIFY — ok
+
+    By: CODER
+
+    Note: 854 default tests plus six graphical input tests passed. Reviewed actual game asset renders and terminal-only replication.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T14:29:49.125Z, excerpt_hash=sha256:6e012828e52dec5c592a127c36dd1681aba0ed119e2ca7d528071142d440c3c9
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291423-BWCW0C/blueprint/resolved-snapshot.json
+    - old_digest: 166bc85f5c7183dec75ff214fbb4a825accb51fb5719ade2acf879d9f045bc5b
+    - current_digest: 166bc85f5c7183dec75ff214fbb4a825accb51fb5719ade2acf879d9f045bc5b
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612291423-BWCW0C
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612291423-BWCW0C
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: "Revert the implementation commit together on all peers."
-  Findings: "The approved plan permits the terminal protocol change. No external relay is required."
+  Findings: |-
+    Command: cargo test --offline
+    Result: pass
+    Evidence: 854 passed, 57 ignored. Initial terminal rendering check exposed a missing third synthetic tile. Extended the fixture and reran successfully.
+    Scope: final totals, early disclosure rejection, snapshot, replay, bot matches, comparison scales, zero and wide counts.
+
+    Command: cargo build --offline --features graphical
+    Result: pass
+    Evidence: dev build completed.
+    Scope: graphical client.
+
+    Command: cargo test --offline --features graphical --bin openburseg multiplayer_input
+    Result: pass
+    Evidence: 6 passed.
+    Scope: popup navigation and input.
+
+    Command: git diff --check
+    Result: pass
+    Evidence: no whitespace errors.
+    Scope: implementation.
+
+    Rendered sample frames using the local game assets for all three houses. Inspected two and three player layouts and scroll. External relay not tested. Schema 5 requires matching peers and does not load schema 4 replay files.
 id_source: "generated"
 ---
 ## Summary
@@ -70,6 +144,36 @@ Run cargo test --offline, cargo build --offline --features graphical, cargo test
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-29T14:29:49.393Z — VERIFY — ok
+
+By: CODER
+
+Note: 854 default tests plus six graphical input tests passed. Reviewed actual game asset renders and terminal-only replication.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T14:29:49.125Z, excerpt_hash=sha256:6e012828e52dec5c592a127c36dd1681aba0ed119e2ca7d528071142d440c3c9
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291423-BWCW0C/blueprint/resolved-snapshot.json
+- old_digest: 166bc85f5c7183dec75ff214fbb4a825accb51fb5719ade2acf879d9f045bc5b
+- current_digest: 166bc85f5c7183dec75ff214fbb4a825accb51fb5719ade2acf879d9f045bc5b
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612291423-BWCW0C
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612291423-BWCW0C
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -78,4 +182,24 @@ Revert the implementation commit together on all peers.
 
 ## Findings
 
-The approved plan permits the terminal protocol change. No external relay is required.
+Command: cargo test --offline
+Result: pass
+Evidence: 854 passed, 57 ignored. Initial terminal rendering check exposed a missing third synthetic tile. Extended the fixture and reran successfully.
+Scope: final totals, early disclosure rejection, snapshot, replay, bot matches, comparison scales, zero and wide counts.
+
+Command: cargo build --offline --features graphical
+Result: pass
+Evidence: dev build completed.
+Scope: graphical client.
+
+Command: cargo test --offline --features graphical --bin openburseg multiplayer_input
+Result: pass
+Evidence: 6 passed.
+Scope: popup navigation and input.
+
+Command: git diff --check
+Result: pass
+Evidence: no whitespace errors.
+Scope: implementation.
+
+Rendered sample frames using the local game assets for all three houses. Inspected two and three player layouts and scroll. External relay not tested. Schema 5 requires matching peers and does not load schema 4 replay files.

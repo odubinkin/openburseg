@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291423-BWCW0C",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T14:29:49.684Z",
+  "verdict": "pass",
+  "summary": "Verified house statistics and campaign animation",
+  "evaluated_sha": "e4940798c9841eecdbad5bfa4a31faa1339d7724",
+  "blueprint_digest": "166bc85f5c7183dec75ff214fbb4a825accb51fb5719ade2acf879d9f045bc5b",
+  "findings": [
+    "All seats receive totals only after the match ends. Final frame renders for two and three houses."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291423-BWCW0C/README.md",
+    "cargo test --offline",
+    "cargo build --offline --features graphical"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Schema 4 recordings are incompatible."
+  ]
+}
