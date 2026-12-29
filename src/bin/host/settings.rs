@@ -389,6 +389,7 @@ impl Settings {
     }
 
     /// Existing settings files opt into contextual cursor hints.
+    /// Returns whether the cursor follows the input context.
     pub(crate) fn adaptive_cursor(&self) -> bool {
         self.preferences.adaptive_cursor.unwrap_or(true)
     }
@@ -507,6 +508,7 @@ impl Settings {
     }
 
     /// Return the saved endpoint or the build's default server.
+    /// Returns the configured relay endpoint.
     pub(crate) fn relay_url(&self) -> &str {
         self.relay_url.as_deref().unwrap_or_else(|| default_relay())
     }
@@ -540,6 +542,7 @@ impl Settings {
 
 /// Accept a single printable endpoint without credentials or query data.
 /// - `url` Candidate from the settings file or multiplayer menu.
+/// Returns whether the endpoint is supported.
 fn valid_relay(url: &str) -> bool {
     url.len() <= 160
         && url.bytes().all(|b| b.is_ascii_graphic())
@@ -554,6 +557,7 @@ fn valid_relay(url: &str) -> bool {
 }
 
 /// Return the endpoint used before a player chooses another server.
+/// Returns the built-in relay endpoint.
 fn default_relay() -> &'static str {
     option_env!("BURSEG_RELAY")
         .filter(|url| valid_relay(url))

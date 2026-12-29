@@ -1,16 +1,22 @@
 //! Controller focus for immediate-mode multiplayer menus.
 use macroquad::prelude::Rect;
 
+/// Controller focus across lobby controls.
 #[derive(Default)]
 pub(crate) struct Navigation {
+    /// Interactive bounds registered during layout.
     controls: Vec<Rect>,
+    /// Current navigation target.
     focus: Option<Rect>,
+    /// Pending controller activation.
     confirm: bool,
+    /// Whether the player requested the previous screen.
     pub(crate) back: bool,
 }
 
 impl Navigation {
     /// Navigate the previous frame's layout. Only controls drawn again can activate.
+    /// - `buttons` Sampled button mask.
     pub(crate) fn begin(&mut self, buttons: u8) {
         self.back = buttons & 16 != 0;
         self.confirm = buttons & 64 != 0 && !self.back;
@@ -48,6 +54,9 @@ impl Navigation {
     }
 
     /// Register one enabled control and return its focus and activation states.
+    /// - `bounds` Screen bounds of the control.
+    /// - `click` Whether the pointer activated the control.
+    /// Returns the focus and activation flags.
     pub(crate) fn control(&mut self, bounds: Rect, click: bool) -> (bool, bool) {
         self.controls.push(bounds);
         if click {
@@ -58,14 +67,20 @@ impl Navigation {
     }
 }
 
+/// Editable connection setting.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Field {
+    /// Local network address.
     Lan,
+    /// Relay endpoint.
     Relay,
+    /// Invitation code.
     Code,
 }
 
 impl Field {
+    /// Bound input length for the selected field.
+    /// Returns the maximum field length.
     pub(crate) fn limit(self) -> usize {
         match self {
             Self::Lan => 64,
@@ -74,6 +89,9 @@ impl Field {
         }
     }
 
+    /// Append an allowed character within the field limit.
+    /// - `c` Character to insert.
+    /// - `value` Editable text.
     pub(crate) fn append(self, value: &mut String, c: char) {
         if value.len() < self.limit() && c.is_ascii_graphic() {
             value.push(c);
@@ -82,6 +100,8 @@ impl Field {
 }
 
 /// Detect a Deck or Steam gaming session without starting Steam on ordinary desktops.
+/// - `env` Environment variable lookup.
+/// Returns whether the environment identifies a Steam session.
 #[cfg(any(test, target_os = "linux"))]
 pub(crate) fn steam_session(env: impl Fn(&str) -> Option<String>) -> bool {
     env("SteamDeck").as_deref() == Some("1")
@@ -91,8 +111,10 @@ pub(crate) fn steam_session(env: impl Fn(&str) -> Option<String>) -> bool {
 }
 
 /// The URI contains no user text. Steam may also be available without a URI handler.
+/// - `run` Command launcher.
 #[cfg(any(test, target_os = "linux"))]
 pub(crate) fn open_keyboard(mut run: impl FnMut(&str, &[&str]) -> bool) {
+    /// Steam overlay keyboard request.
     const URI: &str = "steam://open/keyboard";
     if !run("xdg-open", &[URI]) {
         run("steam", &["-ifrunning", URI]);

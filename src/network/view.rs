@@ -177,7 +177,12 @@ record!(Entity{visual:Option<UnitVisual>,model:u16,owner:u8,health:u16,pose:Opti
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cue {
     /// Visible map impact with its logical animation ID.
-    Impact { effect: u16, cell: u16 },
+    Impact {
+        /// Logical animation identifier.
+        effect: u16,
+        /// Visible impact cell.
+        cell: u16,
+    },
     /// Sound effect selected by campaign dispatch.
     Effect(u16),
     /// Private production announcement.
@@ -186,6 +191,8 @@ pub enum Cue {
     Shake(u16),
 }
 impl Wire for Cue {
+    /// Encode the cue tag and its payload.
+    /// - `out` Destination byte buffer.
     fn put(&self, out: &mut Vec<u8>) {
         match self {
             Self::Impact { effect, cell } => {
@@ -207,6 +214,9 @@ impl Wire for Cue {
             }
         }
     }
+    /// Decode one tagged seat cue.
+    /// - `input` Encoded input to consume.
+    /// Returns the decoded cue or a protocol error.
     fn read(input: &mut &[u8]) -> Result<Self> {
         match u8::read(input)? {
             0 => Ok(Self::Impact {

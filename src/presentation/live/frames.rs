@@ -813,6 +813,8 @@ impl MissionFrames {
     }
 
     /// Refresh a filtered seat from current data while retaining indicator timing.
+    /// - `tick` Logical simulation tick.
+    /// Returns the next projected frame state.
     pub fn next_seat_frame(&self, tick: u32) -> Self {
         Self {
             history: self.history.seat_pulses(tick),

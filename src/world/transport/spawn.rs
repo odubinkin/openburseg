@@ -121,6 +121,10 @@ pub struct ReinforcementReport {
 
 impl World {
     /// Initial command for a newly spawned ground unit, aircraft or projectile.
+    /// - `assets` Loaded game assets.
+    /// - `kind` Actor type.
+    /// - `owner` Acting or observing house.
+    /// Returns the initial unit order identifier.
     pub(in crate::world) fn spawn_order(
         &self,
         assets: &GameAssets,

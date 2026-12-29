@@ -4,6 +4,11 @@ use super::*;
 
 impl World {
     /// Use one traversal decision for selection, order validation and dispatch.
+    /// - `assets` Loaded game assets.
+    /// - `building` Structure being evaluated.
+    /// - `cell` Target map cell.
+    /// - `unit` Unit being evaluated.
+    /// Returns whether entry is legal or a traversal error.
     pub(in crate::world) fn can_enter_facility(
         &self,
         assets: &GameAssets,
@@ -24,6 +29,12 @@ impl World {
 
     /// Complete a player placement and dispatch the new refinery's own harvester.
     /// The caller owns the transaction, including rollback of transport RNG.
+    /// - `assets` Loaded game assets.
+    /// - `origin` Structure origin.
+    /// - `rng` Simulation random stream.
+    /// - `viewport` Visible battlefield region.
+    /// - `yard` Construction yard being evaluated.
+    /// Returns the placement outcome or a live simulation error.
     pub(in crate::world) fn place_player_product(
         &mut self,
         assets: &GameAssets,
@@ -417,6 +428,13 @@ impl Control {
     }
 
     /// Validate and apply an ordinary panel choice on the authoritative world.
+    /// - `assets` Loaded game assets.
+    /// - `choice` Signed production card identifier.
+    /// - `closing_cue` Sound played on panel exit.
+    /// - `id` Local actor identifier.
+    /// - `rng` Simulation random stream.
+    /// - `world` Current battlefield state.
+    /// Returns the confirmation outcome or a simulation error.
     pub(in crate::world) fn confirm_product(
         &mut self,
         assets: &GameAssets,
@@ -520,6 +538,12 @@ impl Control {
 
     /// Network callers supply only the operand authorized for the issuing seat.
     /// Campaign callers retain local selection, mode changes and target snapping.
+    /// - `assets` Loaded game assets.
+    /// - `c` Target map cell.
+    /// - `id` Local actor identifier.
+    /// - `projected` Current seat projection.
+    /// - `world` Current battlefield state.
+    /// Returns success or an order resolution error.
     pub(in crate::world) fn contextual_command(
         &mut self,
         assets: &GameAssets,

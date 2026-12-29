@@ -314,6 +314,8 @@ pub struct SpriteTimeline {
 impl SpriteTimeline {
     /// A seat rebuilds geometry from every snapshot, even when only the local
     /// pointer moved. Reuse pulse history without reusing stale HUD or actor data.
+    /// - `tick` Logical simulation tick.
+    /// Returns the pulse state for this seat.
     pub(super) fn seat_pulses(&self, tick: u32) -> Self {
         let Some(last) = self.tick.filter(|&last| last <= tick) else {
             return Self::default();

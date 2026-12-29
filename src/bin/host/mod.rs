@@ -40,6 +40,7 @@ pub(super) type ScreenTexture = Texture2D;
 mod gamepad;
 
 /// Sample controller edges before drawing menus or a multiplayer seat.
+/// Returns the sampled menu button mask.
 #[cfg(not(test))]
 pub(super) fn menu_pad() -> u8 {
     gamepad::poll();
@@ -196,6 +197,7 @@ impl FrameView {
     }
 
     /// Multiplayer menus and the seat share one controller sample per frame.
+    /// Returns a frame using the current controller sample.
     fn from_sampled_pad() -> Self {
         let width = screen_width();
         let height = screen_height();

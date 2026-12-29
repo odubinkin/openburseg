@@ -14,9 +14,13 @@ use crate::{
 
 /// Local arena indices are scoped to one visible roster. Only handles leave this adapter.
 pub struct SeatScene {
+    /// Local projection used for display and selection.
     world: World,
+    /// Whether the projected structure pool is full.
     structures_full: bool,
+    /// Visible unit handles indexed by local unit ID.
     units: Vec<Handle>,
+    /// Visible structure handles indexed by local building ID.
     buildings: Vec<Handle>,
     /// Campaign selection and modal state.
     pub control: Control,
@@ -25,12 +29,19 @@ pub struct SeatScene {
 }
 
 // One off-map actor must not invalidate the entire battlefield on a roster change.
+/// Convert a contact position into an on-map cell.
+/// - `p` Projected pose.
+/// Returns the cell when the contact is on the map.
 fn contact_cell(p: &crate::network::Pose) -> Option<Cell> {
     Position { x: p.x, y: p.y }.cell()
 }
 
 impl SeatScene {
     /// Build display records from a blank, fully shrouded map.
+    /// - `assets` Loaded game assets.
+    /// - `clock` Current simulation clock.
+    /// - `v` Filtered player view.
+    /// Returns the initialized state.
     pub fn new(assets: &GameAssets, v: &PlayerWorldView, clock: u64) -> Result<Self> {
         let house = House::from_id(v.house().into())?;
         let mut units = vec![];
@@ -135,6 +146,7 @@ impl SeatScene {
     }
 
     /// Campaign status markers depend on the local selection and palace targeting.
+    /// - `a` Loaded game assets.
     pub fn refresh_indicators(&mut self, a: &GameAssets) {
         self.control.sync_indicator_selection(&mut self.world);
         let mut capacity = self.world.production_capacity(a, self.world.mission.house);
@@ -146,11 +158,16 @@ impl SeatScene {
     }
 
     /// Immutable input to the campaign renderer.
+    /// Returns the projected battlefield.
     pub fn world(&self) -> &World {
         &self.world
     }
 
     /// Refresh contacts, preserving selection by wire identity across roster changes.
+    /// - `a` Loaded game assets.
+    /// - `clock` Current simulation clock.
+    /// - `v` Filtered player view.
+    /// Returns success or a projection error.
     pub fn sync(&mut self, a: &GameAssets, v: &PlayerWorldView, clock: u64) -> Result<()> {
         let handles = |kind| {
             v.entities.iter().filter_map(move |(&h, e)| {
@@ -217,6 +234,11 @@ impl SeatScene {
         self.update_records(a, v, clock)
     }
 
+    /// Refresh actor records from the latest projection.
+    /// - `a` Loaded game assets.
+    /// - `clock` Current simulation clock.
+    /// - `v` Filtered player view.
+    /// Returns success or an invalid actor error.
     fn update_records(&mut self, a: &GameAssets, v: &PlayerWorldView, clock: u64) -> Result<()> {
         let w = &mut self.world;
         w.sound_cues.clear();
@@ -394,6 +416,10 @@ impl SeatScene {
 
 impl SeatScene {
     /// Select through campaign controls and return only an order for the authority.
+    /// - `a` Loaded game assets.
+    /// - `c` Target map cell.
+    /// - `v` Filtered player view.
+    /// Returns the subjects and intent when a command is requested.
     pub fn click(
         &mut self,
         a: &GameAssets,
@@ -472,11 +498,15 @@ impl SeatScene {
     }
 
     /// Drain local interaction sounds independently of replicated simulation events.
+    /// Returns the pending local cues in playback order.
     pub fn take_sounds(&mut self) -> Vec<crate::audio::dispatch::Cue> {
         std::mem::take(&mut self.world.sound_cues)
     }
 
     /// Complete a campaign panel choice without locally starting production.
+    /// - `choice` Signed production card identifier.
+    /// - `v` Filtered player view.
+    /// Returns the production request when applicable.
     pub fn product(&mut self, v: &PlayerWorldView, choice: i16) -> Option<(Vec<Handle>, Intent)> {
         let id = self.control.panel?;
         let h = self.buildings[id.0];
@@ -527,10 +557,15 @@ impl SeatScene {
         Some((vec![h], intent))
     }
     /// Drag selection uses the same world-pixel bounds as the campaign.
+    /// - `a` First corner of the selection.
+    /// - `b` Opposite corner of the selection.
     pub fn rectangle(&mut self, a: (i32, i32), b: (i32, i32)) {
         self.group.rectangle(&self.world, &mut self.control, a, b)
     }
     /// Classic secondary input repeats production from the selected facility.
+    /// - `a` Loaded game assets.
+    /// - `modern` Whether modern controls are enabled.
+    /// Returns the secondary order when applicable.
     pub fn secondary(&mut self, a: &GameAssets, modern: bool) -> Option<(Vec<Handle>, Intent)> {
         if let Some(Selection::Unit(id)) = self.control.selection {
             if self.world.unit(id)?.combat.effect.armed() {
@@ -571,6 +606,13 @@ impl SeatScene {
 
 impl SeatScene {
     /// Advance local panel animation and resolve the campaign grid selection.
+    /// - `buttons` Sampled button mask.
+    /// - `grid` Available production cards.
+    /// - `market` Current Starport catalog.
+    /// - `modal` Active panel state.
+    /// - `positions` Screen coordinates of the cards.
+    /// - `rng` Simulation random stream.
+    /// Returns the resulting panel observation.
     pub fn step_panel(
         &mut self,
         modal: &mut product::ProductModal,
@@ -599,6 +641,10 @@ impl SeatScene {
         event
     }
     /// Resolve camera shortcuts against the same visible actors as selection.
+    /// - `a` Loaded game assets.
+    /// - `cycle` Direction for cycling selection.
+    /// - `recall` Selection to recall.
+    /// Returns the selected actor when available.
     pub fn focus(
         &mut self,
         a: &GameAssets,

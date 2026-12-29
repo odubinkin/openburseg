@@ -713,6 +713,10 @@ impl Control {
         }
     }
 
+    /// Play selection feedback for the active unit.
+    /// - `assets` Loaded game assets.
+    /// - `id` Local actor identifier.
+    /// - `world` Current battlefield state.
     fn unit_selection_voice(assets: &GameAssets, world: &mut World, id: UnitId) {
         let u = world.unit(id).unwrap();
         if u.owner == world.mission.house && u.kind.id() != 6 {

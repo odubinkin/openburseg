@@ -397,6 +397,7 @@ pub struct Title {
     /// The sounds stored for this title.
     sounds: Vec<Command>,
 }
+/// Vertical position of the main menu.
 pub(crate) const MENU_Y: i16 = 152;
 
 impl Title {

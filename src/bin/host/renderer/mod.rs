@@ -272,6 +272,12 @@ impl Renderer {
     }
 
     /// Present the campaign scene built from a filtered seat, with the same GPU and software paths.
+    /// - `a` Loaded game assets.
+    /// - `frame` Current display and input sample.
+    /// - `frames` Retained mission frames.
+    /// - `hide` Whether to suppress display.
+    /// - `texture` Destination texture.
+    /// Returns success or a rendering error.
     #[cfg(not(test))]
     pub(super) fn present_seat(
         &mut self,

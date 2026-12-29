@@ -41,6 +41,7 @@ impl RoomState {
     }
     /// Return the bot seats. Wire values 1 and 2 retain their original
     /// meaning, 3 combines both guest bits and EMPTY means no bots.
+    /// Returns the bit mask of automated seats.
     pub fn bot_mask(&self) -> u8 {
         if self.bot == EMPTY {
             0
@@ -49,14 +50,17 @@ impl RoomState {
         }
     }
     /// Return all ready seats, including automatically ready bots.
+    /// Returns the ready seat mask.
     pub fn ready_seats(&self) -> u8 {
         self.ready | self.bot_mask()
     }
     /// Return the guests the host would leave out by starting now.
+    /// Returns the mask of guests awaiting confirmation.
     pub fn unready_guests(&self) -> u8 {
         self.humans() & !self.ready & !1
     }
     /// Return the available host action. StartWithout requires explicit confirmation.
+    /// Returns the permitted start action, if any.
     pub fn start_action(&self) -> Option<Action> {
         if self.phase != OPEN || self.ready & 1 == 0 || self.ready_seats().count_ones() < 2 {
             return None;
@@ -180,7 +184,12 @@ pub enum Action {
     /// Begin initial match synchronization.
     Start,
     /// Confirm the exact revision and unready guest mask reviewed by the host.
-    StartWithout { revision: u64, guests: u8 },
+    StartWithout {
+        /// Lobby revision the host reviewed.
+        revision: u64,
+        /// Mask of unready guests excluded from play.
+        guests: u8,
+    },
     /// Reopen the room for another match.
     Rematch,
     /// Release the issuing guest's seat.

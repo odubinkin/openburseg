@@ -406,6 +406,9 @@ impl World {
     }
 
     /// The authority checks every player. A projected world draws only local indicators.
+    /// - `assets` Loaded game assets.
+    /// - `id` Local actor identifier.
+    /// - `projected_capacity` Capacity known to the seat.
     pub(in crate::world) fn update_building_indicator(
         &mut self,
         assets: &GameAssets,

@@ -17,21 +17,33 @@ pub enum Event {
     None,
 }
 
+/// Match display and local menu state.
 pub struct Battlefield<'a> {
+    /// Display and input preferences.
     settings: &'a Settings,
+    /// Presentation state for the current player.
     seat: Option<Seat<'a>>,
+    /// Identity bound to the active seat.
     identity: Option<(u64, u64, u8)>,
+    /// Status text shown over the battlefield.
     pub notice: String,
+    /// Pending confirmation state.
     confirm: u8,
+    /// Whether the settings overlay is visible.
     options: bool,
+    /// Expiration time and text of the latest order notice.
     feedback_message: Option<(f64, String)>,
 }
 impl Drop for Battlefield<'_> {
+    /// Restore the system pointer when leaving the battlefield.
     fn drop(&mut self) {
         show_mouse(true);
     }
 }
 impl<'a> Battlefield<'a> {
+    /// Initialize local state for this session.
+    /// - `settings` Local user preferences.
+    /// Returns the initialized state.
     pub fn new(settings: &'a Settings) -> Self {
         Self {
             settings,
@@ -43,6 +55,9 @@ impl<'a> Battlefield<'a> {
             feedback_message: None,
         }
     }
+    /// Deliver visible camera effects and drain local sounds.
+    /// - `cues` Events visible to this seat.
+    /// Returns the local sound cues to play.
     pub fn feedback(&mut self, cues: &[net::Cue]) -> Vec<openburseg::audio::dispatch::Cue> {
         let Some(seat) = self.seat.as_mut() else {
             return Vec::new();
@@ -55,10 +70,14 @@ impl<'a> Battlefield<'a> {
         seat.sounds()
     }
 
+    /// Display a temporary rejection notice.
     pub fn rejected(&mut self) {
         self.feedback_message = Some((get_time() + 3., "Order rejected".into()));
     }
 
+    /// Report how many subjects accepted the order.
+    /// - `ok` Number of accepted subjects.
+    /// - `total` Total subjects in the order.
     pub fn partial(&mut self, (ok, total): (usize, usize)) {
         self.feedback_message = Some((
             get_time() + 3.,
@@ -103,11 +122,22 @@ impl<'a> Battlefield<'a> {
         }
     }
 
+    /// Display a recorded battlefield frame.
+    /// - `a` Loaded game assets.
+    /// - `tick` Logical simulation tick.
+    /// - `ui` Menu drawing context.
+    /// - `v` Filtered player view.
     pub fn replay(&mut self, ui: &Ui, a: &GameAssets, v: &PlayerWorldView, tick: u64) {
         if let Err(error) = self.present(a, v, tick, false) {
             ui.text(16., 35., 20., &error.to_string(), GOLD);
         }
     }
+    /// Display the current match and collect local orders.
+    /// - `a` Loaded game assets.
+    /// - `active` Whether local orders are enabled.
+    /// - `tick` Logical simulation tick.
+    /// - `v` Filtered player view.
+    /// Returns the optional outgoing order or a display error.
     fn present(
         &mut self,
         a: &GameAssets,

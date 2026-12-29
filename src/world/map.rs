@@ -379,10 +379,13 @@ struct PeriodicTiles {
     phase: Option<usize>,
 }
 impl PeriodicTiles {
+    /// Number of ticks between animation changes.
     const INTERVAL: i16 = 10;
 
     /// Seek the campaign bank at one observation per match tick, including
     /// after snapshot installation or a backwards replay seek.
+    /// - `tick` Logical simulation tick.
+    /// Returns the animation bank at the given tick.
     fn at_tick(tick: u64) -> Self {
         let mut bank = Self::default();
         if tick != 0 {
@@ -481,6 +484,7 @@ pub fn tile_distance(a: Cell, b: Cell) -> u16 {
 impl WorldMap {
     /// Restore visual clocks independently of rendering frequency. Construction
     /// tiles themselves come from the authority and must not be repainted here.
+    /// - `tick` Logical simulation tick.
     pub(super) fn seek_seat_display(&mut self, tick: u64) {
         self.periodic_tiles = [PeriodicTiles::at_tick(tick); 2];
         self.marker_display_ticks = tick;

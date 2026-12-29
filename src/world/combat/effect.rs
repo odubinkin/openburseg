@@ -216,6 +216,10 @@ impl World {
         Ok(())
     }
 
+    /// Apply feedback for the selected target.
+    /// - `id` Local actor identifier.
+    /// - `issuer` House issuing the command.
+    /// Returns success or a target resolution error.
     pub(in crate::world) fn acknowledge_target(
         &mut self,
         issuer: crate::mission::House,

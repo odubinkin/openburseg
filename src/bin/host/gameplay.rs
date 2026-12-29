@@ -787,6 +787,11 @@ impl Host {
 }
 
 /// Filter displayed HUD pieces before either field accepts a pointer order.
+/// - `extended` Whether the expanded view is active.
+/// - `frame` Current display and input sample.
+/// - `point` Pointer location.
+/// - `v` Current frame view.
+/// Returns the interface role under the pointer, if any.
 pub(super) fn hud_hit(
     frame: &live::SpriteFrameSnapshot,
     v: live::view::View,

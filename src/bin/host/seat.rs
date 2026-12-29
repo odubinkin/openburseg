@@ -9,28 +9,53 @@ use openburseg::{
         scripts::GameRandom,
     },
 };
+/// Optional subjects and intent for the host.
 type Order = Option<(Vec<Handle>, Intent)>;
 
+/// Local presentation and controls for one network player.
 pub(crate) struct Seat<'a> {
+    /// Display and input preferences.
     settings: &'a settings::Settings,
+    /// Battlefield rendering resources.
     renderer: renderer::Renderer,
+    /// Retained screen texture.
     texture: ScreenTexture,
+    /// Local reconstruction of visible actors and terrain.
     scene: SeatScene,
+    /// Prepared and published mission frames.
     frames: live::MissionFrames,
+    /// Camera shake state.
     shake: openburseg::world::camera::CameraEffects,
+    /// Last simulation tick applied to camera shake.
     shake_tick: u64,
+    /// Current displacement in pixels.
     shake_offset: (i32, i32),
+    /// Local battlefield viewport.
     camera: Camera,
+    /// Controller navigation state.
     nav: Navigation,
+    /// Battlefield pointer gestures.
     mouse: BattleMouse,
+    /// Pointer-driven camera scrolling.
     pan: CameraMouse,
+    /// Display timing for local input.
     clock: FrameClock,
+    /// Active production dialog.
     modal: Option<ProductModal>,
+    /// Local presentation random stream.
     rng: GameRandom,
+    /// Button transitions retained between samples.
     edges: u8,
+    /// Last pointer position.
     pointer: Option<Vec2>,
 }
 impl<'a> Seat<'a> {
+    /// Initialize local state for this session.
+    /// - `a` Loaded game assets.
+    /// - `settings` Local user preferences.
+    /// - `tick` Logical simulation tick.
+    /// - `v` Filtered player view.
+    /// Returns the initialized state.
     pub(crate) fn new(
         settings: &'a settings::Settings,
         a: &GameAssets,
@@ -66,18 +91,30 @@ impl<'a> Seat<'a> {
         })
     }
 
+    /// Drain pending seat sounds.
+    /// Returns the cues pending playback.
     pub(crate) fn sounds(&mut self) -> Vec<openburseg::audio::dispatch::Cue> {
         self.scene.take_sounds()
     }
 
+    /// Schedule a visible impact shake.
+    /// - `n` Duration of the shake.
     pub(crate) fn request_shake(&mut self, n: u16) {
         self.shake.request_shake(n);
     }
 
+    /// Check whether the production dialog is open.
+    /// Returns whether a panel is open.
     pub(crate) fn panel(&self) -> bool {
         self.scene.control.panel.is_some()
     }
 
+    /// Synchronize and present the current seat.
+    /// - `a` Loaded game assets.
+    /// - `active` Whether local orders are enabled.
+    /// - `tick` Logical simulation tick.
+    /// - `v` Filtered player view.
+    /// Returns the requested order, if any, or a presentation error.
     pub(crate) fn draw(
         &mut self,
         a: &GameAssets,
@@ -344,6 +381,15 @@ impl<'a> Seat<'a> {
     }
 
     /// The panel remains local while the host continues to advance the match.
+    /// - `a` Loaded game assets.
+    /// - `active` Whether local orders are enabled.
+    /// - `frame` Current display and input sample.
+    /// - `id` Local actor identifier.
+    /// - `left` Primary button state.
+    /// - `right` Secondary button state.
+    /// - `tick` Logical simulation tick.
+    /// - `v` Filtered player view.
+    /// Returns the submitted order, if any, or a panel error.
     fn draw_panel(
         &mut self,
         a: &GameAssets,

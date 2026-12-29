@@ -156,6 +156,8 @@ impl SpriteResidency {
 }
 
 /// Some network builds prefixed every effect ID with the dead unit's house.
+/// - `input` Encoded input to consume.
+/// Returns the animation identity when decoding succeeds.
 fn read_effect_id(input: &mut crate::save::Input<'_>) -> Option<u64> {
     use crate::save::Save;
     if input.network_victims {
@@ -191,6 +193,8 @@ pub struct SpriteAnimation {
 impl WorldMap {
     /// Mirror the host’s combat frames, including effects over shroud. A missing contact is never
     /// interpreted as a kill. The host decides when to play an explosion.
+    /// - `battlefield` Battlefield graphics and animation definitions.
+    /// - `view` Current display projection.
     pub(in crate::world) fn sync_seat_effects(
         &mut self,
         battlefield: &BattlefieldAssets,

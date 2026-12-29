@@ -4,6 +4,9 @@ use super::*;
 
 impl WorldMap {
     /// Compute the campaign edge without queuing contacts on a display-only map.
+    /// - `c` Target map cell.
+    /// - `exterior_row_revealed` Visibility outside the map edge.
+    /// Returns the mask of concealed terrain edges.
     pub(in crate::world) fn shroud_mask(&self, c: Cell, exterior_row_revealed: bool) -> usize {
         if !self.at(c).revealed {
             15

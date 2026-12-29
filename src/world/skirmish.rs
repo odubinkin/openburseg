@@ -42,6 +42,7 @@ pub(super) struct MatchRules {
     pub market_revision: u64,
     /// Destination of the pending order and current flight, independently per house.
     pub preferred_ports: [Option<BuildingId>; 6],
+    /// Active frigate and destination for each house.
     pub deliveries: [Option<(UnitId, BuildingId)>; 6],
     /// Hostile observers from the preceding sight pass, by live unit.
     contacts: std::collections::BTreeMap<UnitId, u8>,
@@ -49,6 +50,10 @@ pub(super) struct MatchRules {
     pub sight: Box<[u8; 4096]>,
 }
 impl World {
+    /// Check the hidden phase of a target pulse.
+    /// - `house` House whose state is queried.
+    /// - `id` Local actor identifier.
+    /// Returns whether the pulse currently hides the target.
     pub(crate) fn target_blink(&self, house: House, id: UnitId) -> bool {
         self.skirmish
             .as_ref()
@@ -56,6 +61,9 @@ impl World {
             .is_some_and(|pulse| !pulse.visible())
     }
 
+    /// Filter pending events for the observing house.
+    /// - `house` House whose state is queried.
+    /// Returns the events visible to this house.
     pub(crate) fn seat_feedback(
         &self,
         house: House,
@@ -67,6 +75,9 @@ impl World {
     }
 
     /// Authorize the owner and any witnesses at the time of the event.
+    /// - `at` Optional location used for visibility filtering.
+    /// - `cue` Event to deliver.
+    /// - `owner` Acting or observing house.
     pub(super) fn feedback(
         &mut self,
         owner: Option<House>,
@@ -81,12 +92,18 @@ impl World {
         }
     }
 
+    /// Queue a sound effect for the owning player.
+    /// - `owner` Acting or observing house.
+    /// - `sound` Effect identifier.
     pub(super) fn owner_effect(&mut self, owner: House, sound: u16) {
         self.sound_cues
             .push(crate::audio::dispatch::Cue::Effect(sound));
         self.feedback(Some(owner), None, crate::network::Cue::Effect(sound));
     }
 
+    /// Queue a voice cue for the owning player.
+    /// - `owner` Acting or observing house.
+    /// - `voice` Voice cue identifier.
     pub(super) fn owner_voice(&mut self, owner: House, voice: i16) {
         self.sound_cues
             .push(crate::audio::dispatch::Cue::Voice(voice));
@@ -141,6 +158,9 @@ impl World {
         }
     }
     /// Projection and order validation use the same committed discovery mask.
+    /// - `assets` Loaded game assets.
+    /// - `house` House whose state is queried.
+    /// - `reveal` Visibility update.
     pub(crate) fn observe_sight(
         &self,
         assets: &GameAssets,
@@ -206,6 +226,8 @@ impl World {
             (s.income[i], s.unit_losses[i], s.structure_losses[i])
         })
     }
+    /// Dispatch the enemy contact warning.
+    /// - `owner` Acting or observing house.
     pub(super) fn warn_contact(&mut self, owner: House) {
         if self.houses[owner.id()].contact_warning == 0 {
             self.owner_voice(owner, 1);

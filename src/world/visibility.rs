@@ -762,6 +762,10 @@ impl World {
     }
 
     /// Use the same footprint center and sight table for placement, BUILD and initial vision.
+    /// - `assets` Loaded game assets.
+    /// - `kind` Actor type.
+    /// - `origin` Structure origin.
+    /// Returns the sight center and radius for a valid footprint.
     pub(super) fn building_sight(
         assets: &GameAssets,
         kind: BuildingKind,
@@ -777,6 +781,11 @@ impl World {
 
     /// Record a sight event for its observer. The campaign map also
     /// drives contact callbacks, while seats reconstruct their shroud from the mask.
+    /// - `assets` Loaded game assets.
+    /// - `center` Center of the sight area.
+    /// - `owner` Acting or observing house.
+    /// - `radius` Sight radius in cells.
+    /// Returns success or an error updating visibility.
     pub(super) fn reveal_for_house(
         &mut self,
         assets: &GameAssets,
@@ -898,6 +907,9 @@ impl World {
 }
 
 /// Field types that can trigger the enemy contact warning.
+/// - `catalog` Unit and building definitions.
+/// - `kind` Actor type.
+/// Returns whether the unit type can trigger a warning.
 pub(super) fn contact_eligible(catalog: &TypeCatalog, kind: usize) -> bool {
     kind != 25 && catalog.fields[kind].movement_flags & 0x8000 != 0
 }

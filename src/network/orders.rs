@@ -289,6 +289,7 @@ pub struct Receipt {
 }
 impl Receipt {
     /// Return the accepted and submitted counts when only some subjects succeeded.
+    /// Returns the accepted and total counts for a partial result.
     pub fn partial(&self) -> Option<(usize, usize)> {
         let accepted = self.applied.iter().filter(|&&ok| ok).count();
         (accepted > 0 && accepted < self.applied.len()).then_some((accepted, self.applied.len()))

@@ -330,6 +330,9 @@ impl World {
     }
 
     /// Read live stock and reuse campaign prices until the shared price clock expires.
+    /// - `assets` Loaded game assets.
+    /// - `rng` Simulation random stream.
+    /// Returns success or a market data error.
     pub(super) fn refresh_market_rows(
         &mut self,
         assets: &GameAssets,
@@ -398,6 +401,8 @@ impl World {
         out
     }
     /// The campaign owns one flight. A match can have one per trading house.
+    /// - `owner` Acting or observing house.
+    /// Returns the active delivery unit, if any.
     pub(super) fn market_frigate(&self, owner: House) -> Option<UnitId> {
         match &self.skirmish {
             None => self.starport.frigate,
@@ -408,11 +413,15 @@ impl World {
     }
 
     /// Check the last BUILD result and the owner's flight before accepting payment.
+    /// - `port` Starport receiving the order.
+    /// Returns whether the port can accept another purchase.
     pub(crate) fn starport_accepts_orders(&self, port: &super::Building) -> bool {
         port.construction.restriction.is_none() && self.market_frigate(port.owner).is_none()
     }
 
     /// Both the scheduler and direct FIELD passes must resume the ship on the same tick.
+    /// - `ship` Frigate being evaluated.
+    /// Returns whether the delivery must wait.
     pub(super) fn frigate_blocked(&self, ship: &super::Unit) -> bool {
         if ship.kind.id() != 26 || !ship.transport.frigate_waiting {
             return false;

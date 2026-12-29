@@ -6,11 +6,16 @@ use std::{
 
 /// A single layout applies to every animation in a snapshot.
 pub(crate) struct Input<'a> {
+    /// Unconsumed snapshot payload.
     pub(crate) bytes: &'a [u8],
+    /// Whether legacy effects include a victim house.
     pub(crate) network_victims: bool,
 }
 
 impl<'a> Input<'a> {
+    /// Begin reading the canonical save layout.
+    /// - `bytes` Encoded snapshot data.
+    /// Returns the initialized state.
     pub(crate) fn new(bytes: &'a [u8]) -> Self {
         Self {
             bytes,

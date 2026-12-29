@@ -29,6 +29,9 @@ fn require(ok: bool) -> std::result::Result<(), LiveError> {
     ok.then_some(()).ok_or(LiveError::InvalidPosition)
 }
 impl World {
+    /// Route newly generated order sounds to the issuer.
+    /// - `first` Start of the new command feedback.
+    /// - `owner` Acting or observing house.
     fn command_sounds(&mut self, owner: House, first: usize) {
         for i in first..self.sound_cues.len() {
             if let crate::audio::dispatch::Cue::Effect(sound) = self.sound_cues[i] {
@@ -59,6 +62,9 @@ impl World {
     }
 
     /// Publish campaign prices without opening a local menu.
+    /// - `assets` Loaded game assets.
+    /// - `rng` Simulation random stream.
+    /// Returns success or a market refresh error.
     pub(super) fn reprice(
         &mut self,
         assets: &GameAssets,

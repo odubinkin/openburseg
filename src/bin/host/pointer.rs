@@ -136,6 +136,10 @@ impl Host {
 }
 
 impl FrameView {
+    /// Project the scene cursor for display.
+    /// - `frame` Current display and input sample.
+    /// - `project` Coordinate projection.
+    /// Returns the visible cursor position, if any.
     pub(super) fn scene_cursor(self, frame: &SpriteFrameSnapshot, project: View) -> Option<Vec2> {
         if let Some((x, y)) = frame.relative_cursor {
             let (x, y) = project.project((f64::from(x), f64::from(y)));

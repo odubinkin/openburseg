@@ -12,6 +12,8 @@ use std::{
 const LAN_PORT: u16 = 8788;
 
 /// Parse a LAN IP address with an optional explicit port.
+/// - `input` LAN endpoint text.
+/// Returns the parsed endpoint or an address error.
 pub fn lan_address(input: &str) -> Result<SocketAddr> {
     let input = input.trim();
     input
@@ -184,6 +186,8 @@ pub enum HostIo {
     Online(Relay),
 }
 /// Bind each available address family separately to keep IPv4 peers in native form.
+/// - `port` Starport receiving the order.
+/// Returns the bound listeners or a socket error.
 fn bind_lan(mut port: u16) -> Result<Vec<TcpListener>> {
     let mut listeners = Vec::new();
     for ip in [IpAddr::from([0; 4]), IpAddr::from([0u16; 8])] {
@@ -220,6 +224,9 @@ fn bind_lan(mut port: u16) -> Result<Vec<TcpListener>> {
 }
 
 /// Keep only distinct, joinable addresses served by the active listeners.
+/// - `ips` Local interface addresses.
+/// - `listeners` Bound LAN sockets.
+/// Returns the advertised socket addresses.
 fn lan_endpoints(listeners: &[TcpListener], ips: impl Iterator<Item = IpAddr>) -> Vec<SocketAddr> {
     let bound: Vec<_> = listeners
         .iter()
@@ -279,6 +286,7 @@ fn wildcard_lan_accepts_both_loopbacks_and_lists_only_lan_endpoints() {
 
 impl HostIo {
     /// Start a LAN room and return the local endpoints guests can enter.
+    /// Returns the host and available endpoints or a setup error.
     pub fn host_lan() -> Result<(Self, Vec<SocketAddr>)> {
         let listeners = bind_lan(LAN_PORT)?;
         let interfaces = if_addrs::get_if_addrs().unwrap_or_default();
@@ -299,6 +307,9 @@ impl HostIo {
         Self::from_listeners(vec![listener])
     }
 
+    /// Initialize the host from bound listening sockets.
+    /// - `listeners` Bound LAN sockets.
+    /// Returns the initialized transport or a listener error.
     fn from_listeners(listeners: Vec<TcpListener>) -> Result<Self> {
         for listener in &listeners {
             listener

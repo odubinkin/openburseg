@@ -1,0 +1,363 @@
+//! Guest and host match loops.
+use super::*;
+
+/// Run the guest lobby, match, and reconnect loop.
+///
+/// - `address` relay URL or LAN endpoint.
+/// - `assets` game assets for compatibility, audio, and rendering.
+/// - `code` optional relay invitation.
+/// - `record` whether to record a replay.
+/// - `sound` output for multiplayer sound cues.
+///
+/// Returns success when the player leaves, or a transport or protocol error.
+pub(super) async fn guest_room(
+    assets: &GameAssets,
+    address: &str,
+    code: Option<&str>,
+    record: bool,
+    sound: &mut Sound<'_>,
+) -> net::Result<()> {
+    let font = settings_font(assets);
+    let mut client = Client::new(assets, "Guest".into(), now())?;
+    client.recording = record;
+    let mut socket = Some(connect(address, code, false)?);
+    let mut field = Battlefield::new(sound.settings);
+    let nav = RefCell::new(Navigation::default());
+    let mut retry = 0;
+    let mut deadline = None;
+    loop {
+        let time = now();
+        if let Some(link) = socket.as_mut() {
+            if let Err(e) = link.pump(&mut client, time) {
+                if !matches!(client.phase(), PLAY | RESULTS) && client.error.is_none() {
+                    return Err(e);
+                }
+                client.disconnect();
+                socket = None;
+                deadline.get_or_insert(time + 60000);
+                retry = if client.seat == EMPTY {
+                    u64::MAX
+                } else {
+                    time + 1000
+                };
+            } else if client.connected {
+                deadline = None
+            }
+        } else if time >= retry {
+            if deadline.is_some_and(|end| time >= end) {
+                return Err(Error::Timeout);
+            }
+            client.resume(time)?;
+            socket = Some(connect(address, code, true)?)
+        }
+        let mut ui = Ui::new();
+        if let Some(counts) = client.partial.take() {
+            field.partial(counts);
+        }
+        if let Some((code, detail)) = client.error.take() {
+            if code == 8 {
+                field.rejected();
+            }
+            if code == 12 {
+                socket = None;
+                retry = u64::MAX;
+                client.state = None;
+            }
+            if client.seat == EMPTY && matches!(code, 1 | 4 | 10 | 11) {
+                socket = None;
+                retry = u64::MAX;
+            }
+            field.notice = if code == 7 {
+                format!("Refresh available in {} ms", detail)
+            } else {
+                error(code).into()
+            }
+        }
+        let phase = client.phase();
+        if phase == ABORTED {
+            return Err(Error::Unavailable);
+        }
+        if let Some(view) = client.replica.view() {
+            ui.navigate(&nav);
+            let enabled = client.can_order();
+            let event = field.draw(
+                &ui,
+                assets,
+                view,
+                false,
+                enabled,
+                client.pending.len(),
+                client.observed_tick,
+            );
+            if !client.connected || client.refreshing || !matches!(phase, PLAY | RESULTS) {
+                ui.rect(0., 0., 740., 48., BG);
+            }
+            if !client.connected {
+                ui.text(20., 36., 24., "Disconnected - reconnecting", GOLD)
+            } else if client.refreshing {
+                ui.text(20., 36., 24., "Refreshing state", GOLD)
+            } else if phase != PLAY && phase != RESULTS {
+                ui.text(
+                    20.,
+                    36.,
+                    24.,
+                    if phase == COUNTDOWN {
+                        "Get ready"
+                    } else {
+                        "Loading"
+                    },
+                    GOLD,
+                )
+            }
+            match event {
+                Event::Issue(ids, intent) if enabled => {
+                    client.order(ids, intent)?;
+                }
+                Event::Leave => return Ok(()),
+                Event::Save => field.save(client.replay.as_ref()),
+                _ => (),
+            }
+            sound.play(assets, &client.cues, &mut field);
+            client.cues.clear();
+        } else {
+            ui.navigate(&nav);
+            ui.font = Some(font.clone());
+            ui.page("Guest");
+            if let Some(state) = client
+                .state
+                .as_ref()
+                .filter(|s| s.phase == OPEN && client.seat < 3)
+            {
+                match lobby(&ui, state, client.seat, &client.latency, assets, &mut false) {
+                    Some(Action::Choose(h)) => client.choose(h)?,
+                    Some(Action::Ready(on)) => client.ready(on)?,
+                    _ => (),
+                }
+            } else {
+                ui.text(
+                    58.,
+                    170.,
+                    23.,
+                    if socket.is_none() {
+                        "Cannot join room"
+                    } else {
+                        "Waiting for the host..."
+                    },
+                    PALE,
+                )
+            }
+            ui.text(58., 485., 20., &field.notice, GOLD);
+            if ui.button(58., 532., 144., "Leave") || ui.back() {
+                return Ok(());
+            }
+        }
+        next_frame().await
+    }
+}
+/// Run the native host lobby and the authoritative multiplayer session.
+///
+/// - `relay` relay URL, or None to host on the LAN.
+/// - `assets` game assets used to prepare and render the match.
+/// - `record` whether to record gameplay.
+/// - `sound` output for multiplayer sound cues.
+///
+/// Returns success on normal exit, or an error from setup, transport, or the match.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) async fn host_room(
+    assets: &mut GameAssets,
+    relay: Option<&str>,
+    record: bool,
+    sound: &mut Sound<'_>,
+) -> net::Result<()> {
+    let (mut io, addresses) = if let Some(url) = relay {
+        (HostIo::online(url)?, Vec::new())
+    } else {
+        HostIo::host_lan()?
+    };
+    let mut page = 0;
+    let pages = addresses.len().div_ceil(2);
+    let mut server = Server::new(Compatibility::local(assets)?)?;
+    server.recording = record;
+    let mut notice = String::new();
+    let mut bot_choice = false;
+    let font = settings_font(assets);
+    let mut confirmation = None;
+    let nav = RefCell::new(Navigation::default());
+    let dialog = RefCell::new(Navigation::default());
+    loop {
+        while server.state().phase == OPEN {
+            io.pump(&mut server, None, now())?;
+            let mut ui = Ui::new();
+            ui.font = Some(font.clone());
+            if confirmation.is_some() {
+                ui.navigate(&dialog);
+                ui.page("Confirm start");
+            } else {
+                ui.navigate(&nav);
+            }
+            if confirmation.is_none() {
+                if relay.is_some() {
+                    ui.page(&io.address().unwrap_or_else(|| "Connecting...".into()));
+                } else if addresses.is_empty() {
+                    ui.page("No LAN address found");
+                } else {
+                    ui.page("LAN   /   Click IP to copy");
+                    for (row, address) in addresses.iter().skip(page * 2).take(2).enumerate() {
+                        let label = address.to_string();
+                        if ui.button(380., 34. + row as f32 * 36., 390., &label) {
+                            miniquad::window::clipboard_set(&label);
+                            notice = format!("Copied {label}");
+                        }
+                    }
+                    if pages > 1 && ui.button(778., 52., 94., &format!("{}/{} >", page + 1, pages))
+                    {
+                        page = (page + 1) % pages;
+                    }
+                }
+            }
+            if let Some(start @ Action::StartWithout { guests, .. }) = confirmation {
+                let state = server.state();
+                if confirmation != state.start_action() {
+                    confirmation = None;
+                    notice = "Lobby changed. Review players before starting.".into();
+                } else {
+                    let slot = guests.trailing_zeros() as usize;
+                    let house = HOUSES
+                        .get(state.houses[slot] as usize)
+                        .copied()
+                        .unwrap_or("No house");
+                    ui.text(58., 200., 26., "Start without this player?", GOLD);
+                    ui.text(
+                        58.,
+                        258.,
+                        21.,
+                        &format!("Guest {} ({house}) has not confirmed readiness.", slot + 1),
+                        PALE,
+                    );
+                    ui.text(
+                        58.,
+                        298.,
+                        21.,
+                        "The match will start without this guest.",
+                        PALE,
+                    );
+                    if ui.button(58., 360., 240., "Start without guest") {
+                        confirmation = None;
+                        if let Err(e) = server.configure(start, now()) {
+                            notice = format!("Lobby: {e:?}");
+                        }
+                    } else if ui.button(320., 360., 152., "Cancel") || ui.back() {
+                        confirmation = None;
+                    }
+                }
+                next_frame().await;
+                continue;
+            }
+            if relay.is_some() && ui.button(652., 52., 196., "Copy invitation") {
+                if let Some(code) = io.address() {
+                    miniquad::window::clipboard_set(&code)
+                }
+            }
+            if let Some(action) = lobby(
+                &ui,
+                server.state(),
+                0,
+                &server.latency,
+                assets,
+                &mut bot_choice,
+            ) {
+                if matches!(action, Action::StartWithout { .. }) {
+                    confirmation = Some(action);
+                } else {
+                    notice = match server.configure(action, now()) {
+                        Ok(()) => String::new(),
+                        Err(e) => format!("Lobby: {e:?}"),
+                    }
+                }
+            }
+            let pending = server
+                .pending()
+                .next()
+                .map(|(id, name)| (id, name.to_string()));
+            if let Some((id, name)) = pending {
+                ui.text(58., 488., 21., &format!("Join request: {name}"), GOLD);
+                if ui.button(500., 466., 140., "Accept") {
+                    server.confirm(id, true)?
+                }
+                if ui.button(650., 466., 140., "Decline") {
+                    server.confirm(id, false)?
+                }
+            } else {
+                ui.text(58., 488., 20., &notice, GOLD)
+            }
+            if ui.button(58., 532., 150., "Close room") || ui.back() {
+                return Ok(());
+            }
+            next_frame().await
+        }
+        let mut game = server.prepare(assets, now())?;
+        let mut field = Battlefield::new(sound.settings);
+        loop {
+            io.pump(&mut server, Some(&mut game), now())?;
+            sound.play(game.assets(), &server.cues, &mut field);
+            let phase = server.state().phase;
+            if phase == OPEN {
+                break;
+            }
+            if phase == ABORTED {
+                return Err(Error::Unavailable);
+            }
+            if let Some(receipt) = server.last_receipt.take() {
+                if let Some(counts) = receipt.partial() {
+                    field.partial(counts);
+                }
+                if !receipt.accepted {
+                    field.rejected()
+                }
+            }
+            let mut ui = Ui::new();
+            ui.navigate(&nav);
+            let view = game.view(0)?;
+            let enabled = phase == PLAY && !view.defeated();
+            let event = field.draw(&ui, game.assets(), view, true, enabled, 0, game.tick());
+            if matches!(phase, LOADING | COUNTDOWN) {
+                ui.rect(0., 0., 740., 48., BG);
+                ui.text(
+                    22.,
+                    36.,
+                    24.,
+                    if phase == COUNTDOWN {
+                        "Get ready"
+                    } else {
+                        "Waiting for guests"
+                    },
+                    GOLD,
+                )
+            }
+            match event {
+                Event::Issue(subjects, intent) if enabled => {
+                    let order = Order {
+                        match_id: server.state().match_id,
+                        id: game.next_id(0)?,
+                        subjects,
+                        intent,
+                    };
+                    game.submit(0, order)?;
+                }
+                Event::Leave => {
+                    server.abort();
+                    io.pump(&mut server, Some(&mut game), now())?;
+                    return Ok(());
+                }
+                Event::Save => field.save(server.replay.as_ref()),
+                Event::Rematch => match server.configure(Action::Rematch, now()) {
+                    Ok(()) => break,
+                    Err(Rejection::NotReady) => field.notice = "Waiting for state transfer".into(),
+                    Err(_) => return Err(Error::Invalid),
+                },
+                _ => (),
+            }
+            next_frame().await
+        }
+    }
+}

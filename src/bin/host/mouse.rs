@@ -107,6 +107,10 @@ impl BattleMouse {
     }
 
     /// Keep the physical hotspot even when HUD input masks battlefield coordinates.
+    /// - `frame` Current display and input sample.
+    /// - `portrait` Portrait hit area.
+    /// - `radar` Radar hit area.
+    /// Returns the arrow location when visible.
     pub(super) fn hud_arrow(&self, frame: FrameView, radar: bool, portrait: bool) -> Option<Vec2> {
         frame
             .window_mouse
@@ -400,6 +404,10 @@ impl Host {
         }
     }
 
+    /// Update pointer actions from the sampled controller state.
+    /// - `camera` Current battlefield camera.
+    /// - `elapsed` Time since the previous sample.
+    /// - `view` Current display projection.
     pub(super) fn sample_gamepad_actions(&mut self, view: FrameView, camera: Camera, elapsed: f32) {
         self.mouse.sample_pad(
             &self.renderer,
@@ -450,6 +458,7 @@ impl Host {
     }
 
     /// Resolve the clicked portrait against live focus at the command tick.
+    /// Returns the pending portrait action, if any.
     pub(super) fn dispatch_portrait(&mut self) -> Option<Input> {
         let (focus, role) = self.camera_mouse.portrait.take()?;
         let input = portrait_input(self.simulation.world(), &self.control, focus, role)?;
@@ -517,6 +526,11 @@ impl Host {
 }
 
 impl BattleMouse {
+    /// Locate a pointer hit in the current battlefield view.
+    /// - `camera` Current battlefield camera.
+    /// - `extended` Whether the expanded view is active.
+    /// - `view` Current display projection.
+    /// Returns the logical and screen positions of a hit.
     pub(super) fn hit(
         &self,
         view: FrameView,
@@ -546,6 +560,8 @@ impl BattleMouse {
     /// Resolve the game cursor in world pixels for both ends of a gamepad drag.
     /// - `view` Displayed pointer projection before relative movement starts.
     /// - `camera` Camera used to draw the current battlefield.
+    /// - `nav` Controller navigation state.
+    /// - `renderer` Active battlefield renderer.
     ///
     /// Returns the displayed cursor position or its logical fallback.
     fn gamepad_point(
@@ -576,6 +592,9 @@ impl BattleMouse {
     /// - `view` Current window and pointer sample.
     /// - `camera` Last displayed camera.
     /// - `elapsed` Seconds since the preceding sample.
+    /// - `nav` Controller navigation state.
+    /// - `ordering` Whether order input is enabled.
+    /// - `renderer` Active battlefield renderer.
     pub(super) fn sample_pad(
         &mut self,
         renderer: &renderer::Renderer,
@@ -625,11 +644,18 @@ impl BattleMouse {
         }
     }
 
+    /// Project the selection rectangle into the frame.
+    /// - `view` Current display projection.
+    /// Returns the drag bounds when a selection is active.
     pub(super) fn rectangle(&self, view: FrameView) -> Option<(Point, Vec2)> {
         let press = self.drag?;
         let end = view.window_mouse?;
         press.rectangle(end).then_some((press.start, end))
     }
+    /// Paint the active drag selection.
+    /// - `renderer` Active battlefield renderer.
+    /// - `view` Current display projection.
+    /// Returns the pointer position when drawing a selection.
     pub(super) fn draw_selection(
         &self,
         view: FrameView,
@@ -678,6 +704,11 @@ impl BattleMouse {
 }
 
 /// Check the displayed focus before routing a shortcut to local or network input.
+/// - `control` Local selection and input state.
+/// - `focus` Currently focused input.
+/// - `role` Interface element under the pointer.
+/// - `world` Current battlefield state.
+/// Returns the input associated with the portrait action.
 pub(super) fn portrait_input(
     world: &openburseg::world::World,
     control: &Control,

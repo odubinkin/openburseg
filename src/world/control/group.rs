@@ -4,9 +4,13 @@ use super::*;
 /// Primary action preview for a battlefield cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Hover {
+    /// Select an actor.
     Select,
+    /// Attack a hostile target.
     Attack,
+    /// Enter a compatible structure.
     Enter,
+    /// Travel to the pointed cell.
     Move,
 }
 
@@ -21,6 +25,8 @@ pub struct MouseGroup {
 
 impl MouseGroup {
     /// Preserve selection and recall when a replica compacts its visible roster.
+    /// - `resolve` Lookup for remapped actor identifiers.
+    /// Returns the selection after resolving its actor identifiers.
     pub(super) fn remap(&self, resolve: impl Fn(UnitId) -> Option<UnitId>) -> Self {
         Self {
             active: self.active.iter().copied().filter_map(&resolve).collect(),
@@ -231,6 +237,13 @@ impl MouseGroup {
     }
 
     /// Preview the primary unit's order without applying command side effects.
+    /// - `assets` Loaded game assets.
+    /// - `attack_own_base` Whether friendly structures may be targeted.
+    /// - `cell` Target map cell.
+    /// - `id` Local actor identifier.
+    /// - `modern` Whether modern controls are enabled.
+    /// - `world` Current battlefield state.
+    /// Returns the action indicated at the pointer.
     pub(crate) fn hover(
         assets: &GameAssets,
         world: &World,
@@ -300,6 +313,10 @@ impl MouseGroup {
     }
 
     /// Select a friendly building only when no selected unit can enter it.
+    /// - `assets` Loaded game assets.
+    /// - `cell` Target map cell.
+    /// - `control` Local selection and input state.
+    /// - `world` Current battlefield state.
     /// Returns true when the caller should forward the click as a building input.
     pub fn prepare_own_building_click(
         &mut self,
@@ -363,6 +380,11 @@ impl MouseGroup {
     }
 
     /// Resolve selection before choosing the local or network order sink.
+    /// - `assets` Loaded game assets.
+    /// - `cell` Target map cell.
+    /// - `control` Local selection and input state.
+    /// - `world` Current battlefield state.
+    /// Returns the resolved primary action.
     pub(super) fn primary(
         &mut self,
         assets: &GameAssets,
@@ -468,9 +490,13 @@ impl MouseGroup {
     }
 }
 
+/// Result of resolving a primary pointer action.
 pub(super) enum Primary {
+    /// Selection changed locally.
     Selected,
+    /// A structure handled the action.
     Building,
+    /// Issue a contextual command.
     Order,
 }
 

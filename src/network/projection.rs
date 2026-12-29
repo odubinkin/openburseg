@@ -54,6 +54,7 @@ fn anchor(tick: u64, p: Position, heading: u8, turret: u8) -> Pose {
 ///
 /// - `house` house whose resources are visible.
 /// - `world` authoritative simulation state.
+/// - `assets` Loaded game assets.
 ///
 /// Returns the house's economy snapshot with command counters unset.
 fn economy(world: &World, assets: &GameAssets, house: House) -> Economy {
