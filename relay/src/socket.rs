@@ -173,6 +173,9 @@ impl Socket {
     /// Returns the endpoint through which the application exchanges messages.
     pub fn accept(stream: TcpStream, max: usize, origins: Arc<Vec<String>>) -> Self {
         Self::worker(move || {
+            // Accepted sockets can inherit the listener's nonblocking mode on
+            // macOS. This worker relies on bounded blocking reads for the handshake.
+            stream.set_nonblocking(false).ok()?;
             stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
             stream
                 .set_write_timeout(Some(Duration::from_secs(5)))
@@ -287,4 +290,21 @@ impl Socket {
     pub fn queued(&self) -> usize {
         self.out.bytes.load(Ordering::Relaxed)
     }
+}
+
+#[test]
+fn delayed_handshake_on_nonblocking_accepted_stream() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let client = TcpStream::connect(addr).unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let (stream, _) = listener.accept().unwrap();
+    stream.set_nonblocking(true).unwrap();
+    let socket = Socket::accept(stream, 65545, Arc::default());
+    thread::sleep(Duration::from_millis(50));
+    let (mut ws, _) = tungstenite::client(format!("ws://{addr}"), client).unwrap();
+    assert!(socket.send(vec![1]));
+    assert_eq!(ws.read().unwrap(), Message::Binary(vec![1].into()));
 }
