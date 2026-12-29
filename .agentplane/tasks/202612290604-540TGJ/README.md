@@ -4,7 +4,7 @@ title: "Specify shared campaign behavior and ROM-free testing"
 status: "DOING"
 priority: "med"
 owner: "DOCS"
-revision: 6
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -17,11 +17,29 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-29T06:07:37.930Z"
+  updated_by: "CODER"
+  note: "Specified shared simulation boundaries, main compatibility tests and ROM provenance gates in docs/specs/refactoring-06.md"
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-29T06:07:37.393Z"
+  updated_by: "EVALUATOR"
+  note: "All four goals have explicit acceptance gates and ordered migration steps."
+  evaluated_sha: "82d10d68d6a56aa269b26c3d43443830e8c134c3"
+  blueprint_digest: "6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c"
+  evidence_refs:
+    - ".agentplane/tasks/202612290604-540TGJ/README.md"
+    - ".agentplane/tasks/202612290604-540TGJ/quality/20261229-060737393-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612290604-540TGJ/quality/20261229-060737393-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612290604-540TGJ/quality/20261229-060737393-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612290604-540TGJ/blueprint/resolved-snapshot.json"
+    - "docs/specs/refactoring-06.md"
+    - "ap doctor"
+    - "node .agentplane/policy/check-routing.mjs"
+  findings:
+    - "The spec distinguishes code observations from runtime claims and identifies the outstanding protocol fixture warning."
 commit: null
 comments:
   -
@@ -35,8 +53,26 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Trace campaign paths and specify parity and ROM provenance checks."
+  -
+    type: "verify"
+    at: "2026-12-29T06:07:25.433Z"
+    author: "DOCS"
+    state: "ok"
+    note: "Reviewed docs/specs/refactoring-06.md against both revisions. All 23 links resolve, routing and doctor pass. Existing packet provenance warning recorded as follow-up."
+  -
+    type: "verify"
+    at: "2026-12-29T06:07:30.776Z"
+    author: "CODER"
+    state: "ok"
+    note: "Specified shared simulation boundaries, main compatibility tests and ROM provenance gates in docs/specs/refactoring-06.md"
+  -
+    type: "verify"
+    at: "2026-12-29T06:07:37.930Z"
+    author: "CODER"
+    state: "ok"
+    note: "Specified shared simulation boundaries, main compatibility tests and ROM provenance gates in docs/specs/refactoring-06.md"
 doc_version: 3
-doc_updated_at: "2026-12-29T06:07:18.303Z"
+doc_updated_at: "2026-12-29T06:07:37.983Z"
 doc_updated_by: "DOCS"
 description: "Compare network and main, define incremental migration, compatibility and data provenance gates in docs/specs/refactoring-06.md"
 sections:
@@ -51,6 +87,96 @@ sections:
   Verify Steps: "Check local links and cited code against main and network. Confirm explicit exceptions, differential tests, synthetic data and history audit criteria. Run node .agentplane/policy/check-routing.mjs and ap doctor. Review Git scope."
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-29T06:07:25.433Z — VERIFY — ok
+
+    By: DOCS
+
+    Note: Reviewed docs/specs/refactoring-06.md against both revisions. All 23 links resolve, routing and doctor pass. Existing packet provenance warning recorded as follow-up.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T06:07:18.303Z, excerpt_hash=sha256:67c1888ccfc013da34b4222daa103acc6f350682c72bd9e7fa3b9ae647634ac9
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290604-540TGJ/blueprint/resolved-snapshot.json
+    - old_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+    - current_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612290604-540TGJ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612290604-540TGJ
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-29T06:07:30.776Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Specified shared simulation boundaries, main compatibility tests and ROM provenance gates in docs/specs/refactoring-06.md
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T06:07:25.496Z, excerpt_hash=sha256:67c1888ccfc013da34b4222daa103acc6f350682c72bd9e7fa3b9ae647634ac9
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290604-540TGJ/blueprint/resolved-snapshot.json
+    - old_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+    - current_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612290604-540TGJ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612290604-540TGJ --result verified-202612290604-540TGJ --commit 82d10d68d6a56aa269b26c3d43443830e8c134c3
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-29T06:07:37.930Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Specified shared simulation boundaries, main compatibility tests and ROM provenance gates in docs/specs/refactoring-06.md
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T06:07:30.832Z, excerpt_hash=sha256:67c1888ccfc013da34b4222daa103acc6f350682c72bd9e7fa3b9ae647634ac9
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290604-540TGJ/blueprint/resolved-snapshot.json
+    - old_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+    - current_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612290604-540TGJ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612290604-540TGJ --result verified-202612290604-540TGJ --commit 82d10d68d6a56aa269b26c3d43443830e8c134c3
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -91,6 +217,96 @@ Check local links and cited code against main and network. Confirm explicit exce
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-29T06:07:25.433Z — VERIFY — ok
+
+By: DOCS
+
+Note: Reviewed docs/specs/refactoring-06.md against both revisions. All 23 links resolve, routing and doctor pass. Existing packet provenance warning recorded as follow-up.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T06:07:18.303Z, excerpt_hash=sha256:67c1888ccfc013da34b4222daa103acc6f350682c72bd9e7fa3b9ae647634ac9
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290604-540TGJ/blueprint/resolved-snapshot.json
+- old_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+- current_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612290604-540TGJ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612290604-540TGJ
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-29T06:07:30.776Z — VERIFY — ok
+
+By: CODER
+
+Note: Specified shared simulation boundaries, main compatibility tests and ROM provenance gates in docs/specs/refactoring-06.md
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T06:07:25.496Z, excerpt_hash=sha256:67c1888ccfc013da34b4222daa103acc6f350682c72bd9e7fa3b9ae647634ac9
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290604-540TGJ/blueprint/resolved-snapshot.json
+- old_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+- current_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612290604-540TGJ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612290604-540TGJ --result verified-202612290604-540TGJ --commit 82d10d68d6a56aa269b26c3d43443830e8c134c3
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-29T06:07:37.930Z — VERIFY — ok
+
+By: CODER
+
+Note: Specified shared simulation boundaries, main compatibility tests and ROM provenance gates in docs/specs/refactoring-06.md
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T06:07:30.832Z, excerpt_hash=sha256:67c1888ccfc013da34b4222daa103acc6f350682c72bd9e7fa3b9ae647634ac9
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290604-540TGJ/blueprint/resolved-snapshot.json
+- old_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+- current_digest: 6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612290604-540TGJ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612290604-540TGJ --result verified-202612290604-540TGJ --commit 82d10d68d6a56aa269b26c3d43443830e8c134c3
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan

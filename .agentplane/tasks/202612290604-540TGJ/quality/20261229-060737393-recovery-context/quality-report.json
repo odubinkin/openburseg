@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612290604-540TGJ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T06:07:37.393Z",
+  "verdict": "pass",
+  "summary": "All four goals have explicit acceptance gates and ordered migration steps.",
+  "evaluated_sha": "82d10d68d6a56aa269b26c3d43443830e8c134c3",
+  "blueprint_digest": "6d9e484a1d74958b27613af823914cbd300c335967eb694c7f894bda663bf14c",
+  "findings": [
+    "The spec distinguishes code observations from runtime claims and identifies the outstanding protocol fixture warning."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612290604-540TGJ/README.md",
+    "docs/specs/refactoring-06.md",
+    "ap doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
