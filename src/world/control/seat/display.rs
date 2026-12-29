@@ -308,8 +308,8 @@ impl SeatScene {
             &queries::SeatRadar {
                 view: v,
                 map: &w.map,
-                contacts: &self.contacts,
-                sites: &self.sites,
+                units: &self.units,
+                buildings: &self.buildings,
             },
         );
         self.group.reconcile(w, &mut self.control);

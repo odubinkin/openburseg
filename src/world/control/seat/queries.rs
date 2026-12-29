@@ -92,10 +92,10 @@ pub(super) struct SeatRadar<'a> {
     pub view: &'a PlayerWorldView,
     /// Frame-local terrain after the shroud pass.
     pub map: &'a WorldMap,
-    /// Sampled field contacts.
-    pub contacts: &'a std::collections::BTreeMap<usize, Handle>,
-    /// Disclosed structure footprints.
-    pub sites: &'a std::collections::BTreeMap<usize, Handle>,
+    /// Field handles in the current display roster.
+    pub units: &'a [Handle],
+    /// Structure handles in the current display roster.
+    pub buildings: &'a [Handle],
 }
 
 impl super::super::read::RadarRead for SeatRadar<'_> {
@@ -119,15 +119,20 @@ impl super::super::read::RadarRead for SeatRadar<'_> {
                 .get(h)
                 .map(|e| House::ALL[e.owner as usize])
         };
-        let building = self.sites.get(&cell.index()).and_then(owner);
-        let marker = self
-            .contacts
-            .get(&cell.index())
-            .and_then(owner)
-            .or(building);
         // The display pass installs an opaque fog tile for unknown terrain.
         // Keep its palette entry even when there is no disclosed map record.
         let tile = self.map.at(cell);
+        // Reuse the indices populated for this frame. Resolve ownership only
+        // for occupied cells, always against the same disclosed publication.
+        let building = tile
+            .building
+            .and_then(|id| self.buildings.get(id.0))
+            .and_then(owner);
+        let marker = tile
+            .unit
+            .and_then(|id| self.units.get(id.0))
+            .and_then(owner)
+            .or(building);
         Some(super::super::read::RadarCell {
             ground: tile.ground,
             overlay: tile.overlay,
