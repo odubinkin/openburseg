@@ -55,7 +55,7 @@ fn secret<const N: usize>() -> Option<[u8; N]> {
 ///
 /// Returns whether the header, message kind, and size are allowed for the sender.
 fn direction(packet: &[u8], host: bool) -> bool {
-    if packet.len() < 19 || packet[..2] != [1, 0] {
+    if packet.len() < GAME_HEADER || packet[..2] != GAME_VERSION.to_le_bytes() {
         return false;
     }
     match packet[2] {
@@ -375,6 +375,23 @@ fn main() -> io::Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn current_version_direction_and_frame_limits() {
+        for (host, tag, limit) in [(false, 1, 16384), (true, 14, 65536)] {
+            let mut packet = vec![0; limit];
+            packet[2] = tag;
+            for version in [0u16, 1, 2, 3, 258] {
+                packet[..2].copy_from_slice(&version.to_le_bytes());
+                assert_eq!(direction(&packet, host), version == 2);
+                assert!(!direction(&packet, !host));
+            }
+            packet[..2].copy_from_slice(&2u16.to_le_bytes());
+            assert!(!direction(&packet[..GAME_HEADER - 1], host));
+            assert_eq!(routed(DATA, 1, &packet).len(), limit + 9);
+            packet.push(0);
+            assert!(!direction(&packet, host));
+        }
+    }
+    #[test]
     fn drain_blocks_new_rooms_but_keeps_active_heartbeats() {
         let mut rooms = Rooms::default();
         let response = rooms.dispatch(1, &[CREATE], 0, 4).unwrap();
@@ -388,7 +405,7 @@ mod tests {
         rooms.dispatch(2, &join, 1, 4).unwrap();
         rooms.dispatch(1, &[CAPACITY, 0, 3], 2, 4).unwrap();
         let mut ping = vec![0; 19];
-        ping[0] = 1;
+        ping[..2].copy_from_slice(&GAME_VERSION.to_le_bytes());
         ping[2] = 16;
         rooms
             .dispatch(1, &routed(DATA, 2, &ping), 590000, 4)
@@ -413,7 +430,7 @@ mod tests {
             Send(4, _)
         ));
         let mut state = vec![0; 19];
-        state[0] = 1;
+        state[..2].copy_from_slice(&GAME_VERSION.to_le_bytes());
         state[2] = 14;
         assert!(rooms.dispatch(2, &state, 3, 4).is_none());
         assert!(rooms.dispatch(2, &routed(DATA, 3, &state), 3, 4).is_none());

@@ -3,7 +3,7 @@
 use super::{lobby::*, orders::*, wire::*, *};
 use crate::{assets::GameAssets, world::skirmish::Preset};
 /// Version written on every game protocol packet.
-pub const VERSION: u16 = 2;
+pub const VERSION: u16 = openburseg_relay::GAME_VERSION;
 /// Fixed-width credential for resuming a guest seat.
 pub type Token = [u8; 16];
 

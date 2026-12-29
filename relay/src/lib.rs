@@ -1,4 +1,8 @@
 //! The outer relay envelope is independent of game state and content.
+/// Game packet version accepted on both sides of the relay.
+pub const GAME_VERSION: u16 = 2;
+/// Game header length including version, tag, room and match identifiers.
+pub const GAME_HEADER: usize = 2 + 1 + 8 + 8;
 /// Request a new relay room.
 pub const CREATE: u8 = 1;
 /// Request a guest connection to an open room.
