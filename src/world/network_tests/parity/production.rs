@@ -799,3 +799,43 @@ fn network_hold_resume_and_sale_remain_separate_from_cancellation() {
         assert_eq!(g.world().houses[owner.id()].credits, credits + refund);
     }
 }
+
+#[test]
+fn refinery_uses_retained_floor_until_the_next_house_visit() {
+    let mut assets = crate::test_fixtures::assets();
+    let game = host(&mut assets);
+    let mut world = game.world().clone();
+    let port = BuildingId(0);
+    let actor = UnitId(0);
+    let owner = world.buildings[0].owner;
+    let i = owner.id();
+    world.buildings[0].kind = BuildingKind::from_id(12).unwrap();
+    world.buildings[0].prepend_cargo(actor);
+    let unit = world.unit_mut(actor).unwrap();
+    unit.location = UnitLocation::InBuilding(port);
+    unit.kind = FieldKind::from_id(16).unwrap();
+    unit.spice.load = 50;
+    world.houses[i].credits = 999;
+    world.houses[i].storage = 500;
+    world.skirmish.as_mut().unwrap().floors[i] = 1200;
+    let mut rng = GameRandom::new([4; 3]);
+    let seed = rng;
+    let batch = world
+        .refine_spice(game.assets(), port, &mut rng)
+        .unwrap()
+        .unwrap();
+    assert_eq!(world.houses[i].credits, 999 + i32::from(batch.income));
+    assert_eq!(world.skirmish.as_ref().unwrap().floors[i], 1200);
+    world.houses[i].storage = 1500;
+    world.cap_house_credits(owner);
+    assert_eq!(world.skirmish.as_ref().unwrap().floors[i], 0);
+    world.houses[i].storage = 500;
+    world
+        .refine_spice(game.assets(), port, &mut rng)
+        .unwrap()
+        .unwrap();
+    assert_eq!(world.houses[i].credits, 500);
+    world.cap_house_credits(owner);
+    assert_eq!(world.skirmish.as_ref().unwrap().floors[i], 1000);
+    assert_eq!(rng, seed);
+}

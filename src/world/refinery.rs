@@ -158,7 +158,6 @@ impl World {
         let max = assets.catalog.buildings[b.kind.id()].stats.max_health;
         let rate = (3 * u32::from(HealthRatio::scaled_fraction(max, b.health)) + 80) / 256;
         let amount = rate.max(1).min(u32::from(u.spice.load)) as u8;
-        let selected = self.mission.house;
         let factor = if self.manual_owner(u.owner) {
             7
         } else {
@@ -166,19 +165,7 @@ impl World {
         };
         let income = factor * u16::from(amount);
         let owner = b.owner;
-        let floor = if let Some(net) = self.skirmish.as_mut() {
-            net.income[owner.id()] += u64::from(income);
-            net.floors[owner.id()]
-        } else {
-            let group = usize::from(!assets.world_rules.related(selected, owner, selected));
-            self.spice_income[group] = self.spice_income[group].wrapping_add(income).min(65000);
-            self.credit_floor
-        };
-        let house = &mut self.houses[owner.id()];
-        let cap = house.storage.max(floor).min(i32::MAX as u32);
-        house.credits = (house.credits as u32)
-            .wrapping_add(u32::from(income))
-            .min(cap) as i32;
+        self.deposit_spice(owner, income, &assets.world_rules);
         let u = self.unit_mut(id)?;
         u.spice.load -= amount;
         if u.spice.load == 0 {

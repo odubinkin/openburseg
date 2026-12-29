@@ -8,6 +8,7 @@ use super::{
     live::LiveError,
     map::{FieldMarker, MapContact, WorldMap},
     rules::WorldRules,
+    traversal::Target,
     BuildingId, UnitId, World,
 };
 use crate::{
@@ -241,6 +242,43 @@ impl Visibility {
 }
 
 impl World {
+    /// Read a seat's live sight independently of campaign observer history.
+    /// - `owner` Observing controller.
+    /// - `cell` Physical map location.
+    /// Returns none for campaign worlds and the current sight bit in a match.
+    pub(super) fn seat_sight(&self, owner: House, cell: Cell) -> Option<bool> {
+        self.skirmish
+            .as_ref()
+            .map(|net| net.sight[cell.index()] & (1 << owner.id()) != 0)
+    }
+
+    /// Tactical visibility is the object's historical observer set, not the
+    /// currently drawn shroud tile (aircraft and buildings differ here).
+    ///
+    /// - `owner` The house that owns or controls the entity.
+    /// - `target` The selected entity, cell, or other target.
+    ///
+    /// Returns whether the combat visible test or action succeeded.
+    pub fn combat_visible(&self, owner: House, target: Target) -> bool {
+        if self.skirmish.is_some() {
+            let visible = |c: Cell| self.seat_sight(owner, c) == Some(true);
+            return match target {
+                Target::Unit(id) => self.unit(id).and_then(|u| u.cell()).is_some_and(visible),
+                Target::Building(id) => self
+                    .building(id)
+                    .is_some_and(|b| b.footprint.iter().copied().any(visible)),
+                _ => false,
+            };
+        }
+        match target {
+            Target::Unit(id) => self.unit(id).is_some() && self.field_observers(id).contains(owner),
+            Target::Building(id) => {
+                self.allocated_building(id).is_some() && self.building_observers(id).contains(owner)
+            }
+            _ => false,
+        }
+    }
+
     /// Obtain the field observers for the mission world.
     ///
     /// - `id` The identity of the field unit involved in the operation.
@@ -410,17 +448,18 @@ impl World {
         if observation.increment {
             self.visibility.count(observer, observation.hostile, 1);
         }
-        let changed = self.skirmish.is_none()
+        let campaign = self.skirmish.is_none();
+        let changed = campaign
             && observation.ground_contact
             && (!self.house_automation[owner.id()] || !self.house_automation[observer.id()]);
-        if self.skirmish.is_none() && observation.ground_contact {
+        if campaign && observation.ground_contact {
             if !self.house_automation[owner.id()] {
                 self.stagger_build_scripts(owner);
             }
             self.house_automation[owner.id()] = true;
             self.house_automation[observer.id()] = true;
         }
-        if self.skirmish.is_none()
+        if campaign
             && self.visibility.runtime
             && self.control_mode != super::control::ControlMode::Inactive
             && observation.effects

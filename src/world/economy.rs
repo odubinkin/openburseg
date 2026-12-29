@@ -176,31 +176,67 @@ impl super::World {
             .filter(|&h| self.active_house(h).is_some())
     }
 
-    /// HOUSE caps its previously latched owner, not every house in the loop.
-    /// Selected-house identity determines the cap, not the scenario UI flag.
-    ///
-    /// - `owner` The house that owns or controls the entity.
+    /// Apply the HOUSE limit after updating this owner's floor.
+    /// - `owner` House visited at the cap boundary.
     pub fn cap_house_credits(&mut self, owner: House) {
-        let floor = if let Some(net) = self.skirmish.as_mut() {
-            let house = &self.houses[owner.id()];
-            let cap = &mut net.floors[owner.id()];
-            if house.credits < 1000 {
-                *cap = 1000;
-            }
-            if house.storage > *cap {
-                *cap = 0;
-            }
-            *cap
-        } else if owner == self.mission.house {
-            self.credit_floor
-        } else {
-            0
-        };
+        let cap = self.credit_limit(owner, CreditVisit::House);
         let house = &mut self.houses[owner.id()];
-        house.credits = house
-            .credits
-            .min(house.storage.max(floor).min(i32::MAX as u32) as i32);
+        house.credits = house.credits.min(cap as i32);
     }
+
+    /// Record a deposit without refreshing the HOUSE floor.
+    /// - `owner` Refinery owner.
+    /// - `income` Income for the current batch.
+    /// - `rules` Live relation table for campaign totals.
+    pub(super) fn deposit_spice(&mut self, owner: House, income: u16, rules: &WorldRules) {
+        if let Some(net) = self.skirmish.as_mut() {
+            net.income[owner.id()] += u64::from(income);
+        } else {
+            let selected = self.mission.house;
+            let group = usize::from(!rules.related(selected, owner, selected));
+            self.spice_income[group] = self.spice_income[group].wrapping_add(income).min(65000);
+        }
+        let cap = self.credit_limit(owner, CreditVisit::Deposit);
+        let house = &mut self.houses[owner.id()];
+        house.credits = (house.credits as u32)
+            .wrapping_add(u32::from(income))
+            .min(cap) as i32;
+    }
+
+    /// Read the current balance and storage at the owning boundary.
+    /// - `owner` House receiving the cap.
+    /// - `visit` Deposit or HOUSE scheduler visit.
+    /// Returns the effective storage limit.
+    fn credit_limit(&mut self, owner: House, visit: CreditVisit) -> u32 {
+        let house = &self.houses[owner.id()];
+        let floor = match &mut self.skirmish {
+            Some(net) => {
+                let floor = &mut net.floors[owner.id()];
+                if matches!(visit, CreditVisit::House) {
+                    if house.credits < 1000 {
+                        *floor = 1000;
+                    }
+                    if house.storage > *floor {
+                        *floor = 0;
+                    }
+                }
+                *floor
+            }
+            None if matches!(visit, CreditVisit::Deposit) || owner == self.mission.house => {
+                self.credit_floor
+            }
+            None => 0,
+        };
+        house.storage.max(floor).min(i32::MAX as u32)
+    }
+}
+
+/// Distinct update times for storage and income.
+enum CreditVisit {
+    /// Read the retained floor for a refinery batch.
+    Deposit,
+    /// Refresh the floor before capping the balance.
+    House,
 }
 
 /// Initialize the houses.

@@ -63,11 +63,7 @@ impl World {
     ) -> Result<Click, LiveError> {
         let u = self.unit(id).ok_or(LiveError::MissingUnit)?;
         let issuer = projected.map_or(self.mission.house, |_| u.owner);
-        let blind = projected.is_some()
-            && self
-                .skirmish
-                .as_ref()
-                .is_some_and(|net| net.sight[c.index()] & (1 << issuer.id()) == 0);
+        let blind = projected.is_some() && self.seat_sight(issuer, c) == Some(false);
         let class = if blind {
             0
         } else {

@@ -271,13 +271,7 @@ impl World {
             Harvest(c) if kind == 16 => {
                 require(projection.view().visible(*c))?;
                 let target = cell(*c);
-                require(
-                    self.map.active(target)
-                        && self
-                            .skirmish
-                            .as_ref()
-                            .is_some_and(|net| net.sight[target.index()] & (1 << owner.id()) != 0),
-                )?;
+                require(self.map.active(target) && self.seat_sight(owner, target) == Some(true))?;
                 require(matches!(self.map.spice_class(assets, target), 8 | 9))?;
                 ResolvedOrder::Harvest(target)
             }

@@ -250,24 +250,13 @@ impl World {
         let mut rng = *random;
         w.sound_cues.push(crate::audio::dispatch::Cue::Effect(57));
         w.emit_impact(assets, effect, pos, 0);
-        let group = assets
-            .world_rules
-            .related(w.mission.house, owner, w.mission.house);
+        let opponent = w.opponents(assets, owner, super::combat::Scan::Defense);
         let ids = w
             .field_relation_order
             .iter()
             .rev()
             .filter_map(|&id| w.unit(id))
-            .filter(|u| {
-                if w.skirmish.is_some() {
-                    !assets.world_rules.related(w.mission.house, owner, u.owner)
-                } else {
-                    assets
-                        .world_rules
-                        .related(w.mission.house, u.owner, w.mission.house)
-                        != group
-                }
-            })
+            .filter(|u| opponent(u.owner))
             .filter(|u| ((pos.source_word_distance(u.script_position()) as i16) >> 4) < 32)
             .map(|u| u.id)
             .collect::<Vec<_>>();

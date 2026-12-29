@@ -60,32 +60,6 @@ impl World {
     fn exposed(&self, assets: &GameAssets, c: Cell) -> bool {
         self.map.at(c).is_exposed(&assets.world_rules)
     }
-    /// Tactical visibility is the object's historical observer set, not the
-    /// currently drawn shroud tile (aircraft and buildings differ here).
-    ///
-    /// - `owner` The house that owns or controls the entity.
-    /// - `target` The selected entity, cell, or other target.
-    ///
-    /// Returns whether the combat visible test or action succeeded.
-    pub fn combat_visible(&self, owner: House, target: Target) -> bool {
-        if let Some(net) = &self.skirmish {
-            let visible = |c: Cell| net.sight[c.index()] & (1 << owner.id()) != 0;
-            return match target {
-                Target::Unit(id) => self.unit(id).and_then(|u| u.cell()).is_some_and(visible),
-                Target::Building(id) => self
-                    .building(id)
-                    .is_some_and(|b| b.footprint.iter().copied().any(visible)),
-                _ => false,
-            };
-        }
-        match target {
-            Target::Unit(id) => self.unit(id).is_some() && self.field_observers(id).contains(owner),
-            Target::Building(id) => {
-                self.allocated_building(id).is_some() && self.building_observers(id).contains(owner)
-            }
-            _ => false,
-        }
-    }
     /// Range to the source-facing cell of a rectangular building, not
     /// its center. The eight choices are derived from footprint geometry.
     ///

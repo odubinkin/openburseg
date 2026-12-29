@@ -91,9 +91,9 @@ impl World {
     ) -> Option<Target> {
         use super::super::map::FieldMarker;
         // Blind cell orders must never turn into tracking references through fog.
-        if let Some(rules) = &self.skirmish {
+        if self.skirmish.is_some() {
             let owner = self.unit(actor)?.owner;
-            if rules.sight[cell.index()] & (1 << owner.id()) == 0 {
+            if self.seat_sight(owner, cell) == Some(false) {
                 return Some(target);
             }
         }
