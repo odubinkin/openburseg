@@ -79,3 +79,66 @@ impl Building {
         self.health < assets.catalog.buildings[self.kind.id()].stats.max_health
     }
 }
+
+impl Building {
+    /// Determine whether secondary input can request the retained product.
+    /// - `assets` Producer flags.
+    /// Returns true for idle producers.
+    pub(in crate::world) fn can_repeat(&self, assets: &GameAssets) -> bool {
+        let b = self;
+        assets.catalog.buildings[b.kind.id()].stats.flags & 2 != 0
+            && !b.construction.repairing
+            && b.construction.production.is_none()
+            && b.construction.upgrade.is_none()
+    }
+}
+impl Control {
+    /// Execute an idle producer's retained choice without opening a menu.
+    /// - `world` Live producer and available capacity.
+    /// - `assets` Product definitions.
+    /// - `id` Selected producer.
+    /// - `rng` Simulation random stream.
+    /// Returns the input outcome or production error.
+    pub(in crate::world) fn repeat(
+        &mut self,
+        assets: &GameAssets,
+        world: &mut World,
+        rng: &mut GameRandom,
+        id: BuildingId,
+    ) -> Result<InputResult, LiveError> {
+        let b = world.building(id).ok_or(LiveError::InvalidPosition)?;
+
+        // The original quick-production command consults the
+        // same capacity indicator displayed in the selected HUD.
+        // Concrete and wall orders are exempt at a full map pool.
+        if self.quick_production_blocked(assets, world, id) {
+            world
+                .sound_cues
+                .push(crate::audio::dispatch::Cue::Effect(47));
+            return Ok(InputResult::Rejected);
+        }
+        // B uses the retained choice directly. The menu's
+        // current availability is not a second gate.
+        let started = if b.kind.id() == 11 {
+            // The Starport retains the catalog initializer,
+            // which returns zero instead of placing a batch.
+            false
+        } else {
+            let Some(p) = product(world, id, b.construction.choice) else {
+                return Ok(InputResult::Rejected);
+            };
+            world.request_production(assets, id, p, rng)?
+        };
+        let (cue, result) = if started {
+            (13, InputResult::Changed)
+        } else {
+            // Show the indicator until the input tail refreshes it.
+            self.set_production_gate(true);
+            (47, InputResult::Rejected)
+        };
+        world
+            .sound_cues
+            .push(crate::audio::dispatch::Cue::Effect(cue));
+        Ok(result)
+    }
+}

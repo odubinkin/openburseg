@@ -125,7 +125,9 @@ fn mixed_group_uses_individual_orders_and_reports_partial_rejection() {
         kind: UNIT,
         serial: u32::MAX,
     });
+    ids.reverse();
     let result = issue(&mut g, &p, ids, action);
+    assert_eq!(result.applied, [true, true, false]);
     assert_eq!(result.partial(), Some((2, 3)));
     for (id, cmd) in [(UnitId(0), 5), (tank, 1)] {
         let u = g.world().unit(id).unwrap();
@@ -951,3 +953,5 @@ fn campaign_keeps_distinct_projectile_orders_and_local_warnings() {
 mod production;
 
 mod commitment;
+
+mod selection;

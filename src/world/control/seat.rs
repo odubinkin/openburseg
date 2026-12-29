@@ -426,6 +426,21 @@ impl SeatScene {
         v: &PlayerWorldView,
         c: Cell,
     ) -> Option<(Vec<Handle>, Intent)> {
+        self.click_with_policy(a, v, c, false)
+    }
+    /// Resolve a primary click with the local friendly fire preference.
+    /// - `a` Game definitions.
+    /// - `v` Authorized contacts.
+    /// - `c` Clicked position.
+    /// - `attack_own_base` Allow targeting own non-repair buildings.
+    /// Returns a selection-ordered command when applicable.
+    pub fn click_with_policy(
+        &mut self,
+        a: &GameAssets,
+        v: &PlayerWorldView,
+        c: Cell,
+        attack_own_base: bool,
+    ) -> Option<(Vec<Handle>, Intent)> {
         let w = &mut self.world;
         let cell = c.index() as u16;
         if let Some((id, _)) = self.control.ready_placement(w) {
@@ -450,9 +465,16 @@ impl SeatScene {
             return None;
         }
         self.group.remember(w, &self.control);
-        let action = if self
-            .group
-            .prepare_own_building_click(a, w, &mut self.control, c)
+        let own_attack = attack_own_base
+            && w.map
+                .at(c)
+                .building
+                .and_then(|b| w.building(b))
+                .is_some_and(|b| b.owner == w.mission.house && b.kind.id() != 13);
+        let action = if !own_attack
+            && self
+                .group
+                .prepare_own_building_click(a, w, &mut self.control, c)
         {
             group::Primary::Building
         } else {
@@ -481,7 +503,26 @@ impl SeatScene {
                     .unit
                     .map(|i| self.units[i.0])
                     .or_else(|| t.building.map(|i| self.buildings[i.0]));
-                let intent = Intent::Click(cell, contact);
+                let intent = if own_attack {
+                    Intent::OwnBuilding(cell, self.buildings[t.building?.0])
+                } else if v.visible(cell)
+                    && t.building.is_none()
+                    && t.unit.is_some()
+                    && MouseGroup::hover(a, w, id, c, true, attack_own_base) == Hover::Attack
+                    && snap_command(0, w.map.spice_class(a, c))
+                {
+                    let (pos, h) = scan_marker(a, c, |q| {
+                        if !v.visible(q.index() as u16) {
+                            return None;
+                        }
+                        let actor = w.map.at(q).unit?;
+                        Some((q.index() as u16, self.units[actor.0]))
+                    })
+                    .unwrap_or((cell, contact?));
+                    Intent::Click(pos, Some(h))
+                } else {
+                    Intent::Click(cell, contact)
+                };
                 let mut ids: Vec<_> = self
                     .group
                     .members()
@@ -491,7 +532,7 @@ impl SeatScene {
                 if ids.is_empty() {
                     ids.push(self.units[id.0])
                 }
-                ids.sort();
+
                 Some((ids, intent))
             }
         }
@@ -579,13 +620,17 @@ impl SeatScene {
             if let Some(Selection::Building(id)) = self.control.selection {
                 let b = self.world.building(id)?;
                 if b.owner == self.world.mission.house {
-                    if matches!(b.kind.id(), 3 | 4 | 5 | 7 | 8 | 10)
-                        && !b.construction.repairing
-                        && b.construction.production.is_none()
-                        && !self.control.quick_production_blocked(a, &self.world, id)
-                    {
-                        let k = product(&self.world, id, b.construction.choice)?.kind();
-                        return Some((vec![self.buildings[id.0]], Intent::Produce(k as u8)));
+                    if b.can_repeat(a) {
+                        if self.control.quick_production_blocked(a, &self.world, id) {
+                            self.world
+                                .sound_cues
+                                .push(crate::audio::dispatch::Cue::Effect(47));
+                        } else {
+                            return Some((
+                                vec![self.buildings[id.0]],
+                                Intent::Repeat(b.construction.choice),
+                            ));
+                        }
                     }
                     return None;
                 }

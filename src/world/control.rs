@@ -195,6 +195,23 @@ fn nearest_position(assets: &GameAssets, world: &World, c: Cell) -> Position {
     {
         return Position::center(c);
     }
+    scan_marker(assets, c, |q| world.field_marker_position(q)).unwrap_or(Position::center(c))
+}
+
+/// Decide whether confirmation searches nearby markers.
+/// - `command` Script order.
+/// - `class` Terrain classification.
+/// Returns whether snapping is enabled.
+fn snap_command(command: u16, class: i8) -> bool {
+    !matches!(command, 1 | 5) && class < 11
+}
+
+/// Search only the marker source provided by the observer.
+/// - `assets` Ordered packed offsets.
+/// - `c` Click position.
+/// - `marker` Authorized marker lookup.
+/// Returns the first match.
+fn scan_marker<T>(assets: &GameAssets, c: Cell, marker: impl Fn(Cell) -> Option<T>) -> Option<T> {
     // Preserve the pack's priority order and packed row stride at map edges.
     for delta in assets.geometry.selection.neighbors {
         let index = c.index() as i32 + i32::from(delta);
@@ -205,11 +222,11 @@ fn nearest_position(assets: &GameAssets, world: &World, c: Cell) -> Position {
             x: (index % 64) as u8,
             y: (index / 64) as u8,
         };
-        if let Some(position) = world.field_marker_position(q) {
-            return position;
+        if let Some(position) = marker(q) {
+            return Some(position);
         }
     }
-    Position::center(c)
+    None
 }
 
 /// Obtain the product for the control.

@@ -3,7 +3,7 @@
 use super::*;
 use crate::network::{
     orders::{Intent, Order as Command, Receipt},
-    Actor, Handle, Market, Projection, Quote,
+    Actor, Market, Projection, Quote,
 };
 use construction::PlacementResult;
 use live::LiveError;
@@ -162,16 +162,16 @@ impl World {
             self.unit_mut(id)?.combat.effect.stop_special(false);
             return Ok(());
         }
-        if matches!(intent, Click(..) | Deploy) {
+        if matches!(intent, Click(..) | OwnBuilding(..) | Deploy) {
             let (c, target) = match *intent {
                 Deploy if kind == 17 && !unit.combat.effect.armed() => {
                     (unit.cell().unwrap(), Target::Unit(id))
                 }
                 Click(index, None) => (cell(index), Target::Cell(cell(index))),
-                Click(index, Some(h)) => {
+                Click(index, Some(h)) | OwnBuilding(index, h) => {
                     let c = cell(index);
                     let (c, target) = match projection.resolve(h) {
-                        Some(Actor::Unit(q)) => {
+                        Some(Actor::Unit(q)) if !matches!(intent, OwnBuilding(..)) => {
                             let u = self.unit(q).ok_or(LiveError::MissingUnit)?;
                             require(
                                 u.alive()
@@ -192,12 +192,17 @@ impl World {
                                     && b.footprint.contains(&c)
                                     && if b.owner == owner {
                                         self.can_enter_facility(assets, id, c, q)?
+                                            || (matches!(intent, OwnBuilding(..))
+                                                && b.kind.id() != 13
+                                                && !matches!(kind, 16 | 17)
+                                                && assets.catalog.fields[kind].attack_strength > 0)
                                     } else {
-                                        !assets.world_rules.related(
-                                            self.mission.house,
-                                            owner,
-                                            b.owner,
-                                        )
+                                        !matches!(intent, OwnBuilding(..))
+                                            && !assets.world_rules.related(
+                                                self.mission.house,
+                                                owner,
+                                                b.owner,
+                                            )
                                     },
                             )?;
                             (c, Target::Building(q))
@@ -314,6 +319,14 @@ impl World {
         let kind = b.kind.id();
         let job = b.construction.production;
         match intent {
+            Repeat(choice) => {
+                require(b.can_repeat(assets) && b.construction.choice == *choice)?;
+                let first = self.sound_cues.len();
+                let result = control::Control::default().repeat(assets, self, rng, id)?;
+                require(result == control::InputResult::Changed)?;
+                self.command_sounds(owner, first);
+                Ok(())
+            }
             Produce(_) | Cancel | Upgrade => {
                 let limit = if kind == 8 { 19 } else { 27 };
                 let choice = match intent {
@@ -405,30 +418,42 @@ impl Host<'_> {
     pub(crate) fn execute(&mut self, projection: &Projection, order: &Command) -> Receipt {
         let seat = projection.view().identity.seat;
         let owner = House::ALL[self.room.houses[seat as usize] as usize];
+        if order.validate().is_err() {
+            return Receipt {
+                id: order.id,
+                tick: self.tick() + 1,
+                accepted: false,
+                applied: vec![],
+            };
+        }
         let surrender = order.intent == Intent::Surrender;
         if surrender {
             self.surrender(seat)
         }
-        let applied: Vec<_> = order
-            .subjects
-            .iter()
-            .map(|&id: &Handle| {
-                self.simulation
-                    .transaction(|w, rng| {
-                        match projection.resolve(id) {
-                            Some(Actor::Unit(u)) => {
-                                w.issue_unit(self.assets, owner, u, &order.intent, projection)?
-                            }
-                            Some(Actor::Building(b)) => {
-                                w.issue_facility(self.assets, owner, b, &order.intent, rng)?
-                            }
-                            None => return Err(LiveError::InvalidPosition.into()),
+        let (_, positions) = order.canonical();
+        let mut applied = vec![false; positions.len()];
+        for (&id, position) in order.subjects.iter().zip(positions) {
+            applied[position as usize] = self
+                .simulation
+                .transaction(|w, rng| {
+                    match projection.resolve(id) {
+                        Some(Actor::Unit(u)) => {
+                            w.issue_unit(self.assets, owner, u, &order.intent, projection)?
                         }
-                        Ok(())
-                    })
-                    .is_ok()
-            })
-            .collect();
+                        Some(Actor::Building(b)) => {
+                            w.issue_facility(self.assets, owner, b, &order.intent, rng)?
+                        }
+                        None => return Err(LiveError::InvalidPosition.into()),
+                    }
+                    Ok(())
+                })
+                .is_ok();
+        }
+        if matches!(order.intent, Intent::Repeat(_)) && !applied.contains(&true) {
+            if let Some(world) = self.simulation.world_mut() {
+                world.feedback(Some(owner), None, crate::network::Cue::Effect(47));
+            }
+        }
         Receipt {
             id: order.id,
             tick: self.tick() + 1,

@@ -256,43 +256,8 @@ impl Control {
                         } else if self.ready_placement(world).is_some() {
                             self.selection = None;
                             self.retained_building = None;
-                        } else if assets.catalog.buildings[b.kind.id()].stats.flags & 2 != 0
-                            && !b.construction.repairing
-                            && b.construction.production.is_none()
-                            && b.construction.upgrade.is_none()
-                        {
-                            // The original quick-production command consults the
-                            // same capacity indicator displayed in the selected HUD.
-                            // Concrete and wall orders are exempt at a full map pool.
-                            if self.quick_production_blocked(assets, world, id) {
-                                world
-                                    .sound_cues
-                                    .push(crate::audio::dispatch::Cue::Effect(47));
-                                return Ok(InputResult::Rejected);
-                            }
-                            // B uses the retained choice directly. The menu's
-                            // current availability is not a second gate.
-                            let started = if b.kind.id() == 11 {
-                                // The Starport retains the catalog initializer,
-                                // which returns zero instead of placing a batch.
-                                false
-                            } else {
-                                let Some(p) = product(world, id, b.construction.choice) else {
-                                    return Ok(InputResult::Rejected);
-                                };
-                                world.request_production(assets, id, p, rng)?
-                            };
-                            let (cue, result) = if started {
-                                (13, InputResult::Changed)
-                            } else {
-                                // Show the indicator until the input tail refreshes it.
-                                self.set_production_gate(true);
-                                (47, InputResult::Rejected)
-                            };
-                            world
-                                .sound_cues
-                                .push(crate::audio::dispatch::Cue::Effect(cue));
-                            return Ok(result);
+                        } else if b.can_repeat(assets) {
+                            return self.repeat(assets, world, rng, id);
                         }
                     }
                     _ => {}
@@ -659,7 +624,7 @@ impl Control {
             self.change_mode(assets, world, ControlMode::CommandTarget)?;
             self.selection = None;
         }
-        let c = if projected.is_none() && !matches!(command, 1 | 5) && class < 11 {
+        let c = if projected.is_none() && snap_command(command, class) {
             nearest_position(assets, world, c).wrapped_cell()
         } else {
             c

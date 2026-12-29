@@ -194,7 +194,12 @@ impl<'a> Seat<'a> {
                                 .is_none()
                                 && self.scene.world().palace.targeting.is_none() =>
                         {
-                            self.scene.click(a, v, cell)
+                            self.scene.click_with_policy(
+                                a,
+                                v,
+                                cell,
+                                self.settings.attack_own_base(),
+                            )
                         }
                         Some(Input::B) => self.scene.secondary(a, false),
                         _ => None,
@@ -241,7 +246,12 @@ impl<'a> Seat<'a> {
                                 )
                             })
                     {
-                        order = self.scene.click(a, v, cell);
+                        order = self.scene.click_with_policy(
+                            a,
+                            v,
+                            cell,
+                            self.settings.attack_own_base(),
+                        );
                     }
                 }
             }
@@ -308,7 +318,11 @@ impl<'a> Seat<'a> {
                     _ => None,
                 });
                 match gesture {
-                    Some(Gesture::Click(c)) => order = self.scene.click(a, v, c),
+                    Some(Gesture::Click(c)) => {
+                        order =
+                            self.scene
+                                .click_with_policy(a, v, c, self.settings.attack_own_base())
+                    }
                     Some(Gesture::Cancel) => order = self.scene.secondary(a, modern),
                     Some(Gesture::Box(a, b)) => self.scene.rectangle(a, b),
                     None => {}
@@ -325,7 +339,10 @@ impl<'a> Seat<'a> {
         let frames = &mut self.frames;
         frames.modern_mouse = modern;
         // SeatScene always switches friendly units and protects friendly buildings.
-        frames.adaptive_cursor = self.settings.adaptive_cursor().then_some(false);
+        frames.adaptive_cursor = self
+            .settings
+            .adaptive_cursor()
+            .then_some(self.settings.attack_own_base());
         frames.request_group(self.scene.group.members());
         frames.request_pointer(extended.and_then(|v| frame.extended_cell(v)));
         frames.request_view(self.renderer.preferences);
