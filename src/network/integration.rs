@@ -172,19 +172,57 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
     assert!(restored.encode(123).unwrap() == saved);
 }
 
+mod links;
 fn socket_match(endpoint: Option<&str>, bot: bool, browser: bool) {
+    trial(endpoint, bot, browser, 3, false, 0, 18788)
+}
+fn trial(
+    endpoint: Option<&str>,
+    bot: bool,
+    browser: bool,
+    seats: u8,
+    fast: bool,
+    rtt: u64,
+    port: usize,
+) {
+    let mut links = links::Links::default();
+    let measure = rtt != 0;
+    let case = format!(
+        "lan={} browser={browser} fast={fast} seats={seats} rtt={rtt}",
+        endpoint.is_none()
+    );
+    let mut probes: Vec<_> = (1..seats).map(|_| links::Probe::default()).collect();
+    let delay = Duration::from_micros(rtt * if endpoint.is_some() { 250 } else { 500 });
     use super::native::{GuestSocket, HostIo};
     use std::time::{Duration, Instant};
     let mut assets = crate::test_fixtures::assets();
     let mut server = Server::new(Compatibility::local(&assets).unwrap()).unwrap();
+    if measure {
+        server.fixture();
+        server
+            .configure(
+                Action::Configure {
+                    credits: 5000,
+                    fast,
+                },
+                0,
+            )
+            .unwrap();
+        qualification::profile::start();
+    }
     let mut io = if let Some(url) = endpoint {
-        HostIo::online(url).unwrap()
+        let host = if measure {
+            links.via(url, delay, "host", 1)
+        } else {
+            url.to_string()
+        };
+        HostIo::online(&host).unwrap()
     } else {
         HostIo::lan("127.0.0.1:0".parse().unwrap()).unwrap()
     };
     let clock = Instant::now();
     let wait = || {
-        assert!(clock.elapsed() < Duration::from_secs(if browser { 45 } else { 15 }));
+        assert!(clock.elapsed() < Duration::from_secs(if browser || measure { 60 } else { 15 }));
         std::thread::sleep(Duration::from_millis(3));
     };
     while io.address().is_none() {
@@ -197,18 +235,18 @@ fn socket_match(endpoint: Option<&str>, bot: bool, browser: bool) {
         server.configure(Action::AddBot(1), 0).unwrap()
     }
     let mut clients = Vec::new();
-    for seat in if bot {
-        2..3
-    } else if browser {
-        1..2
-    } else {
-        1..3
-    } {
+    for seat in (if bot { 2 } else { 1 })..seats - u8::from(browser) {
         let client = Client::new(&assets, format!("guest{seat}"), 0).unwrap();
-        let socket = if let Some(url) = endpoint {
-            GuestSocket::online(url, &address, false).unwrap()
+        let target = endpoint.unwrap_or(&address);
+        let target = if measure {
+            links.via(target, delay, &format!("guest{seat}"), 1)
         } else {
-            GuestSocket::lan(address.parse().unwrap()).unwrap()
+            target.to_string()
+        };
+        let socket = if endpoint.is_some() {
+            GuestSocket::online(&target, &address, false).unwrap()
+        } else {
+            GuestSocket::lan(target.parse().unwrap()).unwrap()
         };
         clients.push((client, socket));
         loop {
@@ -247,17 +285,23 @@ fn socket_match(endpoint: Option<&str>, bot: bool, browser: bool) {
         };
         let mut driver = Command::new("node")
             .arg("tools/network_chromium.cjs")
+            .env("BURSEG_TEST_PORT", port.to_string())
+            .env("BURSEG_TEST_CASE", &case)
             .stdin(Stdio::piped())
             .spawn()
             .unwrap();
         write!(
             driver.stdin.take().unwrap(),
             "{}\n{}",
-            endpoint.unwrap(),
+            if measure {
+                links.via(endpoint.unwrap(), delay, "browser", 2)
+            } else {
+                endpoint.unwrap().to_string()
+            },
             address
         )
         .unwrap();
-        while server.state().houses[2] != 2 {
+        while server.state().houses[seats as usize - 1] != seats - 1 {
             let now = clock.elapsed().as_millis() as u64;
             io.pump(&mut server, None, now).unwrap();
             let pending = server.pending().map(|(id, _)| id).collect::<Vec<_>>();
@@ -292,13 +336,33 @@ fn socket_match(endpoint: Option<&str>, bot: bool, browser: bool) {
     server.configure(Action::Start, now).unwrap();
     let mut game = server.prepare(&mut assets, now).unwrap();
     let mut sent = false;
+    let mut play = None;
+    let mut host_work = vec![];
     loop {
         let now = clock.elapsed().as_millis() as u64;
+        let start = Instant::now();
         io.pump(&mut server, Some(&mut game), now).unwrap();
-        for (guest, socket) in &mut clients {
-            socket.pump(guest, now).unwrap()
+        if server.state().phase == PLAY {
+            play.get_or_insert(now);
+            host_work.push(start.elapsed().as_nanos());
         }
-        if !sent && clients.iter().all(|(g, _)| g.can_order()) {
+        let elapsed = now - play.unwrap_or(now);
+        for (i, (guest, socket)) in clients.iter_mut().enumerate() {
+            if measure {
+                if i == 0 && !browser && (3000..5000).contains(&elapsed) {
+                    continue;
+                }
+                probes[i].pump(guest, socket, now, elapsed);
+            } else {
+                socket.pump(guest, now).unwrap()
+            }
+        }
+        if !sent
+            && (!measure || elapsed >= 8000)
+            && clients
+                .iter()
+                .all(|(g, _)| g.can_order() && g.pending.is_empty())
+        {
             for (g, _) in &mut clients {
                 g.order(vec![], Intent::Surrender).unwrap();
             }
@@ -307,7 +371,12 @@ fn socket_match(endpoint: Option<&str>, bot: bool, browser: bool) {
             }
             sent = true;
         }
-        if clients.iter().all(|(g, _)| g.phase() == RESULTS) {
+        if let Some(driver) = child.as_mut() {
+            if let Some(status) = driver.try_wait().unwrap() {
+                assert!(status.success());
+            }
+        }
+        if server.state().phase == RESULTS && clients.iter().all(|(g, _)| g.phase() == RESULTS) {
             break;
         }
         wait()
@@ -323,6 +392,21 @@ fn socket_match(endpoint: Option<&str>, bot: bool, browser: bool) {
             wait()
         }
         assert!(driver.wait().unwrap().success());
+    }
+    if measure {
+        let mut profile = qualification::profile::finish();
+        profile.steps.sort_unstable();
+        host_work.sort_unstable();
+        println!(
+            "{case} step_p95_us={} pump_p95_ns={} overdue_ms={}",
+            profile.steps[(profile.steps.len() - 1) * 95 / 100],
+            host_work[(host_work.len() - 1) * 95 / 100],
+            server.overdue
+        );
+        links.report(&case);
+        for (i, p) in probes.iter_mut().take(clients.len()).enumerate() {
+            p.report(&case, i + 1);
+        }
     }
     for (guest, _) in clients {
         assert_eq!(guest.replica.view(), Some(game.view(guest.seat).unwrap()));

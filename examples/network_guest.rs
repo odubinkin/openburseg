@@ -90,14 +90,15 @@ pub extern "C" fn advance(now: u32) -> u32 {
         if guest.seat == EMPTY {
             return 0;
         }
-        assert_eq!(guest.seat, 2);
+        let seat = guest.seat;
+        assert!(matches!(seat, 1 | 2));
         let state = guest.state.as_ref().unwrap();
         match *stage {
-            0 if state.occupied == 7 && state.phase == OPEN => {
-                guest.choose(2).unwrap();
+            0 if state.occupied == (1 << (seat + 1)) - 1 && state.phase == OPEN => {
+                guest.choose(seat).unwrap();
                 *stage = 1
             }
-            1 if state.houses[2] == 2 && state.phase == OPEN => {
+            1 if state.houses[seat as usize] == seat && state.phase == OPEN => {
                 guest.ready(true).unwrap();
                 *stage = 2
             }
@@ -112,6 +113,11 @@ pub extern "C" fn advance(now: u32) -> u32 {
                     .unwrap();
                 guest.order(vec![h], Intent::Move(130)).unwrap();
                 *stage = 3
+            }
+            3 if guest.pending.is_empty()
+                && guest.replica.view().unwrap().economy.finalized < 8 =>
+            {
+                *stage = 2
             }
             3 if guest.pending.is_empty() => {
                 guest.request(0).unwrap();
