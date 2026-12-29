@@ -38,6 +38,7 @@ const GL_RENDERER_NAME: u32 = 0x1f01;
 const GL_SUBPIXEL_BITS: u32 = 0x0d50;
 
 /// Returns the guaranteed raster precision of the current GL backend.
+#[allow(unsafe_code, reason = "Reviewed platform boundary")]
 fn subpixel_bits() -> u32 {
     use macroquad::miniquad::gl;
     let mut bits = 0;
@@ -49,6 +50,7 @@ fn subpixel_bits() -> u32 {
 
 /// The renderer name reported by the current desktop GL context.
 #[cfg(not(target_arch = "wasm32"))]
+#[allow(unsafe_code, reason = "Reviewed platform boundary")]
 pub(super) fn describe_device() {
     use macroquad::miniquad::{gl, Backend};
     use std::ffi::CStr;

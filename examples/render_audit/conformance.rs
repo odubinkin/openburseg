@@ -23,7 +23,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// - `stages` Stages that should load the smaller map.
 /// Returns a synthetic pack for the requested region changes.
 pub(super) fn centered(mut assets: GameAssets, stages: &[u8]) -> GameAssets {
-    assets.battlefield.maps.push(MapTemplate {
+    // Authored assets already populate all 27 slots. Selector 2 addresses
+    // the second template, not a template appended after the campaign.
+    assets.battlefield.maps[1] = MapTemplate {
         side: 32,
         cells: assets.battlefield.maps[0]
             .cells
@@ -31,7 +33,7 @@ pub(super) fn centered(mut assets: GameAssets, stages: &[u8]) -> GameAssets {
             .take(32)
             .flat_map(|row| row[..32].iter().copied())
             .collect(),
-    });
+    };
     for &stage in stages {
         let key = scenario_name(House::Atreides.campaign_code().unwrap(), stage).unwrap();
         let scenario = assets.scenarios.get_mut(&key).unwrap();
@@ -393,4 +395,17 @@ pub(super) async fn run(mut assets: GameAssets) {
         credit_tiles.len()
     );
     info!("audit targeted region={region:?} observations=96 effect_lifetimes={} overlaps={overlap} margins=4 radar_revisions={} credit_revisions={}", effects.len(), radar_tiles.len(), credit_tiles.len());
+}
+
+#[test]
+fn centered_stages_select_the_small_template() {
+    let assets = centered(openburseg::authored_host_assets(), &[1, 5, 6]);
+    assert_eq!(assets.battlefield.maps.len(), 27);
+    for (stage, side) in [(1, 32), (2, 64), (5, 32), (6, 32)] {
+        let mission =
+            openburseg::mission::MissionDefinition::from_assets(&assets, House::Atreides, stage)
+                .unwrap();
+        assert_eq!(mission.region.side(), side);
+        World::from_assets(&assets, House::Atreides, stage).unwrap();
+    }
 }

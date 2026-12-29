@@ -1,4 +1,9 @@
 //! In-memory release workload. Only an explicit desktop flag reads a local pack.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 #[path = "render_audit/allocations.rs"]
 mod allocations;
 #[path = "../src/bin/host/renderer/battle.rs"]
@@ -141,6 +146,11 @@ fn config() -> Conf {
         ..Default::default()
     }
 }
+
+/// Graphics is option six, four pixels below its top edge.
+const GRAPHICS_ROW: i32 = 36 + 6 * 16 + 4;
+/// Sound immediately follows Graphics on the mission pause page.
+const SOUND_ROW: i32 = GRAPHICS_ROW + 16;
 
 /// Check the actual offscreen transfer before measuring presentation.
 #[macroquad::main(config)]

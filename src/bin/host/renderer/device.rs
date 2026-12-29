@@ -125,6 +125,7 @@ pub(super) fn texture_limit() -> u32 {
 
 /// Query the current draw thread after context initialization.
 /// Returns the GL limit or the established non-GL fallback.
+#[allow(unsafe_code, reason = "Reviewed platform boundary")]
 fn device_limit() -> i32 {
     use macroquad::miniquad::{gl, Backend};
     let mut maximum = 4096;

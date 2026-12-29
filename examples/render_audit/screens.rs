@@ -141,7 +141,7 @@ pub(super) fn run(a: &GameAssets) {
     pair(&|| p::pause::pause(a, menu.menu(), &sim).unwrap());
     let mut sound = menu.menu().clone();
     sound
-        .step_with_pointer(a, &mut sim, 64, Some((48, 168)))
+        .step_with_pointer(a, &mut sim, 64, Some((48, crate::SOUND_ROW)))
         .unwrap();
     assert!(sound.sound_menu);
     pair(&|| p::pause::pause(a, &sound, &sim).unwrap());
@@ -154,7 +154,7 @@ pub(super) fn run(a: &GameAssets) {
     pair(&|| p::pause::pause(a, startup.menu(), &sim).unwrap());
     let mut options = menu.menu().clone();
     options
-        .step_with_pointer(a, &mut sim, 64, Some((48, 152)))
+        .step_with_pointer(a, &mut sim, 64, Some((48, crate::GRAPHICS_ROW)))
         .unwrap();
     assert!(options.graphics_menu);
     for (y, pixel, display) in [(104, 1, 0), (104, 2, 0), (120, 2, 1), (120, 2, 2)] {
@@ -280,7 +280,7 @@ fn graphics_preview(assets: &GameAssets) {
             Outcome::Active
         );
     };
-    select(&mut menu, &mut mission, 152);
+    select(&mut menu, &mut mission, crate::GRAPHICS_ROW);
     retained::select(true);
     let raster = p::pause::pause(assets, &menu, &mission).unwrap();
     retained::select(false);
@@ -358,7 +358,7 @@ fn graphics_preview(assets: &GameAssets) {
         draw(&menu) == combined,
         "leaving Graphics changed the Extended effects"
     );
-    select(&mut menu, &mut mission, 152);
+    select(&mut menu, &mut mission, crate::GRAPHICS_ROW);
     assert!(
         draw(&menu) == combined,
         "reopening Graphics lost the preview"

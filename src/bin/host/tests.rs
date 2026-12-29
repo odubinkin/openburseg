@@ -122,10 +122,22 @@ fn gameplay_settings_pause_the_actor_pass_and_resume_after_loading() {
     assert!(host.simulation.sound_preferences().music);
     // The first row is Save. Enter Sound before toggling Music.
     let sound = graphics::Frame {
-        mouse: (144., 456.),
         keys: &[KeyCode::Enter],
         ..idle
     };
+    // Move from Save to Sound using the same input sequence as host_probe.
+    for _ in 0..6 {
+        observe(
+            &mut host,
+            graphics::Frame {
+                keys: &[KeyCode::Down],
+                ..idle
+            },
+        );
+        for _ in 0..8 {
+            observe(&mut host, idle);
+        }
+    }
     observe(&mut host, sound);
     observe(&mut host, idle);
     assert!(host.pause_menu.as_ref().unwrap().sound_menu);
@@ -619,10 +631,11 @@ fn bad_battlefield_patterns_stop_rendering_and_abort_a_settings_fade() {
     };
     {
         let mut task = pin!(host.step_frame());
-        assert!(matches!(
-            graphics::step(task.as_mut(), requested).0,
-            Poll::Ready(FrameFlow::Abort)
-        ));
+        // The activation frame still belongs to gameplay. Only the next
+        // frame is owned by the settings screen and uses Abort on failure.
+        let (result, draw) = graphics::step(task.as_mut(), requested);
+        assert!(matches!(result, Poll::Ready(FrameFlow::Stop)));
+        assert!(draw.is_none());
     }
 
     let mut host = direct_mission();

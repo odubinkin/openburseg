@@ -25,6 +25,7 @@ struct Meter;
 #[global_allocator]
 static METER: Meter = Meter;
 
+#[allow(unsafe_code, reason = "Audit allocator delegate")]
 // SAFETY: All pointers, sizes and alignments pass unchanged to System.
 // Counting uses no memory allocation and cannot reenter the allocator.
 unsafe impl GlobalAlloc for Meter {

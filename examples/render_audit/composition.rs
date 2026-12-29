@@ -616,7 +616,7 @@ fn menu_filters(assets: &GameAssets) {
             Outcome::Active
         );
     };
-    select(&mut menu, &mut mission, 152);
+    select(&mut menu, &mut mission, crate::GRAPHICS_ROW);
     assert!(menu.graphics_menu && menu.graphics.extended);
 
     let prefs = ViewPreferences {
