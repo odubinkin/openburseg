@@ -9,7 +9,7 @@ impl MissionSimulation {
     ///
     /// Returns the outcome if it is available.
     pub(super) fn poll_outcome(&mut self, now: u64) -> Option<MissionOutcome> {
-        if self.world.skirmish.is_some() {
+        if self.schedule == Schedule::Match {
             return None;
         }
         let selected = self.world.mission.house;
@@ -204,7 +204,7 @@ impl MissionSimulation {
         index: usize,
     ) -> Result<bool, BlockReason> {
         let owner = self.world.teams()[index].owner;
-        if !self.world.house_automation[owner.id()] {
+        if self.schedule == Schedule::Match || !self.world.house_automation[owner.id()] {
             return Ok(false);
         }
         self.transaction(|w, rng| {
@@ -266,7 +266,7 @@ impl MissionSimulation {
             .frame
             .take()
             .unwrap_or_else(|| self.start_frame(now, viewport, now - self.last_tick, false));
-        let local = self.world.skirmish.is_none();
+        let local = self.schedule == Schedule::Campaign;
         let result = self.run_frame(assets, &mut frame, false, &mut |at| {
             local && input_pending(at)
         });
@@ -301,6 +301,7 @@ impl MissionSimulation {
         ceremony: bool,
         input_pending: &mut impl FnMut(PassBoundary) -> bool,
     ) -> Result<(), Blocked> {
+        let automate = self.schedule == Schedule::Campaign;
         loop {
             match &mut frame.work {
                 Work::Fields { cursor } => {
@@ -412,10 +413,7 @@ impl MissionSimulation {
                                     w.economy_inner(assets, id, rng)?;
                                     // The visual update can reveal a hostile FIELD and
                                     // enable this owner's economy within the same visit.
-                                    if w.skirmish.is_none()
-                                        && idle
-                                        && w.house_automation[owner.id()]
-                                    {
+                                    if automate && idle && w.house_automation[owner.id()] {
                                         w.ai_start_production(assets, id, rng)?;
                                     }
                                 }
@@ -522,15 +520,7 @@ impl MissionSimulation {
                         *reinforcement_done = true;
                     }
                     if !*cap_done {
-                        if self.world.skirmish.is_some() {
-                            for h in House::ALL {
-                                if self.world.houses[h.id()].active {
-                                    self.world.cap_house_credits(h);
-                                }
-                            }
-                        } else {
-                            self.world.cap_house_credits(self.current_owner);
-                        }
+                        self.schedule.cap(&mut self.world, self.current_owner);
                         *cap_done = true;
                     }
                     // Use the same compact roster as visibility cleanup and

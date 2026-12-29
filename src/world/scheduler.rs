@@ -355,12 +355,43 @@ pub struct MissionTiming {
     pub upkeep_start: u64,
 }
 
+/// Immutable scheduling decisions. Campaign restores omit this field.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Schedule {
+    /// Interruptible passes, scenario outcome and latched owner cap.
+    #[default]
+    Campaign,
+    /// Complete every pass. The authority runs bots and resolves elimination.
+    Match,
+}
+
+impl Schedule {
+    /// Apply the cap to the session's owner set at the HOUSE boundary.
+    /// - `world` Live balances, storage and participation.
+    /// - `current` Last owner visited by the scheduler.
+    fn cap(self, world: &mut World, current: House) {
+        match self {
+            Self::Campaign => world.cap_house_credits(current),
+            Self::Match => {
+                for h in House::ALL {
+                    if world.houses[h.id()].active {
+                        world.cap_house_credits(h);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// File-only mission driver. All mutable simulation state and the random
 /// stream are owned here. UI input/rendering and audio are not synthesized.
 /// Automation is a latched world-state gate, with explicit caller control
 /// for test fixtures; non-human ownership alone does not enable it.
 #[derive(Debug, Clone, save_derive::Save)]
 pub struct MissionSimulation {
+    /// Fixed before the first pass, reconstructed as campaign on load.
+    #[transient]
+    schedule: Schedule,
     /// The mission world with the current entity and terrain state.
     world: World,
     /// The mission random number stream, advanced when a draw is needed.

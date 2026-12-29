@@ -745,3 +745,22 @@ fn fremen_observe_the_issuing_house_before_binding_a_target() {
         }
     }
 }
+
+#[test]
+fn house_pass_caps_each_active_seat_under_overflow() {
+    let mut assets = crate::test_fixtures::assets();
+    let mut game = host(&mut assets);
+    let houses = [House::Atreides, House::Harkonnen, House::Ordos];
+    for h in houses {
+        let state = &mut game.simulation.world_mut().unwrap().houses[h.id()];
+        state.storage = 4000;
+        state.credits = i32::MAX;
+    }
+    for _ in 0..12 {
+        assert!(game.step().unwrap());
+    }
+    for h in houses {
+        let state = &game.world().houses[h.id()];
+        assert!(state.credits <= state.storage as i32 && state.credits > 0);
+    }
+}

@@ -50,6 +50,11 @@ impl MissionSimulation {
         let selected = world.mission.house;
         let credits = world.houses[selected.id()].credits.max(0) as u32;
         Self {
+            schedule: if world.skirmish.is_some() {
+                Schedule::Match
+            } else {
+                Schedule::Campaign
+            },
             world,
             random,
             phase: Phase::Teams,
