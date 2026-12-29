@@ -78,6 +78,7 @@ fn running() -> Status {
     Status {
         eliminated: 0,
         winner: None,
+        totals: None,
     }
 }
 
@@ -457,9 +458,20 @@ fn simultaneous_losses_bot_victory_and_terminal_freeze() {
     for houses in [[0, 1, 2], [1, 2, 0], [2, 0, 1]] {
         for draw in [false, true] {
             let mut host = Host::new(&mut assets, room(houses, 2), [6; 3]).unwrap();
+            let rules = host
+                .simulation
+                .world_mut()
+                .unwrap()
+                .skirmish
+                .as_mut()
+                .unwrap();
+            rules.income[..3].copy_from_slice(&[123456, 42, 99]);
+            rules.unit_losses[..3].copy_from_slice(&[4, 7, 1]);
+            rules.structure_losses[..3].copy_from_slice(&[6, 3, 8]);
             host.surrender(0);
             host.step().unwrap();
             assert_eq!(host.status().eliminated, 1);
+            assert!(host.status().totals.is_none());
             assert!(host.status().winner.is_none());
             assert_eq!(
                 host.world().buildings.iter().filter(|b| b.placed()).count(),
@@ -471,6 +483,10 @@ fn simultaneous_losses_bot_victory_and_terminal_freeze() {
             }
             host.step().unwrap();
             assert_eq!(host.status().winner, Some(if draw { DRAW } else { 2 }));
+            let totals = host.status().totals.as_ref().unwrap();
+            assert_eq!(totals[0].income, 123456);
+            assert_eq!(totals[1].unit_losses, 7);
+            assert_eq!(totals[2].structure_losses, 8);
             assert!(!host.step().unwrap());
             assert_eq!(host.tick(), 2);
         }

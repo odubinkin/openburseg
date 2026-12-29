@@ -66,56 +66,30 @@ fn statistics_with_palette(
     )
 }
 
-/// Show the local seat's final totals on the campaign statistics artwork.
+/// Reveal the campaign statistics window, then animate each comparison at 50 Hz.
 pub fn match_statistics(
     assets: &GameAssets,
     view: &crate::network::PlayerWorldView,
+    elapsed: u32,
 ) -> Result<Raster> {
-    let winner = view
-        .status
-        .winner
+    static REVEAL: std::sync::LazyLock<Vec<u16>> =
+        std::sync::LazyLock::new(crate::campaign::scroll_samples);
+    let ticks = elapsed.saturating_sub(REVEAL.len() as u32);
+    let map = crate::campaign::match_window(&assets.campaign, view, ticks)
         .ok_or_else(|| bad("match still in progress"))?;
-    let house = view.house() as usize;
-    let mut map = vec![0; MAP_WIDTH * MAP_HEIGHT];
-    let mut line = |row: usize, label: &str| {
-        let start = row * MAP_WIDTH + (40 - label.len()) / 2;
-        for (slot, byte) in map[start..].iter_mut().zip(label.bytes()) {
-            *slot = 0x4500 + u16::from(byte);
-        }
-    };
-    let outcome = if winner == crate::network::DRAW {
-        "DRAW"
-    } else if winner == view.identity.seat {
-        "VICTORY"
-    } else {
-        "DEFEAT"
-    };
-    line(3, outcome);
-    line(5, ["HARKONNEN", "ATREIDES", "ORDOS"][house]);
-    let seconds = view
-        .tick
-        .saturating_mul(if view.settings.fast { 16 } else { 20 })
-        / 1000;
-    line(7, &format!("TIME  {:02}:{:02}", seconds / 60, seconds % 60));
-    for (row, label, value) in [
-        (11, "INCOME", view.economy.income),
-        (16, "UNITS LOST", u64::from(view.economy.unit_losses)),
-        (
-            21,
-            "BUILDINGS LOST",
-            u64::from(view.economy.structure_losses),
-        ),
-    ] {
-        line(row, label);
-        line(row + 2, &value.to_string());
-    }
+    let mut colors = assets.campaign.statistics_palette;
+    // Keep the red and blue ramp tiles, and tint the third ramp green for Ordos.
+    colors[45] = 0x06ea;
+    colors[46] = 0x02a2;
+    let blank = [0; MAP_WIDTH * MAP_HEIGHT];
+    let scroll = REVEAL.get(elapsed as usize).copied();
     statistics_planes(
         assets,
-        &assets.campaign.statistics_palette,
-        &assets.campaign.statistics_backgrounds[house],
+        &colors,
+        &assets.campaign.statistics_backgrounds[view.house() as usize],
+        if scroll.is_some() { &blank } else { &map },
         &map,
-        &map,
-        0,
+        scroll.unwrap_or(0),
     )
 }
 

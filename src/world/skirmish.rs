@@ -711,6 +711,7 @@ impl<'a> Host<'a> {
             status: Status {
                 eliminated: 0,
                 winner: None,
+                totals: None,
             },
             surrendered: 0,
         })
@@ -792,13 +793,26 @@ impl<'a> Host<'a> {
         }
         world.refresh_sight(self.assets);
         let live = self.room.occupied & !eliminated;
+        let winner = match live.count_ones() {
+            0 => Some(DRAW),
+            1 => Some(live.trailing_zeros() as u8),
+            _ => None,
+        };
+        // The final status reaches eliminated seats even after their local economy freezes.
+        let totals = winner.map(|_| {
+            std::array::from_fn(|i| {
+                let (income, unit_losses, structure_losses) = world.owner_totals(House::ALL[i]);
+                crate::network::HouseTotals {
+                    income,
+                    unit_losses,
+                    structure_losses,
+                }
+            })
+        });
         self.status = Status {
             eliminated,
-            winner: match live.count_ones() {
-                0 => Some(DRAW),
-                1 => Some(live.trailing_zeros() as u8),
-                _ => None,
-            },
+            winner,
+            totals,
         };
         Ok(true)
     }

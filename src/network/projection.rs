@@ -108,6 +108,7 @@ impl Projection {
             status: Status {
                 eliminated: 0,
                 winner: None,
+                totals: None,
             },
             tick: 0,
             economy: economy(world, assets, *house),

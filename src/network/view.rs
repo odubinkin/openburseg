@@ -24,7 +24,33 @@ record!(Settings {
 pub const EMPTY: u8 = 255;
 /// Match outcome identifying a draw.
 pub const DRAW: u8 = 3;
-record!(Status{eliminated:u8,winner:Option<u8>});
+record!(HouseTotals {
+    income: u64,
+    unit_losses: u32,
+    structure_losses: u32,
+});
+
+/// Final totals indexed by house, independent of the lobby seat order.
+impl Wire for [HouseTotals; 3] {
+    fn put(&self, out: &mut Vec<u8>) {
+        for house in self {
+            house.put(out);
+        }
+    }
+    fn read(input: &mut &[u8]) -> Result<Self> {
+        Ok([
+            HouseTotals::read(input)?,
+            HouseTotals::read(input)?,
+            HouseTotals::read(input)?,
+        ])
+    }
+}
+
+record!(Status {
+    eliminated: u8,
+    winner: Option<u8>,
+    totals: Option<[HouseTotals; 3]>,
+});
 record!(Quote {
     product: u8,
     price: u16,
@@ -322,6 +348,7 @@ impl PlayerWorldView {
             _ => None,
         };
         if self.status.winner != expected
+            || self.status.totals.is_some() != expected.is_some()
             || self.cells.iter().any(|(&c, t)| {
                 c >= 4096
                     || t.owner.is_some_and(|h| h >= 6)

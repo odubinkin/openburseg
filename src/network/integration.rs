@@ -81,6 +81,7 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
         exchange(&mut server, Some(&mut game), &mut b, 2, now);
     }
     assert!(a.can_order() && b.can_order());
+    assert!(a.replica.view().unwrap().status.totals.is_none());
     a.request(0).unwrap();
     exchange(&mut server, Some(&mut game), &mut a, 1, 4000);
     assert!(!a.can_order());
@@ -131,9 +132,20 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
     exchange(&mut server, Some(&mut game), &mut a, 3, 6020);
     assert_eq!(a.phase(), RESULTS);
     assert_eq!(a.replica.view(), Some(game.view(1).unwrap()));
-    for seat in [0, 1] {
+    let totals = a.replica.view().unwrap().status.totals.as_ref().unwrap();
+    for seat in [0, 1, 2] {
         let view = game.view(seat).unwrap();
-        let frame = crate::presentation::campaign::match_statistics(game.assets(), view).unwrap();
+        assert_eq!(view.status.totals.as_ref(), Some(totals));
+        let snapshot = Snapshot::new(1, 0, view.clone()).unwrap();
+        assert_eq!(
+            Snapshot::parse(&snapshot.encode().unwrap().1).unwrap().view,
+            *view
+        );
+        let mut invalid = view.clone();
+        invalid.status.totals = None;
+        assert_eq!(invalid.validate(), Err(Error::Invalid));
+        let frame =
+            crate::presentation::campaign::match_statistics(game.assets(), view, u32::MAX).unwrap();
         assert_eq!((frame.width, frame.height), (320, 224));
     }
     let bytes = a.replay.unwrap().encode();
@@ -632,6 +644,31 @@ fn host_and_bots_start_without_guest_installations() {
         for seat in 1..=count {
             assert!(game.stream(seat).is_err());
             game.view(seat).unwrap().validate().unwrap();
+        }
+        let mut early = game.view(0).unwrap().clone();
+        for seat in 1..=count {
+            game.forfeit(seat);
+        }
+        server.poll(3300, Some(&mut game)).unwrap();
+        let final_view = game.view(0).unwrap();
+        early.status.totals = final_view.status.totals.clone();
+        assert_eq!(early.validate(), Err(Error::Invalid));
+        let window =
+            crate::campaign::match_window(&game.assets().campaign, final_view, 200).unwrap();
+        let width = crate::campaign::MAP_WIDTH;
+        let rows = if count == 1 {
+            [13, 18, 23]
+        } else {
+            [10, 16, 22]
+        };
+        for first in rows {
+            for seat in 0..=count {
+                let row = first + usize::from(seat);
+                assert_ne!(window[row * width + 1], 0);
+            }
+            if count == 1 {
+                assert_eq!(window[(first + 2) * width + 1], 0);
+            }
         }
     }
 }

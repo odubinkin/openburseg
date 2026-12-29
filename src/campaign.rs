@@ -22,6 +22,7 @@ use crate::{
     world::{control::Control, economy::MissionOutcome, scheduler::MissionSimulation, World},
 };
 pub use ceremony::{Ceremony, FlagAssets, FlagMotion};
+pub(crate) use statistics::match_window;
 pub use statistics::{
     bar_increment, elapsed_registers, scroll_samples, StatisticsProgress, StatisticsScreen,
 };
@@ -412,7 +413,7 @@ impl CampaignAssets {
                 velocities: [[2, 1], [-3, 1], [1, -2], [3, -1]],
                 palettes: [1, 2, 3, 1, 2, 3],
             },
-            statistics_tiles: vec![0x46; 64],
+            statistics_tiles: vec![0x46; 3 * 32],
             statistics_backgrounds: std::array::from_fn(|i| vec![i as u16; MAP_WORDS]),
             statistics_window: vec![1; MAP_WORDS],
             password_window: vec![1; MAP_WORDS],

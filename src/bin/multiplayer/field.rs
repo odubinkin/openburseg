@@ -87,6 +87,8 @@ pub struct Battlefield {
     seat: Option<Seat>,
     /// Identity bound to the active seat.
     identity: Option<(u64, u64, u8)>,
+    /// Local presentation time, since the match clock freezes at the result.
+    results_since: Option<f64>,
     /// Status text shown over the battlefield.
     pub notice: String,
     /// Pending confirmation state.
@@ -135,6 +137,7 @@ impl Battlefield {
     pub fn new() -> Self {
         Self {
             preferences: None,
+            results_since: None,
             seat: None,
             identity: None,
             notice: String::new(),
@@ -301,7 +304,9 @@ impl Battlefield {
             self.popup = false;
             self.confirm = 0;
             show_mouse(true);
-            match openburseg::presentation::campaign::match_statistics(assets, v) {
+            let now = get_time();
+            let elapsed = ((now - *self.results_since.get_or_insert(now)) * 50.) as u32;
+            match openburseg::presentation::campaign::match_statistics(assets, v, elapsed) {
                 Ok(raster) => host::present_live(
                     sound.texture,
                     &raster,
@@ -333,6 +338,7 @@ impl Battlefield {
             }
             return Event::None;
         }
+        self.results_since = None;
         if self.confirm != 0 && (ui.back() || ui.pad & 128 != 0) {
             self.confirm = 0;
         } else if (is_key_pressed(KeyCode::Escape) || ui.pad & 128 != 0)
