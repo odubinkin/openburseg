@@ -1,10 +1,11 @@
 ---
 id: "202612291224-BX4FZE"
 title: "Refactoring 08 platform boundaries and parity"
-status: "DOING"
+result_summary: "Nine local stages completed with pending hardware checks recorded."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -41,11 +42,16 @@ quality_review:
     - "cargo test --locked --workspace"
   findings:
     - "No deterministic mismatch in the pinned synthetic or historical comparisons. Compiler and source guards rejected a new violation. Clean Cargo discovery and stale audit inputs were corrected."
-commit: null
+commit:
+  hash: "b86ac49ae6570b20a3000f97675dad28cad97a03"
+  message: "🔧 BX4FZE code: 06 record parity results and pending hardware qualification"
 comments:
   -
     author: "CODER"
     body: "Start: establish the pre-08 baseline and track platform qualifications in sequence."
+  -
+    author: "CODER"
+    body: "Verified: deterministic campaign and network comparisons, 866 workspace tests, 147 client cases including reruns, native and WebGL audits passed."
 events:
   -
     type: "status"
@@ -66,8 +72,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified nine local stages, 28 production unsafe blocks, 1456 matching historical records and zero pinned differences with hardware qualifications pending"
+  -
+    type: "status"
+    at: "2026-12-29T13:09:25.727Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: deterministic campaign and network comparisons, 866 workspace tests, 147 client cases including reruns, native and WebGL audits passed."
 doc_version: 3
-doc_updated_at: "2026-12-29T13:09:05.967Z"
+doc_updated_at: "2026-12-29T13:09:25.727Z"
 doc_updated_by: "CODER"
 description: "Execute the ordered stages in docs/specs/refactoring-08.md with separate local commits, targeted checks and one final full matrix. Track unavailable device evidence separately."
 sections:
