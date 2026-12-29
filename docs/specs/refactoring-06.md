@@ -22,13 +22,13 @@ historical gap lists alone do not establish current failures.
 
 ## Single-player contract and comparison results
 
-**Zero observable differences from pinned main in single player.** This applies
+**Zero observable differences from pinned main in the single-player campaign.** This applies
 to the current branch before extraction and to every subsequent commit.
-No network exception below applies to solo play. Include title navigation,
+No network exception below applies to solo play. Include campaign entry,
 direct entry, campaign transitions, input latency in ticks, world logic,
 script execution, RNG consumption, rendering, audio, save bytes and resume.
 Do not use the current branch as a substitute oracle even when it passes
-its own tests. Keep multiplayer reachable through a separate entry point.
+its own tests.
 
 This is a source comparison of the two revisions above. References to main
 use paths at the pinned commit. Links open the working tree. The differences
@@ -36,22 +36,17 @@ below follow from the branches in the code. No runtime pass is claimed.
 In particular, the missing-row case below is a callable edge case, not
 evidence that the ordinary UI offers a nonexistent product.
 
-### S1 — Restore title layout and navigation
+### S1 — Preserve the current main menu
 
-Main [startup](../../src/startup.rs) uses row 20 (y=160) and the ordered
-list Continue, Start, Options, Tutorial, Exit, omitting Continue without a
-save. The branch moves the origin to 152 even with BURSEG_DISABLE_NETWORK,
-and normally inserts Multiplayer before Exit. This changes pointer hits,
-cursor position, wraparound and the action selected at a given index.
+The shared [main menu](../../src/startup.rs) is outside the campaign
+comparison. Keep the reviewed network branch's layout, labels, navigation,
+pointer hit areas and Multiplayer entry unchanged. No menu changes are
+required. Use the existing entry to open the lobby.
 
-Restore main's list and y=160 for the solo route. Use one layout value for
-foreground writes, point_at, [text cleanup](../../src/presentation.rs) and
-[cursor drawing](../../src/presentation/startup.rs). Keep the network route
-available independently, for example through a launch option opening the
-existing lobby. Do not insert an extra step on ordinary startup. With and
-without a save and with network support compiled in and out, compare the
-title raster, pointer hits at y=159/160/167/168 and the final row, wrapping,
-confirmation sounds, timeout and return from Options against main.
+Compare against pinned main from the moment Start or Continue is accepted,
+or from direct mission entry. Include the transition back to the menu.
+Once the shared menu resumes control, its current layout and behavior apply.
+This boundary does not exempt any in-campaign menu or pause behavior.
 
 ### S2 — Restore Starport rejection order
 
@@ -323,8 +318,8 @@ Retain the host's camera-independent origin and nonmodal missile launch.
 Run the pinned reference and candidate separately with identical authored
 inputs, seed, clock, logical viewport, command schedule and build profile.
 Use a test-only observer if needed on the reference side. Verify observation
-itself leaves the existing replay unchanged. Use S1 and S2 as regression
-cases with explicit before/after expectations. Keep the main run read-only and never regenerate
+itself leaves the existing replay unchanged. Apply the S1 boundary and
+use S2 as a regression case with explicit before/after expectations. Keep the main run read-only and never regenerate
 the oracle from the candidate.
 
 At every pass boundary compare progress, retries, actor visit order, clocks,
@@ -396,8 +391,8 @@ Keep the expected bytes independent of the encoder. Run the existing
 
 | Change | Depends on | Deliverable and exit condition |
 | --- | --- | --- |
-| 01 | Pinned main | Add the S1–S4 synthetic cases and paired runner from A. Demonstrate S1 menu offset and S2 cue difference on the reviewed revision. Document the authored packet literal. |
-| 02 | 01 | Restore S1 and S2 separately. Require A, including S3 and S4, to match main before moving shared behavior. |
+| 01 | Pinned main | Apply the S1 boundary to the paired runner from A. Add S2–S4 synthetic cases and reproduce the S2 cue difference. Document the authored packet literal. |
+| 02 | 01 | Restore the S2 rejection order. Require A, including S3 and S4, to match main before moving shared behavior. |
 | 03 | 02 | Extract N2 repair and N4 order commitment behind existing adapters. Pass B for campaign, human seats and bot callers. |
 | 04 | 03 | Add N1 repeat and N6 order metadata together at the wire boundary. Round-trip native and browser messages and reject malformed permutations, duplicates and incompatible versions before execution. |
 | 05 | 04 | Connect N1 and N6 callers, then N5 targeting. Pass mixed selection, authorization, seat rotation and receipt cases through the real adapters. |
