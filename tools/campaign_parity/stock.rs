@@ -55,3 +55,41 @@ fn paired_stock_entries() {
         }
     }
 }
+
+#[test]
+fn paired_campaign_reload() {
+    use crate::save::Snapshot;
+    let mut assets = GameAssets::load(std::env::var_os("STOCK").unwrap()).unwrap();
+    let output = std::path::PathBuf::from(std::env::var_os("TRACE").unwrap());
+    let reference = std::path::PathBuf::from(std::env::var_os("REFERENCE").unwrap());
+    let mut scene = Scenario::new(&assets, true);
+    for tick in 1..=12 {
+        scene.observe(&assets, tick);
+    }
+    let save = Snapshot {
+        simulation: scene.simulation,
+        control: scene.control,
+        camera: scene.camera,
+        navigation: scene.navigation,
+        tick: 12,
+        selection: 0,
+    };
+    std::fs::write(output.join("campaign.obs"), save.encode(0).unwrap()).unwrap();
+    let bytes = std::fs::read(reference.join("campaign.obs")).unwrap();
+    for iteration in 0..2 {
+        if iteration == 1 {
+            intermission(&mut assets);
+        }
+        let mut restored = Snapshot::decode(&assets, &bytes).unwrap();
+        let mut state = Vec::new();
+        for tick in 13..=32 {
+            let sim = &mut restored.simulation;
+            assert!(sim.sound_tick(&assets, 1));
+            let progress = sim.advance(&assets, tick, restored.camera.viewport());
+            assert!(matches!(progress, Progress::Completed(_)));
+            sim.write(&mut state);
+            state.extend(format!("{progress:?} {:?}", sim.take_sound_commands()).as_bytes());
+        }
+        std::fs::write(output.join(format!("resume-{iteration}")), state).unwrap();
+    }
+}

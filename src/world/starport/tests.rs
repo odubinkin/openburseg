@@ -928,3 +928,52 @@ fn market_cursor_keeps_the_leftward_equality_wait_and_respects_grid_edges() {
         }
     }
 }
+
+#[test]
+fn purchase_checks_build_then_row_then_active_flight() {
+    use crate::{audio::dispatch::Cue, world::construction::status::Restriction};
+    let (assets, mut base, port, _) = fixture(crate::test_fixtures::assets());
+    let mut seed = GameRandom::new([88, 214, 35]);
+    base.open_starport(&assets, port, &mut seed).unwrap();
+    let kind = FieldKind::from_id(9).unwrap();
+    let price = i32::from(base.starport.row(9).unwrap().price);
+    for mask in 0..8 {
+        let (restricted, present, flight) = (mask & 4 != 0, mask & 2 != 0, mask & 1 != 0);
+        let mut world = base.clone();
+        let mut rng = seed;
+        world.buildings[port.0].construction.restriction =
+            restricted.then_some(Restriction::OwnerQuota);
+        world.starport.frigate = flight.then_some(UnitId(0));
+        if !present {
+            world.starport.rows.retain(|row| row.kind != kind);
+        }
+        world.sound_cues.clear();
+        let before = world.clone();
+        let owner = House::Atreides.id();
+        let accepted = world
+            .starport_purchase(&assets, port, kind, &mut rng)
+            .unwrap();
+        assert_eq!(accepted, mask == 2);
+        assert_eq!(
+            world.sound_cues,
+            if restricted || (present && flight) {
+                vec![Cue::Effect(47)]
+            } else {
+                vec![]
+            },
+            "case {mask}"
+        );
+        if accepted {
+            assert_eq!(
+                world.houses[owner].credits,
+                before.houses[owner].credits - price
+            );
+            assert_eq!(world.starport.pending[owner].len(), 1);
+        } else {
+            assert_eq!(world.starport, before.starport);
+            assert_eq!(world.starport_stock, before.starport_stock);
+            assert_eq!(world.houses, before.houses);
+            assert_eq!(rng, seed);
+        }
+    }
+}

@@ -463,7 +463,7 @@ impl World {
         // Unlike the ordinary quick-production gate, market confirmation
         // reads the building's last BUILD result directly. The flag
         // starts clear before the first pass.
-        if !w.starport_accepts_orders(&b) {
+        if b.construction.restriction.is_some() {
             w.sound_cues.push(crate::audio::dispatch::Cue::Effect(47));
             *self = w;
             return Ok(false);
@@ -471,7 +471,8 @@ impl World {
         let Some(row) = w.starport.row(kind.id()).copied() else {
             return Ok(false);
         };
-        if row.stock as i8 <= 0
+        if w.market_frigate(b.owner).is_some()
+            || row.stock as i8 <= 0
             || (w.houses[b.owner.id()].credits as u32) < (row.price as i16 as i32 as u32)
             || (kind.id() == 1 && !w.field_availability().aircraft_open)
         {
