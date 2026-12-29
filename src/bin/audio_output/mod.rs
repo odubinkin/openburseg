@@ -13,9 +13,11 @@ mod platform {
     use super::*;
     use openburseg::audio::synth::{AudioEngine, SAMPLE_RATE};
     use std::{
+        cell::Cell,
         ffi::c_void,
         panic::{catch_unwind, AssertUnwindSafe},
         ptr,
+        rc::Rc,
         sync::{
             atomic::{AtomicBool, Ordering},
             mpsc::{self, Receiver, Sender},
@@ -258,7 +260,7 @@ mod platform {
         /// The queue stored for this host audio.
         queue: Queue,
         /// The state stored for this host audio.
-        state: *mut State,
+        state: Rc<Cell<State>>,
         /// The sender stored for this host audio.
         sender: Sender<Message>,
         /// The failed stored for this host audio.
@@ -289,7 +291,7 @@ mod platform {
             let failed = Arc::new(AtomicBool::new(false));
             #[cfg(test)]
             let callbacks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-            let state = Box::into_raw(Box::new(State {
+            let state = Rc::new(Cell::new(State {
                 engine: AudioEngine::new(bank, tuning),
                 receiver,
                 failed: Arc::clone(&failed),
@@ -319,7 +321,9 @@ mod platform {
         /// Returns the host audio on success, or the error that prevented it from being created.
         fn open(bank: &AudioBank, tuning: &Tuning) -> Result<Self, AssetError> {
             let mut output = Self::new(bank, tuning);
-            let state = output.state;
+            // Only this thread touches the owner. The serial callback receives
+            // the stable Cell payload, never the reference count.
+            let state = output.state.as_ptr();
             let format = StreamFormat {
                 sample_rate: f64::from(SAMPLE_RATE),
                 format_id: u32::from_be_bytes(*b"lpcm"),
@@ -404,23 +408,27 @@ mod platform {
             }
         }
     }
+    /// Keep the payload alive if synchronous disposal cannot establish quiescence.
+    /// - `owner` Host-only owner of the callback payload.
+    /// - `status` Result of immediate disposal.
+    fn finish_disposal(owner: &Rc<Cell<State>>, status: Status) {
+        if status != 0 {
+            std::mem::forget(Rc::clone(owner));
+            eprintln!("OpenBurseg audio: AudioQueue disposal failed");
+        }
+    }
+
     impl Drop for HostAudio {
-        /// Release the owned resources when the value is dropped.
+        /// Release the payload only once no callback can still run.
         fn drop(&mut self) {
-            // SAFETY: synchronous disposal guarantees no subsequent
-            // callback can access state. If disposal fails, retain the
-            // allocation rather than risk use-after-free.
-            unsafe {
-                if !self.queue.is_null() {
+            if !self.queue.is_null() {
+                // SAFETY: the host owns this live queue. Immediate disposal waits
+                // for callbacks on success. Failure retains the payload indefinitely.
+                let status = unsafe {
                     let _ = AudioQueueStop(self.queue, 1);
-                    if AudioQueueDispose(self.queue, 1) != 0 {
-                        // coverage-exclude-start: The queue is owned and disposed once. Failure requires an AudioQueue error outside the host input contract.
-                        eprintln!("OpenBurseg audio: AudioQueue disposal failed");
-                        return;
-                        // coverage-exclude-end
-                    }
-                }
-                drop(Box::from_raw(self.state));
+                    AudioQueueDispose(self.queue, 1)
+                };
+                finish_disposal(&self.state, status);
             }
         }
     }
@@ -501,29 +509,24 @@ mod platform {
                 let (_, receiver) = mpsc::channel();
                 let failed = Arc::new(AtomicBool::new(false));
                 let callbacks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-                let state = Box::new(State {
+                let mut state = State {
                     engine: AudioEngine::new(&bank, &tuning),
                     receiver,
                     failed: Arc::clone(&failed),
                     callbacks: Arc::clone(&callbacks),
-                });
-                let mut samples = [0.25; BUFFER_FRAMES * 2];
-                let mut host = HostAudio {
-                    queue: ptr::null_mut(),
-                    state: Box::into_raw(state),
-                    sender,
-                    failed,
-                    reported_failure: false,
-                    callbacks,
                 };
+                let mut samples = [0.25; BUFFER_FRAMES * 2];
+                let mut host = HostAudio::without_device(&bank, &tuning);
+                host.sender = sender;
+                host.failed = failed;
+                host.callbacks = callbacks;
                 if reset {
                     host.reset();
                 } else {
                     host.accept(Command::Start(0));
                 }
                 assert!(host.failed.load(Ordering::Relaxed));
-                // SAFETY: the null queue means only this test accesses the boxed state.
-                unsafe { (&mut *host.state).fill(&mut samples) };
+                state.fill(&mut samples);
                 assert!(samples.iter().all(|&sample| sample == 0.0));
                 assert_eq!(host.callbacks.load(Ordering::Relaxed), 0);
                 assert!(!host.reported_failure);
@@ -536,6 +539,18 @@ mod platform {
                 .unwrap_err()
                 .to_string()
                 .contains("test operation: OSStatus -734"));
+        }
+
+        #[test]
+        fn callback_payload_survives_only_failed_disposal() {
+            let (bank, tuning) = silent_bank();
+            for status in [0, -1] {
+                let host = HostAudio::without_device(&bank, &tuning);
+                let weak = Rc::downgrade(&host.state);
+                finish_disposal(&host.state, status);
+                drop(host);
+                assert_eq!(weak.upgrade().is_some(), status != 0);
+            }
         }
 
         #[test]

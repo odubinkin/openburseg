@@ -35,10 +35,9 @@ src/bin/audio_output/desktop/windows.rs | unsafe { CreateEventW(ptr::null(), 0, 
 src/bin/audio_output/desktop/windows.rs | unsafe { check(
 src/bin/audio_output/desktop/windows.rs | unsafe { check(waveOutReset(self.device), "stop")?;
 src/bin/audio_output/desktop/windows.rs | unsafe { while slot.prepared.get() {
-src/bin/audio_output/mod.rs | unsafe { (&mut *host.state).fill(&mut samples) };
 src/bin/audio_output/mod.rs | unsafe { AudioQueueStop(self.queue, 1) },
 src/bin/audio_output/mod.rs | unsafe { check(
-src/bin/audio_output/mod.rs | unsafe { if !self.queue.is_null() {
+src/bin/audio_output/mod.rs | unsafe { let _ = AudioQueueStop(self.queue, 1);
 src/bin/audio_output/mod.rs | unsafe { let state = &mut *user.cast::<State>();
 src/bin/audio_output/web.rs | no_mangle] pub extern "C" fn dune2_web_audio_crate_version() -> u32 {
 src/bin/audio_output/web.rs | no_mangle] pub extern "C" fn dune2_web_audio_render(frames: u32) -> *const f32 {
