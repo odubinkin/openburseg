@@ -80,3 +80,76 @@ fn building_scan_uses_reverse_ties_and_rejects_zero_or_hidden_scores() {
     assets.world_rules.buildings[8].target_weight = 0;
     assert_eq!(w.scan_combat_buildings(&assets, actor, 0), None);
 }
+
+#[test]
+fn selection_order_matches_campaign_at_one_repair_entrance_over_wire() {
+    for reverse in [false, true] {
+        let mut assets = crate::test_fixtures::assets();
+        assets.world_rules.buildings[13].allowed_cargo = 1 << 9;
+        let mut g = host(&mut assets);
+        let w = g.simulation.world_mut().unwrap();
+        w.buildings[0].kind = BuildingKind::from_id(13).unwrap();
+        let c = w.buildings[0].origin;
+        let mut actors = [UnitId(0), UnitId(3)];
+        for id in actors {
+            let u = w.unit_mut(id).unwrap();
+            u.kind = FieldKind::from_id(9).unwrap();
+            u.health = 1;
+        }
+        let p = projection(g.assets(), g.world(), 0);
+        actors.sort_by_key(|&u| handle(&p, Actor::Unit(u)));
+        if reverse {
+            actors.reverse();
+        }
+        let ids = actors.map(|u| handle(&p, Actor::Unit(u))).to_vec();
+        let port = handle(&p, Actor::Building(BuildingId(0)));
+        let mut solo = g.world().clone();
+        solo.skirmish = None;
+        solo.mission.house = House::Atreides;
+        // A reservation does not occupy the bay. Compare both link changes
+        // in campaign order before simulating either vehicle's arrival.
+        for u in actors {
+            control::Control::default()
+                .contextual_command(g.assets(), &mut solo, u, c, None)
+                .unwrap();
+            assert_eq!(
+                solo.unit(u).unwrap().transport.link,
+                Some(Target::Building(BuildingId(0)))
+            );
+        }
+        let receipt = issue(&mut g, &p, ids, Intent::Click(c.index() as u16, Some(port)));
+        assert_eq!(receipt.applied, [true, true]);
+        for id in actors {
+            let actual = g.world().unit(id).unwrap();
+            let expected = solo.unit(id).unwrap();
+            assert_eq!(actual.order, expected.order);
+            assert_eq!(actual.movement_target, expected.movement_target);
+            assert_eq!(actual.transport.link, expected.transport.link);
+        }
+        assert_eq!(g.world().unit(actors[0]).unwrap().transport.link, None);
+    }
+}
+
+#[test]
+fn guest_repeat_rechecks_quota_after_preview() {
+    let mut assets = crate::test_fixtures::assets();
+    assets.catalog.buildings[4].stats.flags |= 2;
+    let mut g = host(&mut assets);
+    let w = g.simulation.world_mut().unwrap();
+    let b = &mut w.buildings[1];
+    b.kind = BuildingKind::from_id(4).unwrap();
+    b.construction.choice = 9;
+    let c = b.origin;
+    let owner = b.owner;
+    let p = projection(g.assets(), g.world(), 1);
+    let mut scene = SeatScene::new(g.assets(), p.view(), 0).unwrap();
+    scene.click(g.assets(), p.view(), c);
+    let (ids, intent) = scene.secondary(g.assets(), false).unwrap();
+    assert_eq!(intent, Intent::Repeat(9));
+    let h = &mut g.simulation.world_mut().unwrap().houses[owner.id()];
+    h.quota_used = h.unit_limit;
+    let rng = g.simulation.random();
+    assert!(!issue(&mut g, &p, ids, intent).accepted);
+    assert_eq!(g.simulation.random(), rng);
+    assert!(g.world().buildings[1].construction.production.is_none());
+}

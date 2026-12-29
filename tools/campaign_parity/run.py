@@ -13,7 +13,7 @@ NETWORK = "5035cd41542e0185f25a0caf2d7725319dff4e3e"
 CACHE = ROOT / "target" / "campaign-parity"
 
 
-def capture(path, revision, reference, stock, host):
+def snapshot(path, revision):
     source = path / "source"
     source.mkdir(parents=True)
     if revision:
@@ -27,6 +27,11 @@ def capture(path, revision, reference, stock, host):
             if name and (ROOT / name).is_file():
                 (source / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / name, source / name)
+    return source
+
+
+def capture(path, revision, reference, stock, host):
+    source = snapshot(path, revision)
     for dest, observer in [("control/tests.rs", "yard.rs"), ("starport/tests.rs", "market.rs"), ("scheduler/scenario.rs", "observe.rs")]:
         with (source / "src/world" / dest).open("a") as stream:
             stream.write("\n" + (HERE / observer).read_text().partition("\n")[2])

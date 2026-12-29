@@ -311,7 +311,15 @@ impl World {
             Repeat(choice) => {
                 require(b.can_repeat(assets) && b.construction.choice == *choice)?;
                 let first = self.sound_cues.len();
-                let result = control::Control::default().repeat(assets, self, rng, id)?;
+                // Earlier commands in this tick may have used the last slot.
+                let capacity = self.production_capacity(assets, owner);
+                let restriction =
+                    construction::status::production_restriction(kind, owner, false, capacity);
+                let mut input = control::Control::default();
+                input.set_production_gate(
+                    restriction.is_some() || b.construction.restriction.is_some(),
+                );
+                let result = input.repeat(assets, self, rng, id)?;
                 require(result == control::InputResult::Changed)?;
                 self.command_sounds(owner, first);
                 Ok(())

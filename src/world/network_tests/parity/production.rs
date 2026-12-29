@@ -764,3 +764,38 @@ fn house_pass_caps_each_active_seat_under_overflow() {
         assert!(state.credits <= state.storage as i32 && state.credits > 0);
     }
 }
+
+#[test]
+fn network_hold_resume_and_sale_remain_separate_from_cancellation() {
+    for seat in 0..3 {
+        let mut assets = crate::test_fixtures::assets();
+        let mut g = host(&mut assets);
+        let id = BuildingId(seat);
+        let p = projection(g.assets(), g.world(), seat as u8);
+        let yard = handle(&p, Actor::Building(id));
+        let owner = g.world().buildings[seat].owner;
+        let credits = g.world().houses[owner.id()].credits;
+        let choice = g.world().buildings[seat].construction.choice;
+        assert!(!issue(&mut g, &p, vec![yard], Intent::Hold).accepted);
+        assert!(issue(&mut g, &p, vec![yard], Intent::Repeat(choice)).accepted);
+        for (intent, paused) in [(Intent::Hold, true), (Intent::Resume, false)] {
+            assert!(issue(&mut g, &p, vec![yard], intent.clone()).accepted);
+            assert_eq!(
+                g.world().buildings[seat]
+                    .construction
+                    .production
+                    .unwrap()
+                    .paused,
+                paused
+            );
+            assert!(!issue(&mut g, &p, vec![yard], intent).accepted);
+        }
+        assert!(issue(&mut g, &p, vec![yard], Intent::Cancel).accepted);
+        assert_eq!(g.world().houses[owner.id()].credits, credits);
+        assert!(issue(&mut g, &p, vec![yard], Intent::Sell).accepted);
+        let refund = i32::from(g.assets().catalog.buildings[8].stats.cost / 2);
+        assert_eq!(g.world().houses[owner.id()].credits, credits + refund);
+        assert!(!issue(&mut g, &p, vec![yard], Intent::Sell).accepted);
+        assert_eq!(g.world().houses[owner.id()].credits, credits + refund);
+    }
+}

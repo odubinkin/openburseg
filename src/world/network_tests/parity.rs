@@ -18,8 +18,29 @@ fn issue(game: &mut Host<'_>, p: &Projection, subjects: Vec<Handle>, intent: Int
         subjects,
         intent,
     };
-    order.validate().unwrap();
-    game.execute(p, &order)
+    use protocol::{Message, Packet, Sender};
+    let wire = Packet {
+        room: p.view().identity.room,
+        match_id: order.match_id,
+        message: Message::Submit { order },
+    }
+    .encode()
+    .unwrap();
+    let Message::Submit { order } = Packet::parse(&wire, Sender::Guest).unwrap().message else {
+        panic!("unexpected packet")
+    };
+    let receipt = game.execute(p, &order);
+    let wire = Packet {
+        room: p.view().identity.room,
+        match_id: order.match_id,
+        message: Message::Result { receipt },
+    }
+    .encode()
+    .unwrap();
+    let Message::Result { receipt } = Packet::parse(&wire, Sender::Host).unwrap().message else {
+        panic!("unexpected response")
+    };
+    receipt
 }
 
 fn handle(p: &Projection, actor: Actor) -> Handle {

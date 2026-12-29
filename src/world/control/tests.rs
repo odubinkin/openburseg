@@ -886,3 +886,27 @@ fn placing_a_finished_refinery_dispatches_a_harvester_with_the_new_facility_as_h
 }
 
 mod facility_selection;
+
+#[test]
+fn packed_marker_priority_uses_only_disclosed_candidates() {
+    let mut a = crate::test_fixtures::assets();
+    a.geometry.selection.neighbors = [1, 0, -1, 64, -64, 63, -63, 65, -65];
+    let click = Cell { x: 63, y: 20 };
+    let next = Cell { x: 0, y: 21 };
+    for mut markers in [[click, next], [next, click]] {
+        assert_eq!(
+            scan_marker(&a, click, |c| markers.contains(&c).then_some(c)),
+            Some(next)
+        );
+        markers.fill(click);
+        assert_eq!(
+            scan_marker(&a, click, |c| markers.contains(&c).then_some(c)),
+            Some(click)
+        );
+    }
+    for command in [1, 5] {
+        assert!(!snap_command(command, 8));
+    }
+    assert!(snap_command(0, 10));
+    assert!(!snap_command(0, 11));
+}
