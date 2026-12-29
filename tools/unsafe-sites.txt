@@ -45,21 +45,20 @@ src/bin/audio_output/web.rs | unsafe { dune2_web_audio_close() };
 src/bin/audio_output/web.rs | unsafe { dune2_web_audio_open(SAMPLE_RATE, BUFFER_FRAMES) } == 0 {
 src/bin/audio_output/web.rs | unsafe { dune2_web_audio_ready() } == 0 {
 src/bin/audio_output/web.rs | unsafe { dune2_web_audio_reset() };
-src/bin/host/gamepad.rs | unsafe { openburseg_gamepad() }
+src/bin/host/gamepad.rs | unsafe extern "C" {
 src/bin/host/macos_pointer.rs | unsafe extern "C" fn(*mut c_void, *const c_void) -> *mut c_void =
 src/bin/host/macos_pointer.rs | unsafe extern "C" fn(*mut c_void, *const c_void) -> Point =
 src/bin/host/macos_pointer.rs | unsafe extern "C" fn(*mut c_void, *const c_void) -> usize =
 src/bin/host/macos_pointer.rs | unsafe { let send: unsafe extern "C" fn(*mut c_void, *const c_void) -> Point =
 src/bin/host/macos_pointer.rs | unsafe { let send: unsafe extern "C" fn(*mut c_void, *const c_void) -> usize =
 src/bin/host/macos_pointer.rs | unsafe { let view = macroquad::miniquad::window::apple_view();
-src/bin/host/mod.rs | unsafe { obs_exit() }
+src/bin/host/mod.rs | unsafe extern "C" {
 src/bin/host/renderer/device.rs | unsafe { if get_internal_gl().quad_context.info().backend == Backend::OpenGl {
 src/bin/host/saves/web.rs | unsafe { obs_now() as u64 }
 src/bin/host/saves/web.rs | unsafe { obs_read(id as f64, bytes.as_mut_ptr(), len) } == len).then_some(bytes)
 src/bin/host/saves/web.rs | unsafe { obs_read(id as f64, std::ptr::null_mut(), 0) };
 src/bin/host/saves/web.rs | unsafe { obs_write(id as f64, bytes.as_ptr(), bytes.len()) == 1 }
-src/bin/host/settings.rs | unsafe { obs_set_fullscreen(i32::from(fullscreen));
-src/bin/host/settings.rs | unsafe { obs_window_mode() } {
+src/bin/host/settings.rs | unsafe extern "C" {
 src/bin/host/windows_icon.rs | unsafe { let module = ptr::null_mut();
 src/bin/multiplayer/browser.rs | no_mangle] pub extern "C" fn openburseg_network_crate_version() -> u32 {
 src/bin/multiplayer/browser.rs | unsafe { obs_replay(bytes.as_ptr(), bytes.len()) }

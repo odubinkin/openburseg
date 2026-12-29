@@ -204,12 +204,12 @@ fn read() -> u32 {
 #[cfg(all(not(test), target_arch = "wasm32"))]
 fn read() -> u32 {
     #[link(wasm_import_module = "env")]
-    extern "C" {
+    // SAFETY: the bundled plugin exchanges only scalar values and takes no pointers.
+    unsafe extern "C" {
         /// Returns the current browser controller mask.
-        fn openburseg_gamepad() -> u32;
+        safe fn openburseg_gamepad() -> u32;
     }
-    // SAFETY: The bundled plugin takes no pointers and returns an integer mask.
-    unsafe { openburseg_gamepad() }
+    openburseg_gamepad()
 }
 
 /// Returns simulated input in host tests and neutral input on other targets.

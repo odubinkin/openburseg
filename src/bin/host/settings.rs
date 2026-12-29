@@ -257,12 +257,13 @@ fn changed<T: PartialEq>(stored: Option<T>, before: Option<T>, after: Option<T>)
 
 #[cfg(target_arch = "wasm32")]
 #[link(wasm_import_module = "env")]
-extern "C" {
+// SAFETY: the bundled plugin exchanges only scalar values and takes no pointers.
+unsafe extern "C" {
     /// Returns -1 if unavailable, 0 if windowed, or 1 if fullscreen.
-    fn obs_window_mode() -> i32;
+    safe fn obs_window_mode() -> i32;
     /// Request a browser transition. The next menu tick reads the actual mode.
     /// - `fullscreen` One to enter fullscreen, zero to exit.
-    fn obs_set_fullscreen(fullscreen: i32);
+    safe fn obs_set_fullscreen(fullscreen: i32);
 }
 
 /// In-memory preferences and the desktop file that backs them.
@@ -290,7 +291,7 @@ impl Settings {
     /// Returns the current fullscreen state, or none if switching is unavailable.
     pub(crate) fn window_mode(&self) -> Option<bool> {
         #[cfg(target_arch = "wasm32")]
-        return match unsafe { obs_window_mode() } {
+        return match obs_window_mode() {
             0 => Some(false),
             1 => Some(true),
             _ => None,
@@ -321,9 +322,7 @@ impl Settings {
         #[cfg(all(not(target_arch = "wasm32"), not(test)))]
         macroquad::window::set_fullscreen(fullscreen);
         #[cfg(target_arch = "wasm32")]
-        unsafe {
-            obs_set_fullscreen(i32::from(fullscreen));
-        }
+        obs_set_fullscreen(i32::from(fullscreen));
         // AppKit transitions asynchronously and reports the mode via the window.
         #[cfg(all(not(target_arch = "wasm32"), any(not(target_os = "macos"), test)))]
         self.save_window_mode(fullscreen);

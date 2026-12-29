@@ -812,11 +812,11 @@ fn exit_game() {
     #[cfg(target_arch = "wasm32")]
     {
         #[link(wasm_import_module = "env")]
-        extern "C" {
+        // SAFETY: the bundled plugin exchanges only scalar values and takes no pointers.
+        unsafe extern "C" {
             /// Hide the game canvas and offer a page restart.
-            fn obs_exit();
+            safe fn obs_exit();
         }
-        // The bundled browser plugin accepts no arguments and reads no WASM memory.
-        unsafe { obs_exit() }
+        obs_exit()
     }
 }
