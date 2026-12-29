@@ -364,7 +364,7 @@ pub(super) fn cursor_descriptors<'a>(
             {
                 let shape = &b.animations.footprints
                     [usize::from(assets.catalog.buildings[kind.id()].footprint_id)];
-                let placement = world.placement(assets, world.mission.house, kind, c);
+                let placement = world.preview_placement(assets, kind, c);
                 let parts = if placement.score >= 0 {
                     Some((
                         &sprites.placement_cursors[usize::from(placement.score.min(15) as u8)],

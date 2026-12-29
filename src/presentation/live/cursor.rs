@@ -499,7 +499,7 @@ impl CursorRequest {
                 [usize::from(assets.catalog.buildings[kind.id()].footprint_id)];
             let placement = grid_cell
                 .or_else(|| camera.placement_cell(assets, world, control, cursor))
-                .map(|cell| world.placement(assets, world.mission.house, kind, cell));
+                .map(|cell| world.preview_placement(assets, kind, cell));
             // The selected ready yard owns the mode and bounds even when
             // the current camera cannot project a usable placement cell.
             let primary = match placement {

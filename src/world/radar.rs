@@ -190,8 +190,9 @@ impl RadarAssets {
     ///
     /// Returns the cell color.
     fn cell_color(&self, world: &World, cell: Cell, revealed: bool) -> u8 {
-        let tile = world.map.at(cell);
-        let building_owner = world.building_marker_owner(cell);
+        use super::control::read::RadarRead;
+        let Some(tile) = world.radar_cell(cell) else { return 12 };
+        let building_owner = tile.building;
         if !revealed {
             return if building_owner == Some(world.mission.house) {
                 self.owner[world.mission.house.id()]
@@ -205,12 +206,7 @@ impl RadarAssets {
         }
         // A field marker can outlive the actor's admission. Its retained
         // owner still colors the radar until the marker is cleared or rebound.
-        let owner = if tile.has_field_registration() {
-            world.field_marker_owner(cell)
-        } else {
-            building_owner
-        };
-        owner.map_or_else(
+        tile.marker.map_or_else(
             || self.terrain[usize::from(tile.ground)],
             |h| self.owner[h.id()],
         )

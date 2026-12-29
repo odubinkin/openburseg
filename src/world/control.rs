@@ -9,6 +9,7 @@ mod group;
 pub(crate) use group::Hover;
 pub use group::MouseGroup;
 mod input;
+pub(crate) mod read;
 mod seat;
 mod selection;
 pub use seat::SeatScene;
@@ -367,56 +368,10 @@ impl World {
     ///
     /// Returns the collection of ordinary product grid.
     pub fn ordinary_product_grid(&self, assets: &GameAssets, id: BuildingId) -> Vec<i16> {
-        let Some(b) = self.building(id) else {
-            return vec![];
-        };
-        let Some(kind) = panel_kind(b.kind.id()) else {
-            return vec![];
-        };
-        if kind == PanelKind::Starport {
+        if self.building(id).is_some_and(|b| b.kind.id() == 11) {
             return vec![];
         }
-        let producer = matches!(kind, PanelKind::Yard | PanelKind::Factory);
-        let mut grid = vec![
-            -1,
-            if b.needs_repair(assets) {
-                -2
-            } else {
-                -4
-            },
-            if b.construction.repairing
-                || (producer
-                    && (b.construction.production.is_some_and(|order| {
-                        kind == PanelKind::Yard || !order.completion_observed
-                    }) || b.construction.upgrade.is_some()))
-            {
-                -3
-            } else {
-                -5
-            },
-        ];
-        if producer {
-            let count = FacilityAction::limit(b.kind.id());
-            let family = if kind == PanelKind::Yard {
-                Family::Building
-            } else {
-                Family::Field
-            };
-            let mask = self.production_mask(assets, id).unwrap_or(0);
-            let mut products: Vec<_> = (0..count).filter(|&i| mask & (1 << i) != 0).collect();
-            products.sort_by_key(|&i| {
-                assets
-                    .production
-                    .metadata(family, i as u16)
-                    .expect("validated metadata")
-                    .sort
-            });
-            if self.panel_upgrade_product(assets, id).is_some() {
-                products.push(count);
-            }
-            grid.extend(products.into_iter().take(15));
-        }
-        grid
+        self.published_cards(assets,id)
     }
 
     /// Obtain the product detail for the mission world.

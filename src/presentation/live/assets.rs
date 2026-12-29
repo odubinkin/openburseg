@@ -370,13 +370,7 @@ impl LiveAssets {
     ///
     /// Returns the collection of product grid.
     pub fn product_grid(&self, assets: &GameAssets, world: &World, id: BuildingId) -> Vec<i16> {
-        let Some(b) = world.building(id) else {
-            return vec![];
-        };
-        if b.kind.id() == 11 {
-            return world.starport_grid(assets, id);
-        }
-        world.ordinary_product_grid(assets, id)
+        world.published_cards(assets, id)
     }
     /// Exact stock descriptor selected by the simulation-owned indicator.
     ///

@@ -81,7 +81,7 @@ impl CursorMode {
         );
         let extent = relative_hover
             .or_else(|| camera.placement_cell(assets, world, control, cursor))
-            .map(|c| world.placement(assets, world.mission.house, kind, c))
+            .map(|c| world.preview_placement(assets, kind, c))
             .and_then(|p| {
                 if p.score >= 0 {
                     b.sprites

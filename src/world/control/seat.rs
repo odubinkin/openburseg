@@ -152,7 +152,8 @@ impl SeatScene {
     /// - `a` Loaded game assets.
     pub fn refresh_indicators(&mut self, a: &GameAssets) {
         self.control.sync_indicator_selection(&mut self.world);
-        let mut capacity = self.world.production_capacity(a, self.world.mission.house);
+        use super::read::Panels;
+        let mut capacity = self.world.capacity(a);
         capacity.structures_full = self.structures_full;
         for i in 0..self.buildings.len() {
             self.world

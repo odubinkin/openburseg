@@ -379,29 +379,11 @@ impl World {
     ///
     /// Returns the collection of starport grid.
     pub fn starport_grid(&self, assets: &GameAssets, id: BuildingId) -> Vec<i16> {
-        let Some(b) = self.building(id) else {
-            return vec![];
-        };
-        if b.kind.id() != 11 {
-            return vec![];
+        if self.building(id).is_some_and(|b| b.kind.id() == 11) {
+            self.published_cards(assets,id)
+        } else {
+            vec![]
         }
-        let mut out = vec![
-            28,
-            if b.health < assets.catalog.buildings[11].stats.max_health {
-                29
-            } else {
-                31
-            },
-            if b.construction.repairing { 30 } else { 32 },
-        ];
-        out.extend(
-            self.starport
-                .rows
-                .iter()
-                .take(9)
-                .map(|r| r.kind.id() as i16),
-        );
-        out
     }
     /// The campaign owns one flight. A match can have one per trading house.
     /// - `owner` Acting or observing house.
