@@ -76,7 +76,9 @@
         input.disabled = true;
         status.textContent = "Checking the selected asset pack…";
         try {
-            pending = new Uint8Array(await file.arrayBuffer());
+            const data = await file.arrayBuffer();
+            if (data.byteLength !== file.size || data.byteLength > limit) throw new Error();
+            pending = new Uint8Array(data);
         } catch {
             retry("The selected file could not be read. Choose a local asset pack to retry.");
         }
@@ -114,6 +116,7 @@
                 restart.focus();
             };
             const prefix = "openburseg.save.";
+            const saveLimit = 8 * 1024 * 1024; // openburseg::save::MAX_BYTES
             imports.env.obs_now = () => Date.now();
             imports.env.obs_read = (id, ptr, len) => {
                 try {
@@ -121,12 +124,14 @@
                     if (id === 0) {
                         const ids = Object.keys(localStorage).filter(k => k.startsWith(prefix))
                             .map(k => Number(k.slice(prefix.length))).filter(Number.isSafeInteger);
+                        if (ids.length > saveLimit / 8) return 0;
                         bytes = new Uint8Array(new BigUint64Array(ids.map(BigInt)).buffer);
                     } else {
                         const value = localStorage.getItem(prefix + id);
-                        if (!value) return 0;
+                        if (!value || value.length > 4 * Math.ceil(saveLimit / 3)) return 0;
                         bytes = Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
                     }
+                    if (bytes.length > saveLimit) return 0;
                     if (!len) return bytes.length;
                     if (len !== bytes.length) return 0;
                     new Uint8Array(wasm_exports.memory.buffer, ptr, len).set(bytes);
@@ -135,6 +140,7 @@
             };
             imports.env.obs_write = (id, ptr, len) => {
                 try {
+                    if (len <= 0 || len > saveLimit || localStorage.getItem(prefix + id) != null) return 0;
                     const bytes = new Uint8Array(wasm_exports.memory.buffer, ptr, len);
                     let value = "";
                     for (let i = 0; i < len; i += 8192) {
@@ -154,8 +160,9 @@
             };
             imports.env.openburseg_pack_pending_bytes = () => pending?.byteLength ?? 0;
             imports.env.openburseg_pack_copy = (destination, length) => {
-                if (pending?.byteLength !== length || length > limit) return 0;
-                new Uint8Array(wasm_exports.memory.buffer, destination, length).set(pending);
+                if (length <= 0 || pending?.byteLength !== length || length > limit ||
+                    (destination >>> 0) + length > wasm_exports.memory.buffer.byteLength) return 0;
+                new Uint8Array(wasm_exports.memory.buffer, destination >>> 0, length).set(pending);
                 pending = null;
                 return 1;
             };

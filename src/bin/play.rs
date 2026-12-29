@@ -36,6 +36,8 @@ mod multiplayer_input;
 mod startup_host;
 #[cfg(target_arch = "wasm32")]
 mod web_pack;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod web_transfer;
 
 use audio_output::HostAudio;
 use host::settings::Settings;

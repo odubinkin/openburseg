@@ -106,6 +106,7 @@
                     try {
                         const data = await file.arrayBuffer();
                         if (id !== pick) return;
+                        if (data.byteLength !== file.size || data.byteLength > 256 * 1024 * 1024) throw new Error();
                         selected = new Uint8Array(data);
                         state = selected.length;
                     } catch {
@@ -116,8 +117,9 @@
             };
             api.obs_replay_size = () => state;
             api.obs_read_replay = (ptr, length) => {
-                if (selected?.length !== length) return 0;
-                memory(ptr, length).set(selected);
+                if (length <= 0 || selected?.length !== length ||
+                    (ptr >>> 0) + length > wasm_exports.memory.buffer.byteLength) return 0;
+                memory(ptr >>> 0, length).set(selected);
                 selected = undefined;
                 state = 0;
                 return 1;

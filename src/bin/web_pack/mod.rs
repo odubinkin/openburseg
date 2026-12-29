@@ -4,14 +4,15 @@ use macroquad::prelude::next_frame;
 use openburseg::assets::{bundle, GameAssets};
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+// SAFETY: scalar picker operations never access Rust memory.
+unsafe extern "C" {
     /// Enable file selection with the decoder's size limit.
     /// - `maximum_bytes` Largest file the bridge may read.
-    fn openburseg_pack_prepare(maximum_bytes: u32);
+    safe fn openburseg_pack_prepare(maximum_bytes: u32);
 
     /// Read the size of the selected file waiting to be copied.
     /// Returns zero when a file is unavailable.
-    fn openburseg_pack_pending_bytes() -> u32;
+    safe fn openburseg_pack_pending_bytes() -> u32;
 
     /// Copy the pending file into the supplied WASM allocation once.
     /// - `destination` Pointer to an allocation of at least `length` bytes.
@@ -21,7 +22,7 @@ extern "C" {
 
     /// Hide the picker after success or let the user choose again.
     /// - `accepted` One if the game assets loaded successfully.
-    fn openburseg_pack_complete(accepted: i32);
+    safe fn openburseg_pack_complete(accepted: i32);
 }
 
 /// Declare the file picker plugin version to the miniquad loader.
@@ -34,25 +35,29 @@ pub extern "C" fn openburseg_pack_crate_version() -> u32 {
 /// Wait for a locally selected pack to decode and pass resource validation.
 /// Returns the loaded game assets.
 pub(super) async fn select() -> GameAssets {
-    // SAFETY: the browser registers these imports before instantiating WASM.
-    unsafe { openburseg_pack_prepare(bundle::MAX_BUNDLE_BYTES as u32) };
+    openburseg_pack_prepare(bundle::MAX_BUNDLE_BYTES as u32);
     loop {
-        let length = unsafe { openburseg_pack_pending_bytes() };
+        let length = openburseg_pack_pending_bytes() as usize;
         if length != 0 {
-            if length as usize <= bundle::MAX_BUNDLE_BYTES {
-                let mut bytes = vec![0; length as usize];
-                // The import copies synchronously and does not retain the pointer.
-                if unsafe { openburseg_pack_copy(bytes.as_mut_ptr(), length) } == 1 {
-                    let assets = bundle::index(&bytes)
-                        .and_then(|resources| GameAssets::load_from(&resources));
-                    if let Ok(assets) = assets {
-                        unsafe { openburseg_pack_complete(1) };
-                        return assets;
-                    }
-                }
+            let assets = crate::web_transfer::receive(length, bundle::MAX_BUNDLE_BYTES, copy)
+                .and_then(|bytes| {
+                    bundle::index(&bytes)
+                        .and_then(|resources| GameAssets::load_from(&resources))
+                        .ok()
+                });
+            openburseg_pack_complete(i32::from(assets.is_some()));
+            if let Some(assets) = assets {
+                return assets;
             }
-            unsafe { openburseg_pack_complete(0) };
         }
         next_frame().await;
     }
+}
+
+/// Copy the selected pack into an exact-sized allocation.
+/// - `bytes` Writable destination for the synchronous import.
+/// Returns whether the bridge accepted this length.
+fn copy(bytes: &mut [u8]) -> bool {
+    // SAFETY: JS checks both lengths before copying and retains no pointer.
+    unsafe { openburseg_pack_copy(bytes.as_mut_ptr(), bytes.len() as u32) == 1 }
 }

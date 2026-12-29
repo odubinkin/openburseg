@@ -54,8 +54,8 @@ src/bin/host/macos_pointer.rs | unsafe { let send: unsafe extern "C" fn(*mut c_v
 src/bin/host/macos_pointer.rs | unsafe { let view = macroquad::miniquad::window::apple_view();
 src/bin/host/mod.rs | unsafe extern "C" {
 src/bin/host/renderer/device.rs | unsafe { if get_internal_gl().quad_context.info().backend == Backend::OpenGl {
-src/bin/host/saves/web.rs | unsafe { obs_now() as u64 }
-src/bin/host/saves/web.rs | unsafe { obs_read(id as f64, bytes.as_mut_ptr(), len) } == len).then_some(bytes)
+src/bin/host/saves/web.rs | unsafe extern "C" {
+src/bin/host/saves/web.rs | unsafe { obs_read(id as f64, bytes.as_mut_ptr(), bytes.len()) == bytes.len() }
 src/bin/host/saves/web.rs | unsafe { obs_read(id as f64, std::ptr::null_mut(), 0) };
 src/bin/host/saves/web.rs | unsafe { obs_write(id as f64, bytes.as_ptr(), bytes.len()) == 1 }
 src/bin/host/settings.rs | unsafe extern "C" {
@@ -68,15 +68,11 @@ src/bin/multiplayer/browser.rs | unsafe { obs_ws_read(self.scratch.as_mut_ptr(),
 src/bin/multiplayer/browser.rs | unsafe { obs_ws_resumed() } != 0 && client.replica.view().is_some() {
 src/bin/multiplayer/browser.rs | unsafe { obs_ws_send(bytes.as_ptr(), bytes.len()) } == 0 {
 src/bin/multiplayer/browser.rs | unsafe { obs_ws_status() } {
-src/bin/multiplayer/playback.rs | unsafe { obs_pick_replay() };
-src/bin/multiplayer/playback.rs | unsafe { obs_read_replay(bytes.as_mut_ptr(), bytes.len()) } == 1 {
-src/bin/multiplayer/playback.rs | unsafe { obs_replay_size() } {
+src/bin/multiplayer/playback.rs | unsafe extern "C" {
+src/bin/multiplayer/playback.rs | unsafe { obs_read_replay(bytes.as_mut_ptr(), bytes.len()) == 1 }
 src/bin/web_pack/mod.rs | no_mangle] pub extern "C" fn openburseg_pack_crate_version() -> u32 {
-src/bin/web_pack/mod.rs | unsafe { openburseg_pack_complete(0) };
-src/bin/web_pack/mod.rs | unsafe { openburseg_pack_complete(1) };
-src/bin/web_pack/mod.rs | unsafe { openburseg_pack_copy(bytes.as_mut_ptr(), length) } == 1 {
-src/bin/web_pack/mod.rs | unsafe { openburseg_pack_pending_bytes() };
-src/bin/web_pack/mod.rs | unsafe { openburseg_pack_prepare(bundle::MAX_BUNDLE_BYTES as u32) };
+src/bin/web_pack/mod.rs | unsafe extern "C" {
+src/bin/web_pack/mod.rs | unsafe { openburseg_pack_copy(bytes.as_mut_ptr(), bytes.len() as u32) == 1 }
 tools/campaign_parity/browser.rs | no_mangle] pub extern "C" fn buffer(size: usize) -> *mut u8 {
 tools/campaign_parity/browser.rs | no_mangle] pub extern "C" fn load(stock: bool) {
 tools/campaign_parity/browser.rs | no_mangle] pub extern "C" fn step(mission: usize, tick: u32) -> usize {

@@ -61,12 +61,13 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
 #[cfg(target_arch = "wasm32")]
 async fn select() -> net::Result<Option<Vec<u8>>> {
     #[link(wasm_import_module = "env")]
-    extern "C" {
+    // SAFETY: picker commands and status use no memory arguments.
+    unsafe extern "C" {
         /// Ask JavaScript to show the replay file picker.
-        fn obs_pick_replay();
+        safe fn obs_pick_replay();
         /// Poll the browser for the selected replay length.
         /// Returns a positive length, zero while waiting, or a negative cancellation or error code.
-        fn obs_replay_size() -> i32;
+        safe fn obs_replay_size() -> i32;
         /// Copy the selected replay bytes into WASM memory.
         ///
         /// - `n` expected byte count and destination capacity.
@@ -75,7 +76,7 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
         /// Returns one on success and zero if the selected file could not be copied.
         fn obs_read_replay(ptr: *mut u8, n: usize) -> i32;
     }
-    unsafe { obs_pick_replay() };
+    obs_pick_replay();
     let nav = RefCell::new(Navigation::default());
     loop {
         next_frame().await;
@@ -85,16 +86,16 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
         if ui.button(60., 530., 150., "Back") || ui.back() {
             return Ok(None);
         }
-        match unsafe { obs_replay_size() } {
+        match obs_replay_size() {
             -1 => return Ok(None),
             0 => continue,
             n if (1..=256 * 1024 * 1024).contains(&n) => {
-                let mut bytes = vec![0; n as usize];
-                // The JS plugin copies only a matching bounded buffer synchronously.
-                if unsafe { obs_read_replay(bytes.as_mut_ptr(), bytes.len()) } == 1 {
-                    return Ok(Some(bytes));
-                }
-                return Err(Error::Invalid);
+                return crate::web_transfer::receive(n as usize, 256 << 20, |bytes| {
+                    // SAFETY: JS checks the exact capacity before copying synchronously.
+                    unsafe { obs_read_replay(bytes.as_mut_ptr(), bytes.len()) == 1 }
+                })
+                .map(Some)
+                .ok_or(Error::Invalid);
             }
             _ => return Err(Error::Limit),
         }

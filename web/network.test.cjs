@@ -67,6 +67,14 @@ test("replay picker rejects oversized files and stale completions", async () => 
     env.obs_pick_replay();
     const data = Uint8Array.of(7, 9, 12);
     picker.files = [{size: 3, arrayBuffer: async () => data.buffer}];
+    picker.oncancel();
+    assert.equal(env.obs_replay_size(), -1);
+    env.obs_pick_replay();
+    picker.files = [{size: 4, arrayBuffer: async () => data.buffer}];
+    await picker.onchange();
+    assert.equal(env.obs_replay_size(), -2);
+    env.obs_pick_replay();
+    picker.files = [{size: 3, arrayBuffer: async () => data.buffer}];
     const stale = picker.onchange();
     env.obs_pick_replay();
     await stale;
@@ -74,8 +82,12 @@ test("replay picker rejects oversized files and stale completions", async () => 
     picker.files = [{size: 3, arrayBuffer: async () => data.buffer}];
     await picker.onchange();
     assert.equal(env.obs_replay_size(), 3);
+    memory.fill(55);
+    assert.equal(env.obs_read_replay(62, 3), 0);
     assert.equal(env.obs_read_replay(8, 2), 0);
     assert.equal(env.obs_read_replay(8, 3), 1);
     assert.deepEqual(memory.slice(8, 11), data);
+    assert.equal(memory[7], 55);
+    assert.equal(memory[11], 55);
     assert.equal(env.obs_read_replay(8, 3), 0);
 });
