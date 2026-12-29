@@ -132,3 +132,46 @@ fn superseded_install_cannot_unlock_play() {
     }
     assert!(a.can_order() && a.cues.is_empty());
 }
+
+#[test]
+fn recovery_cues_are_silent_even_after_duplicate_delivery() {
+    let (mut assets, mut host, mut guest, mut sibling) = ready_room();
+    let mut game = host.prepare(&mut assets, 0).unwrap();
+    for now in (0..=4000).step_by(20) {
+        host.poll(now, Some(&mut game)).unwrap();
+        exchange(&mut host, Some(&mut game), &mut guest, 1, now);
+        exchange(&mut host, Some(&mut game), &mut sibling, 2, now);
+    }
+    guest.cues.clear();
+    guest.request(0).unwrap();
+    exchange(&mut host, Some(&mut game), &mut guest, 1, 4000);
+    let mut v = game.view(1).unwrap().clone();
+    v.tick += 1;
+    let cue = Cue::Impact {
+        effect: 1,
+        cell: *v.cells.keys().next().unwrap(),
+    };
+    let batch = game
+        .stream(1)
+        .unwrap()
+        .observe(&v, &[cue], 4001)
+        .unwrap()
+        .unwrap();
+    let duplicate = Packet {
+        room: host.room,
+        match_id: host.state().match_id,
+        message: Message::Events {
+            batch: batch.clone(),
+        },
+    }
+    .encode()
+    .unwrap();
+    for now in [4002, 4003] {
+        host.poll(now, Some(&mut game)).unwrap();
+        exchange(&mut host, Some(&mut game), &mut guest, 1, now);
+    }
+    assert_eq!(guest.replica.sequence(), batch.seq);
+    assert!(guest.can_order() && guest.cues.is_empty());
+    guest.receive(&duplicate, 4004).unwrap();
+    assert!(guest.cues.is_empty());
+}

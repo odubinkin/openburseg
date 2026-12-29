@@ -84,6 +84,10 @@ mod tests {
         .unwrap()
         .len();
         for (total, messages) in [
+            // First bracket the complete burst, then the legacy pre-marker threshold.
+            (899999 - 43, 20),
+            (900000 - 43, 20),
+            (900001 - 43, 20),
             (899999, 20),
             (900000, 20),
             (900001, 20),
