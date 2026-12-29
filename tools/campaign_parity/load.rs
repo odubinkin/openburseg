@@ -38,10 +38,15 @@ pub(super) fn fill_roster(world: &mut World, assets: &GameAssets, rng: &mut scri
 fn full_roster_load() {
     use orders::{Admission, Intent, Order as Cmd};
     let mut a = crate::test_fixtures::assets();
-    let mut game = Authority::prepare(&mut a, 4, room([1, 0, 2], EMPTY), [1; 32], [2; 3]).unwrap();
+    let mut settings = room([1, 0, 2], EMPTY);
+    settings.fast = std::env::var("LOAD_SPEED").unwrap() == "fast";
+    let interval = if settings.fast { 16 } else { 20 };
+    let mut game = Authority::prepare(&mut a, 4, settings, [1; 32], [2; 3]).unwrap();
     game.go();
     let mut samples = Vec::new();
-    let mut applied = [0; 3];
+    let mut receipts = [0; 3];
+    let mut rejected = [0; 3];
+    let mut passes = [0; 3];
     for tick in 1..=660u64 {
         let start = std::time::Instant::now();
         for seat in 0..3 {
@@ -61,24 +66,31 @@ fn full_roster_load() {
             };
             assert_eq!(game.submit(seat, command).unwrap(), Admission::Queued);
         }
-        let out = game.step(tick * 16).unwrap();
+        let out = game.step(tick * interval).unwrap();
         for i in 0..3 {
             assert_eq!(out[i].receipts.len(), 1);
-            assert!(out[i].receipts[0].accepted);
+            assert_eq!(out[i].receipts[0].id, tick);
+            receipts[i] += 1;
+            rejected[i] += usize::from(!out[i].receipts[0].accepted);
             assert_eq!(game.view(i as u8).unwrap().tick, tick);
-            applied[i] += 1;
+            passes[i] += 1;
         }
         if tick > 60 {
             samples.push(start.elapsed().as_micros());
         }
     }
     samples.sort();
-    let mean = samples.iter().sum::<u128>() / samples.len() as u128;
+    let budget = u128::from(interval) * 1000;
+    let missed = samples.iter().filter(|&&us| us > budget).count();
+    let mean = samples.iter().sum::<u128>() as f64 / samples.len() as f64;
     println!(
-        "authority ticks={} receipts={applied:?} mean_us={mean} p95_us={} max_us={}",
+        "authority ticks={} interval_ms={interval} passes={passes:?} receipts={receipts:?} rejected={rejected:?} missed={missed} mean_us={mean:.2} p95_us={} max_us={}",
         game.tick(),
         samples[569],
         samples[599]
     );
-    assert!(mean < 16000);
+    assert_eq!(passes, [660; 3]);
+    assert_eq!(receipts, [660; 3]);
+    assert_eq!(rejected, [0; 3]);
+    assert!(mean < budget as f64);
 }

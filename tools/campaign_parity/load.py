@@ -1,4 +1,5 @@
 """Run the same synthetic authority load on the reviewed host and working tree."""
+import argparse
 import os
 import subprocess
 import tempfile
@@ -7,7 +8,7 @@ from pathlib import Path
 from run import CACHE, HERE, NETWORK, snapshot
 
 
-def measure(root, name, revision):
+def prepare(root, name, revision):
     source = snapshot(root / name, revision)
     host = source / "src/world/skirmish.rs"
     body = host.read_text()
@@ -22,13 +23,33 @@ def measure(root, name, revision):
     env = dict(os.environ, CARGO_TARGET_DIR=str(CACHE / ("load-" + name)),
                CARGO_NET_OFFLINE="true")
     print(name, revision or "working tree", flush=True)
-    subprocess.run(["cargo", "test", "--locked", "--release", "-p", "openburseg",
-                    "--lib", "full_roster_load", "--", "--nocapture"],
-                   cwd=source, env=env, check=True)
+    command = ["cargo", "test", "--locked", "--release", "-p", "openburseg",
+               "--lib", "full_roster_load"]
+    subprocess.run([*command, "--no-run"], cwd=source, env=env, check=True)
+    return source, env, command
+
+
+def measure(build, speed):
+    source, env, command = build
+    print(source.parent.name, speed, flush=True)
+    result = subprocess.run([*command, "--", "--nocapture"], cwd=source,
+                            env=dict(env, LOAD_SPEED=speed), text=True, stdout=subprocess.PIPE)
+    print(result.stdout, flush=True)
+    result.check_returncode()
+    if "1 passed;" not in result.stdout or "authority ticks=660 " not in result.stdout:
+        raise RuntimeError("Missing full roster measurement")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--network-reference", default=NETWORK)
+    args = parser.parse_args()
     CACHE.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=CACHE) as path:
-        measure(Path(path), "reviewed", NETWORK)
-        measure(Path(path), "candidate", None)
+        root = Path(path)
+        builds = [prepare(root, "reviewed", args.network_reference),
+                  prepare(root, "candidate", None)]
+        for speed in ("fast", "normal"):
+            for _ in range(3):
+                for build in builds:
+                    measure(build, speed)
