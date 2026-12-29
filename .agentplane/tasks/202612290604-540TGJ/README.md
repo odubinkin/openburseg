@@ -1,10 +1,11 @@
 ---
 id: "202612290604-540TGJ"
 title: "Specify shared campaign behavior and ROM-free testing"
-status: "DOING"
+result_summary: "Documented shared battlefield rules and regression gates"
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 10
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -40,11 +41,16 @@ quality_review:
     - "node .agentplane/policy/check-routing.mjs"
   findings:
     - "The spec distinguishes code observations from runtime claims and identifies the outstanding protocol fixture warning."
-commit: null
+commit:
+  hash: "82d10d68d6a56aa269b26c3d43443830e8c134c3"
+  message: "📝 540TGJ docs: specify shared battlefield rules and campaign regression gates"
 comments:
   -
     author: "DOCS"
     body: "Start: Trace campaign paths and specify parity and ROM provenance checks."
+  -
+    author: "DOCS"
+    body: "Verified: Checked the specification against both revisions, validated links and passed routing and doctor."
 events:
   -
     type: "status"
@@ -71,8 +77,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "Specified shared simulation boundaries, main compatibility tests and ROM provenance gates in docs/specs/refactoring-06.md"
+  -
+    type: "status"
+    at: "2026-12-29T06:07:45.297Z"
+    author: "DOCS"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Checked the specification against both revisions, validated links and passed routing and doctor."
 doc_version: 3
-doc_updated_at: "2026-12-29T06:07:37.983Z"
+doc_updated_at: "2026-12-29T06:07:45.298Z"
 doc_updated_by: "DOCS"
 description: "Compare network and main, define incremental migration, compatibility and data provenance gates in docs/specs/refactoring-06.md"
 sections:
