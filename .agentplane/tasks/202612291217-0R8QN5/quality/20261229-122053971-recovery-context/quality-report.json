@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291217-0R8QN5",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T12:20:53.971Z",
+  "verdict": "pass",
+  "summary": "The source inventory matches tracked Rust files. Staged checks cover native and browser behavior and local-only provenance.",
+  "evaluated_sha": "36f0b974593c64479fefe5dd7754df1a28b08b5b",
+  "blueprint_digest": "0ffd594cac8b0b1574bd1ae6daddf346a1b31707489a316caa4493e5f4224403",
+  "findings": [
+    "All 14 rows reconcile. Synthetic tests, independent comparisons and rollback are explicit. No game code or assets changed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291217-0R8QN5/README.md",
+    "docs/specs/refactoring-08.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
