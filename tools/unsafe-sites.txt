@@ -34,7 +34,7 @@ src/bin/audio_output/desktop/windows.rs | unsafe { CloseHandle(self.event) };
 src/bin/audio_output/desktop/windows.rs | unsafe { CreateEventW(ptr::null(), 0, 0, ptr::null()) };
 src/bin/audio_output/desktop/windows.rs | unsafe { check(
 src/bin/audio_output/desktop/windows.rs | unsafe { check(waveOutReset(self.device), "stop")?;
-src/bin/audio_output/desktop/windows.rs | unsafe { while self.prepared[self.next] {
+src/bin/audio_output/desktop/windows.rs | unsafe { while slot.prepared.get() {
 src/bin/audio_output/mod.rs | unsafe { (&mut *host.state).fill(&mut samples) };
 src/bin/audio_output/mod.rs | unsafe { AudioQueueStop(self.queue, 1) },
 src/bin/audio_output/mod.rs | unsafe { check(
