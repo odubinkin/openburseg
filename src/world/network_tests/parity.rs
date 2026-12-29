@@ -949,3 +949,5 @@ fn campaign_keeps_distinct_projectile_orders_and_local_warnings() {
 }
 
 mod production;
+
+mod commitment;

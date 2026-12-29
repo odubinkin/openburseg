@@ -168,9 +168,7 @@ impl Control {
                 let returned = match input {
                     Input::B | Input::Product(28) => true,
                     Input::Product(29) => {
-                        if world.building(id).is_some_and(|b| {
-                            b.health < assets.catalog.buildings[11].stats.max_health
-                        }) {
+                        if world.building(id).is_some_and(|b| b.needs_repair(assets)) {
                             world.set_building_repair(assets, id, true)?;
                         }
                         true
@@ -469,7 +467,7 @@ impl Control {
                 .push(crate::audio::dispatch::Cue::Effect(38));
         }
         let changed = match choice {
-            -2 if b.health < assets.catalog.buildings[b.kind.id()].stats.max_health => {
+            -2 if b.needs_repair(assets) => {
                 world.set_building_repair(assets, id, true)?;
                 true
             }
@@ -583,25 +581,8 @@ impl Control {
             (projected.is_some() || selectable(assets, world, c))
                 && (q == id || world.unit(q).is_some_and(|v| v.owner != issuer))
         });
-        // The source confirmation blocks only a carrier already linked
-        // to the relevant facility. Both operands address retained
-        // admissions; a facility need not have a physical footprint.
-        let linked_facility = match u.transport.link {
-            Some(Target::Unit(q)) => world.field_operand_record(q).and_then(|v| v.attack_target),
-            _ => None,
-        }
-        .and_then(|target| match target {
-            Target::Building(b) => world.building_operand_geometry(b).map(|(kind, _)| kind),
-            _ => None,
-        });
         let command = if k == 16 {
             if matches!(class, 8 | 9) {
-                let waiting = world.map.selected_spice_neighbor(assets, c) != c;
-                let actor = world.unit_mut(id)?;
-                actor.spice.search_failed = false;
-                if waiting {
-                    actor.spice.waiting = true;
-                }
                 5
             } else {
                 1
@@ -678,35 +659,22 @@ impl Control {
             self.change_mode(assets, world, ControlMode::CommandTarget)?;
             self.selection = None;
         }
-        if linked_confirmation_blocks(u.kind, linked_facility) {
-            return Ok(());
-        }
-        // E260 clears previous targets, then assigns only the source command's target.
         let c = if projected.is_none() && !matches!(command, 1 | 5) && class < 11 {
             nearest_position(assets, world, c).wrapped_cell()
         } else {
             c
         };
-        {
-            let actor = &mut world.units[id.0];
-            if k != 16 {
-                actor.attack_target = None;
-            }
-            actor.movement_target = None;
-            actor.motion.route.clear();
-        }
-        world.request_combat_order(assets, id, command)?;
         let destination = match projected {
             Some(t @ Target::Building(_)) if !matches!(k, 16 | 17) => t,
             Some(t @ Target::Unit(_)) if command == 0 => t,
             _ => Target::Cell(c),
         };
-        match command {
-            1 => world.request_unit_destination(assets, id, Some(destination))?,
-            5 => world.units[id.0].movement_target = Some(Target::Cell(c)),
-            _ => world.assign_combat_target(assets, id, Some(destination))?,
-        }
-        Ok(())
+        let action = match command {
+            1 => ResolvedOrder::Move(destination),
+            5 => ResolvedOrder::Harvest(c),
+            _ => ResolvedOrder::Target(command, destination),
+        };
+        world.commit_order(assets, id, action)
     }
 }
 

@@ -221,9 +221,10 @@ impl World {
             }
             return Ok(());
         }
-        let (command, target) = match intent {
-            Move(c) => (1, Some(Target::Cell(cell(*c)))),
-            AttackGround(c) => (0, Some(Target::Cell(cell(*c)))),
+        use control::ResolvedOrder;
+        let action = match intent {
+            Move(c) => ResolvedOrder::Move(Target::Cell(cell(*c))),
+            AttackGround(c) => ResolvedOrder::Target(0, Target::Cell(cell(*c))),
             Attack(h) => {
                 let t = match projection.resolve(*h) {
                     Some(Actor::Unit(q))
@@ -249,39 +250,45 @@ impl World {
                     _ => return Err(LiveError::InvalidPosition),
                 };
                 require(self.combat_visible(owner, t))?;
-                (0, Some(t))
+                ResolvedOrder::Target(0, t)
             }
-            Guard => (3, None),
-            Stop => (7, None),
-            Return if kind == 16 => (6, None),
-            Harvest(c) if kind == 16 => (5, Some(Target::Cell(cell(*c)))),
+            Harvest(c) if kind == 16 => {
+                require(projection.view().visible(*c))?;
+                let target = cell(*c);
+                require(
+                    self.map.active(target)
+                        && self
+                            .skirmish
+                            .as_ref()
+                            .is_some_and(|net| net.sight[target.index()] & (1 << owner.id()) != 0),
+                )?;
+                require(matches!(self.map.spice_class(assets, target), 8 | 9))?;
+                ResolvedOrder::Harvest(target)
+            }
+            Guard | Stop | Return => {
+                let order = match intent {
+                    Guard => 3,
+                    Stop => 7,
+                    Return if kind == 16 => 6,
+                    _ => return Err(LiveError::InvalidPosition),
+                };
+                let unit = self.unit_mut(id)?;
+                unit.movement_target = None;
+                unit.attack_target = None;
+                unit.motion.route.clear();
+                return self.request_combat_order(assets, id, order);
+            }
             _ => return Err(LiveError::InvalidPosition),
         };
-        if let Some(Target::Cell(c)) = target {
-            require(self.map.active(c))?
+        if let Move(c) | AttackGround(c) = intent {
+            require(self.map.active(cell(*c)))?;
         }
-        if command == 0 {
-            require(!matches!(kind, 16 | 17) && assets.catalog.fields[kind].attack_strength > 0)?
+        let attack = matches!(intent, Attack(_) | AttackGround(_));
+        if attack {
+            require(!matches!(kind, 16 | 17) && assets.catalog.fields[kind].attack_strength > 0)?;
         }
-        let u = self.unit_mut(id)?;
-        u.movement_target = None;
-        u.attack_target = None;
-        u.motion.route.clear();
-        self.request_combat_order(assets, id, command)?;
-        match command {
-            0 => {
-                self.assign_combat_target(assets, id, target)?;
-                require(self.unit(id).is_some_and(|u| u.attack_target.is_some()))?
-            }
-            1 => self.request_unit_destination(assets, id, target)?,
-            5 => {
-                let u = self.unit_mut(id)?;
-                u.spice.search_failed = false;
-                u.movement_target = target;
-            }
-            _ => (),
-        }
-        Ok(())
+        self.commit_order(assets, id, action)?;
+        require(!attack || self.unit(id).is_some_and(|u| u.attack_target.is_some()))
     }
     /// Apply a facility order after checking ownership and state.
     ///
@@ -337,10 +344,7 @@ impl World {
                 )
             }
             Repair(on) => {
-                require(
-                    !on || (b.health < assets.catalog.buildings[kind].stats.max_health
-                        && self.houses[owner.id()].credits > 0),
-                )?;
+                require(!on || b.needs_repair(assets))?;
                 self.set_building_repair(assets, id, *on)
             }
             Sell => {
