@@ -1,7 +1,8 @@
 //! WASM imports copy bytes synchronously. JS never retains a pointer to Rust memory.
 use openburseg::network::{client::Client, Error, Result, MAX_HOST};
 #[link(wasm_import_module = "env")]
-extern "C" {
+// SAFETY: the three scalar imports neither borrow nor retain Rust memory.
+unsafe extern "C" {
     /// Ask JavaScript to open a WebSocket.
     ///
     /// - `n` byte length of the URL.
@@ -11,10 +12,10 @@ extern "C" {
     fn obs_ws_open(ptr: *const u8, n: usize) -> i32;
     /// Query whether the bridge can deliver messages or is waiting for a socket.
     /// Returns one when open or when messages are queued, zero while connecting, or a closing status.
-    fn obs_ws_status() -> i32;
+    safe fn obs_ws_status() -> i32;
     /// Read and clear the bridge's reconnection notification.
     /// Returns a nonzero value for a resumed connection.
-    fn obs_ws_resumed() -> i32;
+    safe fn obs_ws_resumed() -> i32;
     /// Copy a binary message to the browser WebSocket.
     ///
     /// - `n` message length in bytes.
@@ -32,7 +33,7 @@ extern "C" {
     /// Close the socket associated with a browser generation.
     ///
     /// - `generation` handle returned by the bridge when it opened the socket.
-    fn obs_ws_close(generation: i32);
+    safe fn obs_ws_close(generation: i32);
     /// Copy a replay to the browser download bridge.
     ///
     /// - `n` replay length in bytes.
@@ -53,6 +54,19 @@ pub fn save(bytes: &[u8]) {
     // SAFETY: JS copies exactly the supplied slice before returning.
     unsafe { obs_replay(bytes.as_ptr(), bytes.len()) }
 }
+/// Read at most one message without exposing a foreign length to the client.
+/// - `scratch` Reusable receive storage.
+/// Returns a borrowed packet, an empty queue or a bridge error.
+fn receive(scratch: &mut [u8]) -> Result<Option<&[u8]>> {
+    // SAFETY: JS checks destination capacity and copies before returning.
+    let count = unsafe { obs_ws_read(scratch.as_mut_ptr(), scratch.len()) };
+    match count {
+        0 => Ok(None),
+        n if n > 0 => scratch.get(..n as usize).map(Some).ok_or(Error::Invalid),
+        _ => Err(Error::Invalid),
+    }
+}
+
 /// Browser-side transport for a guest connection.
 pub struct GuestSocket {
     /// Browser generation used to release this connection.
@@ -67,7 +81,7 @@ pub struct GuestSocket {
 impl Drop for GuestSocket {
     /// Release this connection's browser WebSocket generation.
     fn drop(&mut self) {
-        unsafe { obs_ws_close(self.generation) }
+        obs_ws_close(self.generation)
     }
 }
 impl GuestSocket {
@@ -111,7 +125,7 @@ impl GuestSocket {
     ///
     /// Returns success or an error if polling, decoding, or sending failed.
     pub fn pump(&mut self, client: &mut Client, now: u64) -> Result<()> {
-        match unsafe { obs_ws_status() } {
+        match obs_ws_status() {
             0 if !client.timed_out(now) => return Ok(()),
             1 => (),
             _ => return Err(Error::Unavailable),
@@ -120,12 +134,9 @@ impl GuestSocket {
             Self::send(&join)?
         }
         for _ in 0..128 {
-            // SAFETY: the bridge verifies capacity before copying one binary message.
-            let n = unsafe { obs_ws_read(self.scratch.as_mut_ptr(), self.scratch.len()) };
-            if n == 0 {
+            let Some(bytes) = receive(&mut self.scratch)? else {
                 break;
-            }
-            let bytes = self.scratch.get(..n as usize).ok_or(Error::Invalid)?;
+            };
             if self.joining {
                 if bytes != [openburseg_relay::JOINED] {
                     return Err(Error::Limit);
@@ -136,7 +147,7 @@ impl GuestSocket {
             }
         }
         if !self.joining {
-            if unsafe { obs_ws_resumed() } != 0 && client.replica.view().is_some() {
+            if obs_ws_resumed() != 0 && client.replica.view().is_some() {
                 client.request(3)?
             }
             while let Some(bytes) = client.pop() {

@@ -36,6 +36,19 @@ test("browser isolation, byte order, replacement and pressure", () => {
     sockets[1].onmessage({data:packet.buffer});
     assert.equal(env.obs_ws_read(10, 128), packet.length);
     assert.deepEqual(memory.slice(10,10+packet.length),packet);
+    memory.fill(77);
+    for (const [ptr, size] of [[10, packet.length - 1], [memory.length - 1, packet.length]]) {
+        sockets[1].onmessage({data: packet.buffer});
+        assert.equal(env.obs_ws_read(ptr, size), -1);
+        assert.equal(env.obs_ws_read(10, 128), 0);
+    }
+    assert.ok(memory.every(byte => byte === 77));
+    sockets[1].onmessage({data: packet.buffer});
+    assert.equal(env.obs_ws_read(10, packet.length), packet.length);
+    assert.equal(memory[9], 77);
+    assert.equal(memory[10 + packet.length], 77);
+    sockets[1].send = () => { throw new Error("closed"); };
+    assert.equal(env.obs_ws_send(10, packet.length), 0);
     sockets[1].bufferedAmount = 1 << 20;
     assert.equal(env.obs_ws_send(0, packet.length),0);
     sockets[1].onmessage({data:new ArrayBuffer(65537)});
@@ -90,4 +103,21 @@ test("replay picker rejects oversized files and stale completions", async () => 
     assert.equal(memory[7], 55);
     assert.equal(memory[11], 55);
     assert.equal(env.obs_read_replay(8, 3), 0);
+});
+
+test("replay download owns its bytes before navigation", async () => {
+    let blob, clicked;
+    const env = {}, memory = new WebAssembly.Memory({initial: 1});
+    vm.runInNewContext(fs.readFileSync(__dirname + "/network.js", "utf8"), {
+        Uint8Array, Blob, wasm_exports: {memory}, setTimeout() {},
+        URL: {createObjectURL(value) { blob = value; return "blob:local"; }},
+        document: {addEventListener() {}, createElement() { return {click() { clicked = this.download; }}; }},
+        miniquad_add_plugin(plugin) { plugin.register_plugin({env}); },
+    });
+    new Uint8Array(memory.buffer).set([1, 2, 3], 8);
+    env.obs_replay(8, 3);
+    new Uint8Array(memory.buffer).fill(0);
+    memory.grow(1);
+    assert.equal(clicked, "openburseg.obsr");
+    assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [1, 2, 3]);
 });

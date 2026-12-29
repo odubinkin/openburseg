@@ -3,7 +3,7 @@
     let generation = 0;
     let socket, queue, size, resumed = false, retrying = false;
     const limit = 1024 * 1024;
-    const memory = (ptr, length) => new Uint8Array(wasm_exports.memory.buffer, ptr, length);
+    const memory = (ptr, length) => new Uint8Array(wasm_exports.memory.buffer, ptr >>> 0, length);
     const close = () => {
         const old = socket;
         socket = null;
@@ -76,14 +76,16 @@
             api.obs_ws_send = (ptr, length) => {
                 if (socket?.readyState !== 1 || length > 16384 ||
                     socket.bufferedAmount + length > limit) return 0;
-                socket.send(memory(ptr, length).slice());
-                return 1;
+                try {
+                    socket.send(memory(ptr, length).slice());
+                    return 1;
+                } catch { return 0; }
             };
             api.obs_ws_read = (ptr, capacity) => {
                 if (!queue.length) return 0;
                 const bytes = queue.shift();
                 size -= bytes.length;
-                if (bytes.length > capacity) return -1;
+                if (bytes.length > capacity || (ptr >>> 0) + bytes.length > wasm_exports.memory.buffer.byteLength) return -1;
                 memory(ptr, bytes.length).set(bytes);
                 return bytes.length;
             };
