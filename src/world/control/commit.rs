@@ -11,7 +11,41 @@ pub(in crate::world) enum ResolvedOrder {
     Target(u16, Target),
 }
 
+/// Immediate orders bypass contextual confirmation and clear both targets.
+pub(in crate::world) enum DirectOrder {
+    /// Resume ordinary guarding.
+    Guard,
+    /// Halt the actor.
+    Stop,
+    /// Return a harvester to base.
+    Return,
+}
+
 impl World {
+    /// Apply a direct order without targeting or feedback.
+    /// - `assets` Script definitions.
+    /// - `id` Authorized actor.
+    /// - `action` Requested direct order.
+    /// Returns the dispatch result or an invalid return order.
+    pub(in crate::world) fn direct_order(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        action: DirectOrder,
+    ) -> Result<(), LiveError> {
+        let actor = self.unit_mut(id)?;
+        let order = match action {
+            DirectOrder::Guard => 3,
+            DirectOrder::Stop => 7,
+            DirectOrder::Return if actor.kind.id() == 16 => 6,
+            DirectOrder::Return => return Err(LiveError::InvalidPosition),
+        };
+        actor.movement_target = None;
+        actor.attack_target = None;
+        actor.motion.route.clear();
+        self.request_combat_order(assets, id, order)
+    }
+
     /// Apply the campaign confirmation gate and install the new route or target.
     /// - `assets` Terrain and actor definitions.
     /// - `id` Authorized unit receiving the order.

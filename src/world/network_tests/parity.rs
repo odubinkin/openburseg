@@ -112,48 +112,61 @@ fn self_click_arms_blinks_disarms_and_secondary_finishes() {
 
 #[test]
 fn mixed_group_uses_individual_orders_and_reports_partial_rejection() {
-    let mut a = crate::test_fixtures::assets();
-    let mut g = host(&mut a);
-    let mut w = g.world().clone();
-    let c = w.unit(UnitId(0)).unwrap().cell().unwrap();
-    w.unit_mut(UnitId(0)).unwrap().kind = FieldKind::from_id(16).unwrap();
-    let next = Cell { x: c.x + 1, ..c };
-    let tank = w
-        .create_positioned_ground(
-            g.assets(),
-            House::Atreides,
-            FieldKind::from_id(9).unwrap(),
-            next,
-            Heading::from_byte(0),
-            allocation::FieldPresence::Deployed,
-            &mut GameRandom::new([2; 3]),
-        )
-        .unwrap()
-        .unwrap();
-    let spice = Cell { y: c.y + 1, ..c };
-    w.map.at_mut(spice).ground = (0..256)
-        .find(|&i| g.assets().battlefield.terrain_class(i, 0) == Some(8))
-        .unwrap();
-    w.map.at_mut(spice).overlay = 0;
-    *g.simulation.world_mut().unwrap() = w;
-    let p = projection(g.assets(), g.world(), 0);
-    let mut s = SeatScene::new(g.assets(), p.view(), 0).unwrap();
-    let x = i32::from(c.x) * 32;
-    s.rectangle((x, 0), (x + 63, 2048));
-    let (mut ids, action) = s.click(g.assets(), p.view(), spice).unwrap();
-    assert_eq!(ids.len(), 2);
-    ids.push(Handle {
-        kind: UNIT,
-        serial: u32::MAX,
-    });
-    ids.reverse();
-    let result = issue(&mut g, &p, ids, action);
-    assert_eq!(result.applied, [true, true, false]);
-    assert_eq!(result.partial(), Some((2, 3)));
-    for (id, cmd) in [(UnitId(0), 5), (tank, 1)] {
-        let u = g.world().unit(id).unwrap();
-        assert_eq!(u.order, Order::from_id(cmd).unwrap());
-        assert_eq!(u.movement_target, Some(Target::Cell(spice)));
+    for reverse in [false, true] {
+        let mut a = crate::test_fixtures::assets();
+        let mut g = host(&mut a);
+        let mut w = g.world().clone();
+        let c = w.unit(UnitId(0)).unwrap().cell().unwrap();
+        w.unit_mut(UnitId(0)).unwrap().kind = FieldKind::from_id(16).unwrap();
+        let next = Cell { x: c.x + 1, ..c };
+        let tank = w
+            .create_positioned_ground(
+                g.assets(),
+                House::Atreides,
+                FieldKind::from_id(9).unwrap(),
+                next,
+                Heading::from_byte(0),
+                allocation::FieldPresence::Deployed,
+                &mut GameRandom::new([2; 3]),
+            )
+            .unwrap()
+            .unwrap();
+        if reverse {
+            w.unit_mut(UnitId(0)).unwrap().kind = FieldKind::from_id(9).unwrap();
+            w.unit_mut(tank).unwrap().kind = FieldKind::from_id(16).unwrap();
+        }
+        let spice = Cell { y: c.y + 1, ..c };
+        w.map.at_mut(spice).ground = (0..256)
+            .find(|&i| g.assets().battlefield.terrain_class(i, 0) == Some(8))
+            .unwrap();
+        w.map.at_mut(spice).overlay = 0;
+        *g.simulation.world_mut().unwrap() = w;
+        let p = projection(g.assets(), g.world(), 0);
+        let mut s = SeatScene::new(g.assets(), p.view(), 0).unwrap();
+        let x = i32::from(c.x) * 32;
+        s.rectangle((x, 0), (x + 63, 2048));
+        let focus = s.control.selection;
+        let (mut ids, action) = s.click(g.assets(), p.view(), spice).unwrap();
+        assert_eq!(ids.len(), 2);
+        ids.push(Handle {
+            kind: UNIT,
+            serial: u32::MAX,
+        });
+        assert_eq!(s.control.selection, focus);
+        if reverse {
+            ids.reverse();
+        }
+        let rng = g.simulation.random();
+        let result = issue(&mut g, &p, ids, action);
+        assert_eq!(result.applied, [true, true, false]);
+        assert_eq!(result.partial(), Some((2, 3)));
+        assert_eq!(rng, g.simulation.random());
+        for id in [UnitId(0), tank] {
+            let cmd = if (id == tank) == reverse { 5 } else { 1 };
+            let u = g.world().unit(id).unwrap();
+            assert_eq!(u.order, Order::from_id(cmd).unwrap());
+            assert_eq!(u.movement_target, Some(Target::Cell(spice)));
+        }
     }
 }
 

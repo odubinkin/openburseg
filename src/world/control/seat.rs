@@ -441,7 +441,7 @@ impl SeatScene {
     /// - `a` Game definitions.
     /// - `v` Authorized contacts.
     /// - `c` Clicked position.
-    /// - `attack_own_base` Allow targeting own non-repair buildings.
+    /// - `attack_own_base` Allow contextual orders on friendly buildings.
     /// Returns a selection-ordered command when applicable.
     pub fn click_with_policy(
         &mut self,
@@ -479,7 +479,7 @@ impl SeatScene {
                 .at(c)
                 .building
                 .and_then(|b| w.building(b))
-                .is_some_and(|b| b.owner == w.mission.house && b.kind.id() != 13);
+                .is_some_and(|b| b.owner == w.mission.house);
         let action = if !own_attack
             && self
                 .group

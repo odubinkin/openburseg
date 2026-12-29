@@ -515,77 +515,28 @@ impl Control {
         c: Cell,
         projected: Option<Target>,
     ) -> Result<(), LiveError> {
-        let u = world.unit(id).ok_or(LiveError::MissingUnit)?.clone();
+        let click::Click {
+            issuer,
+            class,
+            field,
+            building,
+            action,
+        } = world.classify_click(assets, id, c, projected)?;
+        let u = world.unit(id).ok_or(LiveError::MissingUnit)?;
         let k = u.kind.id();
-        let issuer = projected.map_or(world.mission.house, |_| u.owner);
-        // A blind click is a move. Never classify invisible spice, walls or blooms.
-        let blind = projected.is_some()
-            && world
-                .skirmish
-                .as_ref()
-                .is_some_and(|net| net.sight[c.index()] & (1 << issuer.id()) == 0);
-        let class = if blind {
-            0
-        } else {
-            world.map.spice_class(assets, c)
-        };
-        let mut t = *world.map.at(c);
-        if let Some(target) = projected {
-            t.unit = if let Target::Unit(q) = target {
-                Some(q)
-            } else {
-                None
-            };
-            t.building = if let Target::Building(q) = target {
-                Some(q)
-            } else {
-                None
-            };
-        }
-        let field = t.unit.filter(|&q| {
-            (projected.is_some() || selectable(assets, world, c))
-                && (q == id || world.unit(q).is_some_and(|v| v.owner != issuer))
-        });
-        let command = if k == 16 {
-            if matches!(class, 8 | 9) {
-                5
-            } else {
-                1
-            }
-        } else if k == 17 {
-            if field == Some(id) {
-                if u.combat.effect.armed() {
-                    world.unit_mut(id)?.combat.effect.stop_special(true);
-                } else if world.can_deploy_mcv(assets, id) {
-                    world.start_field_effect(id, EffectPurpose::SpecialAction, 255, 8, 46)?;
-                } else {
-                    world
-                        .sound_cues
-                        .push(crate::audio::dispatch::Cue::Effect(47));
-                }
-                7
-            } else {
+        let armed = u.combat.effect.armed();
+        let command = action.command();
+        if k == 17 {
+            if action != click::Action::Deploy || armed {
                 world.unit_mut(id)?.combat.effect.stop_special(true);
-                1
-            }
-        } else if field == Some(id) {
-            3
-        } else if let Some(b) = t.building {
-            if world.can_enter_facility(assets, id, c, b)? {
-                1
-            } else if world
-                .building(b)
-                .is_some_and(|b| b.owner == issuer && b.kind.id() == 13)
-            {
-                3
+            } else if world.can_deploy_mcv(assets, id) {
+                world.start_field_effect(id, EffectPurpose::SpecialAction, 255, 8, 46)?;
             } else {
-                0
+                world
+                    .sound_cues
+                    .push(crate::audio::dispatch::Cue::Effect(47));
             }
-        } else if field.is_some() || matches!(class, 11 | 14) {
-            0
-        } else {
-            1
-        };
+        }
         // The source marks class-fourteen attacks before confirmation.
         // The latch survives a blocked shot/confirmation and is consumed
         // only by the successful ordinary firing path.
@@ -595,7 +546,7 @@ impl Control {
         // 27B4C performs feedback and special-action setup before E260
         // tests the carrier/facility confirmation gate. Even a blocked
         // command retains these effects and its acknowledgment.
-        if !matches!(k, 16 | 17) && field != Some(id) && t.building.is_none() {
+        if !matches!(k, 16 | 17) && field != Some(id) && building.is_none() {
             if let Some(target) = field {
                 world.acknowledge_target(issuer, target)?;
             } else {
@@ -605,7 +556,7 @@ impl Control {
             }
         }
         if k == 11 {
-            if u.combat.effect.armed() {
+            if armed {
                 world.unit_mut(id)?.combat.effect.stop_special(true);
             } else if command == 3 {
                 world.start_field_effect(id, EffectPurpose::SpecialAction, 255, 8, 46)?;

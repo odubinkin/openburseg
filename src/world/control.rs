@@ -1,7 +1,8 @@
 //! Logical gameplay input: ordinary source A/B selection and confirmation.
 //! Modern mouse selection shares the same unit command resolver.
+mod click;
 mod commit;
-pub(in crate::world) use commit::ResolvedOrder;
+pub(in crate::world) use commit::{DirectOrder, ResolvedOrder};
 mod group;
 pub(crate) use group::Hover;
 pub use group::MouseGroup;

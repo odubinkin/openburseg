@@ -153,3 +153,58 @@ fn guest_repeat_rechecks_quota_after_preview() {
     assert_eq!(g.simulation.random(), rng);
     assert!(g.world().buildings[1].construction.production.is_none());
 }
+
+#[test]
+fn non_admitted_infantry_clicks_friendly_repair_bay() {
+    for allow in [false, true] {
+        let mut assets = crate::test_fixtures::assets();
+        assets.world_rules.buildings[13].allowed_cargo = 1 << 9;
+        assets.catalog.fields[2].movement_class = 0;
+        let mut game = host(&mut assets);
+        let w = game.simulation.world_mut().unwrap();
+        w.buildings[0].kind = BuildingKind::from_id(13).unwrap();
+        let bay = w.buildings[0].origin;
+        let id = UnitId(0);
+        let u = w.unit_mut(id).unwrap();
+        u.kind = FieldKind::from_id(2).unwrap();
+        u.order = Order::Guard;
+        let start = u.cell().unwrap();
+        let p = projection(game.assets(), game.world(), 0);
+        let a = game.assets();
+        let mut solo = game.world().clone();
+        solo.skirmish = None;
+        solo.mission.house = House::Atreides;
+        let mut group = control::MouseGroup::default();
+        let mut focus = control::Control::default();
+        group.click(a, &mut solo, &mut focus, allow, start).unwrap();
+        assert_eq!(group.members(), &[id]);
+        let mut seat = SeatScene::new(a, p.view(), 0).unwrap();
+        seat.click_with_policy(a, p.view(), start, allow);
+        assert_eq!(seat.group.members().len(), 1);
+        let forwarded = group.click(a, &mut solo, &mut focus, allow, bay).unwrap();
+        let intent = seat.click_with_policy(a, p.view(), bay, allow);
+        let actor = solo.unit(id).unwrap();
+        assert_eq!(forwarded.is_none(), allow);
+        assert_eq!(intent.is_some(), allow);
+        if let Some((subjects, intent)) = intent {
+            assert_eq!(
+                seat.control.selection,
+                Some(control::Selection::Unit(seat.group.members()[0]))
+            );
+            assert!(issue(&mut game, &p, subjects, intent).accepted);
+            assert_eq!(actor.order, Order::AreaGuard);
+            assert_eq!(actor.attack_target, Some(Target::Building(BuildingId(0))));
+        } else {
+            assert!(matches!(
+                seat.control.selection,
+                Some(control::Selection::Building(_))
+            ));
+            assert_eq!(actor.order, Order::Guard);
+        }
+        let actual = game.world().unit(id).unwrap();
+        assert_eq!(actual.order, actor.order);
+        assert_eq!(actual.attack_target, actor.attack_target);
+        assert_eq!(actual.movement_target, actor.movement_target);
+        assert_eq!(actual.motion.route, actor.motion.route);
+    }
+}

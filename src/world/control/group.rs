@@ -264,7 +264,9 @@ impl MouseGroup {
         if field == Some(id) || (modern && field.is_some_and(|q| Self::eligible(world, q))) {
             return Hover::Select;
         }
-        let kind = world.unit(id).unwrap().kind.id();
+        if Self::blocked(assets, world, id, cell) && !attack_own_base {
+            return Hover::Select;
+        }
         if let Some(b) = tile.building {
             if world
                 .can_enter_facility(assets, id, cell, b)
@@ -272,25 +274,16 @@ impl MouseGroup {
             {
                 return Hover::Enter;
             }
-            if world.building(b).is_some_and(|v| {
-                v.owner == world.mission.house && (!attack_own_base || v.kind.id() == 13)
-            }) {
-                return Hover::Select;
-            }
-            if !matches!(kind, 16 | 17) {
-                return Hover::Attack;
-            }
         }
-        if !matches!(kind, 16 | 17)
-            && (field.is_some_and(|q| {
-                world
-                    .unit(q)
-                    .is_some_and(|v| v.owner != world.mission.house)
-            }) || matches!(world.map.spice_class(assets, cell), 11 | 14))
+        match world
+            .classify_click(assets, id, cell, None)
+            .map(|v| v.action)
         {
-            return Hover::Attack;
+            Ok(click::Action::Attack | click::Action::AttackGround) => Hover::Attack,
+            Ok(click::Action::AreaGuard | click::Action::Deploy) => Hover::Select,
+            Ok(click::Action::Enter) => Hover::Enter,
+            _ => Hover::Move,
         }
-        Hover::Move
     }
 
     /// Leave single-unit command mode when a protected building rejects entry.

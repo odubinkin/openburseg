@@ -182,9 +182,11 @@ impl World {
                                     && if b.owner == owner {
                                         self.can_enter_facility(assets, id, c, q)?
                                             || (matches!(intent, OwnBuilding(..))
-                                                && b.kind.id() != 13
-                                                && !matches!(kind, 16 | 17)
-                                                && assets.catalog.fields[kind].attack_strength > 0)
+                                                && (b.kind.id() == 13
+                                                    || (!matches!(kind, 16 | 17)
+                                                        && assets.catalog.fields[kind]
+                                                            .attack_strength
+                                                            > 0)))
                                     } else {
                                         !matches!(intent, OwnBuilding(..))
                                             && !assets.world_rules.related(
@@ -215,7 +217,7 @@ impl World {
             }
             return Ok(());
         }
-        use control::ResolvedOrder;
+        use control::{DirectOrder, ResolvedOrder};
         let action = match intent {
             Move(c) => ResolvedOrder::Move(Target::Cell(cell(*c))),
             AttackGround(c) => ResolvedOrder::Target(0, Target::Cell(cell(*c))),
@@ -259,19 +261,9 @@ impl World {
                 require(matches!(self.map.spice_class(assets, target), 8 | 9))?;
                 ResolvedOrder::Harvest(target)
             }
-            Guard | Stop | Return => {
-                let order = match intent {
-                    Guard => 3,
-                    Stop => 7,
-                    Return if kind == 16 => 6,
-                    _ => return Err(LiveError::InvalidPosition),
-                };
-                let unit = self.unit_mut(id)?;
-                unit.movement_target = None;
-                unit.attack_target = None;
-                unit.motion.route.clear();
-                return self.request_combat_order(assets, id, order);
-            }
+            Guard => return self.direct_order(assets, id, DirectOrder::Guard),
+            Stop => return self.direct_order(assets, id, DirectOrder::Stop),
+            Return => return self.direct_order(assets, id, DirectOrder::Return),
             _ => return Err(LiveError::InvalidPosition),
         };
         if let Move(c) | AttackGround(c) = intent {
