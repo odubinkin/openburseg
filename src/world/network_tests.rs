@@ -306,7 +306,7 @@ use crate::network::lobby::*;
 
 fn compatibility() -> Compatibility {
     Compatibility {
-        protocol: 1,
+        protocol: protocol::VERSION,
         schema: SCHEMA,
         rules: RULES,
         catalog: [1; 32],

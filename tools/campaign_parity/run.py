@@ -71,15 +71,21 @@ def capture(path, revision, reference, stock, host):
     return {p.name: p for p in trace.iterdir()}
 
 
-def browser(root, stock):
+def browser(root, stock, wire):
     binaries = []
     env = dict(os.environ, CARGO_NET_OFFLINE="true",
                PLAYWRIGHT_BROWSERS_PATH=str(ROOT / "target/web-smoke/browsers"))
+    if wire:
+        env["CHECK_ORDERS"] = "1"
     for name in ("main", "candidate"):
         source = root / name / "source"
         with (source / "src/world/scheduler/scenario.rs").open("a") as stream:
             stream.write("\n" + (HERE / "entry.rs").read_text().partition("\n")[2])
         shutil.copyfile(HERE / "browser.rs", source / "examples/campaign_probe.rs")
+        if wire and name == "candidate":
+            shutil.copyfile(HERE / "wire.rs", source / "examples/wire.rs")
+            with (source / "examples/campaign_probe.rs").open("a") as probe:
+                probe.write("\nmod wire;\n")
         with (source / "Cargo.toml").open("a") as manifest:
             manifest.write('\n[[example]]\nname="campaign_probe"\ncrate-type=["cdylib"]\n')
         target = CACHE / name
@@ -140,7 +146,10 @@ def main():
     parser.add_argument("--before-fix", action="store_true",
                         help="require exactly the known S2 difference on the working tree")
     parser.add_argument("--host", action="store_true", help="compare native campaign transitions with local assets")
+    parser.add_argument("--wire", action="store_true", help="test v2 packets inside the candidate WASM build")
     args = parser.parse_args()
+    if args.wire and (not args.browser or args.reviewed):
+        parser.error("--wire requires --browser on the working tree")
     baseline = args.reviewed or args.before_fix
     CACHE.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=CACHE) as directory:
@@ -168,7 +177,7 @@ def main():
         assert differences == (["cue-1"] if baseline else []), differences[:5]
         print(f"{len(expected)} comparisons, {len(differences)} differences", flush=True)
         if args.browser:
-            browser(root, args.stock)
+            browser(root, args.stock, args.wire)
 
 
 if __name__ == "__main__":

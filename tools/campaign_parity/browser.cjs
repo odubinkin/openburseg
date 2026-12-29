@@ -13,6 +13,10 @@ const fs = require("node:fs");
         (globalThis.games ??= []).push(instance.exports);
       }, fs.readFileSync(path,"base64"));
     }
+    if (process.env.CHECK_ORDERS === "1") {
+      await page.evaluate(() => games[1].check_orders());
+      console.log("Chromium order vectors passed");
+    }
     for (const pack of [null, ...process.argv.slice(4)]) {
       const compared = await page.evaluate(bytes => {
         for (const game of games) {

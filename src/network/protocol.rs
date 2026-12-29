@@ -1,9 +1,9 @@
-//! Protocol v1. The header precedes every gameplay WebSocket message.
+//! Protocol v2. The header precedes every gameplay WebSocket message.
 //! Relay routing is a separate envelope and cannot confer a seat.
 use super::{lobby::*, orders::*, wire::*, *};
 use crate::{assets::GameAssets, world::skirmish::Preset};
 /// Version written on every game protocol packet.
-pub const VERSION: u16 = 1;
+pub const VERSION: u16 = 2;
 /// Fixed-width credential for resuming a guest seat.
 pub type Token = [u8; 16];
 
@@ -187,6 +187,9 @@ impl Packet {
     /// Returns the wire bytes or an error if they exceed the sender's limit.
     pub fn encode(&self) -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
+        if let Message::Submit { order } = &self.message {
+            order.validate()?;
+        }
         VERSION.put(&mut bytes);
         self.message.tag().put(&mut bytes);
         self.room.put(&mut bytes);
@@ -265,7 +268,7 @@ mod tests {
         // Provenance: hand-assembled little-endian u16 version, Join tag 3,
         // then u64 room, match and revision with bits 40, 48 and 56 set.
         let expected = [
-            1, 0, 3, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+            2, 0, 3, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1,
         ];
         assert_eq!(packet.encode().unwrap(), expected);
         assert!(Packet::parse(&expected, Sender::Guest).unwrap() == packet);

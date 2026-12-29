@@ -251,7 +251,8 @@ impl Lobby {
             rotation: 0,
         };
         state.validate()?;
-        if compat.protocol != 1 || compat.rules != RULES || compat.schema != SCHEMA {
+        if compat.protocol != protocol::VERSION || compat.rules != RULES || compat.schema != SCHEMA
+        {
             return Err(Error::Version);
         }
         Ok(Self {

@@ -7,6 +7,10 @@ use std::collections::VecDeque;
 pub enum Intent {
     /// A contextual click with an optional disclosed occupant.
     Click(u16, Option<Handle>),
+    /// Contextual action permitting fire on the issuer's own building.
+    OwnBuilding(u16, Handle),
+    /// Repeat only if the retained production choice still matches.
+    Repeat(u16),
     /// Secondary input on an armed unit.
     FinishSpecial,
     /// Move units to a target map cell.
@@ -123,6 +127,15 @@ impl Wire for Intent {
                 h.put(out)
             }
             FinishSpecial => out.push(21),
+            Repeat(choice) => {
+                out.push(22);
+                choice.put(out);
+            }
+            OwnBuilding(cell, handle) => {
+                out.push(23);
+                cell.put(out);
+                handle.put(out);
+            }
         }
     }
     /// Decode a tagged order intent.
@@ -164,6 +177,8 @@ impl Wire for Intent {
             19 => Surrender,
             20 => Click(u16::read(input)?, Option::read(input)?),
             21 => FinishSpecial,
+            22 => Repeat(u16::read(input)?),
+            23 => OwnBuilding(u16::read(input)?, Handle::read(input)?),
             _ => return Err(Error::Invalid),
         })
     }
@@ -175,12 +190,25 @@ pub struct Order {
     pub match_id: u64,
     /// Monotonically increasing order ID within the seat.
     pub id: u64,
-    /// Sorted, unique handles of the actors receiving the command.
+    /// Unique handles in selection order. The wire stores a sorted table and its permutation.
     pub subjects: Vec<Handle>,
     /// Operation to perform with those actors.
     pub intent: Intent,
 }
 impl Order {
+    /// Map each selected actor to its canonical receipt index.
+    /// Returns the sorted wire table and selection-to-table indices.
+    pub(crate) fn canonical(&self) -> (Vec<Handle>, Vec<u8>) {
+        let mut sorted = self.subjects.clone();
+        sorted.sort_unstable();
+        let indices = self
+            .subjects
+            .iter()
+            .map(|h| sorted.binary_search(h).unwrap() as u8)
+            .collect();
+        (sorted, indices)
+    }
+
     /// Validate the order's shape before queueing it.
     /// Returns success, or an error for invalid identifiers, actor selection, or intent operands.
     pub fn validate(&self) -> Result<()> {
@@ -188,7 +216,11 @@ impl Order {
         if self.match_id == 0
             || self.id == 0
             || self.subjects.len() > 128
-            || !self.subjects.windows(2).all(|p| p[0] < p[1])
+            || self
+                .subjects
+                .iter()
+                .enumerate()
+                .any(|(i, h)| self.subjects[..i].contains(h))
         {
             return Err(Error::Invalid);
         }
@@ -200,8 +232,8 @@ impl Order {
                     Err(Error::Invalid)
                 }
             }
-            Click(..) | FinishSpecial | Move(_) | AttackGround(_) | Attack(_) | Guard | Stop
-            | Return | Harvest(_) | Deploy => UNIT,
+            Click(..) | OwnBuilding(..) | FinishSpecial | Move(_) | AttackGround(_) | Attack(_)
+            | Guard | Stop | Return | Harvest(_) | Deploy => UNIT,
             _ => BUILDING,
         };
         if self.subjects.is_empty()
@@ -214,6 +246,10 @@ impl Order {
             return Err(Error::Invalid);
         }
         match &self.intent {
+            OwnBuilding(c, h) if *c >= 4096 || h.kind != BUILDING || h.serial == 0 => {
+                Err(Error::Invalid)
+            }
+            Repeat(choice) if *choice >= 27 => Err(Error::Invalid),
             Click(c, _)
             | Move(c)
             | AttackGround(c)
@@ -249,9 +285,11 @@ impl Wire for Order {
         self.id.put(out);
         self.intent.put(out);
         (self.subjects.len() as u16).put(out);
-        for h in &self.subjects {
+        let (table, selection) = self.canonical();
+        for h in table {
             h.put(out)
         }
+        out.extend(selection);
     }
     /// Decode an order and validate its shape.
     ///
@@ -262,9 +300,21 @@ impl Wire for Order {
         let match_id = u64::read(input)?;
         let id = u64::read(input)?;
         let intent = Intent::read(input)?;
-        let subjects = (0..count(input, 128)?)
+        let table = (0..count(input, 128)?)
             .map(|_| Handle::read(input))
-            .collect::<Result<_>>()?;
+            .collect::<Result<Vec<_>>>()?;
+        if !table.windows(2).all(|p| p[0] < p[1]) {
+            return Err(Error::Invalid);
+        }
+        // Exactly one index per table entry. Validation rejects repeated handles.
+        let subjects = (0..table.len())
+            .map(|_| {
+                table
+                    .get(usize::from(u8::read(input)?))
+                    .copied()
+                    .ok_or(Error::Invalid)
+            })
+            .collect::<Result<Vec<_>>>()?;
         let order = Self {
             match_id,
             id,
