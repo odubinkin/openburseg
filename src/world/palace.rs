@@ -14,6 +14,51 @@ use crate::{
     mission::{Cell, FieldKind, Heading, House, Order},
 };
 
+/// Result of classifying a nonzero palace operand.
+#[derive(Debug, PartialEq, Eq)]
+enum FremenTarget {
+    /// Track a known contact or retain a blind coordinate.
+    Attack(Target),
+    /// Missing registration uses the southeast destination.
+    March,
+    /// The registration exists but has no live operand.
+    Unresolved,
+}
+
+impl World {
+    /// Interpret a FIELD registration before considering BUILD admission.
+    /// - `c` Nonzero target cell.
+    /// - `observer` Issuer limited to disclosed contacts, or unrestricted campaign lookup.
+    /// Returns the requested follow-up to the initial move order.
+    fn fremen_target(&self, c: Cell, observer: Option<House>) -> FremenTarget {
+        if observer.is_some_and(|h| {
+            self.skirmish
+                .as_ref()
+                .is_some_and(|net| net.sight[c.index()] & (1 << h.id()) == 0)
+        }) {
+            return FremenTarget::Attack(Target::Cell(c));
+        }
+        let tile = self.map.at(c);
+        let target = if tile.has_field_registration() {
+            tile.unit.map(Target::Unit)
+        } else {
+            tile.building
+                .or_else(|| self.structure_at_admission(tile.registration_index_without_class()?))
+                .map(Target::Building)
+        };
+        match target {
+            Some(t) if observer.is_none_or(|h| self.combat_visible(h, t)) => {
+                FremenTarget::Attack(t)
+            }
+            Some(_) => FremenTarget::Attack(Target::Cell(c)),
+            None if !tile.has_field_registration() && !tile.has_registration_target() => {
+                FremenTarget::March
+            }
+            None => FremenTarget::Unresolved,
+        }
+    }
+}
+
 /// The possible weapon values used by palace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Weapon {
@@ -358,6 +403,7 @@ impl World {
                 }
             }
             Weapon::Fremen => {
+                let observer = self.skirmish.as_ref().map(|_| h);
                 let pos = self.fremen_spawn_origin(viewport, rng)?;
                 // The source adds two signed owner counters, including
                 // changes retained after a FIELD record has been released.
@@ -398,27 +444,16 @@ impl World {
                         .wrapping_mul(2);
                     if let Some(c) = target.filter(|c| c.index() != 0) {
                         self.request_combat_order(assets, q, Order::Move as u16)?;
-                        if self.skirmish.is_some() {
-                            self.assign_combat_target(assets, q, Some(Target::Cell(c)))?;
-                            continue;
-                        }
-                        let tile = self.map.at(c);
-                        // 022F34 chooses FIELD if its flag is set; otherwise
-                        // it reads the index as BUILD even with no class flags.
-                        if tile.has_field_registration() {
-                            self.assign_combat_target(assets, q, tile.unit.map(Target::Unit))?;
-                        } else if let Some(building) = tile.building.or_else(|| {
-                            self.structure_at_admission(tile.registration_index_without_class()?)
-                        }) {
-                            self.assign_combat_target(assets, q, Some(Target::Building(building)))?;
-                        } else if !tile.has_registration_target() {
-                            // An absent BUILD index underflows to the inline
-                            // southeast destination.
-                            self.request_unit_destination(
+                        match self.fremen_target(c, observer) {
+                            FremenTarget::Attack(target) => {
+                                self.assign_combat_operand(assets, q, Some(target), false)?
+                            }
+                            FremenTarget::March => self.request_unit_destination(
                                 assets,
                                 q,
                                 Some(Target::Cell(Cell { x: 63, y: 63 })),
-                            )?;
+                            )?,
+                            FremenTarget::Unresolved => {}
                         }
                     }
                 }

@@ -50,6 +50,22 @@ impl World {
         id: UnitId,
         target: Option<Target>,
     ) -> Result<(), LiveError> {
+        self.assign_combat_operand(assets, id, target, true)
+    }
+
+    /// Assign a script operand or a target already classified by its observer.
+    /// - `assets` Actor capabilities.
+    /// - `id` Attacker.
+    /// - `target` Target supplied by the issuing rule.
+    /// - `lookup` Whether a cell may resolve to a map registration.
+    /// Returns success or a missing actor error.
+    pub(in crate::world) fn assign_combat_operand(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        target: Option<Target>,
+        lookup: bool,
+    ) -> Result<(), LiveError> {
         let p = self.unit(id).ok_or(LiveError::MissingUnit)?;
         if p.kind.id() == 16 || target == p.attack_target {
             return Ok(());
@@ -67,7 +83,7 @@ impl World {
                 return Ok(());
             }
         }
-        let mut resolved = match target.inline_cell() {
+        let mut resolved = match target.inline_cell().filter(|_| lookup) {
             Some(c) => self.inline_assignment_target(id, target, false, c),
             None => Some(target),
         };

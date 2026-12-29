@@ -681,3 +681,60 @@ fn aircraft_pool_closing_after_preview_refuses_the_entire_batch() {
     assert_eq!(g.world().houses[1].credits, credits);
     assert!(g.world().starport.pending[1].is_empty());
 }
+
+#[test]
+fn fremen_observe_the_issuing_house_before_binding_a_target() {
+    let mut assets = crate::test_fixtures::assets();
+    assets.world_rules.palace_weapon[1] = palace::Weapon::Fremen;
+    assets.world_rules.fremen_counts[0] = 3;
+    let game = host(&mut assets);
+    let mut base = game.world().clone();
+    base.buildings[0].kind = BuildingKind::from_id(2).unwrap();
+    let viewport = scripts::Viewport {
+        origin: Cell { x: 0, y: 0 },
+    };
+    let enemy = base.unit(UnitId(1)).unwrap().cell().unwrap();
+    let site = base.buildings[1].footprint[0];
+    for c in [enemy, site, Cell { x: 27, y: 27 }, Cell { x: 0, y: 0 }] {
+        let run = |visible: Option<bool>| {
+            let mut w = base.clone();
+            match visible {
+                None => w.skirmish = None,
+                Some(seen) => w
+                    .skirmish
+                    .as_mut()
+                    .unwrap()
+                    .sight
+                    .fill(if seen { 2 } else { 0 }),
+            }
+            let mut rng = GameRandom::new([3, 2, 1]);
+            assert!(w
+                .palace_action(game.assets(), BuildingId(0), Some(c), viewport, &mut rng)
+                .unwrap());
+            let soldiers = w
+                .units
+                .iter()
+                .filter(|u| u.owner == House::Fremen)
+                .map(|u| {
+                    (
+                        u.cell(),
+                        u.order,
+                        u.movement_target,
+                        u.attack_target,
+                        u.health,
+                    )
+                })
+                .collect::<Vec<_>>();
+            assert!(!soldiers.is_empty());
+            (soldiers, rng, w.buildings[0].construction.palace)
+        };
+        let local = run(None);
+        let shown = run(Some(true));
+        assert_eq!(local, shown, "{c:?}");
+        let blind = run(Some(false));
+        assert_eq!(blind.1, shown.1);
+        if c.index() != 0 {
+            assert!(blind.0.iter().all(|s| s.3 == Some(Target::Cell(c))));
+        }
+    }
+}
