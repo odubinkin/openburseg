@@ -41,10 +41,7 @@ src/bin/audio_output/mod.rs | unsafe { let _ = AudioQueueStop(self.queue, 1);
 src/bin/audio_output/mod.rs | unsafe { let state = &mut *user.cast::<State>();
 src/bin/audio_output/web.rs | no_mangle] pub extern "C" fn dune2_web_audio_crate_version() -> u32 {
 src/bin/audio_output/web.rs | no_mangle] pub extern "C" fn dune2_web_audio_render(frames: u32) -> *const f32 {
-src/bin/audio_output/web.rs | unsafe { dune2_web_audio_close() };
-src/bin/audio_output/web.rs | unsafe { dune2_web_audio_open(SAMPLE_RATE, BUFFER_FRAMES) } == 0 {
-src/bin/audio_output/web.rs | unsafe { dune2_web_audio_ready() } == 0 {
-src/bin/audio_output/web.rs | unsafe { dune2_web_audio_reset() };
+src/bin/audio_output/web.rs | unsafe extern "C" {
 src/bin/host/gamepad.rs | unsafe extern "C" {
 src/bin/host/macos_pointer.rs | unsafe extern "C" fn(*mut c_void, *const c_void) -> *mut c_void =
 src/bin/host/macos_pointer.rs | unsafe extern "C" fn(*mut c_void, *const c_void) -> Point =

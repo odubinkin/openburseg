@@ -20,22 +20,24 @@ thread_local! {
 }
 
 #[link(wasm_import_module = "env")]
-extern "C" {
+// SAFETY: these lifecycle imports exchange only scalars. Rust releases
+// the stream borrow before any import can request another render.
+unsafe extern "C" {
     /// Ask the browser host to initialize the Web Audio sink.
     ///
     /// - `rate` Sample rate requested by the Rust audio engine.
     /// - `frames` Number of audio frames per buffer.
     ///
     /// Returns the browser bridge's integer status.
-    fn dune2_web_audio_open(rate: u32, frames: u32) -> i32;
+    safe fn dune2_web_audio_open(rate: u32, frames: u32) -> i32;
     /// Check whether the browser has allowed the first stream to play.
     ///
     /// Returns `0` while waiting for the audio context to run and `1` once playback is allowed.
-    fn dune2_web_audio_ready() -> i32;
+    safe fn dune2_web_audio_ready() -> i32;
     /// Discard blocks produced before the engine reset.
-    fn dune2_web_audio_reset();
+    safe fn dune2_web_audio_reset();
     /// Disconnect the browser audio sink and release its buffers.
-    fn dune2_web_audio_close();
+    safe fn dune2_web_audio_close();
 }
 
 /// Obtain the dune2 web audio crate version for the web.
@@ -50,7 +52,8 @@ pub extern "C" fn dune2_web_audio_crate_version() -> u32 {
 ///
 /// - `frames` The frames to process.
 ///
-/// Returns the dune2 web audio render.
+/// Returns null for unavailable frames, otherwise interleaved stereo valid
+/// until the next render or stream teardown on the browser thread.
 #[no_mangle]
 pub extern "C" fn dune2_web_audio_render(frames: u32) -> *const f32 {
     if frames == 0 || frames > BUFFER_FRAMES {
@@ -94,13 +97,13 @@ impl HostAudio {
         })?;
         // SAFETY: the loader registers this import before instantiating WASM.
         // No browser callback borrows the stream synchronously during open.
-        if unsafe { dune2_web_audio_open(SAMPLE_RATE, BUFFER_FRAMES) } == 0 {
+        if dune2_web_audio_open(SAMPLE_RATE, BUFFER_FRAMES) == 0 {
             STREAM.with_borrow_mut(|slot| *slot = None);
             return Err(AssetError::invalid("could not open Web Audio"));
         }
         // Keep the intro clock stopped while the browser requires a gesture.
         // SAFETY: the same loader registers this no-argument status query.
-        while unsafe { dune2_web_audio_ready() } == 0 {
+        while dune2_web_audio_ready() == 0 {
             macroquad::prelude::next_frame().await;
         }
         Ok(Self { owns_stream: true })
@@ -125,7 +128,7 @@ impl HostAudio {
         if self.owns_stream {
             STREAM.with_borrow_mut(|stream| stream.as_mut().unwrap().engine.reset());
             // SAFETY: the browser drops queued samples after the borrow ends.
-            unsafe { dune2_web_audio_reset() };
+            dune2_web_audio_reset();
         }
     }
 
@@ -142,7 +145,7 @@ impl HostAudio {
         if self.owns_stream {
             // SAFETY: this is the single stream owner. The import disconnects
             // the callback on this thread before we free the sample buffer.
-            unsafe { dune2_web_audio_close() };
+            dune2_web_audio_close();
             STREAM.with_borrow_mut(|slot| *slot = None);
             self.owns_stream = false;
         }

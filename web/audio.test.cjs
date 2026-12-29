@@ -55,7 +55,7 @@ test("reset discards partially played and queued samples from the previous gener
 test("bridge bounds prefill, replaces old banks and ignores stale acknowledgements", async () => {
     const imports = { env: {} };
     const nodes = [];
-    const audioBuffer = new ArrayBuffer(8192);
+    const memory = new WebAssembly.Memory({initial: 1});
     let renders = 0;
     let finishModule;
     class Context {
@@ -88,11 +88,16 @@ test("bridge bounds prefill, replaces old banks and ignores stale acknowledgemen
         queueMicrotask,
         URL,
         wasm_exports: {
-            memory: { buffer: audioBuffer },
+            memory,
             dune2_web_audio_render(frames) {
                 assert.equal(frames, 512);
                 renders += 1;
-                new Float32Array(audioBuffer, 4, frames * 2).fill(renders);
+                if (renders === 2) memory.grow(1);
+                const samples = new Float32Array(memory.buffer, 4, frames * 2);
+                for (let i = 0; i < frames; i++) {
+                    samples[2 * i] = renders + i;
+                    samples[2 * i + 1] = -renders - i;
+                }
                 return 4;
             },
         },
@@ -110,6 +115,10 @@ test("bridge bounds prefill, replaces old banks and ignores stale acknowledgemen
     assert.equal(nodes.length, 1);
     const first = nodes[0];
     assert.equal(renders, 3);
+    for (const [i, message] of first.messages.entries()) {
+        assert.equal(message.samples[1022], i + 512);
+        assert.equal(message.samples[1023], -i - 512);
+    }
     assert.deepEqual(first.messages.map(message => message.samples[0]), [1, 2, 3]);
     first.port.onmessage({ data: { generation: 0, consumed: 1 } });
     assert.equal(renders, 4);
