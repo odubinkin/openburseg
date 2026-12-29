@@ -385,16 +385,25 @@ impl Stream {
     ///
     /// Returns retained batches after that sequence, or a gap error.
     pub fn tail(&mut self, base: u64, now_ms: u64) -> Result<Vec<Batch>> {
+        Ok(self.retained(base, now_ms)?.cloned().collect())
+    }
+    /// Borrow the contiguous suffix without copying its event payloads.
+    ///
+    /// - `base` sequence already installed.
+    /// - `now_ms` monotonic time for history expiry.
+    ///
+    /// Returns a repeatable iterator or a gap error.
+    pub(super) fn retained(
+        &mut self,
+        base: u64,
+        now_ms: u64,
+    ) -> Result<impl ExactSizeIterator<Item = &Batch> + Clone> {
         self.prune(now_ms);
         if base > self.seq || self.seq - base > self.history.len() as u64 {
             return Err(Error::Gap);
         }
-        Ok(self
-            .history
-            .iter()
-            .filter(|(_, b)| b.seq > base)
-            .map(|(_, b)| b.clone())
-            .collect())
+        let start = self.history.len() - (self.seq - base) as usize;
+        Ok(self.history.range(start..).map(|(_, b)| b))
     }
 }
 

@@ -3,6 +3,8 @@ use super::{protocol::*, *};
 use std::collections::VecDeque;
 /// Per-queue maximum of encoded payload bytes.
 pub const MAX_OUTPUT: usize = 1 << 20;
+/// Maximum queued packet count on an ordered application link.
+const MAX_MESSAGES: usize = 2048;
 /// Counters for a transport direction.
 #[derive(Default, Debug, Clone)]
 pub struct Metrics {
@@ -58,14 +60,22 @@ pub struct Buffer {
     pub metrics: Metrics,
 }
 impl Buffer {
+    /// Predict whether an additional burst fits without mutating the queue.
+    ///
+    /// - `bytes` combined payload size.
+    /// - `messages` additional packet count.
+    ///
+    /// Returns true if both budgets allow the entire burst.
+    pub(super) fn fits(&self, bytes: usize, messages: usize) -> bool {
+        bytes <= MAX_OUTPUT - self.bytes && messages <= MAX_MESSAGES - self.messages.len()
+    }
     /// Queue a nonempty payload within the depth and byte limits.
     ///
     /// - `bytes` encoded packet to enqueue.
     ///
     /// Returns success or a queue-limit error.
     pub fn push(&mut self, bytes: Vec<u8>) -> Result<()> {
-        if bytes.is_empty() || self.messages.len() >= 2048 || self.bytes + bytes.len() > MAX_OUTPUT
-        {
+        if bytes.is_empty() || !self.fits(bytes.len(), 1) {
             return Err(Error::Limit);
         }
         self.bytes += bytes.len();
@@ -154,7 +164,7 @@ impl Link {
             if drop {
                 continue;
             }
-            if self.bytes + bytes.len() > MAX_OUTPUT || self.incoming.len() >= 2048 {
+            if self.bytes + bytes.len() > MAX_OUTPUT || self.incoming.len() >= MAX_MESSAGES {
                 return Err(Error::Limit);
             }
             self.bytes += bytes.len();

@@ -451,49 +451,6 @@ impl Server {
         p.retries += 1;
         self.begin(id, seat, 0, game, now)
     }
-    /// Queue the batches that bring the guest up to date.
-    ///
-    /// - `base` sequence already installed by the guest.
-    /// - `game` authority supplying the stream history.
-    /// - `id` destination connection ID.
-    /// - `now` time used to seal and prune history.
-    /// - `seat` seat being synchronized.
-    ///
-    /// Returns success or an error if history or queue capacity is insufficient.
-    fn catch_up(
-        &mut self,
-        id: u64,
-        seat: u8,
-        base: u64,
-        game: &mut Authority,
-        now: u64,
-    ) -> Result<()> {
-        let stream = game.view(seat)?.identity.stream;
-        let history = game.stream(seat)?;
-        history.seal(now)?;
-        let tick = history.sealed_tick();
-        let tail = history.tail(base, now)?;
-        if tail.iter().map(|b| b.encode().len() + 19).sum::<usize>() + self.peers[&id].out.size()
-            > 900000
-        {
-            return Err(Error::Limit);
-        }
-        for batch in tail {
-            self.send(id, Message::Events { batch })
-        }
-        self.send(
-            id,
-            Message::CaughtUp {
-                stream,
-                seq: history.sequence(),
-                tick,
-            },
-        );
-        let p = self.peers.get_mut(&id).unwrap();
-        p.transfer = None;
-        p.retries = 0;
-        Ok(())
-    }
     /// Bind a connection and resume credential to a seat.
     ///
     /// - `id` connection receiving the grant.
@@ -994,3 +951,5 @@ impl Server {
 
 #[cfg(test)]
 mod pacing;
+
+mod recovery;
