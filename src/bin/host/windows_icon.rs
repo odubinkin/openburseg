@@ -31,6 +31,7 @@ extern "system" {
 
 /// Decode the current executable's resource while its mapping is live.
 /// Returns an owned icon or none for a missing or malformed resource.
+#[allow(unsafe_code, reason = "Reviewed platform boundary")]
 pub(super) fn icon() -> Option<super::Icon> {
     /// Identifier assigned to the PNG by the build script.
     const PNG_ID: *const u16 = 2usize as *const u16;

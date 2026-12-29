@@ -4,6 +4,7 @@ use macroquad::prelude::next_frame;
 use openburseg::assets::{bundle, GameAssets};
 
 #[link(wasm_import_module = "env")]
+#[allow(unsafe_code, reason = "Browser env ABI")]
 // SAFETY: scalar picker operations never access Rust memory.
 unsafe extern "C" {
     /// Enable file selection with the decoder's size limit.
@@ -27,6 +28,7 @@ unsafe extern "C" {
 
 /// Declare the file picker plugin version to the miniquad loader.
 /// Returns the version of the browser bridge.
+#[allow(unsafe_code, reason = "Unique loader export")]
 #[no_mangle]
 pub extern "C" fn openburseg_pack_crate_version() -> u32 {
     1
@@ -57,6 +59,7 @@ pub(super) async fn select() -> GameAssets {
 /// Copy the selected pack into an exact-sized allocation.
 /// - `bytes` Writable destination for the synchronous import.
 /// Returns whether the bridge accepted this length.
+#[allow(unsafe_code, reason = "Reviewed platform boundary")]
 fn copy(bytes: &mut [u8]) -> bool {
     // SAFETY: JS checks both lengths before copying and retains no pointer.
     unsafe { openburseg_pack_copy(bytes.as_mut_ptr(), bytes.len() as u32) == 1 }

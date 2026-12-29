@@ -204,6 +204,7 @@ fn read() -> u32 {
 #[cfg(all(not(test), target_arch = "wasm32"))]
 fn read() -> u32 {
     #[link(wasm_import_module = "env")]
+    #[allow(unsafe_code, reason = "Browser env ABI")]
     // SAFETY: the bundled plugin exchanges only scalar values and takes no pointers.
     unsafe extern "C" {
         /// Returns the current browser controller mask.

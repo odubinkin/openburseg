@@ -1,4 +1,9 @@
 //! Exercise gameplay packets in native and browser builds without a connection.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 use openburseg::network::{
     orders::{Intent, Order},
     protocol::{Message, Packet, Sender},
@@ -6,6 +11,7 @@ use openburseg::network::{
 };
 
 /// Check canonical encoding, selection order, and strict admission.
+#[allow(unsafe_code, reason = "Unique loader export")]
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn check_orders() {
     let building = Handle {

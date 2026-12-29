@@ -257,6 +257,7 @@ fn changed<T: PartialEq>(stored: Option<T>, before: Option<T>, after: Option<T>)
 
 #[cfg(target_arch = "wasm32")]
 #[link(wasm_import_module = "env")]
+#[allow(unsafe_code, reason = "Browser env ABI")]
 // SAFETY: the bundled plugin exchanges only scalar values and takes no pointers.
 unsafe extern "C" {
     /// Returns -1 if unavailable, 0 if windowed, or 1 if fullscreen.

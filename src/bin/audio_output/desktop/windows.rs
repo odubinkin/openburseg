@@ -47,6 +47,7 @@ struct WaveHeader {
 
 #[cfg(all(test, not(target_os = "windows")))]
 #[path = "waveout_test.rs"]
+#[allow(unsafe_code, reason = "WinMM ABI test double")]
 mod simulated;
 #[cfg(all(test, not(target_os = "windows")))]
 use simulated::*;
@@ -231,6 +232,7 @@ impl Output {
     /// Open the output.
     ///
     /// Returns the output on success, or the error that prevented it from being created.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     pub(super) fn open() -> Result<Self, AssetError> {
         // SAFETY: The event has no inherited handle, name, or security
         // attributes. waveOut signals it when buffer ownership changes.
@@ -280,6 +282,7 @@ impl Device for Output {
     /// - `running` Flag cleared when the worker should stop waiting for output.
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn write(&mut self, samples: &[i16; SAMPLES], running: &AtomicBool) -> Result<(), AssetError> {
         // Prepared slots stay marked until their next write, so only the
         // first pass through the ring can finish priming.
@@ -327,6 +330,7 @@ impl Device for Output {
     /// Obtain the stop for the output.
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn stop(&mut self) -> Result<(), AssetError> {
         if self.device.is_null() {
             return Ok(());
@@ -353,6 +357,7 @@ impl Device for Output {
 
 impl Drop for Output {
     /// Release the owned resources when the value is dropped.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn drop(&mut self) {
         if self.stop().is_err() {
             // The driver may still hold the headers and event. Retain

@@ -1,4 +1,9 @@
 //! Chromium driver built only in the disposable comparison trees.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 use openburseg::{
     assets::{bundle, GameAssets},
     world::scheduler::scenario::Scenario,
@@ -20,6 +25,7 @@ thread_local! { static TRIAL: RefCell<Trial> = RefCell::default(); }
 /// Access the current exchange buffer.
 /// - `size` Requested length or zero to read.
 /// Returns the address in WebAssembly memory.
+#[allow(unsafe_code, reason = "Unique loader export")]
 #[no_mangle]
 pub extern "C" fn buffer(size: usize) -> *mut u8 {
     TRIAL.with(|trial| {
@@ -33,6 +39,7 @@ pub extern "C" fn buffer(size: usize) -> *mut u8 {
 
 /// Initialize mission resources.
 /// - `stock` Decode a local bundle when true.
+#[allow(unsafe_code, reason = "Unique loader export")]
 #[no_mangle]
 pub extern "C" fn load(stock: bool) {
     TRIAL.with(|trial| {
@@ -49,6 +56,7 @@ pub extern "C" fn load(stock: bool) {
 /// - `mission` Fixture zero or stock mission number.
 /// - `tick` Sequential clock value.
 /// Returns the byte count for this observation.
+#[allow(unsafe_code, reason = "Unique loader export")]
 #[no_mangle]
 pub extern "C" fn step(mission: usize, tick: u32) -> usize {
     TRIAL.with(|trial| {

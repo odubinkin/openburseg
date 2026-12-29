@@ -1,4 +1,9 @@
 //! Data-free Chromium integration driver. Uses the production WebSocket bridge.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 #![cfg(target_arch = "wasm32")]
 #[allow(dead_code)]
 #[path = "../src/bin/multiplayer/browser.rs"]
@@ -24,6 +29,7 @@ thread_local! {
 }
 /// Expose the connection input buffer to the JavaScript driver.
 /// Returns a pointer to the writable address buffer.
+#[allow(unsafe_code, reason = "Unique loader export")]
 #[no_mangle]
 pub extern "C" fn address() -> *mut u8 {
     TRIAL.with(|t| t.borrow_mut().address.as_mut_ptr())
@@ -31,6 +37,7 @@ pub extern "C" fn address() -> *mut u8 {
 /// Start the trial with the relay URL and invitation supplied by the driver.
 ///
 /// - `n` the byte length of the newline-separated URL and room code in the address buffer.
+#[allow(unsafe_code, reason = "Unique loader export")]
 #[no_mangle]
 pub extern "C" fn start(n: usize) {
     let p = Packet {
@@ -56,6 +63,7 @@ pub extern "C" fn start(n: usize) {
 /// - `now` elapsed trial time in milliseconds.
 ///
 /// Returns the current progress code, the completion code, or a transport error code.
+#[allow(unsafe_code, reason = "Unique loader export")]
 #[no_mangle]
 pub extern "C" fn advance(now: u32) -> u32 {
     TRIAL.with(|t| {

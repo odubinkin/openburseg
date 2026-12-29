@@ -1,4 +1,9 @@
 //! Macroquad entry point for startup, campaign selection, and direct mission launch.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 
 use macroquad::prelude::*;
 use openburseg::{
@@ -37,6 +42,7 @@ mod startup_host;
 #[cfg(target_arch = "wasm32")]
 mod web_pack;
 #[cfg(any(test, target_arch = "wasm32"))]
+#[path = "web_pack/transfer.rs"]
 mod web_transfer;
 
 use audio_output::HostAudio;

@@ -224,6 +224,7 @@ mod platform {
     /// - `user` The user used by this operation.
     /// - `queue` The queue used by this operation.
     /// - `buffer` The buffer used by this operation.
+    #[allow(unsafe_code, reason = "Serial AudioQueue callback")]
     extern "C" fn callback(user: *mut c_void, queue: Queue, buffer: *mut QueueBuffer) {
         // SAFETY: both pointers are supplied by the live AudioQueue;
         // allocated audio data is aligned for the configured float stream.
@@ -319,6 +320,7 @@ mod platform {
         /// - `tuning` The tuning used by this operation.
         ///
         /// Returns the host audio on success, or the error that prevented it from being created.
+        #[allow(unsafe_code, reason = "Reviewed platform boundary")]
         fn open(bank: &AudioBank, tuning: &Tuning) -> Result<Self, AssetError> {
             let mut output = Self::new(bank, tuning);
             // Only this thread touches the owner. The serial callback receives
@@ -388,6 +390,7 @@ mod platform {
         /// Stop the before bank switch.
         ///
         /// Returns success after the operation completes, or the error that interrupted it.
+        #[allow(unsafe_code, reason = "Reviewed platform boundary")]
         pub fn stop_before_bank_switch(&mut self) -> Result<(), AssetError> {
             // Stop the old device queue before loading the new bank. Resetting
             // the mixer alone cannot silence its already-enqueued samples.
@@ -420,6 +423,7 @@ mod platform {
 
     impl Drop for HostAudio {
         /// Release the payload only once no callback can still run.
+        #[allow(unsafe_code, reason = "Reviewed platform boundary")]
         fn drop(&mut self) {
             if !self.queue.is_null() {
                 // SAFETY: the host owns this live queue. Immediate disposal waits

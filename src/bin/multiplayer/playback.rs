@@ -61,6 +61,7 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
 #[cfg(target_arch = "wasm32")]
 async fn select() -> net::Result<Option<Vec<u8>>> {
     #[link(wasm_import_module = "env")]
+    #[allow(unsafe_code, reason = "Browser env ABI")]
     // SAFETY: picker commands and status use no memory arguments.
     unsafe extern "C" {
         /// Ask JavaScript to show the replay file picker.
@@ -76,6 +77,14 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
         /// Returns one on success and zero if the selected file could not be copied.
         fn obs_read_replay(ptr: *mut u8, n: usize) -> i32;
     }
+    /// Transfer the current selection without yielding to the event loop.
+    /// - `bytes` Exact writable capacity.
+    /// Returns whether JavaScript copied the entire selection.
+    #[allow(unsafe_code, reason = "Synchronous replay copy")]
+    fn copy(bytes: &mut [u8]) -> bool {
+        // SAFETY: JS checks the exact length before writing and retains no pointer.
+        unsafe { obs_read_replay(bytes.as_mut_ptr(), bytes.len()) == 1 }
+    }
     obs_pick_replay();
     let nav = RefCell::new(Navigation::default());
     loop {
@@ -90,12 +99,9 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
             -1 => return Ok(None),
             0 => continue,
             n if (1..=256 * 1024 * 1024).contains(&n) => {
-                return crate::web_transfer::receive(n as usize, 256 << 20, |bytes| {
-                    // SAFETY: JS checks the exact capacity before copying synchronously.
-                    unsafe { obs_read_replay(bytes.as_mut_ptr(), bytes.len()) == 1 }
-                })
-                .map(Some)
-                .ok_or(Error::Invalid);
+                return crate::web_transfer::receive(n as usize, 256 << 20, copy)
+                    .map(Some)
+                    .ok_or(Error::Invalid);
             }
             _ => return Err(Error::Limit),
         }

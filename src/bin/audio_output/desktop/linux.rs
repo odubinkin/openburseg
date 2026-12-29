@@ -108,6 +108,7 @@ impl Output {
     /// Open the output.
     ///
     /// Returns the output on success, or the error that prevented it from being created.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     pub(super) fn open() -> Result<Self, AssetError> {
         let mut pcm = ptr::null_mut();
         // SAFETY: ALSA writes its handle to a local out parameter. The
@@ -134,6 +135,7 @@ impl Device for Output {
     /// - `running` Flag cleared when the worker should stop waiting for output.
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn write(&mut self, samples: &[i16; SAMPLES], running: &AtomicBool) -> Result<(), AssetError> {
         // SAFETY: the worker owns the live PCM for this call. ALSA copies
         // the supplied whole stereo frames synchronously and retains no slice.
@@ -161,6 +163,7 @@ impl Device for Output {
     /// Obtain the stop for the output.
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn stop(&mut self) -> Result<(), AssetError> {
         let pcm = std::mem::replace(&mut self.pcm, ptr::null_mut());
         if pcm.is_null() {

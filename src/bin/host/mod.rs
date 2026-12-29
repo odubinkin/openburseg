@@ -812,6 +812,7 @@ fn exit_game() {
     #[cfg(target_arch = "wasm32")]
     {
         #[link(wasm_import_module = "env")]
+        #[allow(unsafe_code, reason = "Browser env ABI")]
         // SAFETY: the bundled plugin exchanges only scalar values and takes no pointers.
         unsafe extern "C" {
             /// Hide the game canvas and offer a page restart.

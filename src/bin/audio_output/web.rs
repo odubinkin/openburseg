@@ -20,6 +20,7 @@ thread_local! {
 }
 
 #[link(wasm_import_module = "env")]
+#[allow(unsafe_code, reason = "Browser env ABI")]
 // SAFETY: these lifecycle imports exchange only scalars. Rust releases
 // the stream borrow before any import can request another render.
 unsafe extern "C" {
@@ -43,6 +44,7 @@ unsafe extern "C" {
 /// Obtain the dune2 web audio crate version for the web.
 ///
 /// Returns the dune2 web audio crate version.
+#[allow(unsafe_code, reason = "Unique loader export")]
 #[no_mangle]
 pub extern "C" fn dune2_web_audio_crate_version() -> u32 {
     1
@@ -54,6 +56,7 @@ pub extern "C" fn dune2_web_audio_crate_version() -> u32 {
 ///
 /// Returns null for unavailable frames, otherwise interleaved stereo valid
 /// until the next render or stream teardown on the browser thread.
+#[allow(unsafe_code, reason = "Unique loader export")]
 #[no_mangle]
 pub extern "C" fn dune2_web_audio_render(frames: u32) -> *const f32 {
     if frames == 0 || frames > BUFFER_FRAMES {

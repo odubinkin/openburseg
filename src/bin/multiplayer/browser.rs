@@ -1,6 +1,7 @@
 //! WASM imports copy bytes synchronously. JS never retains a pointer to Rust memory.
 use openburseg::network::{client::Client, Error, Result, MAX_HOST};
 #[link(wasm_import_module = "env")]
+#[allow(unsafe_code, reason = "Browser env ABI")]
 // SAFETY: the three scalar imports neither borrow nor retain Rust memory.
 unsafe extern "C" {
     /// Ask JavaScript to open a WebSocket.
@@ -42,6 +43,7 @@ unsafe extern "C" {
 }
 /// Expose the network bridge version to JavaScript.
 /// Returns the current bridge ABI version.
+#[allow(unsafe_code, reason = "Unique loader export")]
 #[no_mangle]
 pub extern "C" fn openburseg_network_crate_version() -> u32 {
     1
@@ -50,6 +52,7 @@ pub extern "C" fn openburseg_network_crate_version() -> u32 {
 /// Offer a replay download through the browser.
 ///
 /// - `bytes` encoded replay to copy for download.
+#[allow(unsafe_code, reason = "Reviewed platform boundary")]
 pub fn save(bytes: &[u8]) {
     // SAFETY: JS copies exactly the supplied slice before returning.
     unsafe { obs_replay(bytes.as_ptr(), bytes.len()) }
@@ -57,6 +60,7 @@ pub fn save(bytes: &[u8]) {
 /// Read at most one message without exposing a foreign length to the client.
 /// - `scratch` Reusable receive storage.
 /// Returns a borrowed packet, an empty queue or a bridge error.
+#[allow(unsafe_code, reason = "Reviewed platform boundary")]
 fn receive(scratch: &mut [u8]) -> Result<Option<&[u8]>> {
     // SAFETY: JS checks destination capacity and copies before returning.
     let count = unsafe { obs_ws_read(scratch.as_mut_ptr(), scratch.len()) };
@@ -92,6 +96,7 @@ impl GuestSocket {
     /// - `url` relay WebSocket URL.
     ///
     /// Returns the guest transport or an error if the invitation or socket is invalid.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     pub fn online(url: &str, code: &str, resume: bool) -> Result<Self> {
         let invitation = openburseg_relay::invitation(code, resume).ok_or(Error::Invalid)?;
         // SAFETY: JS decodes the URL synchronously.
@@ -111,6 +116,7 @@ impl GuestSocket {
     /// - `bytes` binary message to copy.
     ///
     /// Returns success or a queue-limit error.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn send(bytes: &[u8]) -> Result<()> {
         // SAFETY: send takes a private copy.
         if unsafe { obs_ws_send(bytes.as_ptr(), bytes.len()) } == 0 {

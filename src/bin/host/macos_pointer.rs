@@ -55,6 +55,7 @@ mod live {
     }
 
     /// Returns a copied point from the currently attached window.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     pub(super) fn pointer() -> Option<Point> {
         let window = game_window()?;
         // SAFETY: the attached NSWindow remains live during this synchronous
@@ -70,6 +71,7 @@ mod live {
     }
 
     /// Returns a copied style mask from the currently attached window.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     pub(super) fn style() -> Option<usize> {
         let window = game_window()?;
         // SAFETY: this immediate main-thread selector returns NSUInteger.
@@ -84,6 +86,7 @@ mod live {
     }
 
     /// Returns a window for immediate use before yielding to the event loop.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn game_window() -> Option<std::ptr::NonNull<c_void>> {
         // SAFETY: miniquad owns the live view on the main thread. The window
         // selector returns an unretained NSWindow or nil while detached.
