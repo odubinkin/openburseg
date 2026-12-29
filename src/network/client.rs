@@ -43,8 +43,8 @@ pub struct Client {
     pub error: Option<(u8, u64)>,
     /// Replicated sound cues awaiting local playback.
     pub cues: Vec<Cue>,
-    /// Most recent partial group result waiting for the battlefield.
-    pub partial: Option<(usize, usize)>,
+    /// Finalized commands waiting for the battlefield.
+    pub results: Results,
     /// Whether snapshot or stream recovery is in progress.
     pub refreshing: bool,
     /// Whether the guest considers its session connected.
@@ -94,7 +94,7 @@ impl Client {
             latency: [0; 3],
             error: None,
             cues: Vec::new(),
-            partial: None,
+            results: Default::default(),
             refreshing: false,
             connected: true,
             observed_tick: 0,
@@ -252,7 +252,7 @@ impl Client {
         self.next = 1;
         self.latest = 0;
         self.replay = None;
-        self.partial = None;
+        self.results = Default::default();
         self.cues.clear()
     }
     /// Process one host packet and update guest state.
@@ -376,7 +376,7 @@ impl Client {
                 self.connected = true;
                 self.token = Some(token);
                 self.next = next;
-                self.pending.retain(|&id| id < next);
+                self.reject_from(next);
             }
             Begin { manifest, .. } => {
                 if manifest.id <= self.latest {
@@ -474,21 +474,18 @@ impl Client {
                 }
             }
             Result { receipt } => {
-                self.pending.remove(&receipt.id);
-                if let Some(counts) = receipt.partial() {
-                    self.partial = Some(counts);
-                }
-                if !receipt.accepted {
-                    self.diagnostics.rejected += 1;
-                    self.error = Some((8, receipt.id))
+                if self.pending.remove(&receipt.id) {
+                    if !receipt.accepted {
+                        self.diagnostics.rejected += 1;
+                    }
+                    self.results.record(receipt);
                 }
             }
             Acknowledged { id, code, next } => {
                 self.diagnostics.rejected += 1;
-                self.pending.remove(&id);
                 self.next = next;
-                self.pending.retain(|&n| n < next);
-                self.error = Some((8, id));
+                self.reject_from(next);
+                self.reject_from_id(id);
                 if code == 1 {
                     self.request(1)?
                 }
@@ -503,5 +500,27 @@ impl Client {
             _ => return Err(Error::Invalid),
         }
         Ok(())
+    }
+}
+
+impl Client {
+    /// Resolve commands the authority did not receive before reconnect.
+    /// - `next` First unaccepted ID.
+    fn reject_from(&mut self, next: u64) {
+        while let Some(&id) = self.pending.range(next..).next() {
+            self.reject_from_id(id);
+        }
+    }
+    /// Report a refused admission once.
+    /// - `id` Unaccepted command.
+    fn reject_from_id(&mut self, id: u64) {
+        if self.pending.remove(&id) {
+            self.results.record(Receipt {
+                id,
+                tick: self.observed_tick,
+                accepted: false,
+                applied: vec![],
+            });
+        }
     }
 }

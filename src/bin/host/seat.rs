@@ -21,7 +21,7 @@ pub(crate) struct Seat<'a> {
     /// Retained screen texture.
     texture: ScreenTexture,
     /// Local reconstruction of visible actors and terrain.
-    scene: SeatScene,
+    pub(crate) scene: SeatScene,
     /// Prepared and published mission frames.
     frames: live::MissionFrames,
     /// Camera shake state.

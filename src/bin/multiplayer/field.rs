@@ -41,6 +41,33 @@ impl Drop for Battlefield<'_> {
     }
 }
 impl<'a> Battlefield<'a> {
+    /// Associate a purchase with the local command sequence.
+    /// - `id` Assigned command number.
+    /// - `port` Purchasing facility when applicable.
+    pub fn submitted(&mut self, id: u64, port: Option<Handle>) {
+        if let (Some(seat), Some(h)) = (&mut self.seat, port) {
+            seat.scene.pending_purchase(id, h)
+        }
+    }
+    /// Distribute every finalized command to its panel or group summary.
+    /// - `results` Local or remote order outcomes.
+    pub fn receive(&mut self, results: &mut net::orders::Results) {
+        for r in results.drain() {
+            if self
+                .seat
+                .as_mut()
+                .is_some_and(|s| s.scene.complete_purchase(&r))
+            {
+                continue;
+            }
+            if let Some(counts) = r.partial() {
+                self.partial(counts)
+            } else if !r.accepted {
+                self.rejected()
+            }
+        }
+    }
+
     /// Initialize local state for this session.
     /// - `settings` Local user preferences.
     /// Returns the initialized state.

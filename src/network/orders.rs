@@ -2,6 +2,25 @@
 use super::{wire::*, *};
 use std::collections::VecDeque;
 
+/// Ordered local notifications bounded by the command window.
+#[derive(Default)]
+pub struct Results(VecDeque<Receipt>);
+impl Results {
+    /// Store an outcome until the next presentation poll.
+    /// - `receipt` Newly finalized command.
+    pub(crate) fn record(&mut self, receipt: Receipt) {
+        if self.0.len() == 128 {
+            self.0.pop_front();
+        }
+        self.0.push_back(receipt);
+    }
+    /// Take all outstanding results in delivery order.
+    /// Returns the queued receipts.
+    pub fn drain(&mut self) -> impl Iterator<Item = Receipt> + '_ {
+        self.0.drain(..)
+    }
+}
+
 /// Command intent carried by an authoritative order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Intent {

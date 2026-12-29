@@ -79,8 +79,8 @@ pub struct Server {
     pub cues: Vec<Cue>,
     /// Whether to record local seat observations.
     pub recording: bool,
-    /// Most recent locally applied order receipt.
-    pub last_receipt: Option<Receipt>,
+    /// Locally applied order receipts.
+    pub results: Results,
     /// Authoritative room roster and phase.
     lobby: Lobby,
     /// Host compatibility fingerprint used for admission and setup.
@@ -138,7 +138,7 @@ impl Server {
             replay: None,
             cues: Vec::new(),
             recording: true,
-            last_receipt: None,
+            results: Default::default(),
             lobby: Lobby::new(random_id()?, compat.clone())?,
             compat,
             peers: Default::default(),
@@ -352,7 +352,7 @@ impl Server {
         } else {
             None
         };
-        self.last_receipt = None;
+        self.results = Default::default();
         self.last = None;
         self.debt = 0;
         for seat in 1..3 {
@@ -930,16 +930,7 @@ impl Server {
                 let outputs = game.step(now)?;
                 self.cues.extend_from_slice(&outputs[0].cues);
                 for r in &outputs[0].receipts {
-                    // A later success in the same poll must not erase a partial order.
-                    if r.partial().is_some()
-                        || self
-                            .last_receipt
-                            .as_ref()
-                            .and_then(Receipt::partial)
-                            .is_none()
-                    {
-                        self.last_receipt = Some(r.clone());
-                    }
+                    self.results.record(r.clone());
                 }
                 if let Some(replay) = &mut self.replay {
                     if let Some(batch) = &outputs[0].batch {

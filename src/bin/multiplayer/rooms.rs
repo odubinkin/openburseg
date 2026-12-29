@@ -51,9 +51,6 @@ pub(super) async fn guest_room(
             socket = Some(connect(address, code, true)?)
         }
         let mut ui = Ui::new();
-        if let Some(counts) = client.partial.take() {
-            field.partial(counts);
-        }
         if let Some((code, detail)) = client.error.take() {
             if code == 8 {
                 field.rejected();
@@ -111,12 +108,15 @@ pub(super) async fn guest_room(
             }
             match event {
                 Event::Issue(ids, intent) if enabled => {
-                    client.order(ids, intent)?;
+                    let port = matches!(intent, Intent::Purchase { .. }).then(|| ids[0]);
+                    let id = client.order(ids, intent)?;
+                    field.submitted(id, port);
                 }
                 Event::Leave => return Ok(()),
                 Event::Save => field.save(client.replay.as_ref()),
                 _ => (),
             }
+            field.receive(&mut client.results);
             sound.play(assets, &client.cues, &mut field);
             client.cues.clear();
         } else {
@@ -299,6 +299,7 @@ pub(super) async fn host_room(
         let mut field = Battlefield::new(sound.settings);
         loop {
             io.pump(&mut server, Some(&mut game), now())?;
+            field.receive(&mut server.results);
             sound.play(game.assets(), &server.cues, &mut field);
             let phase = server.state().phase;
             if phase == OPEN {
@@ -306,14 +307,6 @@ pub(super) async fn host_room(
             }
             if phase == ABORTED {
                 return Err(Error::Unavailable);
-            }
-            if let Some(receipt) = server.last_receipt.take() {
-                if let Some(counts) = receipt.partial() {
-                    field.partial(counts);
-                }
-                if !receipt.accepted {
-                    field.rejected()
-                }
             }
             let mut ui = Ui::new();
             ui.navigate(&nav);
@@ -342,7 +335,14 @@ pub(super) async fn host_room(
                         subjects,
                         intent,
                     };
-                    game.submit(0, order)?;
+                    let port =
+                        matches!(order.intent, Intent::Purchase { .. }).then(|| order.subjects[0]);
+                    let id = order.id;
+                    if game.submit(0, order)? == net::orders::Admission::Queued {
+                        field.submitted(id, port)
+                    } else {
+                        field.rejected()
+                    }
                 }
                 Event::Leave => {
                     server.abort();

@@ -14,6 +14,8 @@ use crate::{
 
 /// Local arena indices are scoped to one visible roster. Only handles leave this adapter.
 pub struct SeatScene {
+    /// Pending purchase ID and the exact port whose panel issued it.
+    purchase: Option<(u64, Handle)>,
     /// Local projection used for display and selection.
     world: World,
     /// Whether the projected structure pool is full.
@@ -134,6 +136,7 @@ impl SeatScene {
                 .admit_field_sprites(&assets.battlefield, &world.units, unit, true);
         }
         let mut scene = Self {
+            purchase: None,
             control: Control::for_mission(&world),
             world,
             structures_full: v.economy.structures_full,
@@ -217,6 +220,11 @@ impl SeatScene {
             let owned =
                 |id: &BuildingId| next.world.buildings[id.0].owner == next.world.mission.house;
             next.control.panel = self.control.panel.and_then(building).filter(owned);
+            next.purchase = self.purchase.filter(|&(_, h)| {
+                next.control
+                    .panel
+                    .is_some_and(|id| next.buildings[id.0] == h)
+            });
             next.world.palace.targeting =
                 self.world.palace.targeting.and_then(building).filter(owned);
             next.group = self.group.remap(unit);
@@ -544,6 +552,46 @@ impl SeatScene {
         std::mem::take(&mut self.world.sound_cues)
     }
 
+    /// Bind a submitted purchase to the open panel.
+    /// - `id` Assigned command number.
+    /// - `port` Observed port identity.
+    pub fn pending_purchase(&mut self, id: u64, port: Handle) {
+        if self
+            .control
+            .panel
+            .is_some_and(|b| self.buildings[b.0] == port)
+        {
+            self.purchase = Some((id, port))
+        }
+    }
+
+    /// Consume a purchase response only while the original panel is present.
+    /// - `receipt` Final command result.
+    /// Returns whether this panel handled the response.
+    pub fn complete_purchase(&mut self, receipt: &crate::network::orders::Receipt) -> bool {
+        let Some((id, h)) = self.purchase else {
+            return false;
+        };
+        if receipt.id != id {
+            return false;
+        }
+        self.purchase = None;
+        if !self.control.panel.is_some_and(|b| self.buildings[b.0] == h) {
+            return false;
+        }
+        if receipt.accepted {
+            self.control.panel = None
+        }
+        self.world
+            .sound_cues
+            .push(crate::audio::dispatch::Cue::Effect(if receipt.accepted {
+                38
+            } else {
+                47
+            }));
+        true
+    }
+
     /// Complete a campaign panel choice without locally starting production.
     /// - `choice` Signed production card identifier.
     /// - `v` Filtered player view.
@@ -554,20 +602,29 @@ impl SeatScene {
         let e = v.entities.get(&h)?;
         let f = e.facility.as_ref()?;
         if e.model == 11 && (0..=26).contains(&choice) {
+            if self.purchase.is_some() {
+                return None;
+            }
             let economy = &v.economy;
-            let available = v.market.quotes.iter().any(|q| {
-                q.product == choice as u8 && q.stock > 0 && economy.credits >= i32::from(q.price)
-            });
+            let items = vec![(choice as u8, 1)];
+            let revision = v.market.revision;
             if f.blocked
-                || !available
-                || economy.quota_used >= economy.unit_limit
-                || (choice == 1 && economy.aircraft_full)
+                || crate::world::starport::checkout(
+                    &v.market,
+                    revision,
+                    &items,
+                    economy.credits,
+                    economy.unit_limit.saturating_sub(economy.quota_used),
+                    !economy.aircraft_full,
+                )
+                .is_none()
             {
                 self.world
                     .sound_cues
                     .push(crate::audio::dispatch::Cue::Effect(47));
                 return None;
             }
+            return Some((vec![h], Intent::Purchase { revision, items }));
         }
         let sound = if matches!(choice, -4 | -5 | 31 | 32) {
             47
@@ -579,21 +636,19 @@ impl SeatScene {
             .push(crate::audio::dispatch::Cue::Effect(sound));
         let intent = match choice {
             -1 | 28 => {
+                self.purchase = None;
                 self.control.panel = None;
                 return None;
             }
             -2 | 29 => Intent::Repair(true),
             30 => Intent::Repair(false),
             -3 => Intent::Cancel,
-            0..=26 if e.model == 11 => Intent::Purchase {
-                revision: v.market.revision,
-                items: vec![(choice as u8, 1)],
-            },
             19 if e.model == 8 && f.upgradable => Intent::Upgrade,
             27 if f.upgradable => Intent::Upgrade,
             0..=26 if f.products & (1 << choice) != 0 => Intent::Produce(choice as u8),
             _ => return None,
         };
+        self.purchase = None;
         self.control.panel = None;
         Some((vec![h], intent))
     }

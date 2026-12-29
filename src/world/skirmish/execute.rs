@@ -103,29 +103,18 @@ impl World {
         rng: &mut GameRandom,
     ) -> std::result::Result<(), LiveError> {
         let market = self.current_market();
-        require(revision == market.revision)?;
-        let mut orders = Vec::new();
-        let mut cost = 0i32;
-        let mut total = 0;
-        for &(product, n) in items {
-            let quote = market
-                .quotes
-                .iter()
-                .find(|q| q.product == product)
-                .ok_or(LiveError::InvalidPosition)?;
-            require(quote.stock >= u16::from(n))?;
-            let kind =
-                FieldKind::from_id(product.into()).map_err(|_| LiveError::InvalidPosition)?;
-            orders.push((kind, n, quote.price));
-            cost += i32::from(n) * i32::from(quote.price);
-            total += usize::from(n)
-        }
-        let h = &mut self.houses[owner.id()];
-        require(
-            h.credits >= cost && usize::from(h.quota_used) + total <= usize::from(h.unit_limit),
-        )?;
-        h.credits -= cost;
-        require(self.starport_order_batch(assets, id, &orders, rng)? == total)?;
+        let h = &self.houses[owner.id()];
+        let bill = starport::checkout(
+            &market,
+            revision,
+            items,
+            h.credits,
+            h.unit_limit.saturating_sub(h.quota_used),
+            self.field_availability().aircraft_open,
+        )
+        .ok_or(LiveError::InvalidPosition)?;
+        self.houses[owner.id()].credits -= bill.cost;
+        require(self.starport_order_batch(assets, id, &bill.orders, rng)? == bill.count)?;
         self.invalidate_market_quotes();
         Ok(())
     }

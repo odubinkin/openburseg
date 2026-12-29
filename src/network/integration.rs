@@ -706,8 +706,15 @@ fn partial_context_orders_reach_both_players_and_replay_only_their_own_audio() {
     server.poll(4020, Some(&mut game)).unwrap();
     exchange(&mut server, Some(&mut game), &mut guest, 1, 4020);
     exchange(&mut server, Some(&mut game), &mut observer, 2, 4020);
-    assert_eq!(guest.partial, Some((1, 2)));
-    assert_eq!(server.last_receipt.unwrap().partial(), guest.partial);
+    for results in [&mut guest.results, &mut server.results] {
+        assert_eq!(
+            results
+                .drain()
+                .filter_map(|r| r.partial())
+                .collect::<Vec<_>>(),
+            [(1, 2)]
+        );
+    }
     assert!(!guest.cues.is_empty());
     assert_eq!(server.cues, guest.cues);
     assert!(observer.cues.is_empty());

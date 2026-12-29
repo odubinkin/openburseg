@@ -579,3 +579,105 @@ fn stock_skirmish_yards_reach_siege_tanks_through_the_campaign_catalog() {
         }
     }
 }
+
+#[test]
+fn port_waits_for_its_own_result_and_handles_both_poll_orders() {
+    for purchase_first in [false, true] {
+        let mut a = crate::test_fixtures::assets();
+        let mut g = host(&mut a);
+        let w = g.simulation.world_mut().unwrap();
+        w.buildings[0].kind = BuildingKind::from_id(11).unwrap();
+        w.starport_stock[9] = Some(2);
+        let p = projection(g.assets(), g.world(), 0);
+        let mut scene = SeatScene::new(g.assets(), p.view(), 0).unwrap();
+        let port = BuildingId(0);
+        scene.control.panel = Some(port);
+        let (ids, _) = scene.product(p.view(), 9).unwrap();
+        scene.pending_purchase(2, ids[0]);
+        assert!(scene.product(p.view(), 9).is_none());
+        assert!(scene.take_sounds().is_empty());
+        let group = Receipt {
+            id: 1,
+            tick: 1,
+            accepted: true,
+            applied: vec![true, false],
+        };
+        let purchase = Receipt {
+            id: 2,
+            tick: 1,
+            accepted: false,
+            applied: vec![false],
+        };
+        let mut results = orders::Results::default();
+        for receipt in if purchase_first {
+            [&purchase, &group]
+        } else {
+            [&group, &purchase]
+        } {
+            results.record(receipt.clone());
+        }
+        let mut partial = vec![];
+        for r in results.drain() {
+            if !scene.complete_purchase(&r) {
+                partial.extend(r.partial());
+            }
+        }
+        assert_eq!(partial, [(1, 2)]);
+        assert!(!scene.complete_purchase(&purchase));
+        assert_eq!(scene.take_sounds(), [Sound::Effect(47)]);
+        assert_eq!(scene.control.panel, Some(port));
+        scene.pending_purchase(3, ids[0]);
+        assert!(scene.complete_purchase(&Receipt {
+            id: 3,
+            accepted: true,
+            applied: vec![true],
+            ..purchase.clone()
+        }));
+        assert_eq!(scene.take_sounds(), [Sound::Effect(38)]);
+        assert!(scene.control.panel.is_none());
+        scene.control.panel = Some(port);
+        scene.pending_purchase(2, ids[0]);
+        scene.product(p.view(), -1);
+        assert!(!scene.complete_purchase(&purchase));
+        assert!(scene.control.panel.is_none());
+    }
+}
+
+#[test]
+fn aircraft_pool_closing_after_preview_refuses_the_entire_batch() {
+    let mut a = crate::test_fixtures::assets();
+    let mut g = host(&mut a);
+    let w = g.simulation.world_mut().unwrap();
+    w.buildings[0].kind = BuildingKind::from_id(11).unwrap();
+    w.starport_stock[1] = Some(2);
+    w.starport_stock[9] = Some(2);
+    w.field_allocations.availability.aircraft_open = true;
+    w.starport.rows = [1, 9]
+        .map(|k| starport::MarketRow {
+            kind: FieldKind::from_id(k).unwrap(),
+            stock: 2,
+            price: 1,
+            ordered: 0,
+        })
+        .to_vec();
+    let before = w.current_market();
+    let credits = w.houses[1].credits;
+    let p = projection(g.assets(), g.world(), 0);
+    let mut scene = SeatScene::new(g.assets(), p.view(), 0).unwrap();
+    scene.control.panel = Some(BuildingId(0));
+    let (ids, _) = scene.product(p.view(), 1).unwrap();
+    g.simulation
+        .world_mut()
+        .unwrap()
+        .field_allocations
+        .availability
+        .aircraft_open = false;
+    let intent = Intent::Purchase {
+        revision: before.revision,
+        items: vec![(1, 1), (9, 1)],
+    };
+    assert!(!issue(&mut g, &p, ids, intent).accepted);
+    assert_eq!(g.world().current_market(), before);
+    assert_eq!(g.world().houses[1].credits, credits);
+    assert!(g.world().starport.pending[1].is_empty());
+}
