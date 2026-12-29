@@ -53,3 +53,30 @@ fn friendly_fire_is_explicit_and_does_not_authorize_attack() {
         }
     }
 }
+
+#[test]
+fn building_scan_uses_reverse_ties_and_rejects_zero_or_hidden_scores() {
+    let mut assets = crate::test_fixtures::assets();
+    assets.world_rules.buildings[8].target_weight = 3000;
+    let mut w = host(&mut assets).world().clone();
+    let actor = UnitId(0);
+    let a = BuildingId(1);
+    let b = BuildingId(2);
+    w.buildings[b.0].origin = w.buildings[a.0].origin;
+    w.skirmish.as_mut().unwrap().sight.fill(2);
+    let score = w.target_score(&assets, actor, Target::Building(a));
+    assert!(score > 0);
+    assert_eq!(w.target_score(&assets, actor, Target::Building(b)), score);
+    for (first, last) in [(a, b), (b, a)] {
+        w.building_relation_order = vec![first, last];
+        assert_eq!(
+            w.scan_combat_buildings(&assets, actor, 0),
+            Some(Target::Building(first))
+        );
+    }
+    w.skirmish.as_mut().unwrap().sight.fill(0);
+    assert_eq!(w.scan_combat_buildings(&assets, actor, 0), None);
+    w.skirmish.as_mut().unwrap().sight.fill(2);
+    assets.world_rules.buildings[8].target_weight = 0;
+    assert_eq!(w.scan_combat_buildings(&assets, actor, 0), None);
+}

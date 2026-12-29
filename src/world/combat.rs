@@ -4,6 +4,7 @@ mod damage;
 pub mod effect;
 mod projectile;
 mod targeting;
+pub(super) use targeting::Scan;
 pub use projectile::Shot;
 
 use super::{geometry::Position, traversal::Target, UnitId};

@@ -6,7 +6,51 @@ use crate::{
     mission::{Cell, House},
 };
 
+/// Direction of the relation-table query used by each scan.
+#[derive(Clone, Copy)]
+pub(in crate::world) enum Scan {
+    /// FIELD and BUILD acquisition look up the candidate first.
+    Attack,
+    /// Turrets look up their defending house first.
+    Defense,
+}
+
 impl World {
+    /// Bind the campaign relation group or the seat's opponent filter once per scan.
+    /// - `assets` Selected-house relation tables.
+    /// - `owner` Observing house.
+    /// - `scan` Relation table orientation.
+    /// Returns a predicate on each candidate owner.
+    pub(in crate::world) fn opponents<'a>(
+        &self,
+        assets: &'a GameAssets,
+        owner: House,
+        scan: Scan,
+    ) -> impl Fn(House) -> bool + 'a {
+        let selected = self.mission.house;
+        let rules = &assets.world_rules;
+        let group = self
+            .skirmish
+            .is_none()
+            .then(|| rules.related(selected, owner, selected));
+        move |other| match group {
+            Some(friendly) => rules.related(selected, other, selected) != friendly,
+            None => !match scan {
+                Scan::Attack => rules.related(selected, other, owner),
+                Scan::Defense => rules.related(selected, owner, other),
+            },
+        }
+    }
+
+    /// Apply the extra terrain exposure check for campaign aircraft.
+    /// - `assets` Terrain rules.
+    /// - `owner` Aircraft owner.
+    /// - `cell` Visible target position.
+    /// Returns whether object visibility suffices or the terrain is exposed.
+    fn aircraft_exposed(&self, assets: &GameAssets, owner: House, cell: Cell) -> bool {
+        self.skirmish.is_some() || owner != self.mission.house || self.exposed(assets, cell)
+    }
+
     /// Check the exposed condition for the mission world.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -193,9 +237,7 @@ impl World {
                     || !from.cell().is_some_and(|c| self.map.active(c))
                     || (m.movement_class == 4
                         && (source.stats.flags & 0x1000 == 0
-                            || (self.skirmish.is_none()
-                                && q.owner == self.mission.house
-                                && !self.exposed(assets, to.cell().unwrap()))))
+                            || !self.aircraft_exposed(assets, q.owner, to.cell().unwrap())))
                 {
                     return 0;
                 }
@@ -290,9 +332,7 @@ impl World {
         let u = self.unit(actor).ok_or(LiveError::MissingUnit)?.clone();
         let from = u.script_position();
         let range = u32::from(assets.catalog.fields[u.kind.id()].attack_range) * 256;
-        let group = assets
-            .world_rules
-            .related(self.mission.house, u.owner, self.mission.house);
+        let opponent = self.opponents(assets, u.owner, Scan::Attack);
         let home = if let Some(h) = u.home {
             self.script_target_position(assets, h).unwrap_or_default()
         } else {
@@ -312,18 +352,7 @@ impl World {
             .iter()
             .rev()
             .filter_map(|&id| self.unit(id))
-            .filter(|q| {
-                if self.skirmish.is_some() {
-                    !assets
-                        .world_rules
-                        .related(self.mission.house, q.owner, u.owner)
-                } else {
-                    assets
-                        .world_rules
-                        .related(self.mission.house, q.owner, self.mission.house)
-                        != group
-                }
-            })
+            .filter(|q| opponent(q.owner))
             .filter(|q| {
                 !q.combat.target_disabled && self.combat_visible(u.owner, Target::Unit(q.id))
             })
@@ -358,9 +387,7 @@ impl World {
         let u = self.unit(actor)?;
         let from = u.script_position();
         let range = u32::from(assets.catalog.fields[u.kind.id()].attack_range) * 256;
-        let group = assets
-            .world_rules
-            .related(self.mission.house, u.owner, self.mission.house);
+        let opponent = self.opponents(assets, u.owner, Scan::Attack);
         // The building scan rereads the stored (centered) home rather
         // than the first field scan's original subcell position.
         let home = u
@@ -375,19 +402,7 @@ impl World {
             .rev()
             .filter_map(|&id| self.allocated_building(id))
         {
-            if self.skirmish.is_some() {
-                if assets
-                    .world_rules
-                    .related(self.mission.house, b.owner, u.owner)
-                    || !b.placed()
-                {
-                    continue;
-                }
-            } else if assets
-                .world_rules
-                .related(self.mission.house, b.owner, self.mission.house)
-                == group
-            {
+            if !opponent(b.owner) || (self.skirmish.is_some() && !b.placed()) {
                 continue;
             }
             let t = Target::Building(b.id);
@@ -403,19 +418,12 @@ impl World {
                 continue;
             }
             let s = self.target_score(assets, actor, t);
-            if self.skirmish.is_some() && s == 0 {
-                continue;
-            }
-            if s >= score {
+            if s != 0 && s >= score {
                 score = s;
                 building = Some(t);
             }
         }
-        if score == 0 {
-            None
-        } else {
-            building
-        }
+        building
     }
 }
 

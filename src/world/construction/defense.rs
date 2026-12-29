@@ -28,13 +28,12 @@ impl World {
             x: i32::from(b.origin.x) * 256,
             y: i32::from(b.origin.y) * 256,
         };
+        let opponent = self.opponents(assets, b.owner, crate::world::combat::Scan::Defense);
         if let Some(Target::Unit(q)) = old {
             if let Some(u) = self.unit(q).filter(|u| {
                 !u.combat.target_disabled
                     && (self.skirmish.is_none()
-                        || (!assets
-                            .world_rules
-                            .related(self.mission.house, b.owner, u.owner)
+                        || (opponent(u.owner)
                             && (u.kind.id() == 1 || self.combat_visible(b.owner, Target::Unit(q)))))
             }) {
                 if let Some(p) = self.script_target_position(assets, Target::Unit(q)) {
@@ -54,26 +53,12 @@ impl World {
         }
         let mut best = None;
         let mut best_distance = 0x7d00i32;
-        let group = assets
-            .world_rules
-            .related(self.mission.house, b.owner, self.mission.house);
         for u in self
             .field_relation_order
             .iter()
             .rev()
             .filter_map(|&id| self.unit(id))
-            .filter(|u| {
-                if self.skirmish.is_some() {
-                    !assets
-                        .world_rules
-                        .related(self.mission.house, b.owner, u.owner)
-                } else {
-                    assets
-                        .world_rules
-                        .related(self.mission.house, u.owner, self.mission.house)
-                        != group
-                }
-            })
+            .filter(|u| opponent(u.owner))
             .filter(|u| !u.combat.target_disabled)
         {
             let Some(p) = self.script_target_position(assets, Target::Unit(u.id)) else {
