@@ -606,7 +606,11 @@ impl SeatScene {
             let revision = v.market.revision;
             if f.blocked
                 || crate::world::starport::checkout(
-                    &v.market,
+                    v.market.revision,
+                    |product| {
+                        let row = v.market.quotes.iter().find(|row| row.product == product)?;
+                        crate::world::starport::Offer::batch(product, row.stock, row.price)
+                    },
                     revision,
                     &items,
                     economy.credits,

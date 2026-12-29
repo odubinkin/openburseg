@@ -40,6 +40,17 @@ impl World {
         }
     }
 
+    /// Bind the same stock and price for publication and checkout.
+    /// - `row` Live market row.
+    /// Returns the advertised terms.
+    fn advertised_quote(&self, row: &starport::MarketRow) -> Quote {
+        Quote {
+            product: row.kind.id() as u8,
+            price: row.price.max(1),
+            stock: self.starport_stock[row.kind.id()].unwrap_or_default(),
+        }
+    }
+
     /// Read the currently advertised starport market.
     /// Returns a copy of the skirmish quotes, or the default empty market in other modes.
     pub(crate) fn current_market(&self) -> Market {
@@ -52,11 +63,7 @@ impl World {
                 .starport
                 .rows
                 .iter()
-                .map(|row| Quote {
-                    product: row.kind.id() as u8,
-                    price: row.price.max(1),
-                    stock: self.starport_stock[row.kind.id()].unwrap_or_default(),
-                })
+                .map(|row| self.advertised_quote(row))
                 .collect(),
         }
     }
@@ -102,10 +109,23 @@ impl World {
         items: &[(u8, u8)],
         rng: &mut GameRandom,
     ) -> std::result::Result<(), LiveError> {
-        let market = self.current_market();
+        let current = self
+            .skirmish
+            .as_ref()
+            .ok_or(LiveError::InvalidPosition)?
+            .market_revision;
         let h = &self.houses[owner.id()];
         let bill = starport::checkout(
-            &market,
+            current,
+            |product| {
+                let row = self
+                    .starport
+                    .rows
+                    .iter()
+                    .find(|row| row.kind.id() == usize::from(product))?;
+                let quote = self.advertised_quote(row);
+                starport::Offer::batch(product, quote.stock, quote.price)
+            },
             revision,
             items,
             h.credits,

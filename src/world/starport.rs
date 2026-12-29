@@ -13,67 +13,8 @@ use crate::{
     mission::{FieldKind, Heading, House},
 };
 
-/// A fully checked set of purchases before any cargo allocation.
-pub(super) struct Checkout {
-    /// Total debit in credits.
-    pub cost: i32,
-    /// Number of admissions required for an atomic batch.
-    pub count: usize,
-    /// Product, quantity and locked price per row.
-    pub orders: Vec<(FieldKind, u8, u16)>,
-}
-
-/// Validate a network quote against one house's observed or live limits.
-/// - `market` Current prices and shared stock.
-/// - `revision` Revision confirmed by the issuer.
-/// - `items` Canonical shopping list.
-/// - `credits` Spendable balance.
-/// - `remaining` Remaining house quota.
-/// - `aircraft_open` Published aircraft availability.
-/// Returns the fully priced order if all rows are admissible.
-pub(super) fn checkout(
-    market: &crate::network::Market,
-    revision: u64,
-    items: &[(u8, u8)],
-    credits: i32,
-    remaining: u16,
-    aircraft_open: bool,
-) -> Option<Checkout> {
-    if revision != market.revision || items.is_empty() || !items.windows(2).all(|p| p[0].0 < p[1].0)
-    {
-        return None;
-    }
-    let mut bill = Checkout {
-        cost: 0,
-        count: 0,
-        orders: Vec::new(),
-    };
-    for &(product, n) in items {
-        let quote = market.quotes.iter().find(|q| q.product == product)?;
-        if n == 0
-            || quote.stock < u16::from(n)
-            || !transport_available(product as usize, aircraft_open)
-        {
-            return None;
-        }
-        bill.count += usize::from(n);
-        if bill.count > usize::from(remaining) || bill.count > 32 {
-            return None;
-        }
-        bill.cost += i32::from(n) * i32::from(quote.price);
-        bill.orders
-            .push((FieldKind::from_id(product.into()).ok()?, n, quote.price));
-    }
-    (bill.cost <= credits).then_some(bill)
-}
-
-/// Apply the aircraft allocation indicator at confirmation.
-/// - `kind` Product index.
-/// - `open` Last aircraft availability signal.
-/// Returns whether aircraft capacity permits this product.
-fn transport_available(kind: usize, open: bool) -> bool {
-    kind != 1 || open
-}
+mod admission;
+pub(super) use admission::{checkout, Offer};
 
 /// The market row used by the starport module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
@@ -533,10 +474,12 @@ impl World {
         let Some(row) = w.starport.row(kind.id()).copied() else {
             return Ok(false);
         };
+        let offer = Offer::campaign(row);
         if w.market_frigate(b.owner).is_some()
-            || row.stock as i8 <= 0
-            || (w.houses[b.owner.id()].credits as u32) < (row.price as i16 as i32 as u32)
-            || !transport_available(kind.id(), w.field_availability().aircraft_open)
+            || !offer.admits_single(
+                w.houses[b.owner.id()].credits,
+                w.field_availability().aircraft_open,
+            )
         {
             w.sound_cues.push(crate::audio::dispatch::Cue::Effect(47));
             *self = w;
@@ -544,7 +487,7 @@ impl World {
         }
         w.houses[b.owner.id()].credits = w.houses[b.owner.id()]
             .credits
-            .wrapping_sub(i32::from(row.price as i16));
+            .wrapping_sub(offer.single_debit());
         let record = w.starport.rows.iter_mut().find(|r| r.kind == kind).unwrap();
         record.stock = record.stock.wrapping_sub(1);
         record.ordered = record.ordered.wrapping_add(1);
