@@ -58,10 +58,9 @@ fn the_startup_password_opens_a_briefing_for_the_requested_house_and_stage() {
             observe(keys, 5);
         }
         observe(&[], 100);
-        for _ in 0..2 {
-            observe(&[KeyCode::Down], 1);
-            observe(&[], 10);
-        }
+        // Password immediately follows the initially focused Load row.
+        observe(&[KeyCode::Down], 1);
+        observe(&[], 10);
         observe(&[KeyCode::Enter], 1);
         observe(&[], 100);
 

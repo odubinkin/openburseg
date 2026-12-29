@@ -696,12 +696,13 @@ mod tests {
             for _ in 0..80 {
                 assert!(graphics::step(task.as_mut(), frame).0.is_pending());
             }
-            let up = graphics::Frame {
-                keys: &[KeyCode::Up],
+            // Startup focuses Load. Password and Graphics precede Sound.
+            let down = graphics::Frame {
+                keys: &[KeyCode::Down],
                 ..frame
             };
-            for _ in 0..2 {
-                assert!(graphics::step(task.as_mut(), up).0.is_pending());
+            for _ in 0..3 {
+                assert!(graphics::step(task.as_mut(), down).0.is_pending());
                 for _ in 0..4 {
                     assert!(graphics::step(task.as_mut(), frame).0.is_pending());
                 }
@@ -893,12 +894,19 @@ mod tests {
             for _ in 0..100 {
                 assert!(graphics::step(task.as_mut(), fast).0.is_pending());
             }
+            // Advance from Load to Sound, letting each cursor move finish.
+            for _ in 0..3 {
+                let down = graphics::Frame {
+                    keys: &[KeyCode::Down],
+                    ..fast
+                };
+                assert!(graphics::step(task.as_mut(), down).0.is_pending());
+                for _ in 0..4 {
+                    assert!(graphics::step(task.as_mut(), fast).0.is_pending());
+                }
+            }
             for keys in [
-                &[KeyCode::Up][..],
-                &[],
-                &[KeyCode::Up],
-                &[],
-                &[KeyCode::Enter],
+                &[KeyCode::Enter][..],
                 &[],
                 &[KeyCode::Enter],
                 &[],
