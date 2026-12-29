@@ -991,3 +991,6 @@ impl Server {
         Ok(closed)
     }
 }
+
+#[cfg(test)]
+mod pacing;

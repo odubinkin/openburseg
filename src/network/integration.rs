@@ -21,7 +21,7 @@ pub(super) fn exchange(
     }
     panic!("unbounded response loop")
 }
-fn ready_room() -> (crate::assets::GameAssets, Server, Client, Client) {
+pub(super) fn ready_room() -> (crate::assets::GameAssets, Server, Client, Client) {
     let assets = crate::test_fixtures::assets();
     let compat = Compatibility::local(&assets).unwrap();
     let mut server = Server::new(compat).unwrap();
