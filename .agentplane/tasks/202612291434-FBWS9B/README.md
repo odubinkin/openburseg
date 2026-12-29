@@ -1,10 +1,11 @@
 ---
 id: "202612291434-FBWS9B"
 title: "Audit multiplayer protocol and document behavior-preserving improvements"
-status: "DOING"
+result_summary: "Documented protocol recovery limits, queue costs and parity checks in docs/specs/network-protocol-audit.md"
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-29T14:37:34.051Z"
+  updated_at: "2026-12-29T14:37:41.397Z"
   updated_by: "CODER"
   note: "Documented protocol recovery limits, queue costs and parity checks in docs/specs/network-protocol-audit.md"
   attempts: 0
@@ -38,11 +39,16 @@ quality_review:
     - "docs/specs/network-protocol-audit.md"
   findings:
     - "Only Markdown and task records changed. Recovery arithmetic is explicitly qualified and synthetic fixtures are required."
-commit: null
+commit:
+  hash: "97df2a1e93d0caf1544d86c29135b154098f5419"
+  message: "📝 FBWS9B docs: audit multiplayer recovery and protocol costs"
 comments:
   -
     author: "DOCS"
     body: "Start: trace multiplayer message delivery and document behavior-preserving improvements with local evidence."
+  -
+    author: "CODER"
+    body: "Verified: Documented protocol recovery limits, queue costs and parity checks in docs/specs/network-protocol-audit.md. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -69,9 +75,22 @@ events:
     author: "CODER"
     state: "ok"
     note: "Documented protocol recovery limits, queue costs and parity checks in docs/specs/network-protocol-audit.md"
+  -
+    type: "verify"
+    at: "2026-12-29T14:37:41.397Z"
+    author: "CODER"
+    state: "ok"
+    note: "Documented protocol recovery limits, queue costs and parity checks in docs/specs/network-protocol-audit.md"
+  -
+    type: "status"
+    at: "2026-12-29T14:37:41.500Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Documented protocol recovery limits, queue costs and parity checks in docs/specs/network-protocol-audit.md. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-29T14:37:34.107Z"
-doc_updated_by: "DOCS"
+doc_updated_at: "2026-12-29T14:37:41.501Z"
+doc_updated_by: "CODER"
 description: "Review local Rust sources and tests and write docs/specs/network-protocol-audit.md without game changes or ROM material."
 sections:
   Summary: |-
@@ -171,6 +190,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612291434-FBWS9B --result verified-202612291434-FBWS9B --commit 97df2a1e93d0caf1544d86c29135b154098f5419
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-29T14:37:41.397Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Documented protocol recovery limits, queue costs and parity checks in docs/specs/network-protocol-audit.md
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T14:37:34.107Z, excerpt_hash=sha256:b48baf3d3c1c7764bae6606963ed343134ecf886ee207fd5d4944079fed7d5d7
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291434-FBWS9B/blueprint/resolved-snapshot.json
+    - old_digest: cc58f84be0226e1eb316cc5fdaf883b140273692814e0d1d1f60470a11df391b
+    - current_digest: cc58f84be0226e1eb316cc5fdaf883b140273692814e0d1d1f60470a11df391b
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612291434-FBWS9B
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612291434-FBWS9B --result verified-202612291434-FBWS9B --commit fa0d8699afe32fef1da70eb93eba9b7549d61b70
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -300,6 +349,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612291434-FBWS9B --result verified-202612291434-FBWS9B --commit 97df2a1e93d0caf1544d86c29135b154098f5419
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-29T14:37:41.397Z — VERIFY — ok
+
+By: CODER
+
+Note: Documented protocol recovery limits, queue costs and parity checks in docs/specs/network-protocol-audit.md
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T14:37:34.107Z, excerpt_hash=sha256:b48baf3d3c1c7764bae6606963ed343134ecf886ee207fd5d4944079fed7d5d7
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291434-FBWS9B/blueprint/resolved-snapshot.json
+- old_digest: cc58f84be0226e1eb316cc5fdaf883b140273692814e0d1d1f60470a11df391b
+- current_digest: cc58f84be0226e1eb316cc5fdaf883b140273692814e0d1d1f60470a11df391b
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612291434-FBWS9B
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612291434-FBWS9B --result verified-202612291434-FBWS9B --commit fa0d8699afe32fef1da70eb93eba9b7549d61b70
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
