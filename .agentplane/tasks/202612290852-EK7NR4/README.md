@@ -4,7 +4,7 @@ title: "Specify the next four battlefield refactoring tracks"
 status: "DOING"
 priority: "med"
 owner: "DOCS"
-revision: 5
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -21,11 +21,28 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-29T08:55:20.967Z"
+  updated_by: "DOCS"
+  note: "Confirmed four requested tracks, ordered stages 00 through 08, focused outcomes, common pinned main comparison, network baseline, failure handling and evidence requirements. Routing, doctor, links and patch checks passed."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-29T08:55:28.192Z"
+  updated_by: "EVALUATOR"
+  note: "The specification covers the requested four tracks with a single mandatory pinned campaign gate across the delivery sequence. Recommend closure."
+  evaluated_sha: "08aa8a2173872be1edb96191817d14d33468050f"
+  blueprint_digest: "6155174795cba644557b804bc832bb33bbd83a1153660af1a289165b9f8d453b"
+  evidence_refs:
+    - ".agentplane/tasks/202612290852-EK7NR4/README.md"
+    - ".agentplane/tasks/202612290852-EK7NR4/quality/20261229-085528192-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612290852-EK7NR4/quality/20261229-085528192-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612290852-EK7NR4/quality/20261229-085528192-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612290852-EK7NR4/blueprint/resolved-snapshot.json"
+    - "docs/specs/refactoring-07.md"
+    - "git diff --check 39a241f 08aa8a2"
+  findings:
+    - "The document separates campaign equivalence from network disclosure and performance. It identifies the historical network reference in the existing harness and requires an explicit replacement for this comparison before production work."
 commit: null
 comments:
   -
@@ -39,8 +56,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Specify command, market, session and presentation boundaries with pinned main comparisons for each implementation stage."
+  -
+    type: "verify"
+    at: "2026-12-29T08:55:20.967Z"
+    author: "DOCS"
+    state: "ok"
+    note: "Confirmed four requested tracks, ordered stages 00 through 08, focused outcomes, common pinned main comparison, network baseline, failure handling and evidence requirements. Routing, doctor, links and patch checks passed."
 doc_version: 3
-doc_updated_at: "2026-12-29T08:52:16.820Z"
+doc_updated_at: "2026-12-29T08:55:21.018Z"
 doc_updated_by: "DOCS"
 description: "Write docs/specs/refactoring-07.md with staged implementation, boundaries and per-stage regression comparisons to pinned main. Documentation only."
 sections:
@@ -55,11 +78,45 @@ sections:
   Verify Steps: "Run node .agentplane/policy/check-routing.mjs and ap doctor. Validate relative file links, pinned revisions, runner options and the per-stage gate for all four tracks. Run git diff --cached --check before committing."
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-29T08:55:20.967Z — VERIFY — ok
+
+    By: DOCS
+
+    Note: Confirmed four requested tracks, ordered stages 00 through 08, focused outcomes, common pinned main comparison, network baseline, failure handling and evidence requirements. Routing, doctor, links and patch checks passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T08:55:20.689Z, excerpt_hash=sha256:527c8d3f4a811ab52f4ea7cdab359702dcfdb63f686aed2a4a194f484cbac4b6
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290852-EK7NR4/blueprint/resolved-snapshot.json
+    - old_digest: 6155174795cba644557b804bc832bb33bbd83a1153660af1a289165b9f8d453b
+    - current_digest: 6155174795cba644557b804bc832bb33bbd83a1153660af1a289165b9f8d453b
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612290852-EK7NR4
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612290852-EK7NR4
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: |-
+    Command: node .agentplane/policy/check-routing.mjs. Result: pass. Evidence: policy routing OK. Scope: documentation route.
+    Command: ap doctor. Result: pass. Evidence: zero errors and warnings, one informational compatibility note. Scope: workspace health.
+    Command: git diff --cached --check. Result: pass. Evidence: clean patch. Scope: docs/specs/refactoring-07.md.
+    Command: python3 -B tools/campaign_parity/run.py --help. Result: pass. Evidence: stock, host, browser and wire flags exist. Scope: documented interface. Local Python validation also resolved all 44 paths and anchors, checked 00 through 08 in sequence and matched main and pre-task network pins. Links: docs/specs/refactoring-06.md, docs/specs/refactoring-06-results.md, tools/campaign_parity/run.py and tools/campaign_parity/load.py. The implementation and gameplay comparisons are future deliverables.
 id_source: "generated"
 ---
 ## Summary
@@ -84,6 +141,36 @@ Run node .agentplane/policy/check-routing.mjs and ap doctor. Validate relative f
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-29T08:55:20.967Z — VERIFY — ok
+
+By: DOCS
+
+Note: Confirmed four requested tracks, ordered stages 00 through 08, focused outcomes, common pinned main comparison, network baseline, failure handling and evidence requirements. Routing, doctor, links and patch checks passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T08:55:20.689Z, excerpt_hash=sha256:527c8d3f4a811ab52f4ea7cdab359702dcfdb63f686aed2a4a194f484cbac4b6
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290852-EK7NR4/blueprint/resolved-snapshot.json
+- old_digest: 6155174795cba644557b804bc832bb33bbd83a1153660af1a289165b9f8d453b
+- current_digest: 6155174795cba644557b804bc832bb33bbd83a1153660af1a289165b9f8d453b
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612290852-EK7NR4
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612290852-EK7NR4
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -92,3 +179,8 @@ Run node .agentplane/policy/check-routing.mjs and ap doctor. Validate relative f
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+Command: node .agentplane/policy/check-routing.mjs. Result: pass. Evidence: policy routing OK. Scope: documentation route.
+Command: ap doctor. Result: pass. Evidence: zero errors and warnings, one informational compatibility note. Scope: workspace health.
+Command: git diff --cached --check. Result: pass. Evidence: clean patch. Scope: docs/specs/refactoring-07.md.
+Command: python3 -B tools/campaign_parity/run.py --help. Result: pass. Evidence: stock, host, browser and wire flags exist. Scope: documented interface. Local Python validation also resolved all 44 paths and anchors, checked 00 through 08 in sequence and matched main and pre-task network pins. Links: docs/specs/refactoring-06.md, docs/specs/refactoring-06-results.md, tools/campaign_parity/run.py and tools/campaign_parity/load.py. The implementation and gameplay comparisons are future deliverables.
