@@ -47,7 +47,33 @@ fn ready_room() -> (crate::assets::GameAssets, Server, Client, Client) {
 }
 #[test]
 fn session_lifecycle_independent_refresh_resume_and_replay() {
+    use crate::{
+        mission::House,
+        presentation::live::{navigation::Navigation, Camera},
+        save::Snapshot as CampaignSave,
+        world::{control::Control, scheduler::MissionSimulation, scripts::GameRandom, World},
+    };
     let (mut assets, mut server, mut a, mut b) = ready_room();
+    // Reuse exactly the assets that the network scenario prepares and releases.
+    let saved = {
+        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let camera = Camera::new(&world);
+        let navigation = Navigation::new(camera.initial_cursor(&world));
+        let control = Control::for_mission(&world);
+        let mut simulation = MissionSimulation::new(world, GameRandom::cold_start(), 0, u64::MAX);
+        simulation.world_mut().unwrap().spice_income[0] = 1234;
+        assert!(simulation.begin_pause(&assets));
+        CampaignSave {
+            simulation,
+            control,
+            camera,
+            navigation,
+            tick: 12,
+            selection: 2,
+        }
+        .encode(123)
+        .unwrap()
+    };
     let mut game = server.prepare(&mut assets, 0).unwrap();
     for now in (0..=4000).step_by(20) {
         server.poll(now, Some(&mut game)).unwrap();
@@ -123,6 +149,10 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
     assert_eq!(b.phase(), OPEN);
     assert_eq!(b.state.as_ref(), Some(server.state()));
     assert!(b.replica.view().is_none());
+    drop(game);
+    let restored = CampaignSave::decode(&assets, &saved).unwrap();
+    assert_eq!(restored.simulation.world().spice_income[0], 1234);
+    assert!(restored.encode(123).unwrap() == saved);
 }
 
 fn socket_match(endpoint: Option<&str>, bot: bool, browser: bool) {
