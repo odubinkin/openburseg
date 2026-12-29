@@ -79,6 +79,18 @@ pub(crate) enum Field {
 }
 
 impl Field {
+    /// A blank relay uses the default, but joining requires a destination.
+    pub(crate) fn join_prompt(self, value: &str) -> Option<&'static str> {
+        if !value.trim().is_empty() {
+            return None;
+        }
+        match self {
+            Self::Code => Some("Enter the room code"),
+            Self::Lan => Some("Enter the host IP"),
+            Self::Relay => None,
+        }
+    }
+
     /// Bound input length for the selected field.
     /// Returns the maximum field length.
     pub(crate) fn limit(self) -> usize {
@@ -144,6 +156,17 @@ mod tests {
                 assert_eq!(calls[1], "steam -ifrunning steam://open/keyboard");
             }
         }
+    }
+
+    #[test]
+    fn join_requires_the_selected_destination_only() {
+        for empty in ["", "   "] {
+            assert_eq!(Field::Code.join_prompt(empty), Some("Enter the room code"));
+            assert_eq!(Field::Lan.join_prompt(empty), Some("Enter the host IP"));
+            assert_eq!(Field::Relay.join_prompt(empty), None);
+        }
+        assert_eq!(Field::Code.join_prompt("ABC12345"), None);
+        assert_eq!(Field::Lan.join_prompt("192.168.1.2:8788"), None);
     }
 
     #[test]

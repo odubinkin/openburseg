@@ -453,14 +453,19 @@ pub(super) async fn menu(
         if !cfg!(target_arch = "wasm32") && ui.button(58., 275., 185., "Host game") {
             launch = Some((true, online));
         }
-        if ui.button(58., 325., 185., "Join game") {
-            launch = Some((false, online));
-        }
         let (field, value) = if online {
             (Field::Code, &code)
         } else {
             (Field::Lan, &lan)
         };
+        if ui.button(58., 325., 185., "Join game") {
+            if let Some(prompt) = field.join_prompt(value) {
+                message = prompt.into();
+                activate = Some(field);
+            } else {
+                launch = Some((false, online));
+            }
+        }
         if ui.text_field(field, value, focus) {
             activate = Some(field);
         }
@@ -513,7 +518,11 @@ pub(super) async fn menu(
                 Field::Relay => &mut url,
                 Field::Code => &mut code,
             };
+            let prompt = field.join_prompt(value);
             edit(field, value);
+            if !value.is_empty() && prompt == Some(message.as_str()) {
+                message.clear();
+            }
         } else {
             while get_char_pressed().is_some() {}
         }
