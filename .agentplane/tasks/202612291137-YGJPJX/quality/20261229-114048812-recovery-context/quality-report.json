@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291137-YGJPJX",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T11:40:48.812Z",
+  "verdict": "pass",
+  "summary": "Stage 06 passed 205 targeted Rust tests, source inventory and graphical checks. User requested one final integrated gate at 08.",
+  "evaluated_sha": "868fdb2b6a5ffa03cad7b6c8cb1b2fa6a95bcfe2",
+  "blueprint_digest": "8f5fe0fc811a14a8478b0107643f00b08e48722f4a6edfa813734ff62987a21b",
+  "findings": [
+    "Compared original and new signed cards and radar ownership, placement corners, capacity, repeated serialized world bytes and sounds. Source documentation corrected and targeted checks rerun. Full comparison deferred to 08 by user."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291137-YGJPJX/README.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
