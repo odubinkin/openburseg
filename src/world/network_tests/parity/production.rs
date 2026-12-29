@@ -119,6 +119,11 @@ fn projected_yard_upgrade_requires_live_infrastructure_for_each_house() {
         let (actors, intent) = scene.product(p.view(), 19).unwrap();
         assert_eq!(intent, Intent::Upgrade);
         let ready = g.world().clone();
+        // A live campaign on the same map must ignore the retained HUD latch.
+        let mut solo = ready.clone();
+        solo.skirmish = None;
+        solo.buildings[seat].construction.upgrade_available = false;
+        assert_eq!(solo.panel_upgrade_product(g.assets(), id), Some(16));
         let mut lost = ready.clone();
         lost.demolish_building(g.assets(), outpost).unwrap();
         *g.simulation.world_mut().unwrap() = lost;
@@ -131,6 +136,8 @@ fn projected_yard_upgrade_requires_live_infrastructure_for_each_house() {
                 .unwrap()
                 .upgradable
         );
+        scene.sync(g.assets(), updated.view(), 1).unwrap();
+        assert_eq!(scene.world().panel_upgrade_product(g.assets(), local), None);
         assert!(!issue(&mut g, &p, actors.clone(), Intent::Upgrade).accepted);
         *g.simulation.world_mut().unwrap() = ready;
         assert!(issue(&mut g, &p, actors, intent).accepted);

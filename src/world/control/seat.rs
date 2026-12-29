@@ -352,6 +352,7 @@ impl SeatScene {
             let b = &mut w.buildings[i];
             b.health = e.health;
             let s = &mut b.construction;
+            s.projected_upgrade = Some(e.facility.as_ref().is_some_and(|f| f.upgradable));
             s.visual.facility_frame = e.animation;
             s.turret_sector = e.pose.as_ref().unwrap().turret;
             if let Some(f) = &e.facility {

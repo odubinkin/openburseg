@@ -116,6 +116,9 @@ pub struct BuildingState {
     /// Retained idle upgrade latch. The live menu independently evaluates
     /// current eligibility; an active upgrade stores its progress in Upgrade.
     pub upgrade_available: bool,
+    /// Seat-only panel decision. Live producers always evaluate prerequisites.
+    #[transient]
+    pub(super) projected_upgrade: Option<bool>,
     /// The upgrade associated with this building state, when present.
     pub upgrade: Option<Upgrade>,
     /// The production associated with this building state, when present.
@@ -176,6 +179,7 @@ impl BuildingState {
             choice: 0,
             upgrade_level: 0,
             upgrade_available: false,
+            projected_upgrade: None,
             upgrade: None,
             production: None,
             retained_production_fraction: 0,

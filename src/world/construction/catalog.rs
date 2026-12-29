@@ -658,8 +658,8 @@ impl World {
     pub fn panel_upgrade_product(&self, assets: &GameAssets, id: BuildingId) -> Option<u16> {
         let b = self.building(id)?;
         // A projected panel only knows the eligibility supplied by the authority.
-        if self.mission.map_id == crate::world::skirmish::NETWORK_MAP && self.skirmish.is_none() {
-            return b.construction.upgrade_available.then(|| {
+        if let Some(available) = b.construction.projected_upgrade {
+            return available.then(|| {
                 if b.kind.id() == 8 {
                     16
                 } else {
