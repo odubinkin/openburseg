@@ -20,30 +20,44 @@ const SIDE: usize = 64;
 /// Returns the platform icon sizes when an asset can be loaded.
 pub(crate) fn load() -> Option<Icon> {
     #[cfg(target_os = "windows")]
-    if let Some(icon) = windows_icon::png().and_then(decode_png) {
-        return Some(icon);
-    }
+    let embedded = windows_icon::icon();
+    #[cfg(not(target_os = "windows"))]
+    let embedded = None;
+    choose(embedded, packaged, || {
+        let branding = Path::new(env!("CARGO_MANIFEST_DIR")).join("branding");
+        load_png(&branding.join(FILE_NAME))
+    })
+}
 
-    std::env::current_exe()
-        .ok()
-        .and_then(|executable| {
-            load_png(&executable.with_file_name(FILE_NAME)).or_else(|| {
-                let prefix = executable.parent()?.parent()?;
-                #[cfg(target_os = "macos")]
-                return load_png(&prefix.join("Resources").join(FILE_NAME));
-                #[cfg(target_os = "linux")]
-                return load_png(&prefix.join("share/icons/hicolor/64x64/apps/openburseg.png"));
-                #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-                {
-                    let _ = prefix;
-                    None
-                }
-            })
+/// Select the first decodable icon, reading fallback files lazily.
+/// - `embedded` Executable resource, if available.
+/// - `package` Installed icon lookup.
+/// - `source` Checkout icon lookup.
+/// Returns the first usable icon.
+fn choose(
+    embedded: Option<Icon>,
+    package: impl FnOnce() -> Option<Icon>,
+    source: impl FnOnce() -> Option<Icon>,
+) -> Option<Icon> {
+    embedded.or_else(package).or_else(source)
+}
+
+/// Returns the sidecar or platform package icon when available.
+fn packaged() -> Option<Icon> {
+    std::env::current_exe().ok().and_then(|executable| {
+        load_png(&executable.with_file_name(FILE_NAME)).or_else(|| {
+            let prefix = executable.parent()?.parent()?;
+            #[cfg(target_os = "macos")]
+            return load_png(&prefix.join("Resources").join(FILE_NAME));
+            #[cfg(target_os = "linux")]
+            return load_png(&prefix.join("share/icons/hicolor/64x64/apps/openburseg.png"));
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            {
+                let _ = prefix;
+                None
+            }
         })
-        .or_else(|| {
-            let branding = Path::new(env!("CARGO_MANIFEST_DIR")).join("branding");
-            load_png(&branding.join(FILE_NAME))
-        })
+    })
 }
 
 /// Decode the square PNG and sample it at the three native icon sizes.
@@ -139,5 +153,21 @@ mod tests {
                 assert_eq!(pixel, [center(i % side), center(i / side), 37, 255]);
             }
         }
+    }
+
+    #[test]
+    fn decoded_resource_precedes_package_then_checkout() {
+        let package = || decode_png(&gradient(2));
+        let source = || decode_png(&gradient(3));
+        let icon = choose(decode_png(&gradient(1)), || panic!(), || panic!()).unwrap();
+        assert_eq!(icon.big[2], 1);
+        assert_eq!(
+            choose(decode_png(&[]), package, source).unwrap().small[2],
+            2
+        );
+        assert_eq!(
+            choose(None, || decode_png(b"bad"), source).unwrap().medium[2],
+            3
+        );
     }
 }
