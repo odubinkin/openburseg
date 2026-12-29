@@ -9,10 +9,10 @@ use super::*;
 /// Returns the legacy byte decision and whether the queue also fits CaughtUp.
 fn capacity<'a>(out: &Buffer, tail: impl ExactSizeIterator<Item = &'a Batch>) -> (bool, bool) {
     let count = tail.len();
-    let bytes = tail.map(|b| b.encode().len() + 19).sum::<usize>();
+    let bytes = tail.map(Batch::packet_len).sum::<usize>();
     (
         out.size() + bytes <= 900_000,
-        out.fits(bytes + 19 + 3 * 8, count + 1),
+        out.fits(bytes + openburseg_relay::GAME_HEADER + 3 * 8, count + 1),
     )
 }
 

@@ -1,5 +1,6 @@
 //! Compare only filtered observations. Each stream and its history belong to one seat.
 use super::{wire::*, *};
+use openburseg_relay::GAME_HEADER;
 use std::collections::VecDeque;
 
 /// Define encoding and decoding of entity fields selected by a change mask.
@@ -126,6 +127,17 @@ impl Wire for Batch {
     }
 }
 impl Batch {
+    /// Measure the fixed identity, sequence pair, tick and raw events.
+    /// Returns the exact batch size before packet framing.
+    pub(super) fn encoded_len(&self) -> usize {
+        const IDENTITY: usize = 8 + 8 + 1 + 8 + 32;
+        IDENTITY + 3 * 8 + self.events.len()
+    }
+    /// Measure an Events message including its game header.
+    /// Returns the packet size before relay framing.
+    pub(super) fn packet_len(&self) -> usize {
+        GAME_HEADER + self.encoded_len()
+    }
     /// Serialize a sealed batch.
     /// Returns the complete header and event bytes.
     pub fn encode(&self) -> Vec<u8> {
@@ -137,7 +149,7 @@ impl Batch {
     ///
     /// Returns the decoded batch or an error for invalid bounds or header fields.
     pub fn parse(bytes: &[u8]) -> Result<Self> {
-        Self::decode(bytes, MAX_HOST - 19)
+        Self::decode(bytes, MAX_HOST - GAME_HEADER)
     }
 }
 /// Producer and bounded history for one seat's world deltas.
@@ -150,7 +162,7 @@ pub struct Stream {
     pending: Vec<u8>,
     /// Recent sealed batches and their retention timestamps.
     history: VecDeque<(u64, Batch)>,
-    /// Approximate byte size of retained batches.
+    /// Encoded byte size of retained batches.
     used: usize,
 }
 impl Stream {
@@ -332,7 +344,7 @@ impl Stream {
             .is_some_and(|(ms, _)| now_ms.saturating_sub(*ms) >= 30000 || self.used > MAX_STATE)
         {
             let (_, batch) = self.history.pop_front().unwrap();
-            self.used -= batch.events.len() + 81;
+            self.used -= batch.encoded_len();
         }
     }
     /// Seal pending changes into the next sequence.
@@ -355,12 +367,12 @@ impl Stream {
             events: std::mem::take(&mut self.pending),
         };
         // A sequence without retained bytes forces snapshot recovery even on Resume.
-        if batch.events.len() + 81 + 19 > MAX_HOST {
+        if batch.packet_len() > MAX_HOST {
             self.history.clear();
             self.used = 0;
             return Err(Error::Limit);
         }
-        self.used += batch.events.len() + 81;
+        self.used += batch.encoded_len();
         self.history.push_back((now_ms, batch.clone()));
         self.prune(now_ms);
         Ok(Some(batch))
@@ -617,3 +629,6 @@ impl WorldReplica {
         Ok(cues)
     }
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod checks;
