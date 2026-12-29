@@ -15,6 +15,8 @@ use std::{
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(test, target_os = "linux"))]
+mod playback;
 #[cfg(any(test, target_os = "windows"))]
 mod windows;
 

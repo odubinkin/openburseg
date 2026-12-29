@@ -15,8 +15,8 @@ examples/render_audit/qualification.rs | unsafe { gl::glGetString(GL_RENDERER_NA
 src/assets/bundle.rs | unsafe", b"x")]);
 src/bin/audio_output/desktop/linux.rs | unsafe { check(
 src/bin/audio_output/desktop/linux.rs | unsafe { let stopped = check(snd_pcm_drop(pcm), "stop");
-src/bin/audio_output/desktop/linux.rs | unsafe { snd_pcm_prepare(self.pcm) }, "recover")?,
-src/bin/audio_output/desktop/linux.rs | unsafe { snd_pcm_wait(self.pcm, 40) }
+src/bin/audio_output/desktop/linux.rs | unsafe { snd_pcm_prepare(self.pcm) },
+src/bin/audio_output/desktop/linux.rs | unsafe { snd_pcm_wait(self.pcm, 40) },
 src/bin/audio_output/desktop/linux.rs | unsafe { snd_pcm_writei(
 src/bin/audio_output/desktop/waveout_test.rs | unsafe fn CloseHandle(_: Handle) -> i32 {
 src/bin/audio_output/desktop/waveout_test.rs | unsafe fn CreateEventW(_: *const c_void, _: i32, _: i32, _: *const u16) -> Handle {
