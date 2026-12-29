@@ -1,10 +1,11 @@
 ---
 id: "202612291715-AH86GQ"
 title: "Randomize full-size multiplayer maps and separated starts with host refresh"
-status: "DOING"
+result_summary: "Enabled all 21 full-size terrains, randomized separated starts and host map refresh with hidden positions."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-29T17:20:44.099Z"
+  updated_at: "2026-12-29T17:20:51.425Z"
   updated_by: "CODER"
   note: "Enabled all 21 full-size terrains, randomized separated starts and host map refresh with hidden positions."
   attempts: 0
@@ -40,11 +41,16 @@ quality_review:
     - "cargo test --offline"
   findings:
     - "The stock check exercised every eligible ordered lineup. Guest synchronization and deterministic parity passed. The lobby draws only terrain classes."
-commit: null
+commit:
+  hash: "ff57447e9095bb527cc164a4a737e2712c0eaa7f"
+  message: "🎮 AH86GQ code: randomize full-size maps and hidden starts with host refresh"
 comments:
   -
     author: "CODER"
     body: "Start: Implement the requested full-size map pool, randomized starts and synchronized terrain preview."
+  -
+    author: "CODER"
+    body: "Verified: Enabled all 21 full-size terrains, randomized separated starts and host map refresh with hidden positions.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -71,8 +77,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Enabled all 21 full-size terrains, randomized separated starts and host map refresh with hidden positions."
+  -
+    type: "verify"
+    at: "2026-12-29T17:20:51.425Z"
+    author: "CODER"
+    state: "ok"
+    note: "Enabled all 21 full-size terrains, randomized separated starts and host map refresh with hidden positions."
+  -
+    type: "status"
+    at: "2026-12-29T17:20:51.525Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Enabled all 21 full-size terrains, randomized separated starts and host map refresh with hidden positions.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-29T17:20:44.154Z"
+doc_updated_at: "2026-12-29T17:20:51.525Z"
 doc_updated_by: "CODER"
 description: "Use every full-size terrain for either roster, hide starts on lobby previews, and synchronize host rerolls."
 sections:
@@ -167,6 +186,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612291715-AH86GQ --result verified-202612291715-AH86GQ --commit ff57447e9095bb527cc164a4a737e2712c0eaa7f
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-29T17:20:51.425Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Enabled all 21 full-size terrains, randomized separated starts and host map refresh with hidden positions.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T17:20:44.154Z, excerpt_hash=sha256:f0c6243b386f885eeebdcd8e80b79902b947435385a7f4629ae8ca62f5c74291
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291715-AH86GQ/blueprint/resolved-snapshot.json
+    - old_digest: c8084ef16e7cad7a8a29fcc5da9a3bc6ed2a876d7ea4ffbe312453510cd58c80
+    - current_digest: c8084ef16e7cad7a8a29fcc5da9a3bc6ed2a876d7ea4ffbe312453510cd58c80
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612291715-AH86GQ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612291715-AH86GQ --result verified-202612291715-AH86GQ --commit 2775cfb7bf5b4743ea02d36eb43a398529959872
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -296,6 +345,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612291715-AH86GQ --result verified-202612291715-AH86GQ --commit ff57447e9095bb527cc164a4a737e2712c0eaa7f
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-29T17:20:51.425Z — VERIFY — ok
+
+By: CODER
+
+Note: Enabled all 21 full-size terrains, randomized separated starts and host map refresh with hidden positions.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T17:20:44.154Z, excerpt_hash=sha256:f0c6243b386f885eeebdcd8e80b79902b947435385a7f4629ae8ca62f5c74291
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291715-AH86GQ/blueprint/resolved-snapshot.json
+- old_digest: c8084ef16e7cad7a8a29fcc5da9a3bc6ed2a876d7ea4ffbe312453510cd58c80
+- current_digest: c8084ef16e7cad7a8a29fcc5da9a3bc6ed2a876d7ea4ffbe312453510cd58c80
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612291715-AH86GQ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612291715-AH86GQ --result verified-202612291715-AH86GQ --commit 2775cfb7bf5b4743ea02d36eb43a398529959872
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
