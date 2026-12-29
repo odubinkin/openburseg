@@ -7,6 +7,23 @@ use crate::{
 };
 
 impl World {
+    /// Resolve the selected UNIT register independently of dispatch duration.
+    /// - `owner` Effective owner, including temporary control.
+    /// Returns the campaign selection or current skirmish controller.
+    pub(super) fn unit_controller(&self, owner: House) -> House {
+        self.skirmish.as_ref().map_or(self.mission.house, |_| owner)
+    }
+
+    /// Choose the command table for a successful control transfer.
+    /// - `owner` House that acquired the unit.
+    /// Returns whether acquisition uses the player command.
+    fn player_acquisition(&self, owner: House) -> bool {
+        match &self.skirmish {
+            None => self.mission.house == House::Ordos,
+            Some(_) => self.manual_owner(owner),
+        }
+    }
+
     /// Live ownership and permanent ownership are independent. Relinking
     /// reinserts at the head of the relation group, even for the same house.
     ///
@@ -156,14 +173,8 @@ impl World {
         self.relink_owner(assets, id, owner, false)?;
         self.unit_mut(id)?.control_timer = 120;
         self.refresh_control_visibility(assets, id)?;
-        // Acquisition tests selected house==Ordos, not the new owner.
         let rule = assets.world_rules.fields[u.kind.id()];
-        let command = if self
-            .skirmish
-            .as_ref()
-            .map_or(self.mission.house == House::Ordos, |_| {
-                self.manual_owner(owner)
-            }) {
+        let command = if self.player_acquisition(owner) {
             rule.player_order
         } else {
             rule.ai_order

@@ -131,11 +131,20 @@ impl PassPolicy {
     ///
     /// Returns the constructed pass policy.
     pub fn unit(unit: &Unit, catalog: &TypeCatalog, selected: House, viewport: Viewport) -> Self {
-        let visible = unit.cell().is_some_and(|cell| viewport.contains(cell));
         Self::Unit {
             selected,
-            long_budget: visible || catalog.fields[unit.kind.id()].stats.flags & 0x800 != 0,
+            long_budget: Self::long_unit_budget(unit, catalog, viewport),
         }
+    }
+
+    /// Evaluate the campaign dispatch budget independently of the selected register.
+    /// - `unit` Actor to visit.
+    /// - `catalog` Actor flags.
+    /// - `viewport` Campaign simulation viewport.
+    /// Returns whether the full pass is available.
+    pub(super) fn long_unit_budget(unit: &Unit, catalog: &TypeCatalog, viewport: Viewport) -> bool {
+        unit.cell().is_some_and(|cell| viewport.contains(cell))
+            || catalog.fields[unit.kind.id()].stats.flags & 0x800 != 0
     }
     /// Obtain the building for the pass policy.
     ///

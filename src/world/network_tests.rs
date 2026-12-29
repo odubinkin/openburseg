@@ -841,6 +841,7 @@ fn control_and_damage_are_projected_per_house() {
             .unwrap();
         replica
     });
+    let census = House::ALL.map(|h| world.owner_quota_used(assets, h));
     for tick in 1..=6 {
         match tick {
             1 => assert!(world
@@ -853,6 +854,20 @@ fn control_and_damage_are_projected_per_house() {
             5 => assert!(world.expire_control(assets, id, 120).unwrap()),
             _ => {}
         }
+        let actor = world.unit(id).unwrap();
+        assert_eq!(actor.permanent_owner, House::Atreides);
+        assert_eq!(
+            world.unit_controller(actor.owner),
+            if tick < 5 {
+                House::Ordos
+            } else {
+                House::Atreides
+            }
+        );
+        assert_eq!(
+            House::ALL.map(|h| world.owner_quota_used(assets, h)),
+            census
+        );
         for (i, p) in projections.iter_mut().enumerate() {
             let cues = p.observe(&world, assets, tick, running()).unwrap();
             let contact = p

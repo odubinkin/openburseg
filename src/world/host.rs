@@ -617,13 +617,10 @@ impl World {
             .programs
             .get(&Module::Unit)
             .ok_or(HostError::MissingContext)?;
-        let policy = if self.skirmish.is_some() {
-            PassPolicy::Unit {
-                selected: actor.owner,
-                long_budget: true,
-            }
-        } else {
-            PassPolicy::unit(actor, &assets.catalog, self.mission.house, viewport)
+        let policy = PassPolicy::Unit {
+            selected: self.unit_controller(actor.owner),
+            long_budget: self.skirmish.is_some()
+                || PassPolicy::long_unit_budget(actor, &assets.catalog, viewport),
         };
         let mut state = self
             .scripts
