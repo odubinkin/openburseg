@@ -1,10 +1,11 @@
 ---
 id: "202612291443-6AHM8N"
 title: "Qualify multiplayer recovery and reduce protocol copying"
-status: "DOING"
+result_summary: "Qualified multiplayer recovery, reduced redundant allocations and aligned the relay with v2. All 966 default workspace tests and the separate network matrix passed."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 7
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-29T15:19:23.922Z"
+  updated_at: "2026-12-29T15:19:39.048Z"
   updated_by: "CODER"
-  note: "Command: cargo test --offline --locked --workspace --all-features. Result: pass. Evidence: 966 passed, 0 failed, 125 ignored. Scope: entire workspace after fixes. Release qualification, 36 loopback configurations, source quality and browser smoke passed separately. See Findings and docs/specs/network-protocol-results.md."
+  note: "Qualified multiplayer recovery, reduced redundant allocations and aligned the relay with v2. All 966 default workspace tests and the separate network matrix passed."
   attempts: 0
 quality_review:
   state: "pass"
@@ -40,11 +41,16 @@ quality_review:
     - "docs/specs/network-protocol-ordered.csv"
   findings:
     - "Replica failure remains atomic, host timing and capacity decisions are preserved and the relay now admits v2 only as approved."
-commit: null
+commit:
+  hash: "b5d4c2a24ed12eee75e55be012898a80c8c288bd"
+  message: "🧪 6AHM8N code: record protocol qualification and per-route timing evidence"
 comments:
   -
     author: "CODER"
     body: "Start: Establish baseline and verify the approved protocol audit in sequential local commits."
+  -
+    author: "CODER"
+    body: "Verified: Qualified multiplayer recovery, reduced redundant allocations and aligned the relay with v2. All 966 default workspace tests and the separate network matrix passed.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -59,8 +65,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Command: cargo test --offline --locked --workspace --all-features. Result: pass. Evidence: 966 passed, 0 failed, 125 ignored. Scope: entire workspace after fixes. Release qualification, 36 loopback configurations, source quality and browser smoke passed separately. See Findings and docs/specs/network-protocol-results.md."
+  -
+    type: "verify"
+    at: "2026-12-29T15:19:39.048Z"
+    author: "CODER"
+    state: "ok"
+    note: "Qualified multiplayer recovery, reduced redundant allocations and aligned the relay with v2. All 966 default workspace tests and the separate network matrix passed."
+  -
+    type: "status"
+    at: "2026-12-29T15:19:39.132Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Qualified multiplayer recovery, reduced redundant allocations and aligned the relay with v2. All 966 default workspace tests and the separate network matrix passed.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-29T15:19:23.971Z"
+doc_updated_at: "2026-12-29T15:19:39.133Z"
 doc_updated_by: "CODER"
 description: "Implement docs/specs/network-protocol-audit.md sequentially with local qualification and parity gates."
 sections:
@@ -102,6 +121,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-29T15:19:39.048Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Qualified multiplayer recovery, reduced redundant allocations and aligned the relay with v2. All 966 default workspace tests and the separate network matrix passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T15:19:23.971Z, excerpt_hash=sha256:9d2775e56b3611b3800473f6e59d072c69004c17bbcf9bd34f919250b076b726
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291443-6AHM8N/blueprint/resolved-snapshot.json
+    - old_digest: 6d38fc2df2dfbad9db82078228943e4585723d0de0cd5273d2969e278194d583
+    - current_digest: 6d38fc2df2dfbad9db82078228943e4585723d0de0cd5273d2969e278194d583
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612291443-6AHM8N
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612291443-6AHM8N --result verified-202612291443-6AHM8N --commit 5697510db6c33a55471a65b52b5a4f08beb4c44b
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -185,6 +234,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-29T15:19:39.048Z — VERIFY — ok
+
+By: CODER
+
+Note: Qualified multiplayer recovery, reduced redundant allocations and aligned the relay with v2. All 966 default workspace tests and the separate network matrix passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T15:19:23.971Z, excerpt_hash=sha256:9d2775e56b3611b3800473f6e59d072c69004c17bbcf9bd34f919250b076b726
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291443-6AHM8N/blueprint/resolved-snapshot.json
+- old_digest: 6d38fc2df2dfbad9db82078228943e4585723d0de0cd5273d2969e278194d583
+- current_digest: 6d38fc2df2dfbad9db82078228943e4585723d0de0cd5273d2969e278194d583
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612291443-6AHM8N
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612291443-6AHM8N --result verified-202612291443-6AHM8N --commit 5697510db6c33a55471a65b52b5a4f08beb4c44b
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
