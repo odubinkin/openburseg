@@ -120,23 +120,47 @@ pub(super) fn audit_texture_limit(limit: Option<u32>) -> Option<u32> {
 
 /// Returns the device side limit capped at the renderer's supported extent.
 pub(super) fn texture_limit() -> u32 {
-    TEXTURE_LIMIT.with(|cached| {
-        if let Some(limit) = cached.get() {
-            return limit;
+    cached_limit(device_limit)
+}
+
+/// Query the current draw thread after context initialization.
+/// Returns the GL limit or the established non-GL fallback.
+fn device_limit() -> i32 {
+    use macroquad::miniquad::{gl, Backend};
+    let mut maximum = 4096;
+    // SAFETY: this synchronous draw-thread query holds the current context.
+    // GL_MAX_TEXTURE_SIZE writes exactly one integer to the local variable.
+    unsafe {
+        if get_internal_gl().quad_context.info().backend == Backend::OpenGl {
+            gl::glGetIntegerv(gl::GL_MAX_TEXTURE_SIZE, &mut maximum);
         }
-        use macroquad::miniquad::{gl, Backend};
-        let mut maximum = 4096;
-        // The renderer calls this on the draw thread after Macroquad opens the context.
-        // The GL query writes a single integer and leaves draw state unchanged.
-        unsafe {
-            if get_internal_gl().quad_context.info().backend == Backend::OpenGl {
-                gl::glGetIntegerv(gl::GL_MAX_TEXTURE_SIZE, &mut maximum);
-            }
-        }
-        let limit = maximum.clamp(0, 4096) as u32;
-        cached.set(Some(limit));
-        limit
-    })
+    }
+    maximum
+}
+
+/// Resolve and cap the texture limit once per render thread.
+/// - `query` Capability lookup for the active context.
+/// Returns the cached maximum texture side.
+fn cached_limit(query: impl FnOnce() -> i32) -> u32 {
+    if let Some(limit) = TEXTURE_LIMIT.get() {
+        return limit;
+    }
+    let limit = query().clamp(0, 4096) as u32;
+    TEXTURE_LIMIT.set(Some(limit));
+    limit
+}
+
+#[test]
+fn texture_limit_is_cached_even_for_unsupported_extents() {
+    for (reported, expected) in [(-1, 0), (0, 0), (512, 512), (4096, 4096), (8192, 4096)] {
+        TEXTURE_LIMIT.set(None);
+        assert_eq!(cached_limit(|| reported), expected);
+        assert_eq!(cached_limit(|| panic!()), expected);
+        assert!(Backing::reserve((expected + 1, 1)).is_err());
+        assert_eq!(Backing::reserve((expected, 1)).is_ok(), expected != 0);
+        assert_eq!(remaining_backing(), BUDGET);
+    }
+    TEXTURE_LIMIT.set(None);
 }
 
 /// Returns bytes that can still be reserved by native textures on this thread.

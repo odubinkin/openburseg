@@ -41,7 +41,7 @@ const GL_SUBPIXEL_BITS: u32 = 0x0d50;
 fn subpixel_bits() -> u32 {
     use macroquad::miniquad::gl;
     let mut bits = 0;
-    // Macroquad owns the current context, and the query writes one integer.
+    // SAFETY: Macroquad owns the current context, and the query writes one integer.
     unsafe { gl::glGetIntegerv(GL_SUBPIXEL_BITS, &mut bits) };
     assert!((4..=24).contains(&bits));
     bits as u32
@@ -52,12 +52,14 @@ fn subpixel_bits() -> u32 {
 pub(super) fn describe_device() {
     use macroquad::miniquad::{gl, Backend};
     use std::ffi::CStr;
-    // Macroquad has opened the context on this thread. GL owns the returned
+    // SAFETY: Macroquad has opened the context on this thread. GL owns the returned
     // string throughout the call and we read it before leaving this context.
     let context = unsafe { get_internal_gl().quad_context.info() };
     if context.backend == Backend::OpenGl {
+        // SAFETY: GL_RENDERER is available in this current GL context.
         let renderer = unsafe { gl::glGetString(GL_RENDERER_NAME) };
         if !renderer.is_null() {
+            // SAFETY: GL owns this non-null, NUL-terminated string until context teardown.
             let name = unsafe { CStr::from_ptr(renderer.cast()) }.to_string_lossy();
             info!(
                 "audit device renderer={} gl={} side_limit={} drawable={:.0}x{:.0}",

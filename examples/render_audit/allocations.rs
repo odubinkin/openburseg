@@ -34,6 +34,7 @@ unsafe impl GlobalAlloc for Meter {
     ///
     /// Returns the unmodified system result.
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        // SAFETY: Forward the validated layout unchanged.
         let p = unsafe { System.alloc(layout) };
         if !p.is_null() {
             COUNT.fetch_add(1, Relaxed);
@@ -47,6 +48,7 @@ unsafe impl GlobalAlloc for Meter {
     /// - `ptr` Block owned by the caller.
     /// - `layout` Original size and alignment.
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: The caller returns a System block with its original layout.
         unsafe { System.dealloc(ptr, layout) }
     }
 
@@ -58,6 +60,7 @@ unsafe impl GlobalAlloc for Meter {
     ///
     /// Returns the system result including possible failure.
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        // SAFETY: Preserve the original block, layout and requested size, including failure semantics.
         let p = unsafe { System.realloc(ptr, layout, new_size) };
         if !p.is_null() {
             COUNT.fetch_add(1, Relaxed);
