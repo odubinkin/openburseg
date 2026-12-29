@@ -53,7 +53,7 @@ pub(super) mod saves;
 pub(super) mod seat;
 pub(super) mod settings;
 use gameplay::GameplayTexture;
-#[cfg(all(target_os = "macos", not(test)))]
+#[cfg(target_os = "macos")]
 mod macos_pointer;
 mod panel_transition;
 mod pointer;

@@ -50,9 +50,9 @@ src/bin/host/gamepad.rs | unsafe { openburseg_gamepad() }
 src/bin/host/macos_pointer.rs | unsafe extern "C" fn(*mut c_void, *const c_void) -> *mut c_void =
 src/bin/host/macos_pointer.rs | unsafe extern "C" fn(*mut c_void, *const c_void) -> Point =
 src/bin/host/macos_pointer.rs | unsafe extern "C" fn(*mut c_void, *const c_void) -> usize =
-src/bin/host/macos_pointer.rs | unsafe fn game_window() -> *mut c_void {
-src/bin/host/macos_pointer.rs | unsafe { let window = game_window();
-src/bin/host/macos_pointer.rs | unsafe { let window = game_window();
+src/bin/host/macos_pointer.rs | unsafe { let send: unsafe extern "C" fn(*mut c_void, *const c_void) -> Point =
+src/bin/host/macos_pointer.rs | unsafe { let send: unsafe extern "C" fn(*mut c_void, *const c_void) -> usize =
+src/bin/host/macos_pointer.rs | unsafe { let view = macroquad::miniquad::window::apple_view();
 src/bin/host/mod.rs | unsafe { obs_exit() }
 src/bin/host/renderer/device.rs | unsafe { if get_internal_gl().quad_context.info().backend == Backend::OpenGl {
 src/bin/host/saves/web.rs | unsafe { obs_now() as u64 }
