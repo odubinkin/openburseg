@@ -1,10 +1,11 @@
 ---
 id: "202612291217-0R8QN5"
 title: "Plan safe Rust platform refactoring and behavior parity"
-status: "DOING"
+result_summary: "Verified safe Rust migration plan, source inventory and parity gates for all supported targets."
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-29T12:20:54.773Z"
-  updated_by: "CODER"
-  note: "verified-202612291217-0R8QN5"
+  updated_at: "2026-12-29T12:21:07.437Z"
+  updated_by: "DOCS"
+  note: "Verified safe Rust migration plan, source inventory and parity gates for all supported targets."
   attempts: 0
 quality_review:
   state: "pass"
@@ -38,11 +39,16 @@ quality_review:
     - "docs/specs/refactoring-08.md"
   findings:
     - "All 14 rows reconcile. Synthetic tests, independent comparisons and rollback are explicit. No game code or assets changed."
-commit: null
+commit:
+  hash: "36f0b974593c64479fefe5dd7754df1a28b08b5b"
+  message: "📝 0R8QN5 docs: plan safe Rust platform migration and parity gates"
 comments:
   -
     author: "DOCS"
     body: "Start: Document the refreshed platform inventory, synthetic parity checks and safe Rust migration stages."
+  -
+    author: "DOCS"
+    body: "Verified: Verified safe Rust migration plan, source inventory and parity gates for all supported targets.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -69,8 +75,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612291217-0R8QN5"
+  -
+    type: "verify"
+    at: "2026-12-29T12:21:07.437Z"
+    author: "DOCS"
+    state: "ok"
+    note: "Verified safe Rust migration plan, source inventory and parity gates for all supported targets."
+  -
+    type: "status"
+    at: "2026-12-29T12:21:07.527Z"
+    author: "DOCS"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Verified safe Rust migration plan, source inventory and parity gates for all supported targets.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-29T12:20:54.844Z"
+doc_updated_at: "2026-12-29T12:21:07.527Z"
 doc_updated_by: "DOCS"
 description: "Recheck current Rust unsafe sites and write docs/specs/refactoring-08.md with staged behavior checks, synthetic tests and strict exclusions for ROM and derived data."
 sections:
@@ -171,6 +190,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612291217-0R8QN5 --result verified-202612291217-0R8QN5 --commit 36f0b974593c64479fefe5dd7754df1a28b08b5b
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-29T12:21:07.437Z — VERIFY — ok
+
+    By: DOCS
+
+    Note: Verified safe Rust migration plan, source inventory and parity gates for all supported targets.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T12:20:54.844Z, excerpt_hash=sha256:86b8ab812f4a365b909bd77cd7d067897d7ce5f3afe4080372cae24d5e160a61
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291217-0R8QN5/blueprint/resolved-snapshot.json
+    - old_digest: 0ffd594cac8b0b1574bd1ae6daddf346a1b31707489a316caa4493e5f4224403
+    - current_digest: 0ffd594cac8b0b1574bd1ae6daddf346a1b31707489a316caa4493e5f4224403
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612291217-0R8QN5
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612291217-0R8QN5 --result verified-202612291217-0R8QN5 --commit 26735d63133e46dfdbd8f593e8473c268b2c12c2
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -306,6 +355,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612291217-0R8QN5 --result verified-202612291217-0R8QN5 --commit 36f0b974593c64479fefe5dd7754df1a28b08b5b
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-29T12:21:07.437Z — VERIFY — ok
+
+By: DOCS
+
+Note: Verified safe Rust migration plan, source inventory and parity gates for all supported targets.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T12:20:54.844Z, excerpt_hash=sha256:86b8ab812f4a365b909bd77cd7d067897d7ce5f3afe4080372cae24d5e160a61
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291217-0R8QN5/blueprint/resolved-snapshot.json
+- old_digest: 0ffd594cac8b0b1574bd1ae6daddf346a1b31707489a316caa4493e5f4224403
+- current_digest: 0ffd594cac8b0b1574bd1ae6daddf346a1b31707489a316caa4493e5f4224403
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612291217-0R8QN5
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612291217-0R8QN5 --result verified-202612291217-0R8QN5 --commit 26735d63133e46dfdbd8f593e8473c268b2c12c2
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
