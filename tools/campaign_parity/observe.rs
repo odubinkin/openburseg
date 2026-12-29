@@ -106,7 +106,7 @@ fn paired_campaign() {
                 let mut data = encoder.finish().unwrap();
                 crc32fast::hash(&data).write(&mut data);
                 let decoded = Snapshot::decode(&assets, &data);
-                if output == reference {
+                if output == reference && std::env::var_os("MODERN_REFERENCE").is_none() {
                     assert!(decoded.is_none());
                 } else {
                     assert_eq!(decoded.unwrap().encode(42).unwrap(), original);

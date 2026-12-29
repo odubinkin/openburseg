@@ -54,7 +54,7 @@ def snapshot(path, revision):
     return source
 
 
-def capture(path, revision, reference, stock, host):
+def capture(path, revision, reference, stock, host, *, platform=False):
     source = snapshot(path, revision)
     for dest, observer in [("control/tests.rs", "yard.rs"), ("starport/tests.rs", "market.rs"), ("scheduler/scenario.rs", "observe.rs")]:
         with (source / "src/world" / dest).open("a") as stream:
@@ -99,15 +99,32 @@ fn observer_equivalence() {
     env = dict(os.environ, STOCK=str(ROOT / "assets"), TRACE=str(trace), REFERENCE=str(reference or trace),
                CARGO_TARGET_DIR=str(CACHE / path.name), CARGO_NET_OFFLINE="true")
     env.pop("BARE_REPLAY", None)
+    env.pop("MODERN_REFERENCE", None)
+    if platform:
+        env["MODERN_REFERENCE"] = "1"
     env["REPLAY"] = str(path / "replay")
     subprocess.run(["cargo", "test", "--locked", "-p", "openburseg", "--lib",
                     "scheduler::replay_tests::observer_equivalence"], cwd=source,
                    env=dict(env, BARE_REPLAY="1"), check=True)
     assert (path / "replay").stat().st_size > 0
     frame.write_text(body + "\n" + boundary)
-    subprocess.run(["cargo", "test", "--locked", "-p", "openburseg", "--lib",
-                    "--", "--test-threads=1", "::paired_", "gameplay_tests::resumption::",
-                    "placing_a_finished_refinery_dispatches", "scheduler::replay_tests::"], cwd=source, env=env, check=True)
+    cases = ["::paired_", "gameplay_tests::resumption::", "placing_a_finished_refinery_dispatches",
+             "scheduler::replay_tests::observer_equivalence" if platform else "scheduler::replay_tests::"]
+    if platform and not reference:
+        repeat = path / "repeat"
+        repeat.mkdir()
+        targets = [repeat, trace]
+    else:
+        targets = [trace]
+    for target in targets:
+        subprocess.run(["cargo", "test", "--locked", "-p", "openburseg", "--lib",
+                        "--", "--test-threads=1", *cases], cwd=source,
+                       env=dict(env, TRACE=str(target), REFERENCE=str(reference or target)), check=True)
+    if len(targets) == 2:
+        from filecmp import cmp
+        assert sorted(p.name for p in repeat.iterdir()) == sorted(p.name for p in trace.iterdir())
+        for record in repeat.iterdir():
+            assert cmp(record, trace / record.name, shallow=False), record.name
     assert (trace / "pass-observer_equivalence").stat().st_size > 0
     # This additional stream is an instrumentation check, outside the historical manifest.
     (trace / "pass-observer_equivalence").rename(path / "observer-visits")

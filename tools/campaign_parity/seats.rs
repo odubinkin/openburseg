@@ -6,8 +6,16 @@ fn paired_seats() {
     use protocol::{Message, Packet, Sender};
     let root = std::path::PathBuf::from(std::env::var_os("TRACE").unwrap());
     let mut assets = crate::test_fixtures::assets();
+    let two = std::env::var_os("PAIR_ONLY").is_some();
+    let houses = [0, 1, if two { EMPTY } else { 2 }];
+    let count = if two { 2 } else { 3 };
+    let mut wire = Vec::new();
+    let mut record_wire = |bytes: &[u8]| {
+        wire.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+        wire.extend_from_slice(bytes);
+    };
     let mut host =
-        Authority::prepare(&mut assets, 4, room([0, 1, 2], EMPTY), [1; 32], [2; 3]).unwrap();
+        Authority::prepare(&mut assets, 4, room(houses, EMPTY), [1; 32], [2; 3]).unwrap();
     let mut replicas: [WorldReplica; 3] = Default::default();
     let packet = |message, sender| {
         let bytes = Packet {
@@ -17,13 +25,13 @@ fn paired_seats() {
         }
         .encode()
         .unwrap();
-        Packet::parse(&bytes, sender).unwrap().message
+        (Packet::parse(&bytes, sender).unwrap().message, bytes)
     };
     host.go();
     for tick in 0..=150u64 {
         let mut commands = Vec::new();
         if matches!(tick, 1 | 2 | 76) {
-            for seat in 0..3 {
+            for seat in 0..count {
                 let v = host.view(seat).unwrap();
                 let subject = if tick == 2 {
                     Handle {
@@ -48,10 +56,12 @@ fn paired_seats() {
                         Intent::Move(20 * 64 + 20)
                     },
                 };
-                let Message::Submit { order } = packet(Message::Submit { order }, Sender::Guest)
+                let (Message::Submit { order }, bytes) =
+                    packet(Message::Submit { order }, Sender::Guest)
                 else {
                     panic!()
                 };
+                record_wire(&bytes);
                 assert_eq!(host.submit(seat, order.clone()).unwrap(), Admission::Queued);
                 assert_eq!(
                     host.submit(seat, order.clone()).unwrap(),
@@ -71,7 +81,7 @@ fn paired_seats() {
         sim.write(&mut truth);
         truth.extend(format!("{:?} {:?}", sim.random(), sim.world().skirmish).as_bytes());
         std::fs::write(root.join(format!("{tick:03}-host")), truth).unwrap();
-        for (i, guest) in replicas.iter_mut().enumerate() {
+        for (i, guest) in replicas.iter_mut().take(count as usize).enumerate() {
             let seat = i as u8;
             let out = &outputs[i];
             let record = |name: &str, data: &[u8]| {
@@ -79,11 +89,12 @@ fn paired_seats() {
             };
             assert_eq!(out.receipts.len(), usize::from(!commands.is_empty()));
             if let Some(r) = out.receipts.first() {
-                let Message::Result { receipt } =
+                let (Message::Result { receipt }, bytes) =
                     packet(Message::Result { receipt: r.clone() }, Sender::Host)
                 else {
                     panic!()
                 };
+                record_wire(&bytes);
                 assert_eq!(&receipt, r);
                 assert_eq!(receipt.accepted, tick != 2);
                 assert_eq!(
@@ -97,6 +108,7 @@ fn paired_seats() {
             let mut cues = Vec::new();
             if let Some(batch) = &out.batch {
                 let bytes = batch.encode();
+                record_wire(&bytes);
                 let delta = Batch::parse(&bytes).unwrap();
                 cues = guest.apply(&delta).unwrap();
                 assert!(guest.apply(&delta).unwrap().is_empty());
@@ -104,6 +116,7 @@ fn paired_seats() {
             }
             if tick == 0 || tick == 75 {
                 let cut = host.stream(seat).unwrap().cut(tick + 1, tick * 20).unwrap();
+                record_wire(&cut.encode().unwrap().1);
                 guest.install(deliver(&cut)).unwrap();
                 guest
                     .caught_up(cut.view.identity.stream, cut.seq, tick)
@@ -129,4 +142,5 @@ fn paired_seats() {
             record("markers", format!("{markers:?}").as_bytes());
         }
     }
+    std::fs::write(root.join("wire"), wire).unwrap();
 }

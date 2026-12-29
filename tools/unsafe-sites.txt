@@ -1,0 +1,85 @@
+examples/network_guest.rs | no_mangle] pub extern "C" fn address() -> *mut u8 {
+examples/network_guest.rs | no_mangle] pub extern "C" fn advance(now: u32) -> u32 {
+examples/network_guest.rs | no_mangle] pub extern "C" fn start(n: usize) {
+examples/render_audit/allocations.rs | unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+examples/render_audit/allocations.rs | unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+examples/render_audit/allocations.rs | unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+examples/render_audit/allocations.rs | unsafe impl GlobalAlloc for Meter {
+examples/render_audit/allocations.rs | unsafe { System.alloc(layout) };
+examples/render_audit/allocations.rs | unsafe { System.dealloc(ptr, layout) }
+examples/render_audit/allocations.rs | unsafe { System.realloc(ptr, layout, new_size) };
+examples/render_audit/qualification.rs | unsafe { CStr::from_ptr(renderer.cast()) }.to_string_lossy();
+examples/render_audit/qualification.rs | unsafe { get_internal_gl().quad_context.info() };
+examples/render_audit/qualification.rs | unsafe { gl::glGetIntegerv(GL_SUBPIXEL_BITS, &mut bits) };
+examples/render_audit/qualification.rs | unsafe { gl::glGetString(GL_RENDERER_NAME) };
+src/assets/bundle.rs | unsafe", b"x")]);
+src/bin/audio_output/desktop/linux.rs | unsafe { check(
+src/bin/audio_output/desktop/linux.rs | unsafe { let stopped = check(snd_pcm_drop(pcm), "stop");
+src/bin/audio_output/desktop/linux.rs | unsafe { snd_pcm_prepare(self.pcm) }, "recover")?,
+src/bin/audio_output/desktop/linux.rs | unsafe { snd_pcm_wait(self.pcm, 40) }
+src/bin/audio_output/desktop/linux.rs | unsafe { snd_pcm_writei(
+src/bin/audio_output/desktop/waveout_test.rs | unsafe fn CloseHandle(_: Handle) -> i32 {
+src/bin/audio_output/desktop/waveout_test.rs | unsafe fn CreateEventW(_: *const c_void, _: i32, _: i32, _: *const u16) -> Handle {
+src/bin/audio_output/desktop/waveout_test.rs | unsafe fn WaitForSingleObject(_: Handle, timeout: u32) -> u32 {
+src/bin/audio_output/desktop/waveout_test.rs | unsafe fn waveOutClose(_: Handle) -> u32 {
+src/bin/audio_output/desktop/waveout_test.rs | unsafe fn waveOutOpen(
+src/bin/audio_output/desktop/waveout_test.rs | unsafe fn waveOutPause(_: Handle) -> u32 {
+src/bin/audio_output/desktop/waveout_test.rs | unsafe fn waveOutPrepareHeader(_: Handle, _: *mut WaveHeader, _: u32) -> u32 {
+src/bin/audio_output/desktop/waveout_test.rs | unsafe fn waveOutReset(_: Handle) -> u32 {
+src/bin/audio_output/desktop/waveout_test.rs | unsafe fn waveOutRestart(_: Handle) -> u32 {
+src/bin/audio_output/desktop/waveout_test.rs | unsafe fn waveOutUnprepareHeader(_: Handle, header: *mut WaveHeader, _: u32) -> u32 {
+src/bin/audio_output/desktop/waveout_test.rs | unsafe fn waveOutWrite(_: Handle, header: *mut WaveHeader, _: u32) -> u32 {
+src/bin/audio_output/desktop/waveout_test.rs | unsafe { *device = ptr::dangling_mut() };
+src/bin/audio_output/desktop/windows.rs | unsafe { CloseHandle(self.event) };
+src/bin/audio_output/desktop/windows.rs | unsafe { CreateEventW(ptr::null(), 0, 0, ptr::null()) };
+src/bin/audio_output/desktop/windows.rs | unsafe { check(
+src/bin/audio_output/desktop/windows.rs | unsafe { check(waveOutReset(self.device), "stop")?;
+src/bin/audio_output/desktop/windows.rs | unsafe { while self.prepared[self.next] {
+src/bin/audio_output/mod.rs | unsafe { (&mut *host.state).fill(&mut samples) };
+src/bin/audio_output/mod.rs | unsafe { AudioQueueStop(self.queue, 1) },
+src/bin/audio_output/mod.rs | unsafe { check(
+src/bin/audio_output/mod.rs | unsafe { if !self.queue.is_null() {
+src/bin/audio_output/mod.rs | unsafe { let state = &mut *user.cast::<State>();
+src/bin/audio_output/web.rs | no_mangle] pub extern "C" fn dune2_web_audio_crate_version() -> u32 {
+src/bin/audio_output/web.rs | no_mangle] pub extern "C" fn dune2_web_audio_render(frames: u32) -> *const f32 {
+src/bin/audio_output/web.rs | unsafe { dune2_web_audio_close() };
+src/bin/audio_output/web.rs | unsafe { dune2_web_audio_open(SAMPLE_RATE, BUFFER_FRAMES) } == 0 {
+src/bin/audio_output/web.rs | unsafe { dune2_web_audio_ready() } == 0 {
+src/bin/audio_output/web.rs | unsafe { dune2_web_audio_reset() };
+src/bin/host/gamepad.rs | unsafe { openburseg_gamepad() }
+src/bin/host/macos_pointer.rs | unsafe extern "C" fn(*mut c_void, *const c_void) -> *mut c_void =
+src/bin/host/macos_pointer.rs | unsafe extern "C" fn(*mut c_void, *const c_void) -> Point =
+src/bin/host/macos_pointer.rs | unsafe extern "C" fn(*mut c_void, *const c_void) -> usize =
+src/bin/host/macos_pointer.rs | unsafe fn game_window() -> *mut c_void {
+src/bin/host/macos_pointer.rs | unsafe { let window = game_window();
+src/bin/host/macos_pointer.rs | unsafe { let window = game_window();
+src/bin/host/mod.rs | unsafe { obs_exit() }
+src/bin/host/renderer/device.rs | unsafe { if get_internal_gl().quad_context.info().backend == Backend::OpenGl {
+src/bin/host/saves/web.rs | unsafe { obs_now() as u64 }
+src/bin/host/saves/web.rs | unsafe { obs_read(id as f64, bytes.as_mut_ptr(), len) } == len).then_some(bytes)
+src/bin/host/saves/web.rs | unsafe { obs_read(id as f64, std::ptr::null_mut(), 0) };
+src/bin/host/saves/web.rs | unsafe { obs_write(id as f64, bytes.as_ptr(), bytes.len()) == 1 }
+src/bin/host/settings.rs | unsafe { obs_set_fullscreen(i32::from(fullscreen));
+src/bin/host/settings.rs | unsafe { obs_window_mode() } {
+src/bin/host/windows_icon.rs | unsafe { let module = ptr::null_mut();
+src/bin/multiplayer/browser.rs | no_mangle] pub extern "C" fn openburseg_network_crate_version() -> u32 {
+src/bin/multiplayer/browser.rs | unsafe { obs_replay(bytes.as_ptr(), bytes.len()) }
+src/bin/multiplayer/browser.rs | unsafe { obs_ws_close(self.generation) }
+src/bin/multiplayer/browser.rs | unsafe { obs_ws_open(url.as_ptr(), url.len()) };
+src/bin/multiplayer/browser.rs | unsafe { obs_ws_read(self.scratch.as_mut_ptr(), self.scratch.len()) };
+src/bin/multiplayer/browser.rs | unsafe { obs_ws_resumed() } != 0 && client.replica.view().is_some() {
+src/bin/multiplayer/browser.rs | unsafe { obs_ws_send(bytes.as_ptr(), bytes.len()) } == 0 {
+src/bin/multiplayer/browser.rs | unsafe { obs_ws_status() } {
+src/bin/multiplayer/playback.rs | unsafe { obs_pick_replay() };
+src/bin/multiplayer/playback.rs | unsafe { obs_read_replay(bytes.as_mut_ptr(), bytes.len()) } == 1 {
+src/bin/multiplayer/playback.rs | unsafe { obs_replay_size() } {
+src/bin/web_pack/mod.rs | no_mangle] pub extern "C" fn openburseg_pack_crate_version() -> u32 {
+src/bin/web_pack/mod.rs | unsafe { openburseg_pack_complete(0) };
+src/bin/web_pack/mod.rs | unsafe { openburseg_pack_complete(1) };
+src/bin/web_pack/mod.rs | unsafe { openburseg_pack_copy(bytes.as_mut_ptr(), length) } == 1 {
+src/bin/web_pack/mod.rs | unsafe { openburseg_pack_pending_bytes() };
+src/bin/web_pack/mod.rs | unsafe { openburseg_pack_prepare(bundle::MAX_BUNDLE_BYTES as u32) };
+tools/campaign_parity/browser.rs | no_mangle] pub extern "C" fn buffer(size: usize) -> *mut u8 {
+tools/campaign_parity/browser.rs | no_mangle] pub extern "C" fn load(stock: bool) {
+tools/campaign_parity/browser.rs | no_mangle] pub extern "C" fn step(mission: usize, tick: u32) -> usize {
+tools/campaign_parity/wire.rs | no_mangle)]

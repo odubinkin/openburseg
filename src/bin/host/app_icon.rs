@@ -95,4 +95,49 @@ mod tests {
         assert!(load_png(&root.join("branding/missing-openburseg-icon.png")).is_none());
         assert!(load_png(&root.join("Cargo.toml")).is_none());
     }
+
+    // Authored gradient. Coordinates identify every sampled source pixel.
+    fn gradient(tag: u8) -> Vec<u8> {
+        use flate2::{write::ZlibEncoder, Compression};
+        use std::io::Write;
+
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        let mut chunk = |kind: &[u8; 4], data: &[u8]| {
+            png.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            let start = png.len();
+            png.extend_from_slice(kind);
+            png.extend_from_slice(data);
+            let crc = crc32fast::hash(&png[start..]);
+            png.extend_from_slice(&crc.to_be_bytes());
+        };
+        chunk(b"IHDR", &[0, 0, 0, 64, 0, 0, 0, 64, 8, 6, 0, 0, 0]);
+        let mut encoded = ZlibEncoder::new(Vec::new(), Compression::fast());
+        for y in 0..64 {
+            encoded.write_all(&[0]).unwrap();
+            for x in 0..64 {
+                encoded.write_all(&[x, y, tag, 255]).unwrap();
+            }
+        }
+        chunk(b"IDAT", &encoded.finish().unwrap());
+        chunk(b"IEND", &[]);
+        png
+    }
+
+    #[test]
+    fn gradient_centers_at_all_icon_sizes() {
+        let bytes = gradient(37);
+        assert!(decode_png(&[]).is_none());
+        assert!(decode_png(&bytes[..20]).is_none());
+        let icon = decode_png(&bytes).unwrap();
+        for (side, pixels) in [
+            (16, &icon.small[..]),
+            (32, &icon.medium[..]),
+            (64, &icon.big[..]),
+        ] {
+            for (i, pixel) in pixels.chunks_exact(4).enumerate() {
+                let center = |v: usize| ((2 * v + 1) * 32 / side) as u8;
+                assert_eq!(pixel, [center(i % side), center(i / side), 37, 255]);
+            }
+        }
+    }
 }
