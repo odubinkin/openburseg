@@ -1,10 +1,11 @@
 ---
 id: "202612291348-17ATTP"
 title: "Validate empty multiplayer join fields"
-status: "DOING"
+result_summary: "Empty multiplayer join fields now show a specific prompt and receive focus"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 12
+revision: 14
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-29T13:48:56.720Z"
+  updated_at: "2026-12-29T13:49:03.686Z"
   updated_by: "CODER"
-  note: "Six input tests and graphical build passed. Empty targets focus the required field and skip guest launch."
+  note: "Empty multiplayer join fields now show a specific prompt and receive focus"
   attempts: 0
 quality_review:
   state: "pass"
@@ -38,11 +39,16 @@ quality_review:
     - "cargo test --offline --features graphical --bin openburseg multiplayer_input"
   findings:
     - "Only populated targets start a guest connection."
-commit: null
+commit:
+  hash: "3009b5a7711722de199e9a5863de83f898b083ab"
+  message: "🎮 17ATTP code: prompt for missing room code or host IP before joining"
 comments:
   -
     author: "CODER"
     body: "Start: guard the Join game action for both connection modes."
+  -
+    author: "CODER"
+    body: "Verified: Empty multiplayer join fields now show a specific prompt and receive focus. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -57,8 +63,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Six input tests and graphical build passed. Empty targets focus the required field and skip guest launch."
+  -
+    type: "verify"
+    at: "2026-12-29T13:49:03.686Z"
+    author: "CODER"
+    state: "ok"
+    note: "Empty multiplayer join fields now show a specific prompt and receive focus"
+  -
+    type: "status"
+    at: "2026-12-29T13:49:03.791Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Empty multiplayer join fields now show a specific prompt and receive focus. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-29T13:48:56.772Z"
+doc_updated_at: "2026-12-29T13:49:03.791Z"
 doc_updated_by: "CODER"
 description: "Show a mode-specific prompt and focus the missing target before connecting."
 sections:
@@ -96,6 +115,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-29T13:49:03.686Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Empty multiplayer join fields now show a specific prompt and receive focus
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T13:48:56.772Z, excerpt_hash=sha256:40ed640e4290fb639305757a11b2a3afd5ad12777ab2de083becbb0feed414c0
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291348-17ATTP/blueprint/resolved-snapshot.json
+    - old_digest: c7936a3584e6abe2a232bef6d33a90e590121262148b964458fc897dd77763ed
+    - current_digest: c7936a3584e6abe2a232bef6d33a90e590121262148b964458fc897dd77763ed
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612291348-17ATTP
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612291348-17ATTP --result verified-202612291348-17ATTP --commit aa8ef0f1d06ed6445d7bb41a2ceff5c0f4630f2e
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -159,6 +208,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-29T13:49:03.686Z — VERIFY — ok
+
+By: CODER
+
+Note: Empty multiplayer join fields now show a specific prompt and receive focus
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T13:48:56.772Z, excerpt_hash=sha256:40ed640e4290fb639305757a11b2a3afd5ad12777ab2de083becbb0feed414c0
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612291348-17ATTP/blueprint/resolved-snapshot.json
+- old_digest: c7936a3584e6abe2a232bef6d33a90e590121262148b964458fc897dd77763ed
+- current_digest: c7936a3584e6abe2a232bef6d33a90e590121262148b964458fc897dd77763ed
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612291348-17ATTP
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612291348-17ATTP --result verified-202612291348-17ATTP --commit aa8ef0f1d06ed6445d7bb41a2ceff5c0f4630f2e
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
