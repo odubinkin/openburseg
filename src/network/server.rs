@@ -73,6 +73,8 @@ struct Grant {
 pub struct Server {
     /// Room ID written in host packets.
     pub room: u64,
+    #[cfg(test)]
+    seed: Option<[u8; 3]>,
     /// Recording of the host seat if recording is enabled.
     pub replay: Option<replay::Replay>,
     /// Host audio cues produced by the latest poll.
@@ -135,6 +137,8 @@ impl Server {
     pub fn new(compat: Compatibility) -> Result<Self> {
         Ok(Self {
             room: random_id()?,
+            #[cfg(test)]
+            seed: None,
             replay: None,
             cues: Vec::new(),
             recording: true,
@@ -150,6 +154,12 @@ impl Server {
             debt: 0,
             last: None,
         })
+    }
+    #[cfg(test)]
+    pub(super) fn fixture(&mut self) {
+        self.room = 1;
+        self.lobby = Lobby::new(1, self.compat.clone()).unwrap();
+        self.seed = Some([1, 2, 3]);
     }
     /// Borrow the lobby state.
     /// Returns the current room roster, settings, and phase.
@@ -346,7 +356,10 @@ impl Server {
         let preset = Preset::authored(assets, state.preset())
             .map_err(|_| Error::Invalid)?
             .digest();
-        let mut game = Authority::prepare(assets, self.room, state.clone(), setup, secret()?)?;
+        let seed = secret()?;
+        #[cfg(test)]
+        let seed = self.seed.unwrap_or(seed);
+        let mut game = Authority::prepare(assets, self.room, state.clone(), setup, seed)?;
         self.replay = if self.recording {
             Some(replay::Replay::new(game.stream(0)?.cut(1, now)?)?)
         } else {
@@ -395,6 +408,8 @@ impl Server {
         now: u64,
     ) -> Result<()> {
         self.snapshot = self.snapshot.checked_add(1).ok_or(Error::Limit)?;
+        #[cfg(test)]
+        qualification::profile::record(|p| p.cuts[seat as usize] = now);
         let mut snapshot = game.stream(seat)?.cut(self.snapshot, now)?;
         if snapshot.view.status.winner.is_none() {
             snapshot.phase = self.state().phase;
@@ -701,6 +716,8 @@ impl Server {
                 }
                 let game = game.ok_or(Error::Unavailable)?;
                 if self.catch_up(id, seat, seq, game, now).is_err() {
+                    #[cfg(test)]
+                    qualification::profile::record(|p| p.retries[0] += 1);
                     return self.retry(id, seat, game, now);
                 }
                 if self.state().phase == LOADING {
@@ -728,6 +745,8 @@ impl Server {
                 let peer = self.peers.get_mut(&id).unwrap();
                 if peer.transfer.is_some() {
                     if reason == 2 {
+                        #[cfg(test)]
+                        qualification::profile::record(|p| p.retries[1] += 1);
                         return self.retry(id, seat, game, now);
                     }
                     return Ok(());
@@ -849,6 +868,8 @@ impl Server {
             let mut next = None;
             if let Some(t) = &mut p.transfer {
                 if now >= t.deadline {
+                    #[cfg(test)]
+                    qualification::profile::record(|p| p.retries[2] += 1);
                     if let Some(game) = game.as_deref_mut() {
                         self.retry(id, seat, game, now)?
                     }
@@ -927,7 +948,11 @@ impl Server {
             }
             while self.debt >= step {
                 self.debt -= step;
+                #[cfg(all(test, not(target_arch = "wasm32")))]
+                let timer = qualification::profile::timer();
                 let outputs = game.step(now)?;
+                #[cfg(all(test, not(target_arch = "wasm32")))]
+                qualification::profile::elapsed(timer, |p, ns| p.steps.push((ns / 1000) as u64));
                 self.cues.extend_from_slice(&outputs[0].cues);
                 for r in &outputs[0].receipts {
                     self.results.record(r.clone());

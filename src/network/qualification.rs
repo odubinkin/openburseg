@@ -1,5 +1,6 @@
 //! Accelerated, deterministic ordered-link qualification. Loss delays delivery
 //! by one RTT (TCP retransmission), never silently drops an application event.
+pub(super) mod profile;
 use super::{
     client::Client, integration::exchange, lobby::*, orders::Intent, protocol::*, server::Server,
     transport::*, *,
@@ -22,10 +23,32 @@ struct Route {
     gap: u64,
     retries: u64,
     seed: u64,
+    frames: Vec<u64>,
+    waiting: [std::collections::VecDeque<u64>; 2],
+    depth: [usize; 2],
+    age: [u64; 2],
+    stages: Vec<[u64; 6]>,
+    trace: Option<blake3::Hasher>,
 }
 impl Route {
     fn send(&mut self, bytes: Vec<u8>, sender: Sender, now: u64, rtt: u64, loss: u64) {
+        if let Some(trace) = &mut self.trace {
+            trace.update(&now.to_le_bytes()).update(&bytes);
+        }
         let p = Packet::parse(&bytes, sender).unwrap();
+        let direction = usize::from(sender == Sender::Guest);
+        self.waiting[direction].push_back(now);
+        self.depth[direction] = self.depth[direction].max(self.waiting[direction].len());
+        if matches!(p.message, Message::Begin { .. }) {
+            self.stages.push([profile::cut(self.id), 0, 0, 0, 0, 0]);
+        }
+        if let Some(s) = self.stages.last_mut() {
+            match p.message {
+                Message::Chunk { index: 0, .. } => s[1] = now,
+                Message::End { .. } => s[2] = now,
+                _ => (),
+            }
+        }
         self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1);
         let mut due = now + rtt.div_ceil(2) + (self.seed >> 32) % 31;
         if self.seed % 100 < loss {
@@ -45,13 +68,27 @@ impl Route {
 fn load() {
     for fast in [false, true] {
         for (rtt, loss) in [(5, 0), (80, 1), (180, 3)] {
-            session(fast, rtt, loss)
+            for seats in [2, 3] {
+                session(fast, rtt, loss, seats, false);
+            }
         }
     }
 }
-fn session(fast: bool, rtt: u64, loss: u64) {
+#[test]
+fn parity() {
+    let first = session(false, 80, 1, 3, true);
+    assert_eq!(first, session(false, 80, 1, 3, true));
+    assert_eq!(
+        first,
+        "302b17f410d64bb71dcabb921a4075adb3e0079b7fdb34fe57c0ae0fc337ba51"
+    );
+}
+fn session(fast: bool, rtt: u64, loss: u64, seats: u64, short: bool) -> String {
+    profile::start();
+    let mut trace = blake3::Hasher::new();
     let mut assets = crate::test_fixtures::assets();
     let mut server = Server::new(Compatibility::local(&assets).unwrap()).unwrap();
+    server.fixture();
     server.configure(Action::Choose(0), 0).unwrap();
     server
         .configure(
@@ -63,7 +100,7 @@ fn session(fast: bool, rtt: u64, loss: u64) {
         )
         .unwrap();
     let mut routes = Vec::new();
-    for id in 1..=2 {
+    for id in 1..seats {
         let mut guest = Client::new(&assets, format!("seat{id}"), 0).unwrap();
         server.connect(id, 0).unwrap();
         exchange(&mut server, None, &mut guest, id, 0);
@@ -83,6 +120,12 @@ fn session(fast: bool, rtt: u64, loss: u64) {
             gap: 0,
             retries: 0,
             seed: id,
+            frames: vec![],
+            waiting: Default::default(),
+            depth: [0; 2],
+            age: [0; 2],
+            stages: vec![],
+            trace: short.then(blake3::Hasher::new),
         });
     }
     for r in &mut routes {
@@ -96,10 +139,18 @@ fn session(fast: bool, rtt: u64, loss: u64) {
     let mut times = vec![];
     let mut refresh_ms = 0;
     let step = if fast { 16 } else { 20 };
-    for now in (0..=1_810_000).step_by(step) {
+    let end = if short { 20000 } else { 1810000 };
+    for now in (0..=end).step_by(step) {
         let start = Instant::now();
         assert!(server.poll(now, Some(&mut game)).unwrap().is_empty());
         times.push(start.elapsed().as_micros() as u64);
+        if short {
+            for seat in 0..seats as u8 {
+                let seq = game.stream(seat).unwrap().sequence();
+                let v = game.view(seat).unwrap();
+                trace.update(&v.digest(seq, v.tick).unwrap());
+            }
+        }
         for r in &mut routes {
             while let Some(b) = server.pop(r.id) {
                 r.send(b, Sender::Host, now, rtt, loss)
@@ -107,9 +158,14 @@ fn session(fast: bool, rtt: u64, loss: u64) {
             if r.id == 1 && (600000..602000).contains(&now) {
                 continue;
             }
+            let frame = Instant::now();
             r.gap = r.gap.max(now - r.last_frame);
             r.last_frame = now;
             while let Some(p) = r.down.receive(now, Sender::Host).unwrap() {
+                r.age[0] = r.age[0].max(now - r.waiting[0].pop_front().unwrap());
+                if matches!(p.message, Message::CaughtUp { .. }) {
+                    r.stages.last_mut().unwrap()[4] = now;
+                }
                 if let Message::Result { receipt } = &p.message {
                     assert_eq!(receipt.id, 1 + r.latency.len() as u64);
                     r.latency.push(now - r.sent.take().unwrap());
@@ -117,13 +173,17 @@ fn session(fast: bool, rtt: u64, loss: u64) {
                 r.guest.receive(&p.encode().unwrap(), now).unwrap()
             }
             if r.guest.can_order() {
+                let stage = r.stages.last_mut().unwrap();
+                if stage[5] == 0 {
+                    stage[5] = now;
+                }
                 if let Some(t) = r.refresh.take() {
                     refresh_ms = now - t
                 }
-                if now == 900000 && r.id == 1 {
+                if now == (if short { 10000 } else { 900000 }) && r.id == 1 {
                     r.guest.request(0).unwrap();
                     r.refresh = Some(now)
-                } else if now % 4000 == 0 && (8000..1808000).contains(&now) {
+                } else if now % 4000 == 0 && (8000..1808000).contains(&now) && now < end {
                     let h = *r
                         .guest
                         .replica
@@ -142,7 +202,12 @@ fn session(fast: bool, rtt: u64, loss: u64) {
             while let Some(b) = r.guest.pop() {
                 r.send(b, Sender::Guest, now, rtt, loss)
             }
+            r.frames.push(frame.elapsed().as_nanos() as u64);
             while let Some(p) = r.up.receive(now, Sender::Guest).unwrap() {
+                r.age[1] = r.age[1].max(now - r.waiting[1].pop_front().unwrap());
+                if matches!(p.message, Message::Installed { .. }) {
+                    r.stages.last_mut().unwrap()[3] = now;
+                }
                 server
                     .receive(r.id, &p.encode().unwrap(), now, Some(&mut game))
                     .unwrap()
@@ -150,18 +215,49 @@ fn session(fast: bool, rtt: u64, loss: u64) {
         }
     }
     let p95 = percentile(&mut times, 95);
-    assert!(refresh_ms > 0 && p95 < step as u64 * 1000);
-    assert!(game.tick() >= 1_800_000 / step as u64);
+    assert!(refresh_ms > 0 && (short || p95 < step as u64 * 1000));
+    assert!(game.tick() >= (end - 10000) / step as u64);
+    assert_eq!(server.overdue, 0);
+    let mut stats = profile::finish();
+    let missed = stats
+        .steps
+        .iter()
+        .filter(|&&t| t >= step as u64 * 1000)
+        .count();
+    let work = percentile(&mut stats.steps, 95);
+    assert!(short || work < step as u64 * 1000);
+    println!("ordered-link seats={seats} seed=1,2,3 step_p95_us={work} missed={missed} projection_ns={} encode_ns={} apply_ns={} retries_install_integrity_deadline={:?}",stats.projection_ns,stats.encode_ns,stats.apply_ns,stats.retries);
+    if short {
+        trace.update(&server.replay.unwrap().encode());
+    }
     for mut r in routes {
-        assert!(r.guest.pending.is_empty() && r.latency.len() == if r.id == 1 { 448 } else { 450 });
+        assert!(
+            r.guest.pending.is_empty()
+                && r.latency.len()
+                    == if short {
+                        3
+                    } else if r.id == 1 {
+                        448
+                    } else {
+                        450
+                    }
+        );
+        if let Some(h) = r.trace {
+            trace
+                .update(h.finalize().as_bytes())
+                .update(&r.guest.replay.as_ref().unwrap().encode())
+                .update(format!("{:?}", r.guest.cues).as_bytes());
+        }
+        println!("seat={} frame_p95_ns={} peak_messages_down_up={:?} oldest_ms={:?} cut_chunk_end_installed_caught_order_ms={:?}",r.id,percentile(&mut r.frames,95),r.depth,r.age,r.stages);
         let v = game.view(r.id as u8).unwrap();
         let seq = r.guest.replica.sequence();
         assert_eq!(
             r.guest.replica.view().unwrap().digest(seq, v.tick).unwrap(),
             v.digest(seq, v.tick).unwrap()
         );
-        println!("fast={fast} rtt={rtt} loss={loss} seat={} poll_us={p95} order_ms={}/{} gap={} refresh={refresh_ms} up={:?} down={:?} retry_payload={}",r.id,percentile(&mut r.latency,50),percentile(&mut r.latency,95),r.gap,r.up.metrics,r.down.metrics,r.retries);
+        println!("fast={fast} rtt={rtt} loss={loss} seat={} poll_us={p95} order_ms={}/{} gap={} refresh={} up={:?} down={:?} simulated_retry_payload={}",r.id,percentile(&mut r.latency,50),percentile(&mut r.latency,95),r.gap,if r.id==1 {refresh_ms} else {0},r.up.metrics,r.down.metrics,r.retries);
     }
+    trace.finalize().to_hex().to_string()
 }
 
 #[derive(Default)]
@@ -243,6 +339,7 @@ fn bandwidth() {
             rotation: 0,
         };
         let game = Authority::prepare(&mut assets, 1, state, [0; 32], [1, 2, 3]).unwrap();
+        let mut combined = [0u64; 2];
         for seat in 1..seats {
             let mut v = game.view(seat).unwrap().clone();
             let mut stream = Stream::new(&v).unwrap();
@@ -252,6 +349,7 @@ fn bandwidth() {
             let mut reference = 0;
             let mut pose_error = 0;
             for phase in 0..3 {
+                profile::start();
                 let mut traffic = Traffic::default();
                 for frame in 1..=10000 {
                     v.tick += 1;
@@ -382,12 +480,16 @@ fn bandwidth() {
                 if phase == 0 {
                     assert_eq!(traffic.batches, 0)
                 }
+                println!("producer_candidate_ns={:?}", profile::finish().copies);
                 println!("seats={seats} seat={seat} phase={phase} batches={} ref={} down={}/{} up={}/{} max_pose={pose_error}",traffic.batches,traffic.reference,traffic.down.payload,traffic.down.transport,traffic.up.payload,traffic.up.transport);
                 total += traffic.down.payload + traffic.up.payload;
                 reference += traffic.reference;
             }
             assert!(total * 5 <= reference);
             assert_eq!(pose_error, 0);
+            combined[0] += total;
+            combined[1] += reference;
         }
+        println!("normal seed=1,2,3 seats={seats} host_total_payload_reference={combined:?}");
     }
 }

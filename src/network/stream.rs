@@ -311,7 +311,11 @@ impl Stream {
             emit(bytes, CUE);
             cue.put(bytes)
         }
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        let timer = qualification::profile::timer();
         self.last.clone_from(view);
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        qualification::profile::elapsed(timer, |p, ns| p.copies[0] += ns);
         if urgent || already_pending {
             self.seal(now_ms)
         } else {
@@ -477,7 +481,11 @@ impl WorldReplica {
     ///
     /// Returns the new sound cues or an error from applying the batch.
     pub fn apply(&mut self, batch: &Batch) -> Result<Vec<Cue>> {
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        let timer = qualification::profile::timer();
         let result = self.transaction(batch);
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        qualification::profile::elapsed(timer, |p, ns| p.apply_ns += ns);
         if result.is_err() {
             self.recovering = true
         }
@@ -510,7 +518,11 @@ impl WorldReplica {
         {
             return Err(Error::Gap);
         }
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        let timer = qualification::profile::timer();
         let mut view = old.clone();
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        qualification::profile::elapsed(timer, |p, ns| p.copies[1] += ns);
         let mut cues = Vec::new();
         let mut input = batch.events.as_slice();
         while !input.is_empty() {

@@ -194,7 +194,11 @@ impl Packet {
         self.message.tag().put(&mut bytes);
         self.room.put(&mut bytes);
         self.match_id.put(&mut bytes);
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        let timer = qualification::profile::timer();
         self.message.put(&mut bytes);
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        qualification::profile::elapsed(timer, |p, ns| p.encode_ns += ns);
         if bytes.len() > self.message.sender().limit() {
             return Err(Error::Limit);
         }

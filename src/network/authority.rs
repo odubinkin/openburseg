@@ -228,12 +228,16 @@ impl<'a> Authority<'a> {
             if status.winner.is_some() || status.eliminated & (1 << i) != 0 {
                 out.receipts.extend(seat.commands.cancel(tick))
             }
+            #[cfg(all(test, not(target_arch = "wasm32")))]
+            let timer = qualification::profile::timer();
             let cues = seat.projection.observe(
                 self.host.world(),
                 self.host.assets(),
                 tick,
                 status.clone(),
             )?;
+            #[cfg(all(test, not(target_arch = "wasm32")))]
+            qualification::profile::elapsed(timer, |p, ns| p.projection_ns += ns);
             let (finalized, pending) = seat.commands.window();
             seat.projection.commands(finalized, pending);
             let view = seat.projection.view();
