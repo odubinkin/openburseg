@@ -317,13 +317,14 @@ impl World {
                 Ok(())
             }
             Produce(_) | Cancel | Upgrade => {
-                let limit = if kind == 8 { 19 } else { 27 };
-                let choice = match intent {
-                    Produce(k) if i16::from(*k) < limit => i16::from(*k),
-                    Cancel => -3,
-                    Upgrade => limit,
+                use control::FacilityAction;
+                let action = match intent {
+                    Produce(k) => FacilityAction::Produce(*k),
+                    Cancel => FacilityAction::Cancel,
+                    Upgrade => FacilityAction::Upgrade,
                     _ => return Err(LiveError::InvalidPosition),
                 };
+                let choice = action.card(kind).ok_or(LiveError::InvalidPosition)?;
                 let first = self.sound_cues.len();
                 let result = control::Control::default()
                     .confirm_product(assets, self, rng, id, choice, false)?;
@@ -337,9 +338,7 @@ impl World {
                 self.set_production_paused(id, pause)
             }
             Place(c) => {
-                require(
-                    kind == 8 && job.is_some_and(|q| q.remaining == 0) && self.map.active(cell(*c)),
-                )?;
+                require(b.ready_structure(owner).is_some() && self.map.active(cell(*c)))?;
                 require(
                     self.place_player_product(assets, id, cell(*c), HOST_VIEWPORT, rng)?
                         != PlacementResult::Rejected,
@@ -363,11 +362,7 @@ impl World {
                 self.purchase(assets, id, owner, *revision, items, rng)
             }
             Palace { ability, target } => {
-                let weapon = match assets.world_rules.palace_weapon[owner.id()] {
-                    palace::Weapon::Missile => 1,
-                    palace::Weapon::Fremen => 2,
-                    palace::Weapon::Saboteur => 3,
-                };
+                let weapon = assets.world_rules.palace_weapon[owner.id()].ability();
                 require(
                     *ability == weapon
                         && self.usable_palace_charge(id).is_some()

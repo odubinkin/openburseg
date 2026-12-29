@@ -420,8 +420,19 @@ impl Control {
             .building(id)
             .ok_or(LiveError::InvalidPosition)?
             .clone();
-        let producer = matches!(b.kind.id(), 3 | 4 | 5 | 7 | 8 | 10);
-        let n = if b.kind.id() == 8 { 19 } else { 27 };
+        let producer = matches!(
+            panel_kind(b.kind.id()),
+            Some(PanelKind::Factory | PanelKind::Yard)
+        );
+        let upgrade = (producer && choice == FacilityAction::limit(b.kind.id()))
+            .then(|| world.panel_upgrade_product(assets, id))
+            .flatten();
+        let mask = if producer && (0..FacilityAction::limit(b.kind.id())).contains(&choice) {
+            world.production_mask(assets, id).unwrap_or(0)
+        } else {
+            0
+        };
+        let request = FacilityAction::resolve(b.kind.id(), choice, mask, upgrade.is_some());
         let retain_yard_order = b.kind.id() == 8
             && b.construction.production.is_some()
             && b.construction.choice == choice as u16;
@@ -431,14 +442,15 @@ impl Control {
                 .sound_cues
                 .push(crate::audio::dispatch::Cue::Effect(38));
         }
-        let changed = match choice {
-            -2 if b.needs_repair(assets) => {
+        let changed = match request {
+            Some(FacilityAction::Repair(true)) if b.needs_repair(assets) => {
                 world.set_building_repair(assets, id, true)?;
                 true
             }
-            -3 if b.construction.production.is_some()
-                || b.construction.upgrade.is_some()
-                || b.construction.repairing =>
+            Some(FacilityAction::Cancel)
+                if b.construction.production.is_some()
+                    || b.construction.upgrade.is_some()
+                    || b.construction.repairing =>
             {
                 if producer {
                     world.cancel_production(assets, id)?;
@@ -446,14 +458,12 @@ impl Control {
                 world.set_building_repair(assets, id, false)?;
                 true
             }
-            v if producer && v == n && world.panel_upgrade_product(assets, id).is_some() => {
+            Some(FacilityAction::Upgrade) => {
                 if retain_yard_upgrade {
                     self.panel = None;
                     return Ok(InputResult::Changed);
                 }
-                let child = world
-                    .panel_upgrade_product(assets, id)
-                    .ok_or(LiveError::InvalidPosition)?;
+                let child = upgrade.ok_or(LiveError::InvalidPosition)?;
                 world.cancel_production(assets, id)?;
                 world.set_building_repair(assets, id, false)?;
                 let started = world.start_upgrade_for_product(assets, id, child)?;
@@ -464,14 +474,8 @@ impl Control {
                 }
                 started
             }
-            v if producer
-                && v >= 0
-                && v < n
-                && world
-                    .production_mask(assets, id)
-                    .is_some_and(|m| m & (1 << v) != 0) =>
-            {
-                let p = product(world, id, v as u16).ok_or(LiveError::InvalidPosition)?;
+            Some(FacilityAction::Produce(v)) => {
+                let p = product(world, id, u16::from(v)).ok_or(LiveError::InvalidPosition)?;
                 world.set_building_repair(assets, id, false)?;
                 if retain_yard_order {
                     self.panel = None;

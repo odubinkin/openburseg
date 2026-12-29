@@ -456,12 +456,7 @@ impl SeatScene {
             return Some((vec![self.buildings[id.0]], Intent::Place(cell)));
         }
         if let Some(id) = w.palace.targeting.take() {
-            use crate::world::palace::Weapon;
-            let ability = match a.world_rules.palace_weapon[v.house() as usize] {
-                Weapon::Missile => 1,
-                Weapon::Fremen => 2,
-                Weapon::Saboteur => 3,
-            };
+            let ability = a.world_rules.palace_weapon[v.house() as usize].ability();
             return Some((
                 vec![self.buildings[id.0]],
                 Intent::Palace {
@@ -635,19 +630,18 @@ impl SeatScene {
         self.world
             .sound_cues
             .push(crate::audio::dispatch::Cue::Effect(sound));
-        let intent = match choice {
-            -1 | 28 => {
+        let action =
+            FacilityAction::resolve(usize::from(e.model), choice, f.products, f.upgradable)?;
+        let intent = match action {
+            FacilityAction::Close => {
                 self.purchase = None;
                 self.control.panel = None;
                 return None;
             }
-            -2 | 29 => Intent::Repair(true),
-            30 => Intent::Repair(false),
-            -3 => Intent::Cancel,
-            19 if e.model == 8 && f.upgradable => Intent::Upgrade,
-            27 if f.upgradable => Intent::Upgrade,
-            0..=26 if f.products & (1 << choice) != 0 => Intent::Produce(choice as u8),
-            _ => return None,
+            FacilityAction::Repair(on) => Intent::Repair(on),
+            FacilityAction::Cancel => Intent::Cancel,
+            FacilityAction::Upgrade => Intent::Upgrade,
+            FacilityAction::Produce(k) => Intent::Produce(k),
         };
         self.purchase = None;
         self.control.panel = None;

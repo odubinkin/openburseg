@@ -70,6 +70,15 @@ pub enum Weapon {
     Saboteur,
 }
 impl Weapon {
+    /// Returns the ability identifier used for palace targeting.
+    pub(super) fn ability(self) -> u8 {
+        match self {
+            Self::Missile => 1,
+            Self::Fremen => 2,
+            Self::Saboteur => 3,
+        }
+    }
+
     /// Construct the weapon from the supplied word.
     ///
     /// - `n` The number of items to process.

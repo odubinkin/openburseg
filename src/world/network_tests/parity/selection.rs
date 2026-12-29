@@ -208,3 +208,49 @@ fn non_admitted_infantry_clicks_friendly_repair_bay() {
         assert_eq!(actual.motion.route, actor.motion.route);
     }
 }
+
+#[test]
+fn a_previewed_product_cannot_replace_a_destroyed_producers_job() {
+    for houses in [[0, 1, 2], [1, 2, 0], [2, 0, 1]] {
+        let mut assets = crate::test_fixtures::assets();
+        let mut game = Host::new(&mut assets, room(houses, EMPTY), [7; 3]).unwrap();
+        for seat in 0..3 {
+            let id = BuildingId(seat);
+            let p = Projection::new(
+                Identity {
+                    room: 5,
+                    match_id: game.room().match_id,
+                    seat: seat as u8,
+                    stream: 10 + seat as u64,
+                    setup: [42; 32],
+                },
+                game.room().settings(),
+                game.world(),
+                game.assets(),
+            )
+            .unwrap();
+            let yard = handle(&p, Actor::Building(id));
+            let site = game.world().buildings[seat].origin;
+            let mut scene = SeatScene::new(game.assets(), p.view(), 0).unwrap();
+            scene.click(game.assets(), p.view(), site);
+            scene.click(game.assets(), p.view(), site);
+            let panel = scene.control.panel.unwrap();
+            let grid = scene.world().ordinary_product_grid(game.assets(), panel);
+            let choice = grid.into_iter().find(|v| (0..19).contains(v)).unwrap();
+            let (subjects, intent) = scene.product(p.view(), choice).unwrap();
+            assert_eq!(subjects, [yard]);
+            assert_eq!(intent, Intent::Produce(choice as u8));
+            let before = game.world().houses.clone();
+            let rng = game.simulation.random();
+            game.simulation.world_mut().unwrap().buildings[seat].destroying = true;
+            assert!(!issue(&mut game, &p, subjects, intent).accepted);
+            assert_eq!(before, game.world().houses);
+            assert_eq!(rng, game.simulation.random());
+            assert!(game.world().buildings[seat]
+                .construction
+                .production
+                .is_none());
+            game.simulation.world_mut().unwrap().buildings[seat].destroying = false;
+        }
+    }
+}

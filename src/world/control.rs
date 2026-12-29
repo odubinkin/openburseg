@@ -3,6 +3,8 @@
 mod click;
 mod commit;
 pub(in crate::world) use commit::{DirectOrder, ResolvedOrder};
+mod facility;
+pub(in crate::world) use facility::FacilityAction;
 mod group;
 pub(crate) use group::Hover;
 pub use group::MouseGroup;
@@ -377,7 +379,7 @@ impl World {
         let producer = matches!(kind, PanelKind::Yard | PanelKind::Factory);
         let mut grid = vec![
             -1,
-            if b.health < assets.catalog.buildings[b.kind.id()].stats.max_health {
+            if b.needs_repair(assets) {
                 -2
             } else {
                 -4
@@ -394,10 +396,11 @@ impl World {
             },
         ];
         if producer {
-            let (family, count) = if kind == PanelKind::Yard {
-                (Family::Building, 19)
+            let count = FacilityAction::limit(b.kind.id());
+            let family = if kind == PanelKind::Yard {
+                Family::Building
             } else {
-                (Family::Field, 27)
+                Family::Field
             };
             let mask = self.production_mask(assets, id).unwrap_or(0);
             let mut products: Vec<_> = (0..count).filter(|&i| mask & (1 << i) != 0).collect();
@@ -411,7 +414,7 @@ impl World {
             if self.panel_upgrade_product(assets, id).is_some() {
                 products.push(count);
             }
-            grid.extend(products.into_iter().take(15).map(|v| v as i16));
+            grid.extend(products.into_iter().take(15));
         }
         grid
     }
@@ -854,16 +857,7 @@ impl Control {
     ///
     /// Returns the ready yard product if it is available.
     fn ready_yard_product(world: &World, id: BuildingId) -> Option<BuildingKind> {
-        let b = world.building(id)?;
-        let p = b.construction.production?;
-        if b.owner == world.mission.house && b.kind.id() == 8 && p.remaining == 0 {
-            if let Product::Structure(kind) = p.product {
-                return Some(kind);
-                // coverage-exclude-start: request_production is the sole order constructor and rejects field products for a construction yard.
-            }
-            // coverage-exclude-end
-        }
-        None
+        world.building(id)?.ready_structure(world.mission.house)
     }
 }
 
