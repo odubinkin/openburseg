@@ -67,11 +67,16 @@ fn statistics_with_palette(
 }
 
 /// Reveal the campaign statistics window, then animate each comparison at 50 Hz.
+/// - `assets` Campaign graphics and labels.
+/// - `view` Filtered observation containing match totals.
+/// - `elapsed` Presentation ticks since match completion.
+/// Returns the composed report or an error for missing results or invalid graphics.
 pub fn match_statistics(
     assets: &GameAssets,
     view: &crate::network::PlayerWorldView,
     elapsed: u32,
 ) -> Result<Raster> {
+    /// Vertical scroll samples used to reveal the report.
     static REVEAL: std::sync::LazyLock<Vec<u16>> =
         std::sync::LazyLock::new(crate::campaign::scroll_samples);
     let ticks = elapsed.saturating_sub(REVEAL.len() as u32);
@@ -94,6 +99,13 @@ pub fn match_statistics(
 }
 
 /// Composite campaign and network reports with the same indexed tile renderer.
+/// - `assets` Tiles and menu font.
+/// - `colors` Palette for the composed image.
+/// - `background_map` Tile map behind the report.
+/// - `foreground` Scrolling front plane.
+/// - `window` Report tiles revealed below the front plane.
+/// - `scroll_y` Vertical foreground offset in pixels.
+/// Returns the rendered statistics image or a graphics error.
 fn statistics_planes(
     assets: &GameAssets,
     colors: &super::palette::Palette,

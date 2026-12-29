@@ -32,11 +32,16 @@ record!(HouseTotals {
 
 /// Final totals indexed by house, independent of the lobby seat order.
 impl Wire for [HouseTotals; 3] {
+    /// Write totals in house order.
+    /// - `out` Destination wire buffer.
     fn put(&self, out: &mut Vec<u8>) {
         for house in self {
             house.put(out);
         }
     }
+    /// Decode the three house totals in order.
+    /// - `input` Unread wire data.
+    /// Returns the totals or a decoding error.
     fn read(input: &mut &[u8]) -> Result<Self> {
         Ok([
             HouseTotals::read(input)?,

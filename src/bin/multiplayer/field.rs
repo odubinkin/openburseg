@@ -20,6 +20,10 @@ struct Options {
 }
 impl Options {
     /// Process local input and return whether settings should remain visible.
+    /// - `assets` Loaded menu resources.
+    /// - `sound` Local audio output.
+    /// - `seat` Local seat receiving preference changes.
+    /// Returns whether the menu remains open or a presentation error.
     fn frame(
         &mut self,
         assets: &GameAssets,
@@ -214,6 +218,7 @@ impl Battlefield {
     }
 
     /// Display a recorded battlefield frame.
+    /// - `settings` Local preferences for replay presentation.
     /// - `a` Loaded game assets.
     /// - `tick` Logical simulation tick.
     /// - `ui` Menu drawing context.
@@ -231,6 +236,7 @@ impl Battlefield {
         }
     }
     /// Display the current match and collect local orders.
+    /// - `settings` Local preferences for live presentation.
     /// - `a` Loaded game assets.
     /// - `active` Whether local orders are enabled.
     /// - `tick` Logical simulation tick.
@@ -256,6 +262,7 @@ impl Battlefield {
         seat.draw(a, v, tick, active, settings)
     }
     /// Draw one battlefield frame and process controls.
+    /// - `sound` Local audio output for this frame.
     ///
     /// - `assets` game assets used to draw the view.
     /// - `clock` presentation clock.

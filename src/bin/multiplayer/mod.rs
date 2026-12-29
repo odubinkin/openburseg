@@ -247,6 +247,9 @@ impl<'a> Ui<'a> {
         activate
     }
     /// Two overlapping sheets with the same focus and hit area as other buttons.
+    /// - `x` Left edge of the button.
+    /// - `y` Top edge of the button.
+    /// Returns whether the button was activated.
     #[cfg(not(target_arch = "wasm32"))]
     fn copy_button(&self, x: f32, y: f32) -> bool {
         let clicked = self.button(x, y, 38., "");

@@ -126,6 +126,9 @@ fn bar(map: &mut [u16], index: u8, width: u16, value: u16) {
 }
 
 /// Full and fractional tiles shared by both statistics screens.
+/// - `row` Destination tiles starting at the left of the bar.
+/// - `style` Tile attributes for the house.
+/// - `width` Visible bar width in pixels.
 fn bar_tiles(row: &mut [u16], style: u16, width: u16) {
     let full = usize::from(width / 8);
     row[..full].fill(style + 0x17);
@@ -133,6 +136,12 @@ fn bar_tiles(row: &mut [u16], style: u16, width: u16) {
 }
 
 /// Draw each house against a common scale for this metric. Keep space for
+/// - `map` Destination statistics tile map.
+/// - `assets` Campaign house labels.
+/// - `houses` House indices in display order.
+/// - `first` First row of the comparison.
+/// - `values` Metric totals indexed by house.
+/// - `ticks` Elapsed animation ticks.
 /// the exact total even when it exceeds the campaign's five-digit field.
 fn comparison(
     map: &mut [u16],
@@ -142,6 +151,7 @@ fn comparison(
     values: [u64; 3],
     ticks: u32,
 ) {
+    /// Time in ticks for a bar to reach its final width.
     const DURATION: u32 = 36;
     let maximum = houses
         .iter()
@@ -173,6 +183,10 @@ fn comparison(
 }
 
 /// Reserve an additional row per group when three houses compete.
+/// - `assets` Campaign statistics graphics and labels.
+/// - `view` Filtered observation containing final house totals.
+/// - `ticks` Elapsed ticks since the window opened.
+/// Returns the statistics tile map when final totals are available.
 pub(crate) fn match_window(
     assets: &CampaignAssets,
     view: &crate::network::PlayerWorldView,

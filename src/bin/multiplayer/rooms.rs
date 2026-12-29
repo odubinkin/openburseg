@@ -2,6 +2,8 @@
 use super::*;
 
 /// Copy just the endpoint or room code, without a trailing newline.
+/// - `value` Connection text to copy.
+/// Returns whether copying succeeded.
 #[cfg(not(target_arch = "wasm32"))]
 fn copy_connection(value: &str) -> bool {
     miniquad::window::clipboard_set(value);

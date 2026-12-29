@@ -461,6 +461,7 @@ impl Settings {
     }
 
     /// Local radar visibility for a projected network seat.
+    /// Returns the saved radar choice, if set.
     #[cfg(not(test))]
     pub(crate) fn radar(&self) -> Option<bool> {
         self.preferences.radar

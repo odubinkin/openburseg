@@ -80,6 +80,8 @@ pub(crate) enum Field {
 
 impl Field {
     /// A blank relay uses the default, but joining requires a destination.
+    /// - `value` Current connection field text.
+    /// Returns the missing destination prompt when a required field is empty.
     pub(crate) fn join_prompt(self, value: &str) -> Option<&'static str> {
         if !value.trim().is_empty() {
             return None;

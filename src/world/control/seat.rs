@@ -63,6 +63,7 @@ impl SeatScene {
     }
 
     /// Change local radar visibility without modifying authoritative match state.
+    /// - `enabled` Whether to show local radar.
     pub fn set_radar_enabled(&mut self, enabled: bool) {
         self.world.set_radar_enabled(enabled);
     }

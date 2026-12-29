@@ -456,6 +456,10 @@ impl PauseMenu {
         Self::options(assets, Controller::new(held), true)
     }
     /// Open local preferences on the title session, independent of the network scheduler.
+    /// - `assets` Menu resources.
+    /// - `simulation` Title simulation used for local options.
+    /// - `held` Buttons held on entry.
+    /// Returns the initialized multiplayer options menu.
     pub fn open_multiplayer(
         assets: &GameAssets,
         simulation: &mut MissionSimulation,

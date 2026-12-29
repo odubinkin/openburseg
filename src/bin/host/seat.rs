@@ -89,6 +89,8 @@ impl Seat {
     }
 
     /// Apply local preferences and expose renderer capabilities.
+    /// - `next` Optional replacement graphics preferences.
+    /// Returns the active renderer settings.
     pub(crate) fn graphics(
         &mut self,
         next: Option<openburseg::pause::Graphics>,
@@ -118,6 +120,7 @@ impl Seat {
     }
 
     /// Synchronize and present the current seat.
+    /// - `settings` Local display and input preferences.
     /// - `a` Loaded game assets.
     /// - `active` Whether local orders are enabled.
     /// - `tick` Logical simulation tick.
