@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291121-4EEPYB",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T11:37:16.250Z",
+  "verdict": "pass",
+  "summary": "Stage 05 passed 863 workspace tests, 75 seat tests including ignored, 1456 native comparisons, 336 Chromium ticks, wire vectors, 151 host states and 453 seat observations.",
+  "evaluated_sha": "dbf6f6ae378c1a4d5f3bdef46494a19e9c49d692",
+  "blueprint_digest": "338160a62c035dd72d1a7f7aae5065ce9abcc060ffc7d1c014f0420dce51801c",
+  "findings": [
+    "Opposite cameras produce equal spawn, transport and simulation RNG. Witness membership uses the original footprint at emission. Off-map damage, Fremen sight and transient effects passed. User requested targeted checks until final integration."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291121-4EEPYB/README.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
