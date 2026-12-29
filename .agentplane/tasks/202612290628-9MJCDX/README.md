@@ -1,10 +1,11 @@
 ---
 id: "202612290628-9MJCDX"
 title: "Unify battlefield rules with pinned campaign parity in eight stages"
-status: "DOING"
+result_summary: "verified-202612290628-9MJCDX"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 16
+revision: 18
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-29T08:41:48.686Z"
+  updated_at: "2026-12-29T08:42:07.014Z"
   updated_by: "CODER"
   note: "verified-202612290628-9MJCDX"
   attempts: 0
@@ -41,7 +42,9 @@ quality_review:
     - "cargo test --locked --workspace"
   findings:
     - "The only reproduced pre-fix campaign difference was Starport cue-1. Post-fix files match, including two resumes around an intervening host match. All default gates, stock seat tests and release qualification passed. Three seats each completed all 660 commands in the full-quota workload."
-commit: null
+commit:
+  hash: "9b347b2aa8d84dec9de0e6aa07bd6f43d8db0f36"
+  message: "🧪 9MJCDX task: record verification and quality evidence"
 comments:
   -
     author: "CODER"
@@ -52,6 +55,9 @@ comments:
   -
     author: "CODER"
     body: "Start: Repair the approved source-check baseline before paired migration."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612290628-9MJCDX. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -92,8 +98,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612290628-9MJCDX"
+  -
+    type: "verify"
+    at: "2026-12-29T08:42:07.014Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612290628-9MJCDX"
+  -
+    type: "status"
+    at: "2026-12-29T08:42:07.162Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612290628-9MJCDX. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-29T08:41:48.740Z"
+doc_updated_at: "2026-12-29T08:42:07.163Z"
 doc_updated_by: "CODER"
 description: "Execute docs/specs/refactoring-06.md changes 01 through 08 sequentially on network with independent commits and main comparisons."
 sections:
@@ -196,6 +215,36 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-29T08:42:07.014Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612290628-9MJCDX
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T08:41:48.740Z, excerpt_hash=sha256:36a870033d2457ecbed1e7c395ed4d015dea7e3825841b5fc8e29551494c23ea
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290628-9MJCDX/blueprint/resolved-snapshot.json
+    - old_digest: 24474fd2dc250d300f63c8929b06e18582647928ed231d9bc61d3d832f01033a
+    - current_digest: 24474fd2dc250d300f63c8929b06e18582647928ed231d9bc61d3d832f01033a
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612290628-9MJCDX
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612290628-9MJCDX --result verified-202612290628-9MJCDX --commit 9b347b2aa8d84dec9de0e6aa07bd6f43d8db0f36
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -225,6 +274,10 @@ sections:
     Result: pass. Evidence: both hosts completed 660 ticks, 660 accepted results per seat. Scope: 60 actors, full quotas, three seats. Repeated isolated candidate median mean 757 us, peak 36497 us. Sustained rate passed with isolated overruns.
     Command: cargo test --locked --release -p openburseg --lib network::qualification:: -- --ignored --nocapture --test-threads=1
     Result: pass. Evidence: 2 tests, six load profiles and bandwidth checks. Scope: simulated links, recovery and replication.
+extensions:
+  implementation_commit:
+    hash: "149ccbd17df4c8c80f5b8634fb86ee513629a755"
+    message: "🧪 9MJCDX code: 08 verify wire parity, guest capacity and full-roster timing"
 id_source: "generated"
 ---
 ## Summary
@@ -331,6 +384,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612290628-9MJCDX --result verified-202612290628-9MJCDX --commit 149ccbd17df4c8c80f5b8634fb86ee513629a755
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-29T08:42:07.014Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612290628-9MJCDX
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T08:41:48.740Z, excerpt_hash=sha256:36a870033d2457ecbed1e7c395ed4d015dea7e3825841b5fc8e29551494c23ea
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290628-9MJCDX/blueprint/resolved-snapshot.json
+- old_digest: 24474fd2dc250d300f63c8929b06e18582647928ed231d9bc61d3d832f01033a
+- current_digest: 24474fd2dc250d300f63c8929b06e18582647928ed231d9bc61d3d832f01033a
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612290628-9MJCDX
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612290628-9MJCDX --result verified-202612290628-9MJCDX --commit 9b347b2aa8d84dec9de0e6aa07bd6f43d8db0f36
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
