@@ -226,6 +226,23 @@ impl Transfer {
     ///
     /// Returns success or an error for wrong size, position, or conflicting data.
     pub fn chunk(&mut self, id: u64, index: u16, bytes: &[u8], now: u64) -> Result<()> {
+        self.store(id, index, bytes.into(), now)
+    }
+    /// Retain an owned packet buffer or copy borrowed bytes after validation.
+    ///
+    /// - `id` current snapshot identifier.
+    /// - `index` chunk position.
+    /// - `bytes` decoded chunk payload.
+    /// - `now` monotonic receive time in milliseconds.
+    ///
+    /// Returns success or the transfer validation error.
+    pub(super) fn store(
+        &mut self,
+        id: u64,
+        index: u16,
+        bytes: std::borrow::Cow<'_, [u8]>,
+        now: u64,
+    ) -> Result<()> {
         self.check(id, now)?;
         let index = usize::from(index);
         let slot = self.parts.get_mut(index).ok_or(Error::Limit)?;
@@ -233,11 +250,11 @@ impl Transfer {
             return Err(Error::Limit);
         }
         if let Some(old) = slot {
-            if old != bytes {
+            if old.as_slice() != bytes.as_ref() {
                 return Err(Error::Conflict);
             }
         } else {
-            *slot = Some(bytes.to_vec())
+            *slot = Some(bytes.into_owned())
         }
         Ok(())
     }
@@ -250,8 +267,10 @@ impl Transfer {
     pub fn finish(self, id: u64, now: u64) -> Result<Snapshot> {
         self.check(id, now)?;
         let m = self.manifest;
-        let mut bytes = Vec::with_capacity(m.length as usize);
-        for part in self.parts {
+        let mut parts = self.parts.into_iter();
+        let mut bytes = parts.next().flatten().ok_or(Error::Gap)?;
+        bytes.reserve_exact(m.length as usize - bytes.len());
+        for part in parts {
             bytes.extend(part.ok_or(Error::Gap)?)
         }
         if blake3::hash(&bytes).as_bytes() != &m.digest {
@@ -262,5 +281,36 @@ impl Transfer {
             return Err(Error::Identity);
         }
         Ok(s)
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use crate::network::integration::ready_room;
+    #[test]
+    fn owned_chunk_keeps_packet_storage() {
+        let (mut assets, mut host, _, _) = ready_room();
+        let mut game = host.prepare(&mut assets, 0).unwrap();
+        let (manifest, bytes) = game
+            .stream(1)
+            .unwrap()
+            .cut(17, 0)
+            .unwrap()
+            .encode()
+            .unwrap();
+        assert_eq!(manifest.chunks, 1);
+        for _ in 0..8 {
+            let mut rx = Transfer::begin(manifest.clone(), &manifest.identity, 0).unwrap();
+            let packet = bytes.clone();
+            let ptr = packet.as_ptr();
+            rx.store(17, 0, packet.into(), 0).unwrap();
+            assert_eq!(ptr, rx.parts[0].as_ref().unwrap().as_ptr());
+            rx.chunk(17, 0, bytes.as_slice(), 0).unwrap();
+            let mut invalid = bytes.clone();
+            invalid[0] ^= 1;
+            assert_eq!(rx.store(17, 0, invalid.into(), 0), Err(Error::Conflict));
+            assert_eq!(rx.finish(17, 1).unwrap().view, *game.view(1).unwrap());
+        }
     }
 }

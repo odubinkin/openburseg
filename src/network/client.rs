@@ -395,7 +395,7 @@ impl Client {
             }
             Chunk { id, index, bytes } => {
                 if let Some((active, t)) = &mut self.transfer {
-                    if *active == id && t.chunk(id, index, &bytes, now).is_err() {
+                    if *active == id && t.store(id, index, bytes.into(), now).is_err() {
                         self.transfer = None;
                         self.request(2)?
                     }
