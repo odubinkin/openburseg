@@ -31,11 +31,7 @@ impl World {
     /// - `observer` Issuer limited to disclosed contacts, or unrestricted campaign lookup.
     /// Returns the requested follow-up to the initial move order.
     fn fremen_target(&self, c: Cell, observer: Option<House>) -> FremenTarget {
-        if observer.is_some_and(|h| {
-            self.skirmish
-                .as_ref()
-                .is_some_and(|net| net.sight[c.index()] & (1 << h.id()) == 0)
-        }) {
+        if observer.is_some_and(|h| self.seat_sight(h, c) == Some(false)) {
             return FremenTarget::Attack(Target::Cell(c));
         }
         let tile = self.map.at(c);

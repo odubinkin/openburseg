@@ -104,19 +104,7 @@ impl World {
         }
         self.apply_building_death_balance(assets, b.owner, b.kind);
         let owner = b.owner;
-        // A witness can see any part of the footprint. Send only one
-        // announcement even when several tiles were explored.
-        if let Some(net) = self.skirmish.as_mut() {
-            let witnesses = b
-                .footprint
-                .iter()
-                .fold(0u8, |mask, c| mask | net.sight[c.index()])
-                & !(1 << owner.id());
-            if witnesses != 0 {
-                net.feedback
-                    .push((witnesses, crate::network::Cue::Voice(21)));
-            }
-        }
+        self.witness_voice(owner, &b.footprint, 21);
         let b = &mut self.buildings[id.0];
         b.construction.production = None;
         b.construction.repair_remaining = 0;

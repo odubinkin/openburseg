@@ -839,3 +839,45 @@ fn refinery_uses_retained_floor_until_the_next_house_visit() {
     assert_eq!(world.skirmish.as_ref().unwrap().floors[i], 1000);
     assert_eq!(rng, seed);
 }
+
+#[test]
+fn host_spawn_and_witness_delivery_ignore_camera_and_later_sight_changes() {
+    let mut assets = crate::test_fixtures::assets();
+    let game = host(&mut assets);
+    let run = |origin| {
+        let mut w = game.world().clone();
+        let mut rng = GameRandom::new([25, 3, 7]);
+        let cosmetic = w.skirmish.as_ref().unwrap().cosmetic;
+        let view = scripts::Viewport { origin };
+        let spawn = w.fremen_spawn_origin(view, &mut rng).unwrap();
+        let carrier = w
+            .spawn_transport(
+                game.assets(),
+                House::Atreides,
+                FieldKind::from_id(0).unwrap(),
+                None,
+                view,
+                &mut rng,
+            )
+            .unwrap()
+            .unwrap();
+        let cells = w.buildings[0].footprint.clone();
+        let net = w.skirmish.as_mut().unwrap();
+        net.feedback.clear();
+        net.sight.fill(0);
+        for c in &cells {
+            net.sight[c.index()] = 3;
+        }
+        w.witness_voice(House::Atreides, &cells, 21);
+        w.skirmish.as_mut().unwrap().sight.fill(4);
+        assert_eq!(
+            w.seat_feedback(House::Harkonnen).collect::<Vec<_>>(),
+            [Cue::Voice(21)]
+        );
+        assert_eq!(w.seat_feedback(House::Atreides).count(), 0);
+        assert_eq!(w.seat_feedback(House::Ordos).count(), 0);
+        assert_eq!(w.skirmish.as_ref().unwrap().cosmetic, cosmetic);
+        (spawn, w.unit(carrier).unwrap().position(), rng)
+    };
+    assert_eq!(run(Cell { x: 1, y: 1 }), run(Cell { x: 51, y: 54 }));
+}

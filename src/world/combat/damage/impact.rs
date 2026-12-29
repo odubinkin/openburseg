@@ -3,6 +3,18 @@
 use super::*;
 
 impl World {
+    /// Select physical bounds or the campaign material lookup before radial damage.
+    /// - `pos` Unwrapped impact position.
+    /// Returns the building cell and whether terrain processing is required.
+    fn impact_site(&self, pos: Position) -> (Option<crate::mission::Cell>, bool) {
+        if self.skirmish.is_some() {
+            let cell = pos.cell();
+            (cell, cell.is_some())
+        } else {
+            (pos.impact_cell(), true)
+        }
+    }
+
     /// Logical damage falloff, building hit and wall chance. This is a
     /// transaction because nested damage or terrain effects may be pending.
     ///
@@ -70,11 +82,7 @@ impl World {
         // 00A934 evaluates radial damage even when the projected map
         // index is outside the playable world. The map-object lookup then
         // returns null. Raw adjacent RAM is not native terrain storage.
-        let cell = if self.skirmish.is_some() {
-            pos.cell()
-        } else {
-            pos.impact_cell()
-        };
+        let (cell, terrain) = self.impact_site(pos);
         let strength = if effect == 6
             && source
                 .and_then(|t| self.impact_origin(t))
@@ -117,7 +125,7 @@ impl World {
             if let Some(cell) = cell {
                 self.impact_building(assets, cell, &mut effect, strength)?;
             }
-            if self.skirmish.is_some() && cell.is_none() {
+            if !terrain {
                 self.emit_impact(assets, effect, pos, amount);
                 return Ok(());
             }

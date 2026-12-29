@@ -274,6 +274,17 @@ impl World {
         }
     }
 
+    /// Advance one pulse at its actor visit before choosing a delivery channel.
+    /// - `pulse` Issuer-local or campaign effect.
+    /// - `elapsed` FIELD elapsed time.
+    /// Returns the next logical sound, if any.
+    fn target_cue(pulse: &mut FieldEffect, elapsed: u16) -> Option<Cue> {
+        match pulse.service(EffectPurpose::TargetFeedback, elapsed) {
+            EffectTick::Running(cue) => cue,
+            EffectTick::Expired => None,
+        }
+    }
+
     /// Target feedback is serviced in the reached actor prefix, before motion.
     ///
     /// - `id` The identity of the field unit involved in the operation.
@@ -282,9 +293,7 @@ impl World {
         if let Some(net) = self.skirmish.as_mut() {
             for (house, targets) in net.targets.iter_mut().enumerate() {
                 if let Some(pulse) = targets.get_mut(&id) {
-                    if let EffectTick::Running(Some(Cue::Effect(sound))) =
-                        pulse.service(EffectPurpose::TargetFeedback, elapsed)
-                    {
+                    if let Some(Cue::Effect(sound)) = Self::target_cue(pulse, elapsed) {
                         net.feedback
                             .push((1 << house, crate::network::Cue::Effect(sound)));
                     }
@@ -292,11 +301,7 @@ impl World {
             }
         }
         if let Some(u) = self.units.get_mut(id.0).filter(|u| u.allocated()) {
-            if let EffectTick::Running(Some(cue)) = u
-                .combat
-                .effect
-                .service(EffectPurpose::TargetFeedback, elapsed)
-            {
+            if let Some(cue) = Self::target_cue(&mut u.combat.effect, elapsed) {
                 self.sound_cues.push(cue);
             }
         }

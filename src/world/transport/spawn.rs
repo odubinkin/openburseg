@@ -239,6 +239,7 @@ impl World {
         viewport: Viewport,
         random: &mut GameRandom,
     ) -> Result<Position, LiveError> {
+        let local = self.local_viewport(viewport);
         let region = self.transport_region(4).ok_or(LiveError::InvalidPosition)?;
         let mut rng = *random;
         for _ in 0..SPAWN_ATTEMPTS {
@@ -249,7 +250,7 @@ impl World {
                 break;
             };
             let cell = Cell { x: x.x, y: y.y };
-            if self.skirmish.is_some() || !viewport.contains(cell) {
+            if local.is_none_or(|view| !view.contains(cell)) {
                 *random = rng;
                 return Ok(Position::center(cell));
             }
@@ -261,7 +262,7 @@ impl World {
         let cell = region
             .scan(&self.map, None, |cell| {
                 eligible = true;
-                self.skirmish.is_some() || !viewport.contains(cell)
+                local.is_none_or(|view| !view.contains(cell))
             })
             .ok_or_else(|| {
                 LiveError::Pending(if eligible {
@@ -540,9 +541,10 @@ impl World {
         viewport: Viewport,
         rng: &mut GameRandom,
     ) -> Result<Option<UnitId>, LiveError> {
+        let local = self.local_viewport(viewport);
         let mode = u16::from(rng.next_byte() & 3);
         let mut pos = self.edge_position(assets, mode, viewport, rng)?;
-        if self.skirmish.is_none() && pos.cell().is_some_and(|c| viewport.contains(c)) {
+        if local.is_some_and(|view| pos.cell().is_some_and(|c| view.contains(c))) {
             pos = self.edge_position(assets, mode ^ 3, viewport, rng)?;
         }
         let heading = assets.geometry.bearing(pos, Position { x: 8192, y: 8192 });
@@ -571,7 +573,7 @@ impl World {
         // Source chooses/creates the carrier before allocating its payload.
         let carrier = match self.idle_carrier(owner, 0, |u| {
             u.cell()
-                .is_some_and(|c| self.skirmish.is_some() || !viewport.contains(c))
+                .is_some_and(|c| local.is_none_or(|view| !view.contains(c)))
         }) {
             Some(id) => id,
             None => {

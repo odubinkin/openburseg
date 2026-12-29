@@ -50,6 +50,30 @@ pub(super) struct MatchRules {
     pub sight: Box<[u8; 4096]>,
 }
 impl World {
+    /// Bind camera-dependent rules at the start of a spatial operation.
+    /// - `viewport` Campaign logical view.
+    /// Returns no exclusion or reveal rectangle for a match.
+    pub(super) fn local_viewport(&self, viewport: Viewport) -> Option<Viewport> {
+        self.skirmish.is_none().then_some(viewport)
+    }
+
+    /// Emit one voice event per observing house, excluding the owner.
+    /// - `owner` Recipient of the independent owner announcement.
+    /// - `footprint` Structure cells at the time of destruction.
+    /// - `voice` Witness announcement.
+    pub(super) fn witness_voice(&mut self, owner: House, footprint: &[Cell], voice: i16) {
+        if let Some(net) = self.skirmish.as_mut() {
+            let witnesses = footprint
+                .iter()
+                .fold(0u8, |mask, c| mask | net.sight[c.index()])
+                & !(1 << owner.id());
+            if witnesses != 0 {
+                net.feedback
+                    .push((witnesses, crate::network::Cue::Voice(voice)));
+            }
+        }
+    }
+
     /// Check the hidden phase of a target pulse.
     /// - `house` House whose state is queried.
     /// - `id` Local actor identifier.

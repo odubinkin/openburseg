@@ -106,6 +106,7 @@ impl World {
             }
             return Ok(());
         }
+        let local = self.local_viewport(viewport);
         let mut visual = b.construction.visual;
         if matches!(kind, 11 | 12) {
             if !visual.initialized {
@@ -130,8 +131,7 @@ impl World {
                             self.map.at_mut(c).ground = assets.world_rules.facility_animation_tiles
                                 [row][usize::from(visual.facility_frame)];
                             let overlay = self.map.at(c).overlay;
-                            if self.skirmish.is_none()
-                                && viewport.contains(c)
+                            if local.is_some_and(|view| view.contains(c))
                                 && overlay > 0
                                 && overlay < assets.world_rules.fog[15]
                             {
@@ -155,7 +155,7 @@ impl World {
                     .ok_or(LiveError::InvalidPosition)?;
             let overlay = self.map.at(check).overlay;
             let mark = b.owner == self.mission.house || overlay < assets.world_rules.fog[15];
-            if self.skirmish.is_none()
+            if local.is_some()
                 && b.owner != self.mission.house
                 && overlay > 0
                 && overlay < assets.world_rules.fog[15]
