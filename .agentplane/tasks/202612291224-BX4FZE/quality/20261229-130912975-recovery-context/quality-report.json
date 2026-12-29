@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291224-BX4FZE",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T13:09:12.975Z",
+  "verdict": "pass",
+  "summary": "Local approval covers pending hardware checks. Reversible stages preserve pinned outputs, ABI and device error contracts under the available tests.",
+  "evaluated_sha": "b86ac49ae6570b20a3000f97675dad28cad97a03",
+  "blueprint_digest": "6a1acf43ba8b67c26724bfb110ead9cd68c481a143b32ad7776151c08b922b4b",
+  "findings": [
+    "No deterministic mismatch in the pinned synthetic or historical comparisons. Compiler and source guards rejected a new violation. Clean Cargo discovery and stale audit inputs were corrected."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291224-BX4FZE/README.md",
+    "docs/specs/refactoring-08-results.md",
+    "tools/unsafe-sites.txt",
+    "cargo test --locked --workspace"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Windows, Linux, display interaction, comparative latency and desktop packaging remain pending."
+  ]
+}
