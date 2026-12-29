@@ -4,7 +4,7 @@ title: "Detail campaign refactoring from concrete main differences"
 status: "DOING"
 priority: "med"
 owner: "DOCS"
-revision: 6
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -17,11 +17,29 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-29T06:18:47.536Z"
+  updated_by: "DOCS"
+  note: "Verified 41 links, 12 concrete sections, pinned solo behavior, forward-only ROM practice, routing, doctor and whitespace."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-29T06:18:48.116Z"
+  updated_by: "EVALUATOR"
+  note: "Specification maps observed main differences to implementation and acceptance cases."
+  evaluated_sha: "1fe7dd0ddfbf49d2f1a819ef8810a851d0f96701"
+  blueprint_digest: "0f19b0d281c34877708f277af11c6f42f50c565799555328ec5cb25996253e1d"
+  evidence_refs:
+    - ".agentplane/tasks/202612290612-WR8RXH/README.md"
+    - ".agentplane/tasks/202612290612-WR8RXH/quality/20261229-061848116-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612290612-WR8RXH/quality/20261229-061848116-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612290612-WR8RXH/quality/20261229-061848116-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612290612-WR8RXH/blueprint/resolved-snapshot.json"
+    - "docs/specs/refactoring-06.md"
+    - "ap doctor"
+    - "node .agentplane/policy/check-routing.mjs"
+  findings:
+    - "Separate zero-difference solo gate and network exceptions. Historical audit removed. Runtime parity remains a future implementation gate."
 commit: null
 comments:
   -
@@ -35,8 +53,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Compare concrete rule changes and specify implementation slices."
+  -
+    type: "verify"
+    at: "2026-12-29T06:18:47.536Z"
+    author: "DOCS"
+    state: "ok"
+    note: "Verified 41 links, 12 concrete sections, pinned solo behavior, forward-only ROM practice, routing, doctor and whitespace."
 doc_version: 3
-doc_updated_at: "2026-12-29T06:18:37.061Z"
+doc_updated_at: "2026-12-29T06:18:47.593Z"
 doc_updated_by: "DOCS"
 description: "Replace discovery and historical audit requirements with evidence-backed implementation work in docs/specs/refactoring-06.md"
 sections:
@@ -51,6 +75,36 @@ sections:
   Verify Steps: "Check main evidence and paired acceptance cases, remove retrospective audit and discovery tasks, verify relative links, run node .agentplane/policy/check-routing.mjs and ap doctor."
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-29T06:18:47.536Z — VERIFY — ok
+
+    By: DOCS
+
+    Note: Verified 41 links, 12 concrete sections, pinned solo behavior, forward-only ROM practice, routing, doctor and whitespace.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T06:18:37.061Z, excerpt_hash=sha256:ccb6a91ebfdea2c99582704f004fb3cad4df67b831252d9f9ec84227b2ed3a36
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290612-WR8RXH/blueprint/resolved-snapshot.json
+    - old_digest: 0f19b0d281c34877708f277af11c6f42f50c565799555328ec5cb25996253e1d
+    - current_digest: 0f19b0d281c34877708f277af11c6f42f50c565799555328ec5cb25996253e1d
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612290612-WR8RXH
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612290612-WR8RXH
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -91,6 +145,36 @@ Check main evidence and paired acceptance cases, remove retrospective audit and 
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-29T06:18:47.536Z — VERIFY — ok
+
+By: DOCS
+
+Note: Verified 41 links, 12 concrete sections, pinned solo behavior, forward-only ROM practice, routing, doctor and whitespace.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-29T06:18:37.061Z, excerpt_hash=sha256:ccb6a91ebfdea2c99582704f004fb3cad4df67b831252d9f9ec84227b2ed3a36
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612290612-WR8RXH/blueprint/resolved-snapshot.json
+- old_digest: 0f19b0d281c34877708f277af11c6f42f50c565799555328ec5cb25996253e1d
+- current_digest: 0f19b0d281c34877708f277af11c6f42f50c565799555328ec5cb25996253e1d
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612290612-WR8RXH
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612290612-WR8RXH
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan

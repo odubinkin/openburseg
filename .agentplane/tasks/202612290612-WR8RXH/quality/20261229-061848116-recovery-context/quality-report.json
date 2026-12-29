@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612290612-WR8RXH",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T06:18:48.116Z",
+  "verdict": "pass",
+  "summary": "Specification maps observed main differences to implementation and acceptance cases.",
+  "evaluated_sha": "1fe7dd0ddfbf49d2f1a819ef8810a851d0f96701",
+  "blueprint_digest": "0f19b0d281c34877708f277af11c6f42f50c565799555328ec5cb25996253e1d",
+  "findings": [
+    "Separate zero-difference solo gate and network exceptions. Historical audit removed. Runtime parity remains a future implementation gate."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612290612-WR8RXH/README.md",
+    "docs/specs/refactoring-06.md",
+    "ap doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
