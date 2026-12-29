@@ -15,7 +15,7 @@ impl Compatibility {
     /// Returns the local fingerprint or an error constructing an authored preset.
     pub fn local(assets: &GameAssets) -> Result<Self> {
         let mut layouts = blake3::Hasher::new();
-        for id in [2, 3] {
+        for &(id, _) in crate::world::skirmish::maps::MAPS {
             layouts.update(
                 &Preset::authored(assets, id)
                     .map_err(|_| Error::Invalid)?

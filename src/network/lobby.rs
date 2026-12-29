@@ -1,5 +1,21 @@
 //! Serialized host decisions. A connection is mapped to a seat before dispatch.
 use super::{wire::*, *};
+use crate::world::skirmish::maps::MAPS;
+
+// The host supplies a random match ID. Mix in the revision for successive draws.
+fn next_map(state: &RoomState) -> u8 {
+    let mut draw = blake3::Hasher::new();
+    draw.update(&state.match_id.to_le_bytes());
+    draw.update(&state.revision.to_le_bytes());
+    let mut bytes = [0; 4];
+    draw.finalize_xof().fill(&mut bytes);
+    let index = u32::from_le_bytes(bytes) as usize % (MAPS.len() - 1);
+    MAPS.iter()
+        .filter(|m| m.0 != state.map_id)
+        .nth(index)
+        .unwrap()
+        .0
+}
 /// Seat reserved for the authoritative host.
 pub const HOST: u8 = 0;
 /// Phase in which the roster can accept new guests.
@@ -31,7 +47,7 @@ record!(RoomState {
     ready: u8,
     credits: u16,
     fast: bool,
-    rotation: u8
+    map_id: u8
 });
 impl RoomState {
     /// Identify the occupied human seats.
@@ -84,11 +100,6 @@ impl RoomState {
             0
         }
     }
-    /// Select the map preset for the current roster.
-    /// Returns the preset ID corresponding to the number of occupants.
-    pub fn preset(&self) -> u16 {
-        self.occupied.count_ones() as u16
-    }
     /// List houses that the seat can choose.
     ///
     /// - `seat` seat whose current house remains an available choice.
@@ -108,9 +119,9 @@ impl RoomState {
         Settings {
             schema: SCHEMA,
             rules: RULES,
-            preset: self.preset(),
+            players: self.occupied.count_ones() as u16,
             credits: self.credits,
-            rotation: self.rotation,
+            map_id: self.map_id,
             houses: self.houses,
             bot: self.bot,
             fast: self.fast,
@@ -135,7 +146,7 @@ impl RoomState {
             || self.phase > ABORTED
             || self.match_id == 0
             || self.revision == 0
-            || self.rotation >= 6
+            || !MAPS.iter().any(|m| m.0 == self.map_id)
             || !matches!(self.credits, 1000 | 2000 | 5000)
             || self.ready & !self.humans() != 0
         {
@@ -170,6 +181,8 @@ pub enum Action {
     Choose(u8),
     /// Mark the issuing player ready or unready.
     Ready(bool),
+    /// Draw a different full-size terrain in the open lobby.
+    RefreshMap,
     /// Change starting credits and match speed.
     Configure {
         /// Starting credits for each participating house.
@@ -248,7 +261,7 @@ impl Lobby {
             ready: 0,
             credits: 2000,
             fast: false,
-            rotation: 0,
+            map_id: MAPS[(match_id % MAPS.len() as u64) as usize].0,
         };
         state.validate()?;
         if compat.protocol != protocol::VERSION || compat.rules != RULES || compat.schema != SCHEMA
@@ -339,7 +352,7 @@ impl Lobby {
         }
         if action == Action::Rematch && next.phase == RESULTS {
             next.match_id = next.match_id.checked_add(1).ok_or(Rejection::Invalid)?;
-            next.rotation = (next.rotation + 1) % 6;
+            next.map_id = next_map(&next);
             next.phase = OPEN;
             if next.bot != EMPTY {
                 for i in 1..3 {
@@ -411,6 +424,7 @@ impl Lobby {
                 next.occupied &= !(1 << i);
                 next.bot = if next.bot == 3 { 1 } else { EMPTY };
             }
+            Action::RefreshMap => next.map_id = next_map(&next),
             Action::Configure { credits, fast } => {
                 next.credits = credits;
                 next.fast = fast

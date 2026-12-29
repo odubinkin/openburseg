@@ -13,9 +13,9 @@ record!(Identity {
 record!(Settings {
     schema: u16,
     rules: u16,
-    preset: u16,
+    players: u16,
     credits: u16,
-    rotation: u8,
+    map_id: u8,
     houses: [u8; 3],
     bot: u8,
     fast: bool
@@ -363,8 +363,10 @@ impl PlayerWorldView {
             return Err(Error::Invalid);
         }
         if !matches!(s.credits, 1000 | 2000 | 5000)
-            || s.rotation >= 6
-            || s.preset != occupied.count_ones() as u16
+            || !crate::world::skirmish::maps::MAPS
+                .iter()
+                .any(|m| m.0 == s.map_id)
+            || s.players != occupied.count_ones() as u16
             || self.economy.pending > 128
         {
             return Err(Error::Invalid);

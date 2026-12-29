@@ -52,9 +52,9 @@ fn projection(assets: &GameAssets, world: &World, seat: u8) -> Projection {
         Settings {
             schema: SCHEMA,
             rules: RULES,
-            preset: 3,
+            players: 3,
             credits: 2000,
-            rotation: 0,
+            map_id: 18,
             houses: [1, 0, 2],
             bot: EMPTY,
             fast: false,
@@ -314,7 +314,7 @@ fn compatibility() -> Compatibility {
         layouts: [2; 32],
     }
 }
-fn room(houses: [u8; 3], bot: u8) -> RoomState {
+pub(super) fn room(houses: [u8; 3], bot: u8) -> RoomState {
     let occupied = if houses[2] == EMPTY { 3 } else { 7 };
     RoomState {
         match_id: 8,
@@ -325,7 +325,7 @@ fn room(houses: [u8; 3], bot: u8) -> RoomState {
         bot,
         credits: 2000,
         fast: false,
-        rotation: 0,
+        map_id: 18,
         ready: if bot == EMPTY {
             occupied
         } else {
@@ -338,7 +338,13 @@ fn room(houses: [u8; 3], bot: u8) -> RoomState {
 fn lobby_authority_revision_loading_and_rematch() {
     let c = compatibility();
     let mut l = Lobby::new(31, c.clone()).unwrap();
+    let initial = l.state().map_id;
     assert_eq!(l.join(1, &c), Ok(1));
+    assert_eq!(l.state().map_id, initial);
+    assert_eq!(
+        l.action(1, 2, Action::RefreshMap, 0),
+        Err(Rejection::HostOnly)
+    );
     assert_eq!(
         l.action(1, 2, Action::AddBot(0), 0),
         Err(Rejection::HostOnly)
@@ -384,15 +390,16 @@ fn lobby_authority_revision_loading_and_rematch() {
         Err(Rejection::Phase)
     );
     l.end(false).unwrap();
+    let previous = l.state().map_id;
     l.action(0, 8, Action::Rematch, 65000).unwrap();
     assert_eq!(
         (
             l.state().match_id,
             l.state().bot,
-            l.state().rotation,
+            l.state().map_id != previous,
             l.state().ready
         ),
-        (33, EMPTY, 1, 0)
+        (33, EMPTY, true, 0)
     )
 }
 #[test]
@@ -405,9 +412,9 @@ fn all_house_assignments_share_limits_and_keep_their_own_technology() {
                 continue;
             }
             for c in [EMPTY, 3 - a - b] {
-                for rotation in 0..if c == EMPTY { 2 } else { 3 } {
+                for map_id in [3, 9, 18] {
                     let mut roster = room([a, b, c], EMPTY);
-                    roster.rotation = rotation;
+                    roster.map_id = map_id;
                     let mut host = Host::new(&mut assets, roster, [7; 3]).unwrap();
                     for &id in &[a, b, c] {
                         if id == EMPTY {
@@ -946,17 +953,17 @@ mod visuals;
 #[test]
 fn multiplayer_presets_reuse_only_the_selected_terrain() {
     let mut assets = crate::test_fixtures::assets();
-    for (players, map) in [(2, 9), (3, 18)] {
+    for map in [9, 18] {
         let marker = Cell { x: 30, y: 30 };
         assets.battlefield.maps[map - 1].cells[marker.index()] = 81;
-        let preset = skirmish::Preset::authored(&assets, players).unwrap();
+        let preset = skirmish::Preset::authored(&assets, map as u8).unwrap();
         assert_eq!(&preset.template, assets.battlefield.map(map).unwrap());
         assert!(preset.spice.contains(&marker));
         let digest = preset.digest();
         assets.battlefield.maps[map - 1].cells[marker.index()] = 5;
         assert_ne!(
             digest,
-            skirmish::Preset::authored(&assets, players)
+            skirmish::Preset::authored(&assets, map as u8)
                 .unwrap()
                 .digest()
         );

@@ -20,7 +20,7 @@ The normal path carries changes and short-lived events. A full snapshot initiali
 - Let each human choose their own house. When adding a bot, suggest a free house and let the host confirm. With two houses reserved, offer only the remaining one. Reject a contested seat or duplicate house atomically. A full room must show why another player cannot join. Only the host can free a bot seat for a person.
 - All configuration changes carry the expected lobby revision. Serialize mutations at the host, including simultaneous joins and bot requests. On a successful change increment the revision, invalidate human readiness, recompute valid spawn layouts and broadcast the accepted roster. Reject stale requests with the current revision. Enforce these checks even when a guest fabricates host-only messages.
 - Require at least two humans for this network release. Validate bot readiness on the host. A bot has no network connection, credentials, latency, Ready button or snapshot acknowledgement. Lock seats at start. Do not allow a fourth participant, mid-game replacements or controller changes.
-- A rematch creates a new match ID and ready check. Offer the previous settings, rotate start locations, clear the bot by default and require an explicit host choice to include it again. No previous token, order or event may affect the new match.
+- A rematch creates a new match ID and ready check. Keep speed and credits, draw a different map and new starts, clear the bot by default and require an explicit host choice to include it again. No previous token, order or event may affect the new match.
 
 ### Player flow
 
@@ -36,7 +36,7 @@ Apply [campaign orders and audio](multiplayer-orders-and-audio.md) independently
 
 | Decision | Required behavior |
 | --- | --- |
-| Battlefield | Ship independently authored, locally resolved presets with at least one validated two-start and one three-start layout. Each defines ID, revision, bounds, terrain recipe, spice, buildable cells, start cells and facing. Select the layout by occupied seats including the bot. Block Start on a mismatch. |
+| Battlefield | Randomly draw a full-size campaign terrain independent of roster size. Resolve it locally and verify the terrain and candidate origins during setup. Only the host can refresh the map. Preview terrain without markers. At launch draw an ordered pair or triple of yard origins at least 30 cells apart from the six candidates. Block Start on a mismatch. |
 | Starts | Give every participating house a construction yard, refinery and harvester at matching health ratios. Each additional refinery dispatches its own harvester by carryall using the campaign delivery and retry rules. Check non-overlapping footprints, room for a power plant, reachable spice and ground access between every pair. Verify all assignments of houses to start positions. |
 | Settings | Offer 1,000, 2,000 or 5,000 credits per house, default 2,000. Default speed is 1×. Qualify 1.25× separately. Use one versioned technology profile and equal progression ceilings, retaining intended faction-specific units, costs and abilities. |
 | Vision | Keep discovery independent per house. Explored cells remain visible for the match, including live terrain, units, buildings and effects, even after the last scout leaves or dies. Losing contact requires leaving explored territory or otherwise ceasing to be observable. Powered radar remains separate. A move into fog is legal. Targeting an enemy by ID requires current detection. |

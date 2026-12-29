@@ -880,3 +880,33 @@ fn partial_context_orders_reach_both_players_and_replay_only_their_own_audio() {
     assert_eq!(player.advance(game.tick()).unwrap(), guest.cues);
     assert!(player.advance(game.tick()).unwrap().is_empty());
 }
+
+#[test]
+fn refresh_synchronizes_terrain_and_clears_readiness() {
+    let assets = crate::test_fixtures::assets();
+    let compat = Compatibility::local(&assets).unwrap();
+    let mut server = Server::new(compat.clone()).unwrap();
+    let mut guest = Client::new(&assets, "Guest".into(), 0).unwrap();
+    server.configure(Action::Choose(0), 0).unwrap();
+    server.connect(1, 0).unwrap();
+    exchange(&mut server, None, &mut guest, 1, 0);
+    server.confirm(1, true).unwrap();
+    exchange(&mut server, None, &mut guest, 1, 0);
+    guest.choose(1).unwrap();
+    exchange(&mut server, None, &mut guest, 1, 0);
+    guest.ready(true).unwrap();
+    exchange(&mut server, None, &mut guest, 1, 0);
+    server.configure(Action::Ready(true), 0).unwrap();
+    assert_eq!(server.state().ready, 3);
+    for _ in 0..32 {
+        let before = server.state().clone();
+        server.configure(Action::RefreshMap, 0).unwrap();
+        exchange(&mut server, None, &mut guest, 1, 0);
+        let after = server.state();
+        assert_ne!(before.map_id, after.map_id);
+        assert_ne!(before.setup_digest(&compat), after.setup_digest(&compat));
+        assert_eq!(after.ready, 0);
+        assert_eq!(after.houses, before.houses);
+        assert_eq!(guest.state.as_ref(), Some(after));
+    }
+}

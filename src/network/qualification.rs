@@ -80,7 +80,7 @@ fn parity() {
     assert_eq!(first, session(false, 80, 1, 3, true));
     assert_eq!(
         first,
-        "302b17f410d64bb71dcabb921a4075adb3e0079b7fdb34fe57c0ae0fc337ba51"
+        "fd0ed2f37af43b3649a5f92bfce720076ef6830b410376ce74603f64e328987e"
     );
 }
 fn session(fast: bool, rtt: u64, loss: u64, seats: u64, short: bool) -> String {
@@ -336,7 +336,7 @@ fn bandwidth() {
             ready: (1 << seats) - 1,
             credits: 2000,
             fast: false,
-            rotation: 0,
+            map_id: 18,
         };
         let game = Authority::prepare(&mut assets, 1, state, [0; 32], [1, 2, 3]).unwrap();
         let mut combined = [0u64; 2];

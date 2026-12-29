@@ -205,7 +205,7 @@ mod tests {
             ready: 3,
             credits: 2000,
             fast: false,
-            rotation: 0,
+            map_id: 18,
         };
         let game = Authority::prepare(&mut assets, 9, state, [1; 32], [1, 2, 3]).unwrap();
         let mut view = game.view(2).unwrap().clone();

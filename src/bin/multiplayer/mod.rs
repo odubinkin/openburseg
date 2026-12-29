@@ -5,7 +5,6 @@ use openburseg::{
     network::{
         self as net, client::Client, lobby::*, orders::Intent, replay::Replay, Error, EMPTY,
     },
-    world::skirmish::Preset,
 };
 #[cfg(target_arch = "wasm32")]
 mod browser;
@@ -634,36 +633,66 @@ fn lobby(
             ui.text(480., y, 19., &format!("{} ms", latency[i]), GRAY)
         }
     }
-    if let Ok(map) = Preset::authored(assets, state.preset().max(2)) {
-        ui.rect(656., 118., 192., 192., Color::from_hex(0x816349));
-        for c in &map.spice {
-            ui.rect(
-                656. + 3. * c.x as f32,
-                118. + 3. * c.y as f32,
-                3.,
-                3.,
-                ORANGE,
-            )
+    if let Some(map) = assets.battlefield.map(state.map_id as usize) {
+        // Terrain alone is public. Coalesce equal runs to limit draw calls.
+        let mut tiles = [0; 4096];
+        map.apply(&mut tiles);
+        ui.rect(654., 116., 196., 196., GOLD);
+        for (y, row) in tiles.chunks_exact(64).enumerate() {
+            let color = |tile: u8| match assets.battlefield.classes[tile as usize] {
+                4 | 5 => 0x785446,
+                6 | 7 => 0x463436,
+                8 => 0xd57424,
+                9 => 0xad3c15,
+                2 | 3 => 0xb38854,
+                _ => 0xe1b978,
+            };
+            let mut x = 0;
+            while x < 64 {
+                let tint = color(row[x]);
+                let start = x;
+                while x < 64 && color(row[x]) == tint {
+                    x += 1;
+                }
+                ui.rect(
+                    656. + 3. * start as f32,
+                    118. + 3. * y as f32,
+                    3. * (x - start) as f32,
+                    3.,
+                    Color::from_hex(tint),
+                );
+            }
         }
-        for (i, (c, _)) in map.starts.iter().enumerate() {
-            ui.rect(
-                656. + 3. * c.x as f32,
-                118. + 3. * c.y as f32,
-                10.,
-                10.,
-                state
-                    .houses
-                    .iter()
-                    .enumerate()
-                    .filter(|(n, _)| state.occupied & (1 << n) != 0)
-                    .nth(
-                        (i + map.starts.len() - state.rotation as usize % map.starts.len())
-                            % map.starts.len(),
-                    )
-                    .and_then(|(_, h)| COLORS.get(*h as usize))
-                    .copied()
-                    .unwrap_or(GRAY),
-            )
+    }
+    if host {
+        if ui.button(864., 118., 36., "") {
+            action = Some(Action::RefreshMap);
+        }
+        let ink = if Rect::new(864., 118., 36., 32.).contains(ui.mouse) {
+            BG
+        } else {
+            GOLD
+        };
+        // Pixel-art circular arrow, independent of the loaded font.
+        for (y, row) in [
+            "...####..",
+            ".##....#.",
+            ".#....###",
+            "#........",
+            "#........",
+            "#.......#",
+            ".#.....#.",
+            ".##...##.",
+            "...###...",
+        ]
+        .iter()
+        .enumerate()
+        {
+            for (x, b) in row.bytes().enumerate() {
+                if b == b'#' {
+                    ui.rect(873. + 2. * x as f32, 125. + 2. * y as f32, 2., 2., ink);
+                }
+            }
         }
     }
     ui.text(
@@ -671,10 +700,10 @@ fn lobby(
         293.,
         21.,
         &format!(
-            "{} credits    /    {}    /    Layout {}",
+            "{} credits    /    {}    /    Map {}",
             state.credits,
             if state.fast { "1.25x" } else { "1x" },
-            state.preset().max(2)
+            state.map_id
         ),
         GOLD,
     );

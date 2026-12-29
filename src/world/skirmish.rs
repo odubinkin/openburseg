@@ -2,6 +2,7 @@
 //! are borrowed exclusively and their relation matrix is restored on exit.
 use super::*;
 mod execute;
+pub(crate) mod maps;
 use crate::{
     battlefield::MapTemplate,
     mission::{HealthRatio, MissionConditions, Region, StructureSpawn, UnitSpawn},
@@ -388,8 +389,8 @@ impl World {
 /// Authored skirmish layout and starting positions for a roster size.
 #[derive(Debug)]
 pub struct Preset {
-    /// Map preset ID selected by the room roster.
-    pub id: u16,
+    /// Full-size campaign terrain ID.
+    pub id: u8,
     /// Revision of the authored map layout.
     pub revision: u16,
     /// Terrain and dimensions used to construct the world.
@@ -411,33 +412,29 @@ impl Preset {
     /// Build an authored skirmish layout using the installed assets.
     ///
     /// - `assets` terrain and layout definitions.
-    /// - `id` preset identifier selected by player count.
+    /// - `id` campaign terrain identifier.
     ///
     /// Returns the map and starting positions, or an error constructing the preset.
-    pub fn authored(assets: &GameAssets, id: u16) -> Result<Self> {
-        // Keep the roster presets stable across host, lobby preview and handshake.
-        // Only terrain is shared with campaign missions, never scenario actors or scripts.
-        let (map, starts) = match id {
-            2 => (
-                9,
-                vec![
-                    (Cell { x: 8, y: 19 }, Heading::from_byte(64)),
-                    (Cell { x: 53, y: 19 }, Heading::from_byte(192)),
-                ],
-            ),
-            3 => (
-                18,
-                vec![
-                    (Cell { x: 8, y: 10 }, Heading::from_byte(96)),
-                    (Cell { x: 48, y: 10 }, Heading::from_byte(160)),
-                    (Cell { x: 38, y: 44 }, Heading::from_byte(0)),
-                ],
-            ),
-            _ => return Err(invalid("unsupported layout")),
-        };
+    pub fn authored(assets: &GameAssets, id: u8) -> Result<Self> {
+        let (_, origins) = maps::MAPS
+            .iter()
+            .find(|m| m.0 == id)
+            .ok_or_else(|| invalid("unsupported map"))?;
+        let starts = origins
+            .iter()
+            .map(|&(x, y)| {
+                let heading = match (x < 30, y < 30) {
+                    (true, true) => 96,
+                    (false, true) => 160,
+                    (true, false) => 32,
+                    (false, false) => 224,
+                };
+                (Cell { x, y }, Heading::from_byte(heading))
+            })
+            .collect();
         let template = assets
             .battlefield
-            .map(map)
+            .map(id as usize)
             .filter(|t| t.side == 64 && t.cells.len() == 4096)
             .ok_or_else(|| invalid("missing campaign map"))?
             .clone();
@@ -457,7 +454,7 @@ impl Preset {
             .collect();
         Ok(Self {
             id,
-            revision: 2,
+            revision: 3,
             template,
             starts,
             spice,
@@ -556,7 +553,7 @@ impl Preset {
         let mut setup = Vec::new();
         let mut roster = Vec::new();
         for (i, &id) in room.houses.iter().filter(|&&id| id != EMPTY).enumerate() {
-            let (cell, heading) = self.starts[(i + room.rotation as usize) % self.starts.len()];
+            let (cell, heading) = self.starts[i];
             let owner = House::from_id(id.into())?;
             roster.push((owner, cell, heading));
             setup.push(Setup::House(HouseSetup {
@@ -564,7 +561,7 @@ impl Preset {
                 human: true,
                 initial_credits: i32::from(room.credits),
                 credit_goal: 0,
-                unit_limit: 60 / self.id,
+                unit_limit: 60 / self.starts.len() as u16,
             }));
             setup.push(Setup::Structure(StructureSpawn {
                 owner,
@@ -667,11 +664,13 @@ impl<'a> Host<'a> {
     pub fn new(assets: &'a mut GameAssets, room: RoomState, seed: [u8; 3]) -> Result<Self> {
         room.validate().map_err(|_| invalid("room"))?;
         if room.occupied.count_ones() < 2
-            || room.houses.iter().filter(|&&h| h != EMPTY).count() != room.preset() as usize
+            || room.houses.iter().filter(|&&h| h != EMPTY).count()
+                != room.occupied.count_ones() as usize
         {
             return Err(invalid("roster"));
         }
-        let preset = Preset::authored(assets, room.preset())?;
+        let mut preset = Preset::authored(assets, room.map_id)?;
+        preset.draw(room.occupied.count_ones() as usize, seed)?;
         let relations = assets.world_rules.relations;
         assets.world_rules.relations = std::array::from_fn(|_| {
             std::array::from_fn(|a| {

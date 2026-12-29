@@ -11,8 +11,8 @@ pub struct Client {
     reconnecting_since: Option<u64>,
     /// Local compatibility data sent to the host.
     compat: Compatibility,
-    /// Local setup digests for the two supported player counts.
-    presets: [[u8; 32]; 2],
+    /// Local setup digests for the full-size maps.
+    presets: std::collections::BTreeMap<u8, [u8; 32]>,
     /// Room ID assigned during admission.
     room: u64,
     /// Credential used to resume this seat.
@@ -68,11 +68,14 @@ impl Client {
     /// Returns the client, or an error from compatibility checks or packet encoding.
     pub fn new(assets: &GameAssets, name: String, now: u64) -> Result<Self> {
         let compat = Compatibility::local(assets)?;
-        let mut presets = [[0; 32]; 2];
-        for i in 2..=3 {
-            presets[i - 2] = Preset::authored(assets, i as u16)
-                .map_err(|_| Error::Invalid)?
-                .digest()
+        let mut presets = std::collections::BTreeMap::new();
+        for &(id, _) in crate::world::skirmish::maps::MAPS {
+            presets.insert(
+                id,
+                Preset::authored(assets, id)
+                    .map_err(|_| Error::Invalid)?
+                    .digest(),
+            );
         }
         let mut client = Self {
             diagnostics: Default::default(),
@@ -322,8 +325,8 @@ impl Client {
                 if state.phase != LOADING
                     || state.humans() & (1 << self.seat) == 0
                     || state.setup_digest(&self.compat) != setup
-                    || !matches!(state.preset(), 2 | 3)
-                    || self.presets[state.preset() as usize - 2] != preset
+                    || state.validate().is_err()
+                    || self.presets.get(&state.map_id) != Some(&preset)
                 {
                     return Err(Error::Identity);
                 }

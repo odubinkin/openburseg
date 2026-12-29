@@ -353,7 +353,7 @@ impl Server {
         }
         let state = self.state().clone();
         let setup = state.setup_digest(&self.compat);
-        let preset = Preset::authored(assets, state.preset())
+        let preset = Preset::authored(assets, state.map_id)
             .map_err(|_| Error::Invalid)?
             .digest();
         let seed = secret()?;
