@@ -32,9 +32,7 @@ impl PauseMenu {
             };
             (&slots[..=count], controls)
         } else if self.graphics_menu {
-            if self.startup {
-                (&[Back, Radar], &[])
-            } else if self.graphics.native && self.graphics.extended {
+            if self.graphics.native && self.graphics.extended {
                 (&graphics::EXTENDED, &[])
             } else if self.graphics.native {
                 (&graphics::CLASSIC, &[])
@@ -60,6 +58,8 @@ impl PauseMenu {
             }
         } else if self.sound_menu {
             (&[Back, Music, Effects, MusicTest, EffectTest, Mix], &[])
+        } else if self.multiplayer {
+            (&[Back, Graphics, Sound, Controls], &[])
         } else if self.startup {
             (&[Back, Load, Password, Graphics, Sound, Controls], &[])
         } else {

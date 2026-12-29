@@ -851,3 +851,27 @@ fn controls_are_shared_by_startup_and_pause_and_exit_is_last() {
         }
     }
 }
+
+#[test]
+fn network_preferences_share_all_settings_without_campaign_actions() {
+    let assets = crate::test_fixtures::assets();
+    let mut sim = crate::startup::new_session(&assets, House::Atreides, 1).unwrap();
+    let mut network = PauseMenu::open_multiplayer(&assets, &mut sim, 0);
+    assert_eq!(
+        network.items().collect::<Vec<_>>(),
+        [Item::Back, Item::Graphics, Item::Sound, Item::Controls]
+    );
+    let mut title = PauseMenu::open_startup(&assets, &mut sim, 0);
+    let mut mission = PauseMenu::options(&assets, Controller::new(0), false);
+    for page in [Item::Graphics, Item::Sound, Item::Controls] {
+        for menu in [&mut mission, &mut title, &mut network] {
+            menu.graphics_menu = page == Item::Graphics;
+            menu.controls_menu = page == Item::Controls;
+            menu.sound_menu = page == Item::Sound;
+            menu.fullscreen = Some(false);
+            crate::presentation::pause::pause(&assets, menu, &sim).unwrap();
+        }
+        assert!(mission.items().eq(title.items()));
+        assert!(mission.items().eq(network.items()));
+    }
+}

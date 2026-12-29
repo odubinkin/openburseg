@@ -56,23 +56,95 @@ fn statistics_with_palette(
     screen: &StatisticsScreen,
     colors: &super::palette::Palette,
 ) -> Result<Raster> {
+    statistics_planes(
+        assets,
+        colors,
+        &screen.background,
+        &screen.foreground,
+        &screen.window,
+        screen.scroll_y,
+    )
+}
+
+/// Show the local seat's final totals on the campaign statistics artwork.
+pub fn match_statistics(
+    assets: &GameAssets,
+    view: &crate::network::PlayerWorldView,
+) -> Result<Raster> {
+    let winner = view
+        .status
+        .winner
+        .ok_or_else(|| bad("match still in progress"))?;
+    let house = view.house() as usize;
+    let mut map = vec![0; MAP_WIDTH * MAP_HEIGHT];
+    let mut line = |row: usize, label: &str| {
+        let start = row * MAP_WIDTH + (40 - label.len()) / 2;
+        for (slot, byte) in map[start..].iter_mut().zip(label.bytes()) {
+            *slot = 0x4500 + u16::from(byte);
+        }
+    };
+    let outcome = if winner == crate::network::DRAW {
+        "DRAW"
+    } else if winner == view.identity.seat {
+        "VICTORY"
+    } else {
+        "DEFEAT"
+    };
+    line(3, outcome);
+    line(5, ["HARKONNEN", "ATREIDES", "ORDOS"][house]);
+    let seconds = view
+        .tick
+        .saturating_mul(if view.settings.fast { 16 } else { 20 })
+        / 1000;
+    line(7, &format!("TIME  {:02}:{:02}", seconds / 60, seconds % 60));
+    for (row, label, value) in [
+        (11, "INCOME", view.economy.income),
+        (16, "UNITS LOST", u64::from(view.economy.unit_losses)),
+        (
+            21,
+            "BUILDINGS LOST",
+            u64::from(view.economy.structure_losses),
+        ),
+    ] {
+        line(row, label);
+        line(row + 2, &value.to_string());
+    }
+    statistics_planes(
+        assets,
+        &assets.campaign.statistics_palette,
+        &assets.campaign.statistics_backgrounds[house],
+        &map,
+        &map,
+        0,
+    )
+}
+
+/// Composite campaign and network reports with the same indexed tile renderer.
+fn statistics_planes(
+    assets: &GameAssets,
+    colors: &super::palette::Palette,
+    background_map: &[u16],
+    foreground: &[u16],
+    window: &[u16],
+    scroll_y: u16,
+) -> Result<Raster> {
     let a = &assets.campaign;
     let font = &assets.screens.menu.settings_font;
     let tiles = &a.statistics_tiles;
     let mut image = Raster::new(320, 224);
     if let Some(list) = image.record(colors) {
         for front in [false, true] {
-            let scroll = if front { screen.scroll_y as usize } else { 0 };
+            let scroll = if front { scroll_y as usize } else { 0 };
             for y in (-(scroll as i32 % 8)..224).step_by(8) {
                 let fy = (y + scroll as i32) as usize;
                 for x in 0..40 {
                     let i = fy / 8 % MAP_HEIGHT * MAP_WIDTH + x;
                     let word = if !front {
-                        screen.background[i]
+                        background_map[i]
                     } else if fy < 224 {
-                        screen.foreground[i]
+                        foreground[i]
                     } else {
-                        screen.window[i]
+                        window[i]
                     };
                     if front && word == 0 {
                         continue;
@@ -89,15 +161,15 @@ fn statistics_with_palette(
         return Ok(image);
     }
     for y in 0..224usize {
-        let fy = y + usize::from(screen.scroll_y);
+        let fy = y + usize::from(scroll_y);
         for x in 0..320usize {
             let index = (fy / 8) % MAP_HEIGHT * MAP_WIDTH + x / 8;
             let first = if fy < 224 {
-                screen.foreground[index]
+                foreground[index]
             } else {
-                screen.window[index]
+                window[index]
             };
-            let second = screen.background[y / 8 * MAP_WIDTH + x / 8];
+            let second = background_map[y / 8 * MAP_WIDTH + x / 8];
             let foreground = if first == 0 {
                 None
             } else {

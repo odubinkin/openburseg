@@ -13,9 +13,7 @@ use openburseg::{
 type Order = Option<(Vec<Handle>, Intent)>;
 
 /// Local presentation and controls for one network player.
-pub(crate) struct Seat<'a> {
-    /// Display and input preferences.
-    settings: &'a settings::Settings,
+pub(crate) struct Seat {
     /// Battlefield rendering resources.
     renderer: renderer::Renderer,
     /// Retained screen texture.
@@ -49,7 +47,7 @@ pub(crate) struct Seat<'a> {
     /// Last pointer position.
     pointer: Option<Vec2>,
 }
-impl<'a> Seat<'a> {
+impl Seat {
     /// Initialize local state for this session.
     /// - `a` Loaded game assets.
     /// - `settings` Local user preferences.
@@ -57,7 +55,7 @@ impl<'a> Seat<'a> {
     /// - `v` Filtered player view.
     /// Returns the initialized state.
     pub(crate) fn new(
-        settings: &'a settings::Settings,
+        settings: &settings::Settings,
         a: &GameAssets,
         v: &PlayerWorldView,
         tick: u64,
@@ -71,7 +69,6 @@ impl<'a> Seat<'a> {
         let mut renderer = renderer::Renderer::new();
         renderer.configure(settings.graphics(renderer.graphics()));
         Ok(Self {
-            settings,
             texture: renderer.screen_texture(),
             renderer,
             scene,
@@ -89,6 +86,17 @@ impl<'a> Seat<'a> {
             edges: 0,
             pointer: None,
         })
+    }
+
+    /// Apply local preferences and expose renderer capabilities.
+    pub(crate) fn graphics(
+        &mut self,
+        next: Option<openburseg::pause::Graphics>,
+    ) -> openburseg::pause::Graphics {
+        if let Some(next) = next {
+            self.renderer.configure(next);
+        }
+        self.renderer.graphics()
     }
 
     /// Drain pending seat sounds.
@@ -121,11 +129,17 @@ impl<'a> Seat<'a> {
         v: &PlayerWorldView,
         tick: u64,
         active: bool,
+        settings: &settings::Settings,
     ) -> Result<Order> {
+        if let Some(enabled) = settings.radar() {
+            if self.scene.world().radar_enabled != enabled {
+                self.scene.set_radar_enabled(enabled);
+            }
+        }
         self.scene.sync(a, v, tick)?;
         self.renderer.synchronize();
         let mut frame = FrameView::from_sampled_pad();
-        let (primary, secondary) = if self.settings.left_hand() {
+        let (primary, secondary) = if settings.left_hand() {
             (MouseButton::Right, MouseButton::Left)
         } else {
             (MouseButton::Left, MouseButton::Right)
@@ -172,7 +186,7 @@ impl<'a> Seat<'a> {
             frame.mouse = None;
             frame.mouse_inside = false;
         }
-        let modern = self.settings.modern_mouse()
+        let modern = settings.modern_mouse()
             && self.scene.ready_placement(v).is_none()
             && self.scene.world().palace.targeting.is_none();
         let mut order = None;
@@ -186,12 +200,8 @@ impl<'a> Seat<'a> {
                             if self.scene.ready_placement(v).is_none()
                                 && self.scene.world().palace.targeting.is_none() =>
                         {
-                            self.scene.click_with_policy(
-                                a,
-                                v,
-                                cell,
-                                self.settings.attack_own_base(),
-                            )
+                            self.scene
+                                .click_with_policy(a, v, cell, settings.attack_own_base())
                         }
                         Some(Input::B) => self.scene.secondary(a, false),
                         _ => None,
@@ -238,12 +248,9 @@ impl<'a> Seat<'a> {
                                 )
                             })
                     {
-                        order = self.scene.click_with_policy(
-                            a,
-                            v,
-                            cell,
-                            self.settings.attack_own_base(),
-                        );
+                        order =
+                            self.scene
+                                .click_with_policy(a, v, cell, settings.attack_own_base());
                     }
                 }
             }
@@ -311,9 +318,9 @@ impl<'a> Seat<'a> {
                 });
                 match gesture {
                     Some(Gesture::Click(c)) => {
-                        order =
-                            self.scene
-                                .click_with_policy(a, v, c, self.settings.attack_own_base())
+                        order = self
+                            .scene
+                            .click_with_policy(a, v, c, settings.attack_own_base())
                     }
                     Some(Gesture::Cancel) => order = self.scene.secondary(a, modern),
                     Some(Gesture::Box(a, b)) => self.scene.rectangle(a, b),
@@ -331,10 +338,9 @@ impl<'a> Seat<'a> {
         let frames = &mut self.frames;
         frames.modern_mouse = modern;
         // SeatScene always switches friendly units and protects friendly buildings.
-        frames.adaptive_cursor = self
-            .settings
+        frames.adaptive_cursor = settings
             .adaptive_cursor()
-            .then_some(self.settings.attack_own_base());
+            .then_some(settings.attack_own_base());
         frames.request_group(self.scene.group.members());
         frames.request_pointer(extended.and_then(|v| frame.extended_cell(v)));
         frames.request_view(self.renderer.preferences);

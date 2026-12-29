@@ -23,12 +23,18 @@ use super::{
     multiplayer_input::{Field, Navigation},
     HostAudio,
 };
+use crate::host::{settings::Settings, ScreenTexture};
+use openburseg::world::scheduler::MissionSimulation;
 use std::cell::RefCell;
 
 /// Bridge replicated game cues to the host audio output.
 struct Sound<'a> {
     /// Display and input preferences.
-    settings: &'a super::host::settings::Settings,
+    settings: &'a mut Settings,
+    /// Title session used only for the local settings screen.
+    simulation: &'a mut MissionSimulation,
+    /// Shared surface for options and results.
+    texture: &'a ScreenTexture,
     /// Audio output used during multiplayer.
     output: &'a mut HostAudio,
     /// Dispatcher that turns game cues into playback requests.
@@ -36,21 +42,25 @@ struct Sound<'a> {
 }
 impl<'a> Sound<'a> {
     /// Prepare audio for one match or replay.
-    /// - `effects` Whether sound effects are enabled.
+    /// - `simulation` Title session holding local preferences.
+    /// - `texture` Shared surface for options and results.
     /// - `output` Destination for the result.
     /// - `settings` Local user preferences.
     /// Returns the initialized state.
     fn new(
-        settings: &'a super::host::settings::Settings,
+        settings: &'a mut Settings,
+        simulation: &'a mut MissionSimulation,
+        texture: &'a ScreenTexture,
         output: &'a mut HostAudio,
-        effects: bool,
     ) -> Self {
         let mut sound = Self {
             settings,
+            simulation,
+            texture,
             output,
             dispatch: Default::default(),
         };
-        sound.dispatch.preferences.effects = effects;
+        sound.dispatch.preferences = sound.simulation.sound_preferences();
         sound
     }
 
@@ -236,6 +246,24 @@ impl<'a> Ui<'a> {
         self.text(x + 8., y + 22., size, label, if hover { BG } else { PALE });
         activate
     }
+    /// Two overlapping sheets with the same focus and hit area as other buttons.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn copy_button(&self, x: f32, y: f32) -> bool {
+        let clicked = self.button(x, y, 38., "");
+        let hover = Rect::new(x, y, 38., 32.).contains(self.mouse);
+        for (dx, dy) in [(10., 6.), (15., 11.)] {
+            self.rect(x + dx, y + dy, 13., 16., if hover { BG } else { PALE });
+            self.rect(
+                x + dx + 2.,
+                y + dy + 2.,
+                9.,
+                12.,
+                if hover { GOLD } else { PANEL },
+            );
+        }
+        clicked
+    }
+
     /// Display the end of a long endpoint at a readable size while editing.
     /// - `field` Connection setting being edited.
     /// - `focus` Currently focused input.
@@ -243,9 +271,9 @@ impl<'a> Ui<'a> {
     /// Returns whether the field was activated.
     fn text_field(&self, field: Field, value: &str, focus: Option<Field>) -> bool {
         let (x, y, width, hint) = match field {
-            Field::Lan => (236., 164., 474., "Enter host IP"),
-            Field::Relay => (58., 297., 486., "Use default relay"),
-            Field::Code => (58., 341., 250., "Room code"),
+            Field::Lan => (258., 325., 614., "Enter host IP"),
+            Field::Relay => (58., 215., 814., "Use default relay"),
+            Field::Code => (258., 325., 614., "Enter room code"),
         };
         if focus != Some(field) {
             return self.button(x, y, width, if value.is_empty() { hint } else { value });
@@ -352,13 +380,15 @@ fn edit(field: Field, value: &mut String) {
 ///
 /// - `assets` game assets used by the menu and match.
 /// - `audio` host audio output.
-/// - `effects` whether sound effects are enabled.
+/// - `simulation` Title session supplying local preferences.
+/// - `texture` Shared surface for options and results.
 /// - `settings` Local user preferences.
 pub(super) async fn menu(
     assets: &mut GameAssets,
     audio: &mut HostAudio,
-    effects: bool,
-    settings: &mut super::host::settings::Settings,
+    simulation: &mut MissionSimulation,
+    texture: &ScreenTexture,
+    settings: &mut Settings,
 ) {
     show_mouse(true);
     next_frame().await;
@@ -370,6 +400,7 @@ pub(super) async fn menu(
     let mut focus = None;
     let mut message = String::new();
     let mut record = true;
+    let mut online = true;
     loop {
         let mut ui = Ui::new();
         ui.navigate(&nav);
@@ -391,47 +422,47 @@ pub(super) async fn menu(
             settings.save_relay(&url);
             break;
         }
-        let mut launch = None;
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            ui.text(58., 146., 23., "Trusted LAN", GOLD);
-            ui.text(
-                236.,
-                146.,
-                23.,
-                "Direct join   /   Host IP or IP:port",
-                GOLD,
-            );
-            if ui.button(58., 164., 150., "Host") {
-                launch = Some((true, false))
+        for (internet, x, label) in [(true, 58., "INTERNET"), (false, 260., "LAN")] {
+            if !internet && cfg!(target_arch = "wasm32") {
+                continue;
             }
-            if ui.text_field(Field::Lan, &lan, focus) {
-                activate = Some(Field::Lan)
+            if ui.button(x, 122., 190., label) && internet != online {
+                online = internet;
+                message.clear();
+                focus = None;
             }
-            if ui.button(722., 164., 150., "Join") {
-                launch = Some((false, false))
+            if online == internet {
+                ui.rect(x, 156., 190., 3., GOLD);
             }
+        }
+        if online {
+            ui.text(58., 205., 20., "Relay address", PALE);
+            if ui.text_field(Field::Relay, &url, focus) {
+                activate = Some(Field::Relay);
+            }
+        } else {
             ui.text(
                 58.,
-                219.,
-                18.,
-                "Host listens on all interfaces. Default port: 8788.",
-                GRAY,
+                225.,
+                19.,
+                "Trusted LAN   /   Host IP or IP:port   /   Default port 8788",
+                PALE,
             );
         }
-        ui.text(58., 279., 23., "Internet   /   WSS relay endpoint", GOLD);
-        if ui.text_field(Field::Relay, &url, focus) {
-            activate = Some(Field::Relay)
+        let mut launch = None;
+        if !cfg!(target_arch = "wasm32") && ui.button(58., 275., 185., "Host game") {
+            launch = Some((true, online));
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        if ui.button(560., 297., 185., "Create room") {
-            launch = Some((true, true))
+        if ui.button(58., 325., 185., "Join game") {
+            launch = Some((false, online));
         }
-        if ui.text_field(Field::Code, &code, focus) {
-            activate = Some(Field::Code)
-        }
-        if ui.button(320., 341., 210., "Join by code") {
-            launch = Some((false, true))
+        let (field, value) = if online {
+            (Field::Code, &code)
+        } else {
+            (Field::Lan, &lan)
+        };
+        if ui.text_field(field, value, focus) {
+            activate = Some(field);
         }
         if ui.button(
             58.,
@@ -449,7 +480,7 @@ pub(super) async fn menu(
             if was_editing {
                 keyboard(false);
             }
-            let mut sound = Sound::new(settings, audio, effects);
+            let mut sound = Sound::new(settings, simulation, texture, audio);
             message = match playback::open(assets, &mut sound).await {
                 Ok(()) => String::new(),
                 Err(e) => format!("Cannot open replay ({e:?})"),
@@ -494,7 +525,7 @@ pub(super) async fn menu(
                     url = settings.relay_url().to_owned();
                 }
             }
-            let mut sound = Sound::new(settings, audio, effects);
+            let mut sound = Sound::new(settings, simulation, texture, audio);
             let result = if host {
                 #[cfg(not(target_arch = "wasm32"))]
                 {

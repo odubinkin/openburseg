@@ -147,32 +147,42 @@ mod tests {
     }
 
     #[test]
-    fn follow_rows_and_activate_only_the_selected_control() {
-        let mut nav = Navigation::default();
-        let mut frame = |buttons| {
-            nav.begin(buttons);
-            [
-                (58., 536., 130.),
-                (58., 164., 150.),
-                (236., 164., 474.),
-                (58., 297., 486.),
-                (58., 341., 250.),
-                (320., 341., 210.),
-            ]
-            .map(|(x, y, w)| nav.control(Rect::new(x, y, w, 32.), false))
-        };
-        frame(0);
-        assert!(frame(0)[1].0);
-        assert!(frame(8)[2].0);
-        assert!(frame(2)[3].0);
-        assert!(frame(2)[4].0);
-        assert!(frame(8)[5].0);
-        assert_eq!(
-            frame(64).map(|r| r.1),
-            [false, false, false, false, false, true]
-        );
-        assert!(frame(4)[4].0);
-        assert!(frame(1)[3].0);
+    fn navigate_tabs_and_join_fields_in_both_modes() {
+        for online in [true, false] {
+            let mut nav = Navigation::default();
+            let mut frame = |buttons| {
+                nav.begin(buttons);
+                [
+                    (58., 122., 190.),
+                    (260., 122., 190.),
+                    (58., 215., 814.),
+                    (58., 275., 185.),
+                    (58., 325., 185.),
+                    (258., 325., 614.),
+                ]
+                .map(|(x, y, w)| {
+                    if y == 215. && !online {
+                        (false, false)
+                    } else {
+                        nav.control(Rect::new(x, y, w, 32.), false)
+                    }
+                })
+            };
+            frame(0);
+            assert!(frame(0)[0].0);
+            assert!(frame(8)[1].0);
+            if online {
+                assert!(frame(2)[2].0);
+            }
+            assert!(frame(2)[3].0);
+            assert!(frame(2)[4].0);
+            assert!(frame(8)[5].0);
+            assert_eq!(
+                frame(64).map(|r| r.1),
+                [false, false, false, false, false, true]
+            );
+            assert!(frame(4)[4].0);
+        }
     }
 
     #[test]

@@ -327,6 +327,8 @@ pub struct PauseMenu {
     pub message: Option<&'static str>,
     /// Whether startup applies to this pause menu.
     pub startup: bool,
+    /// Live matches expose local preferences only.
+    multiplayer: bool,
     /// The screen stored for this pause menu.
     pub screen: Screen,
     /// The option stored for this pause menu.
@@ -453,6 +455,17 @@ impl PauseMenu {
         simulation.begin_pause(assets);
         Self::options(assets, Controller::new(held), true)
     }
+    /// Open local preferences on the title session, independent of the network scheduler.
+    pub fn open_multiplayer(
+        assets: &GameAssets,
+        simulation: &mut MissionSimulation,
+        held: u8,
+    ) -> Self {
+        let mut menu = Self::open_startup(assets, simulation, held);
+        menu.multiplayer = true;
+        menu
+    }
+
     /// Obtain the last polled buttons for the pause menu.
     ///
     /// Returns the last polled buttons.
@@ -519,6 +532,7 @@ impl PauseMenu {
     fn options(assets: &GameAssets, controller: Controller, startup: bool) -> Self {
         Self {
             startup,
+            multiplayer: false,
             screen: Screen::Options,
             sound_menu: false,
             controls_menu: false,
@@ -637,7 +651,7 @@ impl PauseMenu {
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `simulation` The simulation to update.
-    fn stop_preview(&mut self, assets: &GameAssets, simulation: &mut MissionSimulation) {
+    pub fn stop_preview(&mut self, assets: &GameAssets, simulation: &mut MissionSimulation) {
         if let Some(old) = self.preview.take() {
             simulation.pause_cue(assets, Cue::Stop(old));
         }

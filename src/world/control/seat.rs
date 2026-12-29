@@ -62,6 +62,11 @@ impl SeatScene {
         }
     }
 
+    /// Change local radar visibility without modifying authoritative match state.
+    pub fn set_radar_enabled(&mut self, enabled: bool) {
+        self.world.set_radar_enabled(enabled);
+    }
+
     /// Immutable input to the campaign renderer.
     /// Returns the projected battlefield.
     pub fn world(&self) -> &World {

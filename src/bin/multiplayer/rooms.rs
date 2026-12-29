@@ -1,6 +1,34 @@
 //! Guest and host match loops.
 use super::*;
 
+/// Copy just the endpoint or room code, without a trailing newline.
+#[cfg(not(target_arch = "wasm32"))]
+fn copy_connection(value: &str) -> bool {
+    miniquad::window::clipboard_set(value);
+    if miniquad::window::clipboard_get().as_deref() == Some(value) {
+        return true;
+    }
+    // Some macOS window backends fail to publish the pasteboard string.
+    #[cfg(target_os = "macos")]
+    {
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+        };
+        if let Ok(mut child) = Command::new("/usr/bin/pbcopy")
+            .stdin(Stdio::piped())
+            .spawn()
+        {
+            let written = child
+                .stdin
+                .take()
+                .is_some_and(|mut pipe| pipe.write_all(value.as_bytes()).is_ok());
+            return child.wait().is_ok_and(|status| status.success()) && written;
+        }
+    }
+    false
+}
+
 /// Run the guest lobby, match, and reconnect loop.
 ///
 /// - `address` relay URL or LAN endpoint.
@@ -21,7 +49,7 @@ pub(super) async fn guest_room(
     let mut client = Client::new(assets, "Guest".into(), now())?;
     client.recording = record;
     let mut socket = Some(connect(address, code, false)?);
-    let mut field = Battlefield::new(sound.settings);
+    let mut field = Battlefield::new();
     let nav = RefCell::new(Navigation::default());
     let mut retry = 0;
     let mut deadline = None;
@@ -51,6 +79,7 @@ pub(super) async fn guest_room(
             socket = Some(connect(address, code, true)?)
         }
         let mut ui = Ui::new();
+        ui.font = Some(font.clone());
         if let Some((code, detail)) = client.error.take() {
             if code == 8 {
                 field.rejected();
@@ -85,6 +114,7 @@ pub(super) async fn guest_room(
                 enabled,
                 client.pending.len(),
                 client.observed_tick,
+                sound,
             );
             if !client.connected || client.refreshing || !matches!(phase, PLAY | RESULTS) {
                 ui.rect(0., 0., 740., 48., BG);
@@ -121,7 +151,6 @@ pub(super) async fn guest_room(
             client.cues.clear();
         } else {
             ui.navigate(&nav);
-            ui.font = Some(font.clone());
             ui.page("Guest");
             if let Some(state) = client
                 .state
@@ -175,7 +204,7 @@ pub(super) async fn host_room(
         HostIo::host_lan()?
     };
     let mut page = 0;
-    let pages = addresses.len().div_ceil(2);
+    let pages = addresses.len();
     let mut server = Server::new(Compatibility::local(assets)?)?;
     server.recording = record;
     let mut notice = String::new();
@@ -196,23 +225,47 @@ pub(super) async fn host_room(
                 ui.navigate(&nav);
             }
             if confirmation.is_none() {
-                if relay.is_some() {
-                    ui.page(&io.address().unwrap_or_else(|| "Connecting...".into()));
-                } else if addresses.is_empty() {
-                    ui.page("No LAN address found");
+                let (label, value) = if relay.is_some() {
+                    ("Room code", io.address())
                 } else {
-                    ui.page("LAN   /   Click IP to copy");
-                    for (row, address) in addresses.iter().skip(page * 2).take(2).enumerate() {
-                        let label = address.to_string();
-                        if ui.button(380., 34. + row as f32 * 36., 390., &label) {
-                            miniquad::window::clipboard_set(&label);
-                            notice = format!("Copied {label}");
-                        }
+                    (
+                        "Host IP",
+                        addresses.get(page).map(|addr| addr.ip().to_string()),
+                    )
+                };
+                ui.page(if relay.is_some() { "INTERNET" } else { "LAN" });
+                if let Some(value) = value {
+                    let text = format!("{label}: {value}");
+                    ui.text(
+                        310.,
+                        78.,
+                        34_f32.min(465. / (text.len() as f32 * 0.54)),
+                        &text,
+                        PALE,
+                    );
+                    if ui.copy_button(783., 52.) {
+                        notice = if copy_connection(&value) {
+                            format!("Copied {value}")
+                        } else {
+                            "Clipboard unavailable".into()
+                        };
                     }
-                    if pages > 1 && ui.button(778., 52., 94., &format!("{}/{} >", page + 1, pages))
+                    if pages > 1 && ui.button(831., 52., 85., &format!("{}/{} >", page + 1, pages))
                     {
                         page = (page + 1) % pages;
                     }
+                } else {
+                    ui.text(
+                        310.,
+                        78.,
+                        26.,
+                        if relay.is_some() {
+                            "Connecting..."
+                        } else {
+                            "No LAN address found"
+                        },
+                        PALE,
+                    );
                 }
             }
             if let Some(start @ Action::StartWithout { guests, .. }) = confirmation {
@@ -253,11 +306,6 @@ pub(super) async fn host_room(
                 next_frame().await;
                 continue;
             }
-            if relay.is_some() && ui.button(652., 52., 196., "Copy invitation") {
-                if let Some(code) = io.address() {
-                    miniquad::window::clipboard_set(&code)
-                }
-            }
             if let Some(action) = lobby(
                 &ui,
                 server.state(),
@@ -296,7 +344,7 @@ pub(super) async fn host_room(
             next_frame().await
         }
         let mut game = server.prepare(assets, now())?;
-        let mut field = Battlefield::new(sound.settings);
+        let mut field = Battlefield::new();
         loop {
             io.pump(&mut server, Some(&mut game), now())?;
             field.receive(&mut server.results);
@@ -309,10 +357,20 @@ pub(super) async fn host_room(
                 return Err(Error::Unavailable);
             }
             let mut ui = Ui::new();
+            ui.font = Some(font.clone());
             ui.navigate(&nav);
             let view = game.view(0)?;
             let enabled = phase == PLAY && !view.defeated();
-            let event = field.draw(&ui, game.assets(), view, true, enabled, 0, game.tick());
+            let event = field.draw(
+                &ui,
+                game.assets(),
+                view,
+                true,
+                enabled,
+                0,
+                game.tick(),
+                sound,
+            );
             if matches!(phase, LOADING | COUNTDOWN) {
                 ui.rect(0., 0., 740., 48., BG);
                 ui.text(

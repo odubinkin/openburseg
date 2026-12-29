@@ -1,7 +1,69 @@
 //! Multiplayer session actions around the shared gameplay display.
 use super::*;
-use crate::host::{seat::Seat, settings::Settings};
+use crate::{
+    frame_clock::FrameClock,
+    host::{self, seat::Seat, settings::Preferences, MenuPointer},
+};
 use net::{Handle, PlayerWorldView, DRAW};
+use openburseg::pause::{Outcome, PauseMenu};
+
+/// Local settings advance one frame at a time alongside the network pump.
+struct Options {
+    /// Shared game settings and cursor.
+    menu: PauseMenu,
+    /// Fixed-step time for settings input.
+    clock: FrameClock,
+    /// Buttons pressed since the last input tick.
+    edges: u8,
+    /// Pointer movement pending a settings tick.
+    pointer: MenuPointer,
+}
+impl Options {
+    /// Process local input and return whether settings should remain visible.
+    fn frame(
+        &mut self,
+        assets: &GameAssets,
+        sound: &mut Sound,
+        seat: &mut Seat,
+    ) -> openburseg::assets::Result<bool> {
+        let view = host::FrameView::from_sampled_pad();
+        let menu = &mut self.menu;
+        let screen = Some(menu.screen);
+        let held = host::menu_buttons(false, view.mouse_inside, screen);
+        self.edges |= host::menu_buttons(true, view.mouse_inside, screen);
+        self.pointer.observe(view);
+        self.clock.add_frame(get_frame_time());
+        sound.settings.refresh_window_mode();
+        while self.clock.take_tick() {
+            menu.fullscreen = sound.settings.window_mode();
+            menu.sync_graphics(assets, seat.graphics(None));
+            let before = Preferences::capture(menu, sound.simulation);
+            let outcome = menu.step_with_pointer(
+                assets,
+                sound.simulation,
+                held | std::mem::take(&mut self.edges),
+                self.pointer.take(),
+            )?;
+            sound
+                .settings
+                .record(before, Preferences::capture(menu, sound.simulation));
+            sound.settings.request_window_mode(menu.fullscreen);
+            seat.graphics(Some(menu.graphics));
+            sound.dispatch.preferences = sound.simulation.sound_preferences();
+            for command in sound.simulation.take_sound_commands() {
+                sound.output.accept(command);
+            }
+            if outcome == Outcome::Resume {
+                return Ok(false);
+            }
+        }
+        view.present(
+            sound.texture,
+            &openburseg::presentation::pause::pause(assets, menu, sound.simulation)?,
+        );
+        Ok(true)
+    }
+}
 
 /// Action requested by the battlefield UI during one frame.
 pub enum Event {
@@ -18,29 +80,29 @@ pub enum Event {
 }
 
 /// Match display and local menu state.
-pub struct Battlefield<'a> {
-    /// Display and input preferences.
-    settings: &'a Settings,
+pub struct Battlefield {
+    /// Local settings screen, independent of the host or guest simulation.
+    preferences: Option<Options>,
     /// Presentation state for the current player.
-    seat: Option<Seat<'a>>,
+    seat: Option<Seat>,
     /// Identity bound to the active seat.
     identity: Option<(u64, u64, u8)>,
     /// Status text shown over the battlefield.
     pub notice: String,
     /// Pending confirmation state.
     confirm: u8,
-    /// Whether the settings overlay is visible.
-    options: bool,
+    /// Whether the multiplayer action menu is visible.
+    popup: bool,
     /// Expiration time and text of the latest order notice.
     feedback_message: Option<(f64, String)>,
 }
-impl Drop for Battlefield<'_> {
+impl Drop for Battlefield {
     /// Restore the system pointer when leaving the battlefield.
     fn drop(&mut self) {
         show_mouse(true);
     }
 }
-impl<'a> Battlefield<'a> {
+impl Battlefield {
     /// Associate a purchase with the local command sequence.
     /// - `id` Assigned command number.
     /// - `port` Purchasing facility when applicable.
@@ -69,16 +131,15 @@ impl<'a> Battlefield<'a> {
     }
 
     /// Initialize local state for this session.
-    /// - `settings` Local user preferences.
     /// Returns the initialized state.
-    pub fn new(settings: &'a Settings) -> Self {
+    pub fn new() -> Self {
         Self {
-            settings,
+            preferences: None,
             seat: None,
             identity: None,
             notice: String::new(),
             confirm: 0,
-            options: false,
+            popup: false,
             feedback_message: None,
         }
     }
@@ -154,8 +215,15 @@ impl<'a> Battlefield<'a> {
     /// - `tick` Logical simulation tick.
     /// - `ui` Menu drawing context.
     /// - `v` Filtered player view.
-    pub fn replay(&mut self, ui: &Ui, a: &GameAssets, v: &PlayerWorldView, tick: u64) {
-        if let Err(error) = self.present(a, v, tick, false) {
+    pub fn replay(
+        &mut self,
+        ui: &Ui,
+        a: &GameAssets,
+        v: &PlayerWorldView,
+        tick: u64,
+        settings: &Settings,
+    ) {
+        if let Err(error) = self.present(a, v, tick, false, settings) {
             ui.text(16., 35., 20., &error.to_string(), GOLD);
         }
     }
@@ -171,17 +239,18 @@ impl<'a> Battlefield<'a> {
         v: &PlayerWorldView,
         tick: u64,
         active: bool,
+        settings: &Settings,
     ) -> openburseg::assets::Result<Option<(Vec<Handle>, Intent)>> {
         let id = (v.identity.room, v.identity.match_id, v.identity.seat);
         if self.identity != Some(id) {
-            self.seat = Some(Seat::new(self.settings, a, v, tick)?);
+            self.seat = Some(Seat::new(settings, a, v, tick)?);
             self.identity = Some(id);
             self.confirm = 0;
-            self.options = false;
+            self.popup = false;
         }
         let seat = self.seat.as_mut().unwrap();
         show_mouse(!active || seat.panel());
-        seat.draw(a, v, tick, active)
+        seat.draw(a, v, tick, active, settings)
     }
     /// Draw one battlefield frame and process controls.
     ///
@@ -204,34 +273,83 @@ impl<'a> Battlefield<'a> {
         enabled: bool,
         pending: usize,
         clock: u64,
+        sound: &mut Sound,
     ) -> Event {
         clear_background(BLACK);
-        let was_open = self.options || self.confirm != 0;
-        if v.status.winner.is_some() {
-            self.options = false;
+        if v.status.winner.is_some()
+            || self.identity != Some((v.identity.room, v.identity.match_id, v.identity.seat))
+        {
+            if let Some(mut options) = self.preferences.take() {
+                options.menu.stop_preview(assets, sound.simulation);
+                for command in sound.simulation.take_sound_commands() {
+                    sound.output.accept(command);
+                }
+            }
+        }
+        if let (Some(options), Some(seat)) = (&mut self.preferences, &mut self.seat) {
+            show_mouse(true);
+            match options.frame(assets, sound, seat) {
+                Ok(true) => return Event::None,
+                Ok(false) => {}
+                Err(error) => self.notice = error.to_string(),
+            }
+            self.preferences = None;
+            return Event::None;
+        }
+        let was_open = self.popup || self.confirm != 0;
+        if let Some(winner) = v.status.winner {
+            self.popup = false;
             self.confirm = 0;
-        } else if self.confirm != 0 && (ui.back() || ui.pad & 128 != 0) {
+            show_mouse(true);
+            match openburseg::presentation::campaign::match_statistics(assets, v) {
+                Ok(raster) => host::present_live(
+                    sound.texture,
+                    &raster,
+                    ui.x + 10. * ui.scale,
+                    ui.y + 48. * ui.scale,
+                    2.25 * ui.scale,
+                ),
+                Err(error) => self.notice = error.to_string(),
+            }
+            let title = if winner == DRAW {
+                "Draw".to_string()
+            } else {
+                format!(
+                    "{} wins",
+                    HOUSES[v.settings.houses[winner as usize] as usize]
+                )
+            };
+            ui.rect(740., 200., 220., 200., BG);
+            ui.text(750., 226., 20., &title, GOLD);
+            ui.text(16., 585., 19., &self.notice, PALE);
+            if ui.button(746., 257., 198., "Save replay") {
+                return Event::Save;
+            }
+            if host && ui.button(746., 297., 198., "Rematch") {
+                return Event::Rematch;
+            }
+            if ui.button(746., 337., 198., "Leave") {
+                return Event::Leave;
+            }
+            return Event::None;
+        }
+        if self.confirm != 0 && (ui.back() || ui.pad & 128 != 0) {
             self.confirm = 0;
         } else if (is_key_pressed(KeyCode::Escape) || ui.pad & 128 != 0)
             && !self.seat.as_ref().is_some_and(Seat::panel)
         {
-            self.options = !self.options;
+            self.popup = !self.popup;
             self.confirm = 0;
-        } else if self.options && ui.back() {
-            self.options = false;
+        } else if self.popup && ui.back() {
+            self.popup = false;
         }
-        let active = enabled
-            && !was_open
-            && !self.options
-            && self.confirm == 0
-            && v.status.winner.is_none()
-            && !v.defeated();
-        match self.present(assets, v, clock, active) {
+        let active = enabled && !was_open && !self.popup && self.confirm == 0 && !v.defeated();
+        match self.present(assets, v, clock, active, sound.settings) {
             Ok(Some((ids, intent))) if active => return Event::Issue(ids, intent),
             Ok(_) => {}
             Err(e) => {
                 self.notice = e.to_string();
-                self.options = true;
+                self.popup = true;
                 show_mouse(true);
             }
         }
@@ -240,15 +358,14 @@ impl<'a> Battlefield<'a> {
                 ui.text(16., 555., 19., message, GOLD);
             }
         }
-        if self.options || !enabled || v.status.winner.is_some() {
+        if self.popup || !enabled {
             ui.rect(740., 200., 220., 340., BG);
-            let title = match v.status.winner {
-                Some(DRAW) => "Draw".into(),
-                Some(n) => format!("{} wins", HOUSES[v.settings.houses[n as usize] as usize]),
-                None if v.defeated() => "Eliminated".into(),
-                None => format!("Pending orders  {pending}"),
+            let title = if v.defeated() {
+                "Eliminated".to_string()
+            } else {
+                format!("Pending orders  {pending}")
             };
-            ui.text(750., 226., 20., &title, GOLD);
+            ui.text(750., 226., 18., &title, GOLD);
             ui.text(16., 585., 19., &self.notice, PALE);
         }
         if self.confirm != 0 {
@@ -278,40 +395,24 @@ impl<'a> Battlefield<'a> {
             }
             return Event::None;
         }
-        if v.status.winner.is_some() {
-            ui.text(
-                746.,
-                442.,
-                18.,
-                &format!("Income  {}", v.economy.income),
-                PALE,
-            );
-            ui.text(
-                746.,
-                469.,
-                18.,
-                &format!("Units lost  {}", v.economy.unit_losses),
-                PALE,
-            );
-            ui.text(
-                746.,
-                496.,
-                18.,
-                &format!("Buildings lost  {}", v.economy.structure_losses),
-                PALE,
-            );
-            if ui.button(746., 257., 198., "Save replay") {
-                return Event::Save;
+        if self.popup || !enabled {
+            if ui.button(746., 317., 198., "Options") {
+                if let Some(seat) = &mut self.seat {
+                    let mut menu = PauseMenu::open_multiplayer(
+                        assets,
+                        sound.simulation,
+                        host::menu_buttons(false, true, Some(openburseg::pause::Screen::Options)),
+                    );
+                    sound.settings.apply_controls(&mut menu);
+                    menu.graphics = seat.graphics(None);
+                    self.preferences = Some(Options {
+                        menu,
+                        clock: Default::default(),
+                        edges: 0,
+                        pointer: Default::default(),
+                    });
+                }
             }
-            if host && ui.button(746., 297., 198., "Rematch") {
-                return Event::Rematch;
-            }
-            if ui.button(746., 337., 198., "Leave") {
-                return Event::Leave;
-            }
-            return Event::None;
-        }
-        if self.options || !enabled {
             if enabled && ui.button(746., 357., 198., "Surrender") {
                 self.confirm = 1
             }
@@ -328,7 +429,7 @@ impl<'a> Battlefield<'a> {
                 }
             }
             if enabled && ui.button(746., 437., 198., "Back") {
-                self.options = false
+                self.popup = false
             }
             return Event::None;
         }

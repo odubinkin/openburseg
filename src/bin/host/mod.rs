@@ -198,7 +198,7 @@ impl FrameView {
 
     /// Multiplayer menus and the seat share one controller sample per frame.
     /// Returns a frame using the current controller sample.
-    fn from_sampled_pad() -> Self {
+    pub(super) fn from_sampled_pad() -> Self {
         let width = screen_width();
         let height = screen_height();
         #[cfg(all(target_os = "macos", not(test)))]
@@ -406,6 +406,12 @@ async fn start(
             }
         }
     }
+    #[cfg(not(test))]
+    let renderer = {
+        let mut renderer = renderer;
+        renderer.configure(settings.graphics(renderer.graphics()));
+        renderer
+    };
     let mut host = Host {
         assets,
         simulation,
@@ -552,7 +558,13 @@ mod tests;
 /// - `left` The left used by this operation.
 /// - `top` The top used by this operation.
 /// - `scale` Output coordinate or value multiplier.
-fn present_live(texture: &ScreenTexture, raster: &Raster, left: f32, top: f32, scale: f32) {
+pub(super) fn present_live(
+    texture: &ScreenTexture,
+    raster: &Raster,
+    left: f32,
+    top: f32,
+    scale: f32,
+) {
     update_screen(texture, raster);
     draw_screen(texture, left, top, scale);
 }

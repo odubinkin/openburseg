@@ -460,10 +460,16 @@ impl Settings {
         }
     }
 
+    /// Local radar visibility for a projected network seat.
+    #[cfg(not(test))]
+    pub(crate) fn radar(&self) -> Option<bool> {
+        self.preferences.radar
+    }
+
     /// Overlay persisted display settings on the detected renderer capabilities.
     /// - `current` Renderer capabilities and defaults.
     /// Returns display preferences supported by the current renderer.
-    pub(super) fn graphics(&self, current: Graphics) -> Graphics {
+    pub(crate) fn graphics(&self, current: Graphics) -> Graphics {
         let settings = self.preferences;
         let seeded_pixel = settings.effect.map(|effect| {
             if effect < PIXEL_FILTERS.len() {

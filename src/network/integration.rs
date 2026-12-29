@@ -131,6 +131,11 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
     exchange(&mut server, Some(&mut game), &mut a, 3, 6020);
     assert_eq!(a.phase(), RESULTS);
     assert_eq!(a.replica.view(), Some(game.view(1).unwrap()));
+    for seat in [0, 1] {
+        let view = game.view(seat).unwrap();
+        let frame = crate::presentation::campaign::match_statistics(game.assets(), view).unwrap();
+        assert_eq!((frame.width, frame.height), (320, 224));
+    }
     let bytes = a.replay.unwrap().encode();
     assert!(Replay::parse(&bytes[..bytes.len() - 1]).is_err());
     let replay = Replay::parse(&bytes).unwrap();

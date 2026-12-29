@@ -371,6 +371,7 @@ async fn options(
     };
     menu.saves = saves::entries();
     settings.apply_controls(&mut menu);
+    menu.graphics = settings.graphics(menu.graphics);
     clock.clear();
     edges = 0;
     let mut pointer = MenuPointer::default();
@@ -463,13 +464,7 @@ pub(super) async fn run(
             Choice::Exit => return Ok(Destination::Exit),
             Choice::Multiplayer => {
                 #[cfg(not(test))]
-                super::multiplayer::menu(
-                    assets,
-                    audio,
-                    simulation.sound_preferences().effects,
-                    settings,
-                )
-                .await;
+                super::multiplayer::menu(assets, audio, simulation, texture, settings).await;
                 opening = TitleOpening::new(outgoing, palette, false);
             }
             Choice::Continue => {
