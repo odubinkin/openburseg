@@ -130,6 +130,7 @@ impl Batch {
     /// Measure the fixed identity, sequence pair, tick and raw events.
     /// Returns the exact batch size before packet framing.
     pub(super) fn encoded_len(&self) -> usize {
+        /// Wire widths of room, match, seat, stream and setup digest in bytes.
         const IDENTITY: usize = 8 + 8 + 1 + 8 + 32;
         IDENTITY + 3 * 8 + self.events.len()
     }
