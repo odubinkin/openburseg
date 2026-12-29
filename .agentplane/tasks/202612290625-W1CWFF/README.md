@@ -1,10 +1,11 @@
 ---
 id: "202612290625-W1CWFF"
 title: "Preserve the network title menu in the campaign specification"
-status: "DOING"
+result_summary: "Retained the current multiplayer entry in the specification"
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -40,11 +41,16 @@ quality_review:
     - "node .agentplane/policy/check-routing.mjs"
   findings:
     - "Menu restoration and separate entry point removed."
-commit: null
+commit:
+  hash: "efe811faaf10f802e45008b0d970fb0a01ba0265"
+  message: "📝 W1CWFF docs: preserve multiplayer menu and define solo comparison boundary"
 comments:
   -
     author: "DOCS"
     body: "Start: Retain the current menu and clarify the campaign comparison boundary."
+  -
+    author: "DOCS"
+    body: "Verified: Existing title menu preserved and campaign comparison scope clarified."
 events:
   -
     type: "status"
@@ -59,8 +65,15 @@ events:
     author: "DOCS"
     state: "ok"
     note: "S1 and delivery steps preserve the menu. All 39 links resolve. Routing, doctor and diff checks passed."
+  -
+    type: "status"
+    at: "2026-12-29T06:26:02.731Z"
+    author: "DOCS"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Existing title menu preserved and campaign comparison scope clarified."
 doc_version: 3
-doc_updated_at: "2026-12-29T06:25:53.782Z"
+doc_updated_at: "2026-12-29T06:26:02.734Z"
 doc_updated_by: "DOCS"
 description: "Update refactoring-06.md to retain the current main menu and require exact main parity for the single-player campaign."
 sections:
