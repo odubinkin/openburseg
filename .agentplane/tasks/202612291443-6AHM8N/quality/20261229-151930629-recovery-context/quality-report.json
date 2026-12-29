@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291443-6AHM8N",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T15:19:30.629Z",
+  "verdict": "pass",
+  "summary": "All planned protocol phases verified against the deterministic baseline and local sockets. Workspace and source checks pass.",
+  "evaluated_sha": "b5d4c2a24ed12eee75e55be012898a80c8c288bd",
+  "blueprint_digest": "6d38fc2df2dfbad9db82078228943e4585723d0de0cd5273d2969e278194d583",
+  "findings": [
+    "Replica failure remains atomic, host timing and capacity decisions are preserved and the relay now admits v2 only as approved."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291443-6AHM8N/README.md",
+    "docs/specs/network-protocol-results.md",
+    "docs/specs/network-protocol-loopback.csv",
+    "docs/specs/network-protocol-ordered.csv"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Wall-clock latency varies with proxy scheduling. No remote or private-data qualification."
+  ]
+}
