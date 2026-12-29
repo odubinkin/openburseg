@@ -340,6 +340,8 @@ fn disclosed_cards_capture_and_stream_replacement() {
 #[test]
 fn invisible_health_cannot_change_seat_frame_or_click() {
     let (a, mut w) = fixture();
+    w.houses[1].technology |= 1 << 18;
+    w.houses[1].power_produced = 500;
     let first = projection(&a, &w, 0);
     let hidden = w
         .units
@@ -353,6 +355,19 @@ fn invisible_health_cannot_change_seat_frame_or_click() {
     assert_eq!(first.view(), second.view());
     let observe = |v: &PlayerWorldView| {
         let mut scene = control::SeatScene::new(&a, v, 0).unwrap();
+        // Even an undisclosed cell has a display-only fog palette entry.
+        let mut legacy = scene.world().clone();
+        legacy.refresh_radar(&a.radar);
+        for y in 0..64 {
+            for x in 0..64 {
+                let house = legacy.mission.house;
+                assert_eq!(
+                    scene.world().radar.color(&a.radar, house, x, y),
+                    legacy.radar.color(&a.radar, house, x, y),
+                    "radar at {x},{y}"
+                );
+            }
+        }
         scene.click(&a, v, Cell { x: 24, y: 24 });
         let mut frames = MissionFrames::default();
         frames.seed_battlefield(

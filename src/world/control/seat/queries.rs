@@ -125,9 +125,8 @@ impl super::super::read::RadarRead for SeatRadar<'_> {
             .get(&cell.index())
             .and_then(owner)
             .or(building);
-        if marker.is_none() && !self.view.cells.contains_key(&(cell.index() as u16)) {
-            return None;
-        }
+        // The display pass installs an opaque fog tile for unknown terrain.
+        // Keep its palette entry even when there is no disclosed map record.
         let tile = self.map.at(cell);
         Some(super::super::read::RadarCell {
             ground: tile.ground,
