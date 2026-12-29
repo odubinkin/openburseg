@@ -1,0 +1,109 @@
+"""Compare test-only observers in disposable copies, leaving both inputs untouched."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+MAIN = "624b6e8c4bd61e074b9f931b92686a12610956e1"
+NETWORK = "5035cd41542e0185f25a0caf2d7725319dff4e3e"
+CACHE = ROOT / "target" / "campaign-parity"
+
+
+def capture(path, revision, reference, stock):
+    source = path / "source"
+    source.mkdir(parents=True)
+    if revision:
+        archive = path / "source.tar"
+        subprocess.run(["git", "archive", revision, "-o", archive], cwd=ROOT, check=True)
+        subprocess.run(["tar", "-xf", archive], cwd=source, check=True)
+    else:
+        tracked = subprocess.check_output(
+            ["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=ROOT)
+        for name in os.fsdecode(tracked).split("\0"):
+            if name and (ROOT / name).is_file():
+                (source / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, source / name)
+    for dest, observer in [("control/tests.rs", "yard.rs"), ("starport/tests.rs", "market.rs"), ("scheduler/scenario.rs", "observe.rs")]:
+        with (source / "src/world" / dest).open("a") as stream:
+            stream.write("\n" + (HERE / observer).read_text().partition("\n")[2])
+    if stock:
+        with (source / "src/world/scheduler/scenario.rs").open("a") as stream:
+            stream.write("\n" + (HERE / "stock.rs").read_text().partition("\n")[2])
+    trace = path / "trace"
+    trace.mkdir()
+    env = dict(os.environ, STOCK=str(ROOT / "assets"), TRACE=str(trace), REFERENCE=str(reference or trace),
+               CARGO_TARGET_DIR=str(CACHE / path.name), CARGO_NET_OFFLINE="true")
+    subprocess.run(["cargo", "test", "--locked", "-p", "openburseg", "--lib",
+                    "::paired_", "--", "--test-threads=1"], cwd=source, env=env, check=True)
+    assert len(list(trace.glob("synthetic-*-state"))) == 240
+    if stock:
+        assert len(list(trace.glob("stock-*"))) == 27 * 8 * 3
+    assert len(list(trace.glob("market-*"))) == 8
+    assert len(list(trace.glob("save-*"))) == 36
+    assert len(list(trace.glob("panel-*"))) == len(list(trace.glob("yard-*"))) == 2
+    return {p.name: p for p in trace.iterdir()}
+
+
+def browser(root, stock):
+    binaries = []
+    env = dict(os.environ, CARGO_NET_OFFLINE="true",
+               PLAYWRIGHT_BROWSERS_PATH=str(ROOT / "target/web-smoke/browsers"))
+    for name in ("main", "candidate"):
+        source = root / name / "source"
+        with (source / "src/world/scheduler/scenario.rs").open("a") as stream:
+            stream.write("\n" + (HERE / "entry.rs").read_text().partition("\n")[2])
+        shutil.copyfile(HERE / "browser.rs", source / "examples/campaign_probe.rs")
+        with (source / "Cargo.toml").open("a") as manifest:
+            manifest.write('\n[[example]]\nname="campaign_probe"\ncrate-type=["cdylib"]\n')
+        target = CACHE / name
+        env["CARGO_TARGET_DIR"] = str(target)
+        subprocess.run(["cargo", "build", "--locked", "--features", "test-support",
+                        "--target", "wasm32-unknown-unknown", "--example", "campaign_probe"],
+                       cwd=source, env=env, check=True)
+        binaries.append(target / "wasm32-unknown-unknown/debug/examples/campaign_probe.wasm")
+    if stock:
+        pack = root / "assets.pack"
+        subprocess.run(["python3", "-B", "tools/pack_local.py", "--output", pack],
+                       cwd=ROOT, check=True)
+        binaries.append(pack)
+    subprocess.run(["node", HERE / "browser.cjs", *binaries], cwd=ROOT, env=env, check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--reviewed", action="store_true", help="reproduce the original S2 failure")
+    parser.add_argument("--stock", action="store_true", help="also run all local mission entries")
+    parser.add_argument("--browser", action="store_true", help="compare WASM in local Chromium")
+    parser.add_argument("--before-fix", action="store_true",
+                        help="require exactly the known S2 difference on the working tree")
+    args = parser.parse_args()
+    baseline = args.reviewed or args.before_fix
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=CACHE) as directory:
+        root = Path(directory)
+        expected = capture(root / "main", MAIN, None, args.stock)
+        actual = capture(root / "candidate", NETWORK if args.reviewed else None, root / "main/trace", args.stock)
+        assert actual.keys() == expected.keys()
+        differences = []
+        for name in sorted(expected):
+            left, right = expected[name].read_bytes(), actual[name].read_bytes()
+            if left != right:
+                index = next((i for i, (a, b) in enumerate(zip(left, right)) if a != b),
+                             min(len(left), len(right)))
+                print(name, index, left[index:index+32], right[index:index+32])
+                differences.append(name)
+        if baseline:
+            assert expected["cue-1"].read_bytes() == b"[]"
+            assert actual["cue-1"].read_bytes() == b"[Effect(47)]"
+        assert differences == (["cue-1"] if baseline else []), differences[:5]
+        print(f"{len(expected)} comparisons, {len(differences)} differences", flush=True)
+        if args.browser:
+            browser(root, args.stock)
+
+
+if __name__ == "__main__":
+    main()

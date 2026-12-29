@@ -262,6 +262,8 @@ mod tests {
             match_id: 1 << 48,
             message: Message::Join { revision: 1 << 56 },
         };
+        // Provenance: hand-assembled little-endian u16 version, Join tag 3,
+        // then u64 room, match and revision with bits 40, 48 and 56 set.
         let expected = [
             1, 0, 3, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1,
         ];
