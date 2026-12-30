@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300654-1JVA87",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T07:05:50.128Z",
+  "verdict": "pass",
+  "summary": "Exact comparisons cover all local missions, transitions, authored interactions and both menu layouts.",
+  "evaluated_sha": "63c0ac65cf1f9d5c3334188e8230cb0c084948af",
+  "blueprint_digest": "15efa1ac031afca1fdbf00830dbceb7d3b890fd1932798cfa9c06405f5c8fc4b",
+  "findings": [
+    "Identical inputs match. Only the approved capability-dependent Graphics rows differ."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300654-1JVA87/README.md",
+    "examples/render_audit/classic.rs",
+    "target/classic-final.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
