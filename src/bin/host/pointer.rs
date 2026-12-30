@@ -243,6 +243,7 @@ impl FrameView {
     /// Draw the chosen hotspot, which can belong to either input device.
     /// - `arrow` Window position of the arrow tip, or none to hide it.
     pub(super) async fn finish_with_arrow(self, arrow: Option<Vec2>) {
+        #[cfg(any(test, not(target_os = "macos")))]
         show_mouse(self.window_mouse.is_none());
         if let Some(point) = arrow {
             draw_arrow(point);

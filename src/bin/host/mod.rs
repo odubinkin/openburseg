@@ -60,6 +60,16 @@ mod pointer;
 /// Logical center of the visible battlefield at mission entry.
 const FIELD_CENTER: (i32, i32) = (WIDTH as i32 / 2, HEIGHT as i32 / 2);
 pub(super) use pointer::MenuPointer;
+
+/// Draw the same software pointer over multiplayer menus as in the campaign.
+/// - `arrow` Whether the current screen needs a menu arrow.
+#[cfg(all(target_os = "macos", not(test)))]
+pub(super) fn multiplayer_pointer(arrow: bool) {
+    let (x, y) = macos_pointer::position(screen_height());
+    if arrow && x >= 0. && y >= 0. {
+        pointer::draw_arrow(vec2(x, y));
+    }
+}
 mod results;
 mod screens;
 

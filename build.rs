@@ -1,4 +1,4 @@
-//! Link the application icon into Windows graphical executables.
+//! Build platform resources for graphical executables.
 
 use std::{env, io};
 
@@ -12,6 +12,17 @@ fn main() -> io::Result<()> {
     const PNG: &str = "branding/openburseg-icon.png";
     println!("cargo:rerun-if-changed={PNG}");
     println!("cargo:rerun-if-env-changed=OPENBURSEG_RC");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
+        && env::var_os("CARGO_FEATURE_GRAPHICAL").is_some()
+    {
+        let source = "src/bin/host/window.m";
+        println!("cargo:rerun-if-changed={source}");
+        cc::Build::new()
+            .file(source)
+            .flag("-fobjc-arc")
+            .compile("obs_window");
+        println!("cargo:rustc-link-lib=framework=AppKit");
+    }
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
         || env::var_os("CARGO_FEATURE_GRAPHICAL").is_none()
     {

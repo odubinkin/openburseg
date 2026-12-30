@@ -632,7 +632,7 @@ impl Title {
     /// - `choice` Action being displayed.
     fn label(assets: &ScreenAssets, choice: Choice) -> &str {
         match choice {
-            Choice::Continue => "CONTINUE GAME",
+            Choice::Continue => "CONTINUE",
             Choice::Exit => "EXIT GAME",
             Choice::Multiplayer => "MULTIPLAYER",
             Choice::Start => &assets.title.labels[1],

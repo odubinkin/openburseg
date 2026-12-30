@@ -247,11 +247,44 @@ const CHECKPOINT_MAGIC: &[u8; 4] = b"OBS2";
 /// Upper bound for both stored and inflated snapshots.
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 
+/// Calendar fields for a save or replay in the host time zone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LocalTime {
+    /// Day of the month, or zero for an unavailable timestamp.
+    pub day: u8,
+    /// One-based month.
+    pub month: u8,
+    /// Last two digits of the year.
+    pub year: u8,
+    /// Hour on the 24-hour clock.
+    pub hour: u8,
+    /// Minute of the hour.
+    pub minute: u8,
+}
+
+impl std::fmt::Display for LocalTime {
+    /// Format the short date and time used in both lists.
+    /// - `f` Destination formatter.
+    /// Returns the write result.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.day == 0 {
+            return f.write_str("--.--.-- --:--");
+        }
+        write!(
+            f,
+            "{:02}.{:02}.{:02} {:02}:{:02}",
+            self.day, self.month, self.year, self.hour, self.minute
+        )
+    }
+}
+
 /// Metadata displayed without inflating the mission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry {
     /// Creation time and storage key in Unix milliseconds.
     pub millis: u64,
+    /// Display only, filled by the host after inspecting the header.
+    pub local_time: LocalTime,
     /// Player faction.
     pub house: House,
     /// Campaign mission number.
@@ -260,63 +293,12 @@ pub struct Entry {
 
 impl Entry {
     /// Returns a compact faction, level and timestamp label.
-    /// Short UTC time, shared by the desktop and browser save lists.
     pub fn label(&self) -> String {
         format!(
             "{:<9} L{}  {}",
             format!("{:?}", self.house).to_ascii_uppercase(),
             self.stage,
-            Self::utc_label(self.millis)
-        )
-    }
-
-    /// Format a local file timestamp in the same UTC format on all platforms.
-    /// - `millis` Milliseconds since the Unix epoch.
-    /// Returns the compact date and time.
-    pub fn utc_label(millis: u64) -> String {
-        let minutes = millis / 60_000;
-        let mut days = minutes / 1440;
-        // Gregorian leap years repeat every 400 years.
-        let mut year = 1970 + 400 * (days / 146097);
-        days %= 146097;
-        let leap =
-            |y: u64| y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
-        loop {
-            let length = 365 + u64::from(leap(year));
-            if days < length {
-                break;
-            }
-            days -= length;
-            year += 1;
-        }
-        let mut month = 1;
-        for length in [
-            31,
-            28 + u64::from(leap(year)),
-            31,
-            30,
-            31,
-            30,
-            31,
-            31,
-            30,
-            31,
-            30,
-            31,
-        ] {
-            if days < length {
-                break;
-            }
-            days -= length;
-            month += 1;
-        }
-        format!(
-            "{:02}.{:02}.{:02} {:02}:{:02}",
-            days + 1,
-            month,
-            year % 100,
-            minutes / 60 % 24,
-            minutes % 60
+            self.local_time
         )
     }
 
@@ -334,6 +316,7 @@ impl Entry {
         let mut input = Input::new(data.get(4..)?);
         let entry = Self {
             millis: u64::read(&mut input)?,
+            local_time: LocalTime::default(),
             house: House::read(&mut input)?,
             stage: u8::read(&mut input)?,
         };
@@ -414,17 +397,21 @@ mod tests {
     use super::*;
     use crate::world::{scripts::GameRandom, World};
     #[test]
-    fn short_save_labels_cover_leap_days_and_year_rollover() {
-        let mut entry = Entry {
-            millis: 0,
+    fn save_label_uses_local_calendar_without_changing_the_key() {
+        let entry = Entry {
+            millis: 1735689600000,
+            local_time: LocalTime {
+                day: 31,
+                month: 12,
+                year: 24,
+                hour: 19,
+                minute: 0,
+            },
             house: House::Harkonnen,
             stage: 9,
         };
-        assert_eq!(entry.label(), "HARKONNEN L9  01.01.70 00:00");
-        entry.millis = 951827696000;
-        assert_eq!(entry.label(), "HARKONNEN L9  29.02.00 12:34");
-        entry.millis = 1735689600000;
-        assert_eq!(entry.label(), "HARKONNEN L9  01.01.25 00:00");
+        assert_eq!(entry.label(), "HARKONNEN L9  31.12.24 19:00");
+        assert_eq!(LocalTime::default().to_string(), "--.--.-- --:--");
     }
 
     #[test]

@@ -1,6 +1,40 @@
 //! Persistent storage is confined to the graphical host.
 use super::*;
-use openburseg::save::{Entry, Snapshot};
+use openburseg::save::{Entry, LocalTime, Snapshot};
+
+/// Convert a stored instant using the time zone rules in effect on that date.
+/// - `millis` Unix milliseconds.
+/// Returns an unavailable label if the platform cannot represent the date.
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(unsafe_code, reason = "Thread-safe native calendar conversion")]
+pub(crate) fn local_time(millis: u64) -> LocalTime {
+    let Ok(seconds) = libc::time_t::try_from(millis / 1000) else {
+        return LocalTime::default();
+    };
+    let mut out = std::mem::MaybeUninit::<libc::tm>::uninit();
+    // SAFETY: both pointers remain valid for the call. Only a successful
+    // conversion initializes the caller-owned calendar.
+    let t = unsafe {
+        #[cfg(windows)]
+        let ok = libc::localtime_s(out.as_mut_ptr(), &seconds) == 0;
+        #[cfg(not(windows))]
+        let ok = !libc::localtime_r(&seconds, out.as_mut_ptr()).is_null();
+        if !ok {
+            return LocalTime::default();
+        }
+        out.assume_init()
+    };
+    LocalTime {
+        day: t.tm_mday as u8,
+        month: (t.tm_mon + 1) as u8,
+        year: t.tm_year.rem_euclid(100) as u8,
+        hour: t.tm_hour as u8,
+        minute: t.tm_min as u8,
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) use web::local_time;
 
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
 mod native;
@@ -33,7 +67,8 @@ pub(crate) fn entries() -> Vec<Entry> {
     let mut entries: Vec<_> = store::ids()
         .into_iter()
         .filter_map(|id| {
-            let entry = Entry::inspect(&store::read(id)?)?;
+            let mut entry = Entry::inspect(&store::read(id)?)?;
+            entry.local_time = local_time(id);
             (entry.millis == id).then_some(entry)
         })
         .collect();
@@ -190,5 +225,28 @@ impl Host {
             false,
         );
         true
+    }
+}
+
+#[cfg(all(test, unix))]
+mod calendar_tests {
+    use super::*;
+
+    #[test]
+    fn local_calendar_uses_the_recorded_dates_offset() {
+        // Run in a child so the host's time zone and parallel tests are unaffected.
+        if std::env::var_os("OBS_CALENDAR_CHILD").is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .env("OBS_CALENDAR_CHILD", "1")
+                .env("TZ", "America/New_York")
+                .arg("calendar_tests::local_calendar_uses_the_recorded_dates_offset")
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        assert_eq!(local_time(1735689600000).to_string(), "31.12.24 19:00");
+        assert_eq!(local_time(1719792000000).to_string(), "30.06.24 20:00");
+        assert_eq!(local_time(951827696000).to_string(), "29.02.00 07:34");
     }
 }

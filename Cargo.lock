@@ -703,11 +703,13 @@ name = "openburseg"
 version = "0.4.5"
 dependencies = [
  "blake3",
+ "cc",
  "crc32fast",
  "flate2",
  "getrandom 0.3.4",
  "gilrs",
  "if-addrs",
+ "libc",
  "macroquad",
  "openburseg",
  "openburseg-relay",

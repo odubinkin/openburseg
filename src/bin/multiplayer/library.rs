@@ -171,7 +171,7 @@ impl Library {
         }
         /// Rows per page.
         const N: usize = 7;
-        for (x, title) in [(70., "HOUSES"), (518., "SAVED (UTC)"), (775., "DURATION")] {
+        for (x, title) in [(70., "HOUSES"), (518., "SAVED"), (775., "DURATION")] {
             ui.text(x, 197., 16., title, GOLD);
         }
         if self.items.is_empty() {
@@ -207,7 +207,7 @@ impl Library {
                 518.,
                 y + 22.,
                 18.,
-                &openburseg::save::Entry::utc_label(row.stamp),
+                &crate::host::saves::local_time(row.stamp).to_string(),
                 ink,
             );
             if clicked {

@@ -717,7 +717,7 @@ pub fn pause(
                     0x4000,
                 )?;
             } else if let Some(page) = menu.load_page {
-                let footer = format!("{}/{}   UTC", page + 1, menu.pages());
+                let footer = format!("{}/{}", page + 1, menu.pages());
                 settings_text(
                     &mut image,
                     &art.settings_font,

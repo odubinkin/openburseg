@@ -599,6 +599,7 @@ fn saving_and_loading_are_the_first_available_actions() {
         );
         assert_eq!(menu.message, Some("NO SAVED GAMES"));
         menu.saves.push(crate::save::Entry {
+            local_time: Default::default(),
             millis: 123,
             house: House::Ordos,
             stage: 3,
@@ -626,6 +627,7 @@ fn save_picker_pages_by_mouse_and_keyboard_and_loads_the_selected_record() {
     menu.saves = (1..=8)
         .rev()
         .map(|millis| crate::save::Entry {
+            local_time: Default::default(),
             millis,
             house: House::Ordos,
             stage: 3,

@@ -27,6 +27,26 @@ use crate::host::{settings::Settings, ScreenTexture};
 use openburseg::world::scheduler::MissionSimulation;
 use std::cell::RefCell;
 
+#[cfg(target_os = "macos")]
+thread_local! {
+    /// Screens that normally request the OS pointer use a software arrow on Mac.
+    static MENU_ARROW: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Select the menu arrow instead of the battlefield cursor.
+/// - `visible` Whether to draw the arrow.
+#[cfg(target_os = "macos")]
+fn show_mouse(visible: bool) {
+    MENU_ARROW.set(visible);
+}
+
+/// Present the pointer after all multiplayer UI layers.
+#[cfg(target_os = "macos")]
+async fn next_frame() {
+    crate::host::multiplayer_pointer(MENU_ARROW.get());
+    macroquad::prelude::next_frame().await;
+}
+
 /// Bridge replicated game cues to the host audio output.
 struct Sound<'a> {
     /// Display and input preferences.

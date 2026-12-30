@@ -42,60 +42,39 @@ pub(super) fn fullscreen() -> Option<bool> {
 #[cfg(not(test))]
 mod live {
     use super::*;
-    use std::ffi::{c_char, c_void};
-    #[link(name = "objc")]
-    extern "C" {
-        /// Look up an Objective-C selector.
-        /// - `name` The null-terminated selector name.
-        /// Returns the registered selector.
-        fn sel_registerName(name: *const c_char) -> *const c_void;
-
-        /// Dispatch Objective-C messages using the signature of the selected method.
-        fn objc_msgSend();
+    use std::ffi::c_void;
+    #[allow(
+        unsafe_code,
+        reason = "AppKit view borrowed from miniquad on the main thread"
+    )]
+    unsafe extern "C" {
+        /// Update the game window presentation.
+        /// - `view` Borrowed AppKit content view.
+        /// - `point` Destination for the current location.
+        /// Returns whether the pointer is inside the active content view.
+        fn obs_game_pointer(view: *mut c_void, point: *mut Point) -> bool;
+        /// Read the attached window style.
+        /// - `view` Borrowed AppKit content view.
+        /// Returns the style mask or -1 if detached.
+        fn obs_window_style(view: *mut c_void) -> isize;
     }
 
-    /// Returns a copied point from the currently attached window.
-    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
+    /// Returns the current pointer over the active game.
+    #[allow(unsafe_code, reason = "Synchronous native view query")]
     pub(super) fn pointer() -> Option<Point> {
-        let window = game_window()?;
-        // SAFETY: the attached NSWindow remains live during this synchronous
-        // main-thread send. NSPoint is a pair of doubles on supported Macs.
-        unsafe {
-            let send: unsafe extern "C" fn(*mut c_void, *const c_void) -> Point =
-                std::mem::transmute(objc_msgSend as *const ());
-            Some(send(
-                window.as_ptr(),
-                sel_registerName(c"mouseLocationOutsideOfEventStream".as_ptr()),
-            ))
-        }
+        let mut point = Point { x: 0., y: 0. };
+        // SAFETY: miniquad owns the view and the bridge only writes a pair of doubles.
+        unsafe { obs_game_pointer(macroquad::miniquad::window::apple_view().cast(), &mut point) }
+            .then_some(point)
     }
 
-    /// Returns a copied style mask from the currently attached window.
-    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
+    /// Returns the current style of the attached window.
+    #[allow(unsafe_code, reason = "Synchronous native view query")]
     pub(super) fn style() -> Option<usize> {
-        let window = game_window()?;
-        // SAFETY: this immediate main-thread selector returns NSUInteger.
-        unsafe {
-            let send: unsafe extern "C" fn(*mut c_void, *const c_void) -> usize =
-                std::mem::transmute(objc_msgSend as *const ());
-            Some(send(
-                window.as_ptr(),
-                sel_registerName(c"styleMask".as_ptr()),
-            ))
-        }
-    }
-
-    /// Returns a window for immediate use before yielding to the event loop.
-    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
-    fn game_window() -> Option<std::ptr::NonNull<c_void>> {
-        // SAFETY: miniquad owns the live view on the main thread. The window
-        // selector returns an unretained NSWindow or nil while detached.
-        unsafe {
-            let view = macroquad::miniquad::window::apple_view();
-            let send: unsafe extern "C" fn(*mut c_void, *const c_void) -> *mut c_void =
-                std::mem::transmute(objc_msgSend as *const ());
-            std::ptr::NonNull::new(send(view.cast(), sel_registerName(c"window".as_ptr())))
-        }
+        // SAFETY: the view is borrowed on the main thread for the duration of the call.
+        unsafe { obs_window_style(macroquad::miniquad::window::apple_view().cast()) }
+            .try_into()
+            .ok()
     }
 }
 

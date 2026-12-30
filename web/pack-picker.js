@@ -118,6 +118,11 @@
             const prefix = "openburseg.save.";
             const saveLimit = 8 * 1024 * 1024; // openburseg::save::MAX_BYTES
             imports.env.obs_now = () => Date.now();
+            imports.env.obs_local_time = millis => {
+                const date = new Date(millis);
+                return date.getDate() * 1e8 + (date.getMonth() + 1) * 1e6
+                    + (date.getFullYear() % 100) * 1e4 + date.getHours() * 100 + date.getMinutes();
+            };
             imports.env.obs_read = (id, ptr, len) => {
                 try {
                     let bytes;
