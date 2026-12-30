@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612301238-7QJ1WA",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T13:13:36.409Z",
+  "verdict": "pass",
+  "summary": "Verified F and G, both device audits, release parity and full Cargo suite. Reviewed K and L and retained the smaller changes. See performance-results.md for limits.",
+  "evaluated_sha": "22b8da00c8f0b7fcabe56ee0bb29fd82774cd242",
+  "blueprint_digest": "377e78fbb1a76f3e28793886f6a7140dbb693cf83a6bfe175189e7a63910bf4a",
+  "findings": [
+    "No observed release divergence. Bounded batch lookup cuts scroll content lookups to 4606. Frame outliers were order dependent. GPU duration unavailable."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612301238-7QJ1WA/README.md",
+    "docs/specs/performance-results.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
