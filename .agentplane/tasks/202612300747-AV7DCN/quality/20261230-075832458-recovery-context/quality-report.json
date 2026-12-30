@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300747-AV7DCN",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T07:58:32.458Z",
+  "verdict": "pass",
+  "summary": "Device-independent host tests and automatic asset selection passed the approved checks.",
+  "evaluated_sha": "cfc42a97b778442b16e6fbcddf70720e9b6bf959",
+  "blueprint_digest": "2d2bed26c8da7954b35bc201d1202e143944545d8fb601f32afe3c1b6e4e80a0",
+  "findings": [
+    "1035 passed, 11 ignored on macOS. Both selection modes verified. The additional source checker reported documentation issues only in unchanged files."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300747-AV7DCN/README.md",
+    "target/auto-end.log",
+    "target/auto-public.log",
+    "src/bin/audio_output/silent.rs",
+    "target/auto-source.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
