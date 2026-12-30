@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612301017-3XG2VT",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T10:22:58.619Z",
+  "verdict": "pass",
+  "summary": "Relay telemetry meets the approved scope with bounded HTTP probes and safe event fields.",
+  "evaluated_sha": "3f205642718d2f5fe5693babed5f61a3dc78e9c3",
+  "blueprint_digest": "91b6e75f399d176bd1a5ca430df25e4e7afa63c890d3f1801a261dfc635a338f",
+  "findings": [
+    "Live tests cover credentials exclusion, counting, reconnects, limits and stalled-loop responses. Compose routes only port 8787."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612301017-3XG2VT/README.md",
+    "relay/tests/observability.rs",
+    "relay/src/telemetry.rs",
+    "docker-compose.relay.yml"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Use only trusted network peers for unauthenticated monitor access."
+  ]
+}
