@@ -362,3 +362,66 @@ fn replay_time_scales_and_seek_bounds() {
     assert_eq!(ReplayClock::seek(80, 80, 1.), 80);
     assert_eq!(ReplayClock::label(3607), "60:07");
 }
+
+/// Fractional world pixels retained between replay frames.
+#[derive(Default)]
+pub(crate) struct ReplayPan {
+    remainder: (f64, f64),
+}
+
+impl ReplayPan {
+    /// Only an unclaimed pointer may scroll the map at its edges.
+    pub(crate) fn delta(
+        &mut self,
+        view: openburseg::presentation::live::view::View,
+        hover: Option<(f32, f32)>,
+        drag: macroquad::prelude::Vec2,
+        keys: (i32, i32),
+        seconds: f64,
+    ) -> (i32, i32) {
+        use openburseg::presentation::live::{ScrollPolicy, HEIGHT, WIDTH};
+        let cursor = hover.and_then(|(x, y)| {
+            let point = (f64::from(x), f64::from(y));
+            view.world(point)?;
+            Some((
+                ((point.0 - view.offset.0) / view.size.0 * WIDTH as f64) as i32,
+                ((point.1 - view.offset.1) / view.size.1 * HEIGHT as f64) as i32,
+            ))
+        });
+        let edge = ScrollPolicy::delta(cursor, (0, 0));
+        let axis = |key: i32, scroll: i32, movement: f32, remainder: &mut f64| {
+            let velocity = if key != 0 {
+                f64::from(key) * view.size.1 / view.scale
+            } else {
+                // ScrollPolicy specifies world pixels per 50 Hz tick.
+                f64::from(scroll) * 50.
+            };
+            let amount = *remainder + seconds * velocity - f64::from(movement) / view.scale;
+            *remainder = amount.fract();
+            amount.trunc() as i32
+        };
+        (
+            axis(keys.0, edge.0, drag.x, &mut self.remainder.0),
+            axis(keys.1, edge.1, drag.y, &mut self.remainder.1),
+        )
+    }
+}
+
+#[test]
+fn replay_mouse_pan_respects_map_bounds_and_captured_input() {
+    use macroquad::prelude::Vec2;
+    use openburseg::presentation::live::view::View;
+    let view = View::classic((1000., 672.), 2., false).unwrap();
+    let mut pan = ReplayPan::default();
+    let mut hover = |p| pan.delta(view, p, Vec2::ZERO, (0, 0), 0.02);
+    assert_eq!(hover(Some((20., 0.))), (-7, -7));
+    assert_eq!(hover(Some((979., 671.))), (7, 7));
+    assert_eq!(hover(Some((500., 300.))), (0, 0));
+    assert_eq!(hover(Some((19., 0.))), (0, 0));
+    assert_eq!(hover(Some((500., 672.))), (0, 0));
+    assert_eq!(hover(None), (0, 0));
+    let mut drag = || pan.delta(view, None, Vec2::new(1., -1.), (0, 0), 0.02);
+    assert_eq!(drag(), (0, 0));
+    assert_eq!(drag(), (0, 0));
+    assert_eq!(drag(), (-1, 1));
+}

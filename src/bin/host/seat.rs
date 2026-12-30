@@ -30,6 +30,8 @@ pub(crate) struct Seat {
     shake_offset: (i32, i32),
     /// Local battlefield viewport.
     camera: Camera,
+    /// Camera motion independent of the playback clock.
+    replay_pan: crate::multiplayer_input::ReplayPan,
     /// Controller navigation state.
     nav: Navigation,
     /// Battlefield pointer gestures.
@@ -79,6 +81,7 @@ impl Seat {
             shake_tick: tick,
             shake_offset: (0, 0),
             camera,
+            replay_pan: Default::default(),
             nav,
             mouse: Default::default(),
             pan: Default::default(),
@@ -166,15 +169,22 @@ impl Seat {
         let axis = |k, l, mask| i32::from(is_key_down(k) || is_key_down(l) || pad & mask != 0);
         let dx = axis(KeyCode::Right, KeyCode::D, 8) - axis(KeyCode::Left, KeyCode::A, 4);
         let dy = axis(KeyCode::Down, KeyCode::S, 2) - axis(KeyCode::Up, KeyCode::W, 1);
-        let speed = f64::from(get_frame_time().min(0.1)) * window.1;
-        let pan = |origin: f64, extent: f64, classic: usize, key: i32, movement: f32| {
-            (origin + (extent * 0.5 + speed * f64::from(key) - f64::from(movement)) / view.scale
-                - classic as f64 * 0.5)
-                .round() as i32
+        let hover = (!is_mouse_button_down(MouseButton::Left)
+            && !is_mouse_button_pressed(MouseButton::Left))
+        .then(mouse_position);
+        let (dx, dy) = self.replay_pan.delta(
+            view,
+            hover,
+            drag,
+            (dx, dy),
+            f64::from(get_frame_time().min(0.1)),
+        );
+        let center = |origin: f64, extent: f64, classic: usize| {
+            (origin + (extent / view.scale - classic as f64) * 0.5).round() as i32
         };
         self.camera = Camera {
-            x: pan(view.origin.0, view.size.0, WIDTH as usize, dx, drag.x),
-            y: pan(view.origin.1, view.size.1, HEIGHT as usize, dy, drag.y),
+            x: center(view.origin.0, view.size.0, WIDTH) + dx,
+            y: center(view.origin.1, view.size.1, HEIGHT) + dy,
         };
         self.camera.pan(region, 0, 0);
         let Some(view) = prefs.project(self.camera, region) else {

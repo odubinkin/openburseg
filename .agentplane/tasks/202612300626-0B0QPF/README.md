@@ -4,7 +4,7 @@ title: "Restore mouse map navigation during replay playback"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 7
 origin:
   system: "manual"
 depends_on: []
@@ -36,7 +36,7 @@ events:
     to: "DOING"
     note: "Start: Trace playback mouse handling and restore spectator navigation with regression coverage."
 doc_version: 3
-doc_updated_at: "2026-12-30T06:26:40.590Z"
+doc_updated_at: "2026-12-30T06:28:32.177Z"
 doc_updated_by: "CODER"
 description: "Allow spectator camera movement with the mouse while keeping replay gameplay controls read-only."
 sections:
@@ -57,7 +57,7 @@ sections:
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: "Replay skipped the live edge policy and rounded each frame independently. Camera deltas now retain fractional motion and exclude captured input from edge scrolling. No simulation commands were added. No interactive playback check was performed. The commit hook required code scope instead of replay, corrected in the subject."
 id_source: "generated"
 ---
 ## Summary
@@ -91,3 +91,5 @@ Trace replay input and rendering, restore mouse navigation without affecting gam
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+Replay skipped the live edge policy and rounded each frame independently. Camera deltas now retain fractional motion and exclude captured input from edge scrolling. No simulation commands were added. No interactive playback check was performed. The commit hook required code scope instead of replay, corrected in the subject.
