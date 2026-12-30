@@ -203,6 +203,44 @@ mod tests {
     }
 
     #[test]
+    fn retained_ground_detects_cell_edits_and_bank_changes_without_camera_motion() {
+        use crate::presentation::live::view::Capture;
+        let mut assets = crate::test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let camera = Camera { x: 640, y: 640 };
+        let bounds = Capture::logical(camera);
+        let mut old = TerrainSnapshot::capture(&assets, &world, camera);
+        for pattern in &mut old.cells {
+            pattern.ground = 0;
+            pattern.overlay = 0;
+            pattern.marker = None;
+        }
+        old.cells[0].overlay = 1;
+        assets.battlefield.metatiles[1][0] = TileRef(1785);
+        assets.battlefield.metatiles[1][1] = TileRef(OWNER_MARKER_RADAR_TILE);
+        old.phases = [None; 2];
+        old.marker_radar = Some([0; 32]);
+        let mut next = old.clone();
+        let changes = |snapshot: &TerrainSnapshot| {
+            let mut positions = Vec::new();
+            snapshot
+                .ground_changes(&assets, Some(bounds), Some((&old, bounds)), |g| {
+                    positions.push(g.position)
+                })
+                .unwrap();
+            positions
+        };
+        assert!(changes(&next).is_empty());
+        next.phases[0] = Some(1);
+        next.marker_radar = Some([0xff; 32]);
+        assert_eq!(changes(&next), [(0, 0), (8, 0)]);
+        next.cells[1].overlay = 2;
+        let dirty = changes(&next);
+        assert_eq!(dirty.len(), 18);
+        assert!(dirty.contains(&(56, 24)));
+    }
+
+    #[test]
     fn periodic_banks_keep_their_cycle_and_pinned_pixels() {
         use crate::presentation::live::{navigation::Navigation, MissionFrames};
         use crate::world::control::Control;
@@ -336,33 +374,13 @@ impl TerrainSnapshot {
             && self.same_sources(previous)
     }
 
-    /// Verify all shared cells before reusing any pixels across a scroll.
-    pub fn unchanged_overlap(&self, previous: &Self) -> bool {
-        if !self.same_sources(previous) {
-            return false;
-        }
-        let x0 = self.origin.0.max(previous.origin.0);
-        let x1 = (self.origin.0 + self.size.0).min(previous.origin.0 + previous.size.0);
-        let y0 = self.origin.1.max(previous.origin.1);
-        let y1 = (self.origin.1 + self.size.1).min(previous.origin.1 + previous.size.1);
-        (y0..y1).all(|y| {
-            (x0..x1).all(|x| {
-                let cell = Cell {
-                    x: x as u8,
-                    y: y as u8,
-                };
-                self.pattern(cell) == previous.pattern(cell)
-            })
-        })
-    }
-
     /// Audit holes require clearing the destination even for an exposed strip.
     #[cfg(feature = "test-support")]
     pub fn has_unpainted_tiles(&self) -> bool {
         self.cells.iter().any(|cell| cell.painted != u16::MAX)
     }
 
-    fn same_sources(&self, previous: &Self) -> bool {
+    pub(super) fn same_sources(&self, previous: &Self) -> bool {
         self.phases == previous.phases
             && self.marker_frame == previous.marker_frame
             && self.marker_image == previous.marker_image

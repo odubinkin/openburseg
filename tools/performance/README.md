@@ -89,3 +89,8 @@ Run six checks each composition twice against a separate forced redraw
 renderer so the candidate keeps its history across all 36 frames. Only
 that final run reads pixels. Both compositions are also compared with
 the released build and original dev (288 ordered records per backend).
+
+Use mode `dirty` with the same commands to change four visible overlays,
+including animated and marker tiles and a cycling shroud pattern, while
+advancing visual clocks. The two corner jumps also move these edits out
+of view. Compare each mode only against the matching reference input.

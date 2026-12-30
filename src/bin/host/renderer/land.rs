@@ -55,13 +55,6 @@ impl Ring {
         (x.rem_euclid(self.size.0), y.rem_euclid(self.size.1))
     }
 
-    fn contains(self, x: i32, y: i32) -> bool {
-        x + 8 > self.bounds.start.0
-            && y + 8 > self.bounds.start.1
-            && x < self.bounds.end.0
-            && y < self.bounds.end.1
-    }
-
     fn uv(self) -> Vec4 {
         let (x, y) = self.bounds.start;
         let (u, v) = self.slot(x, y);
@@ -256,16 +249,13 @@ impl Land {
             || self.last.as_ref() != Some(snapshot)
             || (self.dirty && ring.is_some())
         {
-            if let (Some(next), Some(old), Some(previous)) = (ring, self.ring, &self.last) {
-                if next.generation == old.generation
-                    && next.size == old.size
-                    && snapshot.unchanged_overlap(previous)
-                {
+            if let (Some(next), Some(old), Some(_)) = (ring, self.ring, &self.last) {
+                if next.generation == old.generation && next.size == old.size {
                     retained = Some(old);
                 }
             }
             let changed = self.prepare(atlas, assets, snapshot, ring, retained)?;
-            self.dirty |= changed || self.ring.is_some() || ring.is_some();
+            self.dirty |= changed || self.ring != ring;
             self.ring = ring;
         }
         if !self.dirty {
@@ -340,12 +330,10 @@ impl Land {
             }
         };
         snapshot
-            .ground_where(
+            .ground_changes(
                 assets,
-                |x, y| {
-                    ring.is_none_or(|r| r.contains(x, y))
-                        && !retained.is_some_and(|r| r.contains(x, y))
-                },
+                ring.map(|r| r.bounds),
+                self.last.as_ref().zip(retained.map(|r| r.bounds)),
                 |ground| {
                     let at = ring.map_or(ground.position, |r| {
                         r.slot(
@@ -376,7 +364,13 @@ impl Land {
         if let Some(reason) = error {
             return Err(reason);
         }
-        let changed = self.last.is_none() || self.pending != self.tiles;
+        // A partial batch describes writes, not the complete surface. An
+        // identical batch can still need to overwrite an older ring slot.
+        let changed = if retained.is_some() {
+            self.pending.iter().flatten().any(|page| !page.is_empty())
+        } else {
+            self.last.is_none() || self.pending != self.tiles
+        };
         std::mem::swap(&mut self.pending, &mut self.tiles);
         self.pending.iter_mut().flatten().for_each(Vec::clear);
         self.last = Some(snapshot.clone());

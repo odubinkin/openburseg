@@ -9,10 +9,9 @@ def layout():
                 yield case, frame, "pixels"
 
 
-def install_scroll(workloads, main, replace):
-    replace(main, "    openburseg::world::scheduler::scenario::measure(",
-            "    if mode != \"scroll\" { openburseg::world::scheduler::scenario::measure(")
-    replace(main, "allocations::count);", "allocations::count); }")
+def install_scroll(workloads, main, replace, mode):
+    replace(main, "    openburseg::world::scheduler::scenario::measure(&assets, mode, "
+            "get_time, |s| info!(\"{}\", s), allocations::count);", "")
     source = workloads.read_text()
     start = source.index("    for work in [", source.index("pub(super) async fn run"))
     end = source.index("        let mut battle", start)
@@ -37,7 +36,7 @@ pub fn toggle(world: &mut World, cell: Cell) {
 """)
     replace(workloads, 'if matches!(env!("PERF_MODE"), "trace" | "edge") {',
             'if let Some(reference) = reference.as_mut() {')
-    replace(workloads, '"time" => 5,', '"scroll" => 6, "time" => 5,')
+    replace(workloads, '"time" => 5,', '"scroll" | "dirty" => 6, "time" => 5,')
     replace(workloads, '            let mut driver = Driver::new(assets, work);\n            let before',
             """            let mut reference = (run == 6).then(|| Battle::new(assets).unwrap());
             let mut driver = Driver::new(assets, work);
@@ -63,3 +62,17 @@ pub fn toggle(world: &mut World, cell: Cell) {
     replace(workloads, "            let allocated = allocations::count() - allocated;",
             """            info!("land {work:?} {run} {:.5}", elapsed / FRAMES as f64);
             let allocated = allocations::count() - allocated;""")
+    if mode == "dirty":
+        replace(workloads, "                self.camera.pan(self.world.map.region,dx,dy);", """
+                openburseg::world::scheduler::scenario::change(&mut self.world, assets, frame);
+                self.camera.pan(self.world.map.region,dx,dy);""")
+        with scenario.open("a") as stream:
+            stream.write("""
+pub fn change(world: &mut World, assets: &GameAssets, frame: usize) {
+    world.advance_visual_animations(assets, 2);
+    world.map.advance_marker_display(2);
+    for (x,overlay) in [(22,75),(23,111),(24,43),(25,52 + (frame % 16) as u8)] {
+        world.map.at_mut(Cell {x,y:23}).overlay=overlay;
+    }
+}
+""")
