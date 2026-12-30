@@ -1,10 +1,11 @@
 ---
 id: "202612300425-4H5AFB"
 title: "Unify campaign and multiplayer gameplay rules without changing campaign behavior"
-status: "DOING"
+result_summary: "Shared campaign input, orders, production, feedback and sight with network players and verified stock flight and launch behavior."
+status: "DONE"
 priority: "high"
 owner: "CODER"
-revision: 11
+revision: 13
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T04:38:42.454Z"
+  updated_at: "2026-12-30T04:38:55.415Z"
   updated_by: "CODER"
-  note: "Offline workspace 868 passed, graphical 87 passed and build checked, two stock flight checks and the first campaign mission passed. Clean whitespace."
+  note: "Shared campaign input, orders, production, feedback and sight with network players and verified stock flight and launch behavior."
   attempts: 0
 quality_review:
   state: "pass"
@@ -40,7 +41,9 @@ quality_review:
     - "cargo test --offline --lib stock_ornithopter -- --ignored"
   findings:
     - "No passive scouting or private target detection during overflight. Launch exploration follows campaign rules."
-commit: null
+commit:
+  hash: "86c96b9eac7cf792ec2af4d1c67db2a945347c3f"
+  message: "🎮 4H5AFB code: share campaign commands and visibility across player sessions"
 comments:
   -
     author: "CODER"
@@ -51,6 +54,9 @@ comments:
   -
     author: "CODER"
     body: "Start: Retain the shared targeting decision for the later campaign selection fallback."
+  -
+    author: "CODER"
+    body: "Verified: Shared campaign input, orders, production, feedback and sight with network players and verified stock flight and launch behavior.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -79,8 +85,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Offline workspace 868 passed, graphical 87 passed and build checked, two stock flight checks and the first campaign mission passed. Clean whitespace."
+  -
+    type: "verify"
+    at: "2026-12-30T04:38:55.415Z"
+    author: "CODER"
+    state: "ok"
+    note: "Shared campaign input, orders, production, feedback and sight with network players and verified stock flight and launch behavior."
+  -
+    type: "status"
+    at: "2026-12-30T04:38:55.510Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Shared campaign input, orders, production, feedback and sight with network players and verified stock flight and launch behavior.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T04:38:42.518Z"
+doc_updated_at: "2026-12-30T04:38:55.511Z"
 doc_updated_by: "CODER"
 description: "Audit mode branches, share command execution, visibility, reactions and player controls, and compare modes against campaign behavior."
 sections:
@@ -123,6 +142,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-30T04:38:55.415Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Shared campaign input, orders, production, feedback and sight with network players and verified stock flight and launch behavior.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T04:38:42.518Z, excerpt_hash=sha256:ad5478e7a47ed564347e3dd4db78f962441d0e8da39197179030063dd93b4381
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300425-4H5AFB/blueprint/resolved-snapshot.json
+    - old_digest: 967988e494af6ae331cfb378e4dc281cd5f6a2c537150708d86446c366de1261
+    - current_digest: 967988e494af6ae331cfb378e4dc281cd5f6a2c537150708d86446c366de1261
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300425-4H5AFB
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612300425-4H5AFB --result verified-202612300425-4H5AFB --commit a5555d0f5112d255440d1ff2637834805babc8bf
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -212,6 +261,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-30T04:38:55.415Z — VERIFY — ok
+
+By: CODER
+
+Note: Shared campaign input, orders, production, feedback and sight with network players and verified stock flight and launch behavior.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T04:38:42.518Z, excerpt_hash=sha256:ad5478e7a47ed564347e3dd4db78f962441d0e8da39197179030063dd93b4381
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300425-4H5AFB/blueprint/resolved-snapshot.json
+- old_digest: 967988e494af6ae331cfb378e4dc281cd5f6a2c537150708d86446c366de1261
+- current_digest: 967988e494af6ae331cfb378e4dc281cd5f6a2c537150708d86446c366de1261
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300425-4H5AFB
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612300425-4H5AFB --result verified-202612300425-4H5AFB --commit a5555d0f5112d255440d1ff2637834805babc8bf
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
