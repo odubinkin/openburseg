@@ -261,12 +261,13 @@ impl Seat {
                 live::projection::UiRole::Primary | live::projection::UiRole::Secondary
             )
         });
-        if !active || radar || hud.is_some() {
-            frame.mouse = None;
-            frame.mouse_inside = false;
-        }
         let modern =
             settings.modern_mouse() && self.scene.control.allows_gestures(self.scene.world());
+        let (frame, selection) = frame.battlefield_input(
+            !active || hud.is_some(),
+            radar,
+            modern && self.mouse.selecting(),
+        );
         let mut order = None;
         if active {
             if left && !radar && !self.mouse.selecting() {
@@ -295,7 +296,7 @@ impl Seat {
             if modern {
                 let ordering = matches!(self.scene.control.selection, Some(Selection::Unit(_)));
                 self.mouse.sample(
-                    self.mouse.hit(frame, self.camera, extended),
+                    self.mouse.hit(selection, self.camera, extended),
                     left,
                     right && !radar,
                     is_mouse_button_down(primary),

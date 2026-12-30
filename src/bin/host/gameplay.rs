@@ -162,21 +162,9 @@ impl Host {
         if radar && pressed {
             self.pending_mouse = None;
         }
-        let unmasked = view;
-        if hud || radar {
-            view.mouse_inside = false;
-            view.mouse = None;
-        }
+        let (view, selection) = view.battlefield_input(hud, radar, selecting);
         self.sprite_frames
             .request_pointer(extended.and_then(|v| view.extended_cell(v)));
-        let selection = if selecting && radar {
-            FrameView {
-                mouse_inside: unmasked.window_mouse.is_some(),
-                ..unmasked
-            }
-        } else {
-            view
-        };
         (view, selection)
     }
 

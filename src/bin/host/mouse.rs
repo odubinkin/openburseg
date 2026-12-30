@@ -10,6 +10,35 @@ use openburseg::{
 };
 use std::collections::VecDeque;
 
+impl FrameView {
+    /// Keep an existing battlefield drag attached to the pointer across the minimap.
+    /// - `blocked` Whether the HUD or inactive input blocks normal battlefield actions.
+    /// - `radar` Whether the minimap owns the pointer.
+    /// - `selecting` Whether a battlefield selection is in progress.
+    /// Returns separate samples for normal input and selection gestures.
+    pub(super) fn battlefield_input(
+        self,
+        blocked: bool,
+        radar: bool,
+        selecting: bool,
+    ) -> (Self, Self) {
+        let mut field = self;
+        if blocked || radar {
+            field.mouse_inside = false;
+            field.mouse = None;
+        }
+        let selection = if selecting && radar {
+            Self {
+                mouse_inside: self.window_mouse.is_some(),
+                ..self
+            }
+        } else {
+            field
+        };
+        (field, selection)
+    }
+}
+
 /// A point in battlefield pixels.
 type Point = (i32, i32);
 
@@ -741,4 +770,27 @@ pub(super) fn portrait_input(
         }
         _ => None,
     }
+}
+
+#[test]
+fn pointer_over_radar_only_completes_an_existing_battlefield_drag() {
+    let mut mouse = BattleMouse::default();
+    let camera = Camera { x: 624, y: 752 };
+    let start = FrameView::from_window(320., 224., 48., 70.);
+    let end = FrameView::from_window(320., 224., 275., 188.);
+
+    // A fresh minimap press must never start a battlefield gesture.
+    let (_, press) = end.battlefield_input(false, true, mouse.selecting());
+    mouse.sample(mouse.hit(press, camera, None), true, false, true, false);
+    assert!(!mouse.selecting());
+
+    mouse.sample(mouse.hit(start, camera, None), true, false, true, false);
+    let (field, release) = end.battlefield_input(true, true, mouse.selecting());
+    assert!(mouse.hit(field, camera, None).is_none());
+    mouse.sample(mouse.hit(release, camera, None), false, false, false, false);
+    assert!(matches!(
+        mouse.pending.pop_front(),
+        Some(Gesture::Box((672, 822), (899, 940)))
+    ));
+    assert!(!mouse.selecting());
 }
