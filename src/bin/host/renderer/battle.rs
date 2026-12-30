@@ -461,8 +461,18 @@ impl Battle {
             let projection_changed = self.last.as_ref().is_none_or(|last| {
                 last.generation != scene.generation || last.sprites().camera != camera
             });
+            // configure_targets forgets the previous scene on a view change.
+            // Near an edge, the Classic camera can move inside a fixed wider view.
+            let fixed_ground = projection_changed
+                && self.view.is_some()
+                && self.last.as_ref().is_some_and(|last| {
+                    last.generation == scene.generation
+                        && scene.terrain().same_ground(last.terrain())
+                });
             if projection_changed {
-                self.land.invalidate();
+                if !fixed_ground {
+                    self.land.invalidate();
+                }
                 self.pieces.clear();
             }
             let previous_outline = self.radar;
@@ -474,10 +484,12 @@ impl Battle {
                 start: (bounds.start.0 - camera.x, bounds.start.1 - camera.y),
                 end: (bounds.end.0 - camera.x, bounds.end.1 - camera.y),
             });
-            if let Some(terrain) =
+            if let Some(terrain) = if fixed_ground {
+                None
+            } else {
                 self.land
                     .render(&mut self.atlas, &self.index, assets, scene.terrain(), clip)?
-            {
+            } {
                 world_changed = true;
                 draws += terrain;
             }

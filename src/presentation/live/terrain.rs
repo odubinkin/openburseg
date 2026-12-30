@@ -326,6 +326,24 @@ pub struct TerrainSnapshot {
 }
 
 impl TerrainSnapshot {
+    /// Can a fixed world view retain its pixels when only the Classic camera moved?
+    /// Both captures must contain identical world cells and source images.
+    pub fn same_ground(&self, previous: &Self) -> bool {
+        self.expanded == previous.expanded
+            && self.origin == previous.origin
+            && self.size == previous.size
+            && self.cells == previous.cells
+            && self.same_sources(previous)
+    }
+
+    fn same_sources(&self, previous: &Self) -> bool {
+        self.phases == previous.phases
+            && self.marker_frame == previous.marker_frame
+            && self.marker_image == previous.marker_image
+            && self.marker_radar == previous.marker_radar
+            && self.periodic_banks == previous.periodic_banks
+    }
+
     /// Bytes reserved by the retained terrain cell vector for the audit.
     ///
     /// Returns the vector capacity multiplied by the size of a retained cell.
