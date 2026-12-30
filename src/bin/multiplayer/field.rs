@@ -344,7 +344,9 @@ impl Battlefield {
         self.results_since = None;
         if self.confirm != 0 && (ui.back() || ui.pad & 128 != 0) {
             self.confirm = 0;
-        } else if (is_key_pressed(KeyCode::Escape) || ui.pad & 128 != 0)
+        } else if (is_key_pressed(KeyCode::Escape)
+            || is_key_pressed(KeyCode::P)
+            || ui.pad & 128 != 0)
             && !self.seat.as_ref().is_some_and(Seat::panel)
         {
             self.popup = !self.popup;

@@ -498,18 +498,21 @@ impl SeatScene {
     /// - `a` Loaded game assets.
     /// - `cycle` Direction for cycling selection.
     /// - `recall` Selection to recall.
-    /// Returns the selected actor when available.
+    /// Returns a camera destination only when cycling to an actor.
     pub fn focus(
         &mut self,
         a: &GameAssets,
         cycle: Option<bool>,
         recall: bool,
     ) -> Option<Selection> {
+        if !self.control.allows_gestures(&self.world) {
+            return None;
+        }
         if recall {
             self.group
                 .recall(a, &mut self.world, &mut self.control)
                 .ok()?;
-            self.control.selection
+            None
         } else {
             self.group.cycle(&mut self.world, &mut self.control, cycle?)
         }

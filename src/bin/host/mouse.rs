@@ -382,6 +382,8 @@ fn cell((x, y): Point) -> Cell {
 }
 
 /// Read the primary and secondary mouse bindings for either battlefield.
+/// - `settings` Local handedness preference.
+/// Returns the confirm and cancel bindings in that order.
 pub(super) fn action_buttons(settings: &super::settings::Settings) -> (MouseButton, MouseButton) {
     if settings.left_hand() {
         (MouseButton::Right, MouseButton::Left)
@@ -793,4 +795,136 @@ fn pointer_over_radar_only_completes_an_existing_battlefield_drag() {
         Some(Gesture::Box((672, 822), (899, 940)))
     ));
     assert!(!mouse.selecting());
+}
+
+/// Resolve absolute confirmation on the displayed map, including empty margins.
+/// - `action` Button observed this tick.
+/// - `relative` Whether the controller cursor owns the target.
+/// - `extended` Whether the map uses the extended viewport.
+/// Returns whether the pointer cell replaces the logical cursor.
+pub(super) fn absolute_confirm(action: Option<Button>, relative: bool, extended: bool) -> bool {
+    action == Some(Button::A) && extended && !relative
+}
+
+/// Route a production pointer without overriding controller navigation.
+/// - `previous` Previous physical pointer sample.
+/// - `pending` Card waiting for a panel tick.
+/// - `position` Current physical pointer.
+/// - `hit` Card under the pointer.
+/// - `clicked` Primary press over the picture.
+/// - `moving` Whether the card cursor is animating.
+/// - `pad` Whether the controller was pressed.
+pub(super) fn panel_pointer(
+    previous: &mut Option<Vec2>,
+    pending: &mut Option<usize>,
+    position: Option<Vec2>,
+    hit: Option<usize>,
+    clicked: bool,
+    moving: bool,
+    pad: bool,
+) {
+    if pad {
+        *pending = None;
+    } else if !moving && (*previous != position || clicked) {
+        *pending = hit;
+    }
+    *previous = position;
+}
+
+/// Map production navigation and confirmation for both game modes.
+/// - `pressed` Whether to sample edges instead of held buttons.
+/// - `inside` Whether the mouse is over the picture.
+/// - `primary` Player's primary button.
+/// - `clicked` Primary press in the picture.
+/// - `hit` Whether a card is under the pointer.
+/// Returns the button mask for the panel controller.
+pub(super) fn panel_buttons(
+    pressed: bool,
+    inside: bool,
+    primary: MouseButton,
+    clicked: bool,
+    hit: bool,
+) -> u8 {
+    let left = if pressed {
+        clicked
+    } else {
+        inside && is_mouse_button_down(primary)
+    };
+    (modal_buttons(pressed, inside) & 0x8f)
+        | (gameplay_actions(pressed) & 64)
+        | (u8::from(left && hit) << 6)
+}
+
+/// Suppress held confirmations from the battlefield while accepting fresh presses.
+/// - `tick` Current display tick.
+/// - `held` Current buttons.
+/// - `pressed` New presses since the panel opened.
+/// - `origin` Initial card position.
+/// Returns the panel controller at the entry boundary.
+pub(super) fn open_panel(tick: u32, held: u8, pressed: u8, origin: (i32, i32)) -> ProductModal {
+    ProductModal::new(tick, held & !pressed, origin)
+}
+
+#[test]
+fn pointer_confirmation_uses_the_extended_map_only_for_absolute_primary_input() {
+    use openburseg::{mission::Region, presentation::live::view::Mode};
+    let camera = Camera { x: 880, y: 928 };
+    let frame = FrameView::from_window(960., 672., 350., 300.);
+    let view = View::new(
+        (960., 672.),
+        1.,
+        camera,
+        Region::Full,
+        Mode::Extended(1.5),
+        false,
+        3.,
+    )
+    .unwrap();
+    let (x, y) = frame.mouse.unwrap();
+    let target = frame.extended_cell(view).unwrap();
+    assert_ne!(Some(target), camera.cell(x, y));
+    let mouse = BattleMouse::default();
+    let (point, _) = mouse.hit(frame, camera, Some(view)).unwrap();
+    assert_eq!(target, cell(point));
+    assert!(absolute_confirm(Some(Button::A), false, true));
+    assert!(!absolute_confirm(Some(Button::A), true, true));
+    assert!(!absolute_confirm(Some(Button::A), false, false));
+    assert!(!absolute_confirm(Some(Button::B), false, true));
+}
+
+#[test]
+fn pointer_panel_respects_held_confirmation_and_pad_navigation() {
+    use openburseg::world::{control::product::Action, scripts::GameRandom};
+    let mut rng = GameRandom::new([1, 2, 3]);
+    let slots = [(20, 32), (39, 32)];
+    for pressed in [0, 64] {
+        let mut panel = open_panel(1, 64, pressed, slots[0]);
+        let result = panel.step(64, &[-1, 2], &slots, &mut rng);
+        assert_eq!(matches!(result.action, Action::Confirm(_)), pressed == 64);
+    }
+    let mut position = Some(vec2(10., 20.));
+    let mut card = None;
+    let moved = Some(vec2(20., 20.));
+    panel_pointer(
+        &mut position,
+        &mut card,
+        moved,
+        Some(1),
+        false,
+        false,
+        false,
+    );
+    assert_eq!(card, Some(1));
+    panel_pointer(&mut position, &mut card, moved, Some(1), false, false, true);
+    assert_eq!(card, None);
+    panel_pointer(
+        &mut position,
+        &mut card,
+        moved,
+        Some(1),
+        false,
+        false,
+        false,
+    );
+    assert_eq!(card, None);
 }

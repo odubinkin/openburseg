@@ -46,6 +46,8 @@ pub(crate) struct Seat {
     edges: u8,
     /// Last pointer position.
     pointer: Option<Vec2>,
+    /// Card under the last pointer movement awaiting a panel tick.
+    pending_card: Option<usize>,
 }
 impl Seat {
     /// Initialize local state for this session.
@@ -85,6 +87,7 @@ impl Seat {
             rng: GameRandom::new([3, 5, 7]),
             edges: 0,
             pointer: None,
+            pending_card: None,
         })
     }
 
@@ -216,7 +219,16 @@ impl Seat {
                 self.scene.set_radar_enabled(enabled);
             }
         }
+        let placing = self
+            .scene
+            .control
+            .ready_placement(self.scene.world())
+            .is_some();
         self.scene.sync(a, v, tick)?;
+        if placing && self.scene.ready_placement(v).is_none() {
+            // The host has removed the ready product. Leave grid mode once.
+            self.nav.finish_placement(self.camera);
+        }
         self.renderer.synchronize();
         let mut frame = FrameView::from_sampled_pad();
         let (primary, secondary) = mouse::action_buttons(settings);
@@ -225,6 +237,8 @@ impl Seat {
         let credits = v.economy.credits.max(0) as u32;
         if !active {
             self.mouse.cancel();
+            self.pan = Default::default();
+            self.pending_card = None;
             self.edges = 0;
             self.clock.clear();
         } else {
@@ -234,9 +248,25 @@ impl Seat {
             self.scene.control.panel = None;
         }
         if let Some(id) = self.scene.control.panel {
-            return self.draw_panel(a, v, id, frame, tick, (active, left, right));
+            return self.draw_panel(
+                a,
+                v,
+                id,
+                frame,
+                tick,
+                (
+                    active,
+                    primary,
+                    left && frame.mouse_inside,
+                    right && frame.mouse_inside,
+                ),
+            );
         }
-        self.modal = None;
+        if self.modal.take().is_some() {
+            self.nav.reset_buttons(gameplay_actions(false));
+            self.edges = 0;
+            self.clock.clear();
+        }
         let region = self.scene.world().map.region;
         if active {
             if let Some(center) = self.renderer.layout(&mut frame, region, self.camera) {
@@ -245,7 +275,11 @@ impl Seat {
         }
         let extended = self.renderer.view;
         let previous = self.renderer.presented.as_ref().map(|p| p.sprites());
-        let projection = previous.and_then(|s| frame.radar_projection(extended, s));
+        let clicked_camera = previous.map_or(self.camera, |s| s.camera);
+        let picking = self.renderer.displayed_pointer(frame);
+        frame.mouse = picking.mouse;
+        frame.mouse_inside = picking.mouse_inside;
+        let projection = previous.and_then(|s| picking.radar_projection(extended, s));
         let radar = active
             && self.pan.radar(
                 projection.filter(|_| previous.is_some_and(|s| s.radar_visible())),
@@ -275,10 +309,7 @@ impl Seat {
                     let input =
                         mouse::portrait_input(self.scene.world(), &self.scene.control, focus, role);
                     order = match input {
-                        Some(Input::A(cell))
-                            if self.scene.ready_placement(v).is_none()
-                                && self.scene.world().palace.targeting.is_none() =>
-                        {
+                        Some(Input::A(cell)) => {
                             self.scene
                                 .primary_input(a, v, cell, settings.attack_own_base(), modern)
                         }
@@ -287,7 +318,14 @@ impl Seat {
                     };
                 }
             }
-            self.nav.mouse(frame.mouse, left);
+            let left = left && frame.mouse_inside;
+            let right = right && frame.mouse_inside;
+            if self
+                .mouse
+                .observe_position(frame.window_mouse, left || right)
+            {
+                self.nav.mouse(frame.mouse, left || right);
+            }
             let actions = if modern {
                 keyboard_actions
             } else {
@@ -296,7 +334,7 @@ impl Seat {
             if modern {
                 let ordering = matches!(self.scene.control.selection, Some(Selection::Unit(_)));
                 self.mouse.sample(
-                    self.mouse.hit(selection, self.camera, extended),
+                    self.mouse.hit(selection, clicked_camera, extended),
                     left,
                     right && !radar,
                     is_mouse_button_down(primary),
@@ -306,27 +344,25 @@ impl Seat {
                     &self.renderer,
                     &self.nav,
                     ordering,
-                    frame,
-                    self.camera,
+                    selection,
+                    clicked_camera,
                     get_frame_time(),
                 );
             } else {
                 self.mouse.cancel();
                 if right {
                     order = self.scene.secondary(a, modern);
-                } else if left && frame.mouse_inside {
-                    if let Some(cell) =
-                        extended
-                            .and_then(|view| frame.extended_cell(view))
-                            .or_else(|| {
-                                self.camera.placement_cell(
-                                    a,
-                                    self.scene.world(),
-                                    &self.scene.control,
-                                    self.nav.point(),
-                                )
-                            })
-                    {
+                } else if left {
+                    let target = match extended {
+                        Some(view) => frame.extended_cell(view),
+                        None => clicked_camera.placement_cell(
+                            a,
+                            self.scene.world(),
+                            &self.scene.control,
+                            self.nav.point(),
+                        ),
+                    };
+                    if let Some(cell) = target {
                         order = self.scene.primary_input(
                             a,
                             v,
@@ -341,13 +377,8 @@ impl Seat {
             if is_key_pressed(KeyCode::H) || gamepad::return_to_base() {
                 self.pan.base_pan = BasePan::new(self.scene.world(), self.camera);
             }
-            if let Some(focus) = self.scene.focus(
-                a,
-                gamepad::cycle_forward(),
-                is_key_pressed(KeyCode::R) || gamepad::recall_selection(),
-            ) {
-                self.pan.base_pan = BasePan::focus(self.scene.world(), self.camera, focus);
-            }
+            self.pan.cycles.extend(gamepad::cycle_forward());
+            self.pan.recall |= is_key_pressed(KeyCode::R) || gamepad::recall_selection();
             while order.is_none() && !self.panel() && self.clock.take_tick() {
                 if let Some((x, y)) = self.pan.center.take() {
                     self.camera = Camera {
@@ -387,18 +418,39 @@ impl Seat {
                     pan,
                     actions(false) | std::mem::take(&mut self.edges),
                 );
-                let input = self.nav.command(
-                    obs.action,
-                    self.camera,
-                    a,
-                    self.scene.world(),
-                    &self.scene.control,
-                );
-                let gesture = self.mouse.pending.pop_front().or(match input {
+                let input =
+                    if mouse::absolute_confirm(obs.action, self.nav.relative(), extended.is_some())
+                    {
+                        extended
+                            .and_then(|view| frame.extended_cell(view))
+                            .map(Input::A)
+                    } else {
+                        self.nav.command(
+                            obs.action,
+                            self.camera,
+                            a,
+                            self.scene.world(),
+                            &self.scene.control,
+                        )
+                    };
+                let gesture = match input {
                     Some(Input::A(c)) => Some(Gesture::Click(c)),
                     Some(Input::B) => Some(Gesture::Cancel),
-                    _ => None,
-                });
+                    _ if self.pan.recall || !self.pan.cycles.is_empty() => {
+                        let recall = std::mem::take(&mut self.pan.recall);
+                        let cycle = if recall {
+                            None
+                        } else {
+                            self.pan.cycles.pop_front()
+                        };
+                        if let Some(focus) = self.scene.focus(a, cycle, recall) {
+                            self.pan.base_pan =
+                                BasePan::focus(self.scene.world(), self.camera, focus);
+                        }
+                        None
+                    }
+                    _ => self.mouse.pending.pop_front(),
+                };
                 match gesture {
                     Some(Gesture::Click(c)) => {
                         order =
@@ -426,7 +478,7 @@ impl Seat {
             .then_some(settings.attack_own_base());
         frames.request_group(self.scene.group.members());
         frames.request_pointer(extended.and_then(|v| frame.extended_cell(v)));
-        frames.request_view(self.renderer.preferences);
+        frames.request_view(self.renderer.battlefield_coverage());
         if tick < self.shake_tick {
             self.shake = Default::default();
             self.shake_offset = (0, 0);
@@ -457,10 +509,6 @@ impl Seat {
                 tick as u32,
             );
         }
-        if active {
-            self.mouse
-                .observe_position(frame.window_mouse, left || right);
-        }
         let arrow = self.mouse.hud_arrow(frame, radar, portrait.is_some());
         self.renderer.present_seat(
             a,
@@ -488,6 +536,7 @@ impl Seat {
     /// - `active` Whether local orders are enabled.
     /// - `frame` Current display and input sample.
     /// - `id` Local actor identifier.
+    /// - `primary` Primary mouse binding.
     /// - `left` Primary button state.
     /// - `right` Secondary button state.
     /// - `tick` Logical simulation tick.
@@ -500,7 +549,7 @@ impl Seat {
         id: BuildingId,
         frame: FrameView,
         tick: u64,
-        (active, left, right): (bool, bool, bool),
+        (active, primary, left, right): (bool, MouseButton, bool, bool),
     ) -> Result<Order> {
         let credits = v.economy.credits.max(0) as u32;
         let Some((starport, grid)) = self.scene.panel_cards(a, v, id) else {
@@ -509,35 +558,51 @@ impl Seat {
             return Ok(None);
         };
         let slots = a.live.modal_positions(starport);
-        let modal = self
-            .modal
-            .get_or_insert_with(|| ProductModal::new(tick as u32, 0, slots[0]));
         let hit = frame
             .mouse
             .and_then(|(x, y)| a.live.panel_hit_kind(x, y, grid.len(), starport));
-        if active && (right || gamepad::buttons(true) & 16 != 0 || is_key_pressed(KeyCode::Escape))
+        let buttons = |pressed| {
+            mouse::panel_buttons(pressed, frame.mouse_inside, primary, left, hit.is_some())
+        };
+        if self
+            .modal
+            .as_ref()
+            .is_none_or(|m| m.selection >= grid.len())
         {
-            modal.request_exit();
-        }
-        if active && (left || self.pointer != frame.window_mouse) {
-            if let Some(slot) = hit {
-                modal.pointer_select(slot, &slots, &grid);
-            }
             self.pointer = frame.window_mouse;
+            self.pending_card = None;
+            self.edges = 0;
+            self.mouse.cancel();
+            self.pan = Default::default();
+            self.modal = Some(mouse::open_panel(
+                tick as u32,
+                buttons(false),
+                buttons(true),
+                slots[0],
+            ));
         }
+        let modal = self.modal.as_mut().unwrap();
         if active {
-            self.edges |= (modal_buttons(true, false) & 0x8f)
-                | gameplay_actions(true)
-                | (u8::from(left && hit.is_some()) << 6);
-        }
-        if modal.selection >= grid.len() {
-            *modal = ProductModal::new(tick as u32, 0, slots[0]);
+            if right || gamepad::buttons(true) & 16 != 0 || is_key_pressed(KeyCode::Escape) {
+                modal.request_exit();
+            }
+            mouse::panel_pointer(
+                &mut self.pointer,
+                &mut self.pending_card,
+                frame.window_mouse,
+                hit,
+                left,
+                modal.moving(),
+                gamepad::any_pressed(),
+            );
+            self.edges |= buttons(true);
         }
         let mut confirmed = None;
         while active && self.clock.take_tick() {
-            let buttons = (modal_buttons(false, false) & 0x8f)
-                | gameplay_actions(false)
-                | std::mem::take(&mut self.edges);
+            let buttons = buttons(false) | std::mem::take(&mut self.edges);
+            if let Some(slot) = self.pending_card.take() {
+                modal.pointer_select(slot, &slots, &grid);
+            }
             let obs = self
                 .scene
                 .step_panel(modal, buttons, &grid, &slots, &mut self.rng, starport);

@@ -49,14 +49,8 @@ impl Host {
                 if let Some(center) = self.renderer.layout(&mut view, region, self.camera) {
                     self.camera_mouse.center = Some(center);
                 }
-                let coverage = if gamepad::zoom() < 0. {
-                    self.renderer
-                        .preferences
-                        .map(renderer::zoom::outward_coverage)
-                } else {
-                    self.renderer.preferences
-                };
-                self.sprite_frames.request_view(coverage);
+                self.sprite_frames
+                    .request_view(self.renderer.battlefield_coverage());
                 view
             };
             self.battlefield_pointer(view, primary)
@@ -129,11 +123,7 @@ impl Host {
         let mut radar = None;
         if let Some(frame) = frame {
             #[cfg(not(test))]
-            let picking = if let (None, Some(fit)) = (extended, self.renderer.classic_fit) {
-                view.with_displayed_fit(fit)
-            } else {
-                view
-            };
+            let picking = self.renderer.displayed_pointer(view);
             #[cfg(test)]
             let picking = view;
             view.mouse = picking.mouse;
@@ -282,39 +272,20 @@ impl Host {
             }
             let hit = mouse
                 .and_then(|(x, y)| self.assets.live.panel_hit_kind(x, y, grid.len(), starport));
-            // The native absolute pointer is an explicit adapter, not a
-            // manufactured controller direction. A stationary pointer
-            // must not undo keyboard navigation.
-            if gamepad::any_pressed() {
-                self.ordinary_pointer = None;
-            } else if !modal.moving() && (view.window_mouse != self.ordinary_mouse || left_click) {
-                self.ordinary_pointer = hit;
-            }
-            self.ordinary_mouse = view.window_mouse;
+            mouse::panel_pointer(
+                &mut self.ordinary_mouse,
+                &mut self.ordinary_pointer,
+                view.window_mouse,
+                hit,
+                left_click,
+                modal.moving(),
+                gamepad::any_pressed(),
+            );
             if right_click || gamepad::buttons(true) & 16 != 0 || is_key_pressed(KeyCode::Escape) {
                 modal.request_exit();
             }
-            let buttons = |pressed: bool| {
-                let key = |k| {
-                    if pressed {
-                        is_key_pressed(k)
-                    } else {
-                        is_key_down(k)
-                    }
-                };
-                let left = if pressed {
-                    left_click
-                } else {
-                    inside && is_mouse_button_down(primary)
-                };
-                (modal_buttons(pressed, inside) & 0x8f)
-                    | (u8::from(
-                        gamepad::buttons(pressed) & 64 != 0
-                            || key(KeyCode::Enter)
-                            || key(KeyCode::Space)
-                            || (left && hit.is_some()),
-                    ) << 6)
-            };
+            let buttons =
+                |pressed| mouse::panel_buttons(pressed, inside, primary, left_click, hit.is_some());
             self.ordinary_edges |= buttons(true);
             self.panel_clock.add_frame(frame_time);
             while !self.halted && self.control.panel.is_some() && self.panel_clock.take_tick() {
@@ -598,10 +569,11 @@ impl Host {
                         let action = observation.action;
                         // Absolute confirmation must latch the same target as a click.
                         #[cfg(not(test))]
-                        let (action, mouse_input) = if action == Some(Button::A)
-                            && self.renderer.view.is_some()
-                            && !self.navigation.relative()
-                        {
+                        let (action, mouse_input) = if mouse::absolute_confirm(
+                            action,
+                            self.navigation.relative(),
+                            self.renderer.view.is_some(),
+                        ) {
                             (
                                 None,
                                 mouse_input

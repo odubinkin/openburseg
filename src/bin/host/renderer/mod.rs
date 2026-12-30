@@ -238,6 +238,30 @@ impl Renderer {
         center
     }
 
+    /// Pick against the last displayed Classic picture.
+    /// - `frame` Current window sample.
+    /// Returns the input projection for battlefield and radar hits.
+    #[cfg(not(test))]
+    pub(super) fn displayed_pointer(&self, frame: super::FrameView) -> super::FrameView {
+        match (self.view, self.classic_fit) {
+            (None, Some(fit)) => frame.with_displayed_fit(fit),
+            _ => frame,
+        }
+    }
+
+    /// Prepare enough terrain for a continuous gamepad zoom out.
+    /// Returns the viewport coverage needed by the next publication.
+    #[cfg(not(test))]
+    pub(super) fn battlefield_coverage(
+        &self,
+    ) -> Option<openburseg::presentation::live::view::ViewPreferences> {
+        if super::gamepad::zoom() < 0. {
+            self.preferences.map(zoom::outward_coverage)
+        } else {
+            self.preferences
+        }
+    }
+
     /// Draw the selected publication using the device.
     /// - `assets` Resources of the captured generation.
     /// - `scene` The pinned battlefield observation.
@@ -272,6 +296,10 @@ impl Renderer {
     }
 
     /// Compose only the projected map, leaving room for the replay transport.
+    /// - `a` Loaded battlefield assets.
+    /// - `frames` Current replay publication.
+    /// - `view` Camera and viewport used for playback.
+    /// Returns success or a rendering error.
     #[cfg(not(test))]
     pub(super) fn present_replay(
         &mut self,
@@ -346,6 +374,7 @@ impl Renderer {
                     } else {
                         super::draw_live(&color, frame.left, frame.top, frame.scale);
                     }
+                    self.classic_fit = view.is_none().then_some(frame);
                     self.view = view;
                     self.presented = Some(scene);
                     self.awaiting_zoom_anchor = false;
@@ -359,6 +388,7 @@ impl Renderer {
         }
         self.view = None;
         frame.present(texture, &scene.picture(a)?);
+        self.classic_fit = Some(frame);
         self.presented = Some(scene);
         Ok(())
     }

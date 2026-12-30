@@ -148,7 +148,20 @@ fn seat_placement_matches_owned_and_foreign_concrete() {
         .unwrap();
     replica.caught_up(p.view().identity.stream, 0, 0).unwrap();
     let mut scene = control::SeatScene::new(&assets, replica.view().unwrap(), 0).unwrap();
-    scene.control.selection = Some(control::Selection::Building(BuildingId(0)));
+    scene.cancel();
+    scene.click(&assets, replica.view().unwrap(), world.buildings[0].origin);
+    assert!(scene.ready_placement(replica.view().unwrap()).is_some());
+    assert_eq!(scene.focus(&assets, Some(true), false), None);
+    assert_eq!(scene.focus(&assets, None, true), None);
+    assert!(scene.ready_placement(replica.view().unwrap()).is_some());
+    // The yard portrait forwards primary input at its own origin even when ready.
+    let yard = world.buildings[0].origin;
+    assert!(scene
+        .primary_input(&assets, replica.view().unwrap(), yard, false, false)
+        .is_none());
+    assert_eq!(scene.control.panel, Some(BuildingId(0)));
+    scene.product(replica.view().unwrap(), -1);
+    assert!(scene.control.panel.is_none());
     for (tick, owner) in [(1, house), (2, House::Ordos), (3, house)] {
         for &cell in &footprint {
             let tile = world.map.at_mut(cell);
@@ -385,4 +398,53 @@ fn invisible_health_cannot_change_seat_frame_or_click() {
         (pixels, cards, order, scene.take_sounds())
     };
     assert!(observe(first.view()) == observe(second.view()));
+}
+
+#[test]
+fn seat_recall_preserves_camera_and_focus_shortcuts_respect_panels() {
+    let (a, w) = fixture();
+    let p = projection(&a, &w, 0);
+    let v = p.view();
+    let mut scene = control::SeatScene::new(&a, v, 0).unwrap();
+    scene.click(&a, v, Cell { x: 24, y: 24 });
+    let selected = scene.control.selection;
+    assert!(matches!(selected, Some(control::Selection::Unit(_))));
+    scene.cancel();
+    assert_eq!(scene.focus(&a, None, true), None);
+    assert_eq!(scene.control.selection, selected);
+    assert_eq!(scene.focus(&a, Some(true), false), selected);
+    scene.cancel();
+    let yard = w.buildings[0].origin;
+    scene.click(&a, v, yard);
+    scene.click(&a, v, yard);
+    assert!(scene.control.panel.is_some());
+    let focus = scene.control.selection;
+    assert_eq!(scene.focus(&a, None, true), None);
+    assert_eq!(scene.focus(&a, Some(false), false), None);
+    assert_eq!(scene.control.selection, focus);
+}
+
+#[test]
+fn seat_focus_shortcuts_leave_palace_targeting_intact() {
+    let (a, mut w) = fixture();
+    let palace = BuildingId(0);
+    w.buildings[0].kind = BuildingKind::from_id(2).unwrap();
+    w.buildings[0].construction.palace.ready = true;
+    w.tick_building_indicator(&a, palace);
+    let p = projection(&a, &w, 0);
+    let v = p.view();
+    let mut scene = control::SeatScene::new(&a, v, 0).unwrap();
+    scene.click(&a, v, Cell { x: 24, y: 24 });
+    scene.cancel();
+    let origin = w.buildings[0].origin;
+    scene.click(&a, v, origin);
+    scene.click(&a, v, origin);
+    assert_eq!(scene.world().palace.targeting, Some(palace));
+    assert_eq!(scene.focus(&a, None, true), None);
+    assert_eq!(scene.focus(&a, Some(true), false), None);
+    assert_eq!(
+        scene.control.selection,
+        Some(control::Selection::Building(palace))
+    );
+    assert_eq!(scene.world().palace.targeting, Some(palace));
 }

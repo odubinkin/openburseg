@@ -12,7 +12,11 @@ Choose **Multiplayer** from the main menu on the title screen. Every player need
 
 ## Play and recovery
 
-Use the arrow keys to pan and Z or the wheel to zoom. Click a unit or facility. Shift-click adds units to the selection. Right-click a destination or detected enemy to give an order. Choose production, placement and special actions from the side panel. Balances change after the host processes orders. Each player starts with a construction yard and three Quads. Build a windtrap and a refinery to start harvesting. Buildings start at upgrade level zero. Select **Upgrade** in the building menu to buy each available improvement for your house.
+Battlefield controls follow the campaign. In Modern mode, left-click to select a unit or give a contextual order. Drag to select a group. Right-click cancels or clears selection. Left-handed mode swaps the buttons. Use WASD to move the cursor, Enter or Space to confirm, and Backspace to cancel. Pan with the arrow keys or the minimap. In Extended view, zoom with the wheel or the plus and minus keys.
+
+Press H or gamepad Y to return the camera to base. Press R or gamepad X to recall the last unit selection without moving the camera. LB and RB cycle through friendly units or buildings. Open the match menu with P, Escape or Start. The match continues while the menu is open.
+
+Select a production building again or click its main portrait to open the production panel. Balances change after the host processes orders. Each player starts with a construction yard and three Quads. Build a windtrap and a refinery to start harvesting. Buildings start at upgrade level zero. Select **Upgrade** in the building menu to buy each available improvement for your house.
 
 The lobby randomly selects one of the 21 full-size (64×64) campaign maps for either two or three players. The preview shows terrain and spice. The host can use the circular arrow beside it to draw a different map, clearing readiness. Changing the roster keeps the map. At launch the host draws from six candidate bases per map, keeping every pair of construction yards at least 30 cells apart. Only the terrain comes from the local campaign data. Multiplayer uses its own starting forces.
 
