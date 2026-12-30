@@ -4,7 +4,7 @@ title: "Plan measured engine optimizations against pinned dev"
 status: "DOING"
 priority: "med"
 owner: "DOCS"
-revision: 5
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -22,11 +22,28 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-30T10:43:23.518Z"
+  updated_by: "CODER"
+  note: "Documented twelve optimization candidates, original dev measurements required before work, synthetic inputs and mandatory frame parity against the latest stable release."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-30T10:43:23.019Z"
+  updated_by: "EVALUATOR"
+  note: "The specification meets the planning request and separates release parity from timing."
+  evaluated_sha: "c08528d437272ba5160391e21536dc494f1f0e8b"
+  blueprint_digest: "3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c"
+  evidence_refs:
+    - ".agentplane/tasks/202612301040-EABF3N/README.md"
+    - ".agentplane/tasks/202612301040-EABF3N/quality/20261230-104323019-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612301040-EABF3N/quality/20261230-104323019-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612301040-EABF3N/quality/20261230-104323019-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612301040-EABF3N/blueprint/resolved-snapshot.json"
+    - "docs/specs/performance.md"
+    - "git diff --check dev..HEAD"
+  findings:
+    - "The release selector is dynamic and the historical script is explicitly insufficient. Timings and harness implementation are future work. Diff includes only documentation and task records."
 commit: null
 comments:
   -
@@ -40,8 +57,26 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Document approved performance roadmap on the new branch with pinned dev timing and frame comparison requirements."
+  -
+    type: "verify"
+    at: "2026-12-30T10:43:09.290Z"
+    author: "DOCS"
+    state: "ok"
+    note: "Documentation checks passed. All 21 links resolve and all twelve experiments have checks. The baseline precedes optimization and risky changes require every frame against the latest stable release."
+  -
+    type: "verify"
+    at: "2026-12-30T10:43:16.055Z"
+    author: "CODER"
+    state: "ok"
+    note: "Documented twelve optimization candidates, original dev measurements required before work, synthetic inputs and mandatory frame parity against the latest stable release."
+  -
+    type: "verify"
+    at: "2026-12-30T10:43:23.518Z"
+    author: "CODER"
+    state: "ok"
+    note: "Documented twelve optimization candidates, original dev measurements required before work, synthetic inputs and mandatory frame parity against the latest stable release."
 doc_version: 3
-doc_updated_at: "2026-12-30T10:40:24.275Z"
+doc_updated_at: "2026-12-30T10:43:23.571Z"
 doc_updated_by: "DOCS"
 description: "Create performance from local dev and document phased optimization, pre-change baselines, mandatory frame parity and synthetic data rules in docs/specs/performance.md."
 sections:
@@ -56,11 +91,101 @@ sections:
   Verify Steps: "Check performance starts at pinned dev and only the spec and task artifacts change. Validate local links, baseline ordering, all twelve candidates, synthetic fixtures and mandatory frame comparison. Run node .agentplane/policy/check-routing.mjs, ap doctor and git diff --check."
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-30T10:43:09.290Z — VERIFY — ok
+
+    By: DOCS
+
+    Note: Documentation checks passed. All 21 links resolve and all twelve experiments have checks. The baseline precedes optimization and risky changes require every frame against the latest stable release.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T10:43:09.034Z, excerpt_hash=sha256:a18c48a57ea19cd3d04c79179318b6f184b471ff4fb863983d7e0d2566a54725
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301040-EABF3N/blueprint/resolved-snapshot.json
+    - old_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+    - current_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612301040-EABF3N
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612301040-EABF3N
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-30T10:43:16.055Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Documented twelve optimization candidates, original dev measurements required before work, synthetic inputs and mandatory frame parity against the latest stable release.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T10:43:09.338Z, excerpt_hash=sha256:a18c48a57ea19cd3d04c79179318b6f184b471ff4fb863983d7e0d2566a54725
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301040-EABF3N/blueprint/resolved-snapshot.json
+    - old_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+    - current_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612301040-EABF3N
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612301040-EABF3N --result verified-202612301040-EABF3N --commit c08528d437272ba5160391e21536dc494f1f0e8b
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-30T10:43:23.518Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Documented twelve optimization candidates, original dev measurements required before work, synthetic inputs and mandatory frame parity against the latest stable release.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T10:43:16.102Z, excerpt_hash=sha256:a18c48a57ea19cd3d04c79179318b6f184b471ff4fb863983d7e0d2566a54725
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301040-EABF3N/blueprint/resolved-snapshot.json
+    - old_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+    - current_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612301040-EABF3N
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612301040-EABF3N --result verified-202612301040-EABF3N --commit c08528d437272ba5160391e21536dc494f1f0e8b
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: "Command: node .agentplane/policy/check-routing.mjs, ap doctor, git diff --check, git diff --cached --check. Result: pass. Evidence: routing OK, doctor zero errors and warnings, clean diff checks. Scope: docs/specs/performance.md on performance from dev 96780d5. Links: all 21 local links resolved, including LEGAL.md, docs/render-audit.md and tools/campaign_parity/run.py. Reviewed A through L, synthetic data restrictions, timing before changes and mandatory latest stable release parity. Current local main and dev have identical src trees. The historical MAIN constant differs. No runtime changes or benchmark runs in this planning task."
 id_source: "generated"
 ---
 ## Summary
@@ -85,6 +210,96 @@ Check performance starts at pinned dev and only the spec and task artifacts chan
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-30T10:43:09.290Z — VERIFY — ok
+
+By: DOCS
+
+Note: Documentation checks passed. All 21 links resolve and all twelve experiments have checks. The baseline precedes optimization and risky changes require every frame against the latest stable release.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T10:43:09.034Z, excerpt_hash=sha256:a18c48a57ea19cd3d04c79179318b6f184b471ff4fb863983d7e0d2566a54725
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301040-EABF3N/blueprint/resolved-snapshot.json
+- old_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+- current_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612301040-EABF3N
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612301040-EABF3N
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-30T10:43:16.055Z — VERIFY — ok
+
+By: CODER
+
+Note: Documented twelve optimization candidates, original dev measurements required before work, synthetic inputs and mandatory frame parity against the latest stable release.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T10:43:09.338Z, excerpt_hash=sha256:a18c48a57ea19cd3d04c79179318b6f184b471ff4fb863983d7e0d2566a54725
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301040-EABF3N/blueprint/resolved-snapshot.json
+- old_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+- current_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612301040-EABF3N
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612301040-EABF3N --result verified-202612301040-EABF3N --commit c08528d437272ba5160391e21536dc494f1f0e8b
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-30T10:43:23.518Z — VERIFY — ok
+
+By: CODER
+
+Note: Documented twelve optimization candidates, original dev measurements required before work, synthetic inputs and mandatory frame parity against the latest stable release.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T10:43:16.102Z, excerpt_hash=sha256:a18c48a57ea19cd3d04c79179318b6f184b471ff4fb863983d7e0d2566a54725
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301040-EABF3N/blueprint/resolved-snapshot.json
+- old_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+- current_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612301040-EABF3N
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612301040-EABF3N --result verified-202612301040-EABF3N --commit c08528d437272ba5160391e21536dc494f1f0e8b
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -93,3 +308,5 @@ Check performance starts at pinned dev and only the spec and task artifacts chan
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+Command: node .agentplane/policy/check-routing.mjs, ap doctor, git diff --check, git diff --cached --check. Result: pass. Evidence: routing OK, doctor zero errors and warnings, clean diff checks. Scope: docs/specs/performance.md on performance from dev 96780d5. Links: all 21 local links resolved, including LEGAL.md, docs/render-audit.md and tools/campaign_parity/run.py. Reviewed A through L, synthetic data restrictions, timing before changes and mandatory latest stable release parity. Current local main and dev have identical src trees. The historical MAIN constant differs. No runtime changes or benchmark runs in this planning task.

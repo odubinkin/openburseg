@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612301040-EABF3N",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T10:43:23.019Z",
+  "verdict": "pass",
+  "summary": "The specification meets the planning request and separates release parity from timing.",
+  "evaluated_sha": "c08528d437272ba5160391e21536dc494f1f0e8b",
+  "blueprint_digest": "3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c",
+  "findings": [
+    "The release selector is dynamic and the historical script is explicitly insufficient. Timings and harness implementation are future work. Diff includes only documentation and task records."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612301040-EABF3N/README.md",
+    "docs/specs/performance.md",
+    "git diff --check dev..HEAD"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
