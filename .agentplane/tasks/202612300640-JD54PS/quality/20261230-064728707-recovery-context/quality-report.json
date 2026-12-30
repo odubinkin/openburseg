@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300640-JD54PS",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T06:47:28.707Z",
+  "verdict": "pass",
+  "summary": "Approved game UI changes verified on native and browser targets.",
+  "evaluated_sha": "fa70a771f8ce4377f2a73d4453f02816a3d044bc",
+  "blueprint_digest": "bb4d8f26d75a91b15bee5924b902b9b436a0dbd165773a573c3576a13c1e17f5",
+  "findings": [
+    "Save serialization and replay keys remain unchanged. Local calendar regression and simulated AppKit reset passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300640-JD54PS/README.md",
+    "cargo test --features graphical --lib --bin openburseg",
+    "src/bin/host/window.m"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Actual fullscreen edge hover was not manually exercised. Seven unrelated Rustdoc diagnostics remain."
+  ]
+}
