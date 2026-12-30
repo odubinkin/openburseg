@@ -1,10 +1,11 @@
 ---
 id: "202612300827-8T5W99"
 title: "Unify ROM selection with native dialogs and browser drops"
-status: "DOING"
+result_summary: "Unified desktop and browser ROM selection with native file dialog, drag and drop, and MD5"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 12
+revision: 14
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T08:32:50.329Z"
+  updated_at: "2026-12-30T08:32:59.163Z"
   updated_by: "CODER"
-  note: "Verified 156 native tests and 18 JS tests, browser play, native dialog cancellation, matching prompts, MD5 and ROM drop retry."
+  note: "Unified desktop and browser ROM selection with native file dialog, drag and drop, and MD5"
   attempts: 0
 quality_review:
   state: "pass"
@@ -42,11 +43,16 @@ quality_review:
     - "target/picker-js.log"
   findings:
     - "Checked matching panel geometry, successful native modal cancellation, file drop validation, hosted pack priority and JS coverage."
-commit: null
+commit:
+  hash: "3185e411ee53a09acd032be11b6dbefab2544ef2"
+  message: "🎮 8T5W99 code: unify ROM chooser and drop support with SHA-256 and MD5"
 comments:
   -
     author: "CODER"
     body: "Start: Implement approved native dialog, web drop handling and matching ROM prompts."
+  -
+    author: "CODER"
+    body: "Verified: Unified desktop and browser ROM selection with native file dialog, drag and drop, and MD5. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -61,8 +67,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified 156 native tests and 18 JS tests, browser play, native dialog cancellation, matching prompts, MD5 and ROM drop retry."
+  -
+    type: "verify"
+    at: "2026-12-30T08:32:59.163Z"
+    author: "CODER"
+    state: "ok"
+    note: "Unified desktop and browser ROM selection with native file dialog, drag and drop, and MD5"
+  -
+    type: "status"
+    at: "2026-12-30T08:32:59.260Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Unified desktop and browser ROM selection with native file dialog, drag and drop, and MD5. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T08:32:50.383Z"
+doc_updated_at: "2026-12-30T08:32:59.261Z"
 doc_updated_by: "CODER"
 description: "Match ROM onboarding on desktop and web, support picker and drag and drop on both, show MD5 instead of SHA-1."
 sections:
@@ -100,6 +119,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-30T08:32:59.163Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Unified desktop and browser ROM selection with native file dialog, drag and drop, and MD5
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T08:32:50.383Z, excerpt_hash=sha256:26bf337e73bdf429fa68035296cfe43f820b4679a2fb1f8dfaf9ac8a0d7f4219
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300827-8T5W99/blueprint/resolved-snapshot.json
+    - old_digest: b0eb8dad2b50d9672d88264bad41d1fbdd7cbb979010784c0485c95fa25934e5
+    - current_digest: b0eb8dad2b50d9672d88264bad41d1fbdd7cbb979010784c0485c95fa25934e5
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300827-8T5W99
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612300827-8T5W99 --result verified-202612300827-8T5W99 --commit 487ae633b7533ee11af3bc58f3d77d116be3be31
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -171,6 +220,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-30T08:32:59.163Z — VERIFY — ok
+
+By: CODER
+
+Note: Unified desktop and browser ROM selection with native file dialog, drag and drop, and MD5
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T08:32:50.383Z, excerpt_hash=sha256:26bf337e73bdf429fa68035296cfe43f820b4679a2fb1f8dfaf9ac8a0d7f4219
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300827-8T5W99/blueprint/resolved-snapshot.json
+- old_digest: b0eb8dad2b50d9672d88264bad41d1fbdd7cbb979010784c0485c95fa25934e5
+- current_digest: b0eb8dad2b50d9672d88264bad41d1fbdd7cbb979010784c0485c95fa25934e5
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300827-8T5W99
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612300827-8T5W99 --result verified-202612300827-8T5W99 --commit 487ae633b7533ee11af3bc58f3d77d116be3be31
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
