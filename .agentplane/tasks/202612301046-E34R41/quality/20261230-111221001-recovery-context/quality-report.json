@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612301046-E34R41",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T11:12:21.001Z",
+  "verdict": "pass",
+  "summary": "Native and web measurements and deterministic comparisons cover the baseline acceptance checks.",
+  "evaluated_sha": "6a6aae24b5bdca94cf7d5893fb5c15b84749d99d",
+  "blueprint_digest": "e3345af7bab65c7615783555dddfed2801a21788d13b19cf031977cd5c905345",
+  "findings": [
+    "Verified exact counts, negative controls and independently instrumented runs. Hardware timing limits documented."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612301046-E34R41/README.md",
+    "docs/specs/performance-baseline.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
