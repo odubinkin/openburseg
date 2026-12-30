@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300626-0B0QPF",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T06:28:48.000Z",
+  "verdict": "pass",
+  "summary": "Replay camera now handles edge motion and fractional drags independently of playback timing.",
+  "evaluated_sha": "83219e626d2cd577e3de47b8467db9a651d2434f",
+  "blueprint_digest": "8f6762ce2eee7db5fe7778f0386563b3dcf155ad1d79edd19be80352ea2f3897",
+  "findings": [
+    "Projected view rejects margins and toolbar. Left button capture suppresses edge scroll. No order dispatch changed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300626-0B0QPF/README.md",
+    "src/bin/multiplayer/input.rs",
+    "src/bin/host/seat.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Interactive playback was not exercised."
+  ]
+}
