@@ -306,7 +306,7 @@ impl World {
     /// - `rng` The random number generator from which to draw.
     ///
     /// Returns the routing outcome and progress state, or a live-world error if the action cannot be resolved.
-    fn route_inner(
+    pub(super) fn route_inner(
         &mut self,
         assets: &GameAssets,
         id: UnitId,
@@ -517,7 +517,7 @@ impl World {
     }
 
     /// Standalone callers roll back only the prefix preceding UNIT execution.
-    fn field_visit<const SAVE_PREFIX: bool>(
+    fn field_visit<const STANDALONE: bool>(
         &mut self,
         assets: &GameAssets,
         id: UnitId,
@@ -535,7 +535,7 @@ impl World {
         if actor.position().is_none() || self.frigate_blocked(&actor) {
             return Ok(report);
         }
-        let checkpoint = SAVE_PREFIX.then(|| (self.clone(), *random));
+        let checkpoint = STANDALONE.then(|| (self.clone(), *random));
         let result = (|| {
             if actor.kind.id() == 26 && actor.transport.frigate_waiting {
                 self.unit_mut(id)?.transport.frigate_waiting = false;
@@ -626,7 +626,8 @@ impl World {
             return Err(error.into());
         }
         if due.scripts && self.unit(id).is_some() {
-            report.script = Some(self.run_unit_script(assets, id, viewport, random, None)?);
+            report.script =
+                Some(self.run_unit_script_inner::<STANDALONE>(assets, id, viewport, random, None)?);
         }
         // Source FIELD tail follows UNIT, never an incomplete callback.
         // Its visit gate was evaluated before movement, not after arrival.

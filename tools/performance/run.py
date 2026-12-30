@@ -53,6 +53,8 @@ def build(rev, target, mode):
     with scenario.open("a") as stream:
         stream.write((HERE / "simulation.rs").read_text())
         stream.write((HERE / "retry.rs").read_text())
+        if mode == "route":
+            stream.write((HERE / "route.rs").read_text())
         counter = "crate::world::WORLD_CLONES.with(|c| c.get())" if mode == "count" else "0"
         stream.write("fn clone_sample() -> usize {" + counter + "}\n")
     replace(parity, "        hud_pixels(n, &expected_pixels, &output.bytes, color.width as usize)",
@@ -93,6 +95,11 @@ def build(rev, target, mode):
     info!("audit complete");
     return;
 """)
+    if mode == "route":
+        replace(main, '    let mode = env!("PERF_MODE");', """    openburseg::world::scheduler::scenario::route_probe(get_time, |s| info!("{}",s));
+    info!("audit complete");
+    return;
+    let mode = env!("PERF_MODE");""")
     workloads = directory / "examples/render_audit/workloads.rs"
     instrument(workloads, replace)
     if mode != "count":
@@ -140,7 +147,7 @@ def capture(binary, path, target):
         command = ["/usr/bin/time", "-l", binary]
     if target == "web":
         loader = ROOT / "target/audit-loader/mq_js_bundle.js"
-        if path.parent.name == "time":
+        if path.parent.name in ("time", "route"):
             clock = path.parent / "monotonic.js"
             shutil.copyfile(loader, clock)
             replace(clock, "Date.now() / 1000.0", "performance.now() / 1000.0")
@@ -158,12 +165,12 @@ def capture(binary, path, target):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", choices=["native", "web"])
-    parser.add_argument("mode", choices=["trace", "edge", "time", "count"])
+    parser.add_argument("mode", choices=["trace", "edge", "time", "count", "route"])
     parser.add_argument("revision", nargs="?", default="HEAD")
     parser.add_argument("--reuse-reference", action="store_true",
                         help="Within one unchanged series, revalidate existing stable and dev logs")
     args = parser.parse_args()
-    parity = args.mode in ("trace", "edge")
+    parity = args.mode in ("trace", "edge", "route")
     if parity:
         release = stable()
         print("Stable", *release, flush=True)
@@ -184,7 +191,10 @@ def main():
                 log = path.read_text()
                 if "audit complete" not in log:
                     raise ValueError(f"Incomplete reference {path}")
-                records = parse(log, edge_layout() if args.mode == "edge" else None)
+                layout = edge_layout() if args.mode == "edge" else None
+                if args.mode == "route":
+                    layout = (("route", n, "state events rng") for n in range(1, 241))
+                records = parse(log, layout)
                 compare(reference or records, records)
                 if reference is None:
                     reference = records

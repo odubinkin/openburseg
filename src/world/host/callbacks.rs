@@ -21,7 +21,7 @@ impl World {
         vm: &Vm,
         random: &mut GameRandom,
     ) -> Result<Option<HostReply>, HostError> {
-        self.unit_callback_with_words(assets, id, request, vm, random, OperandWords::Entity)
+        self.unit_callback_with_words::<true>(assets, id, request, vm, random, OperandWords::Entity)
     }
 
     /// Obtain the unit callback with words for the mission world.
@@ -34,7 +34,7 @@ impl World {
     /// - `words` The words used by this operation.
     ///
     /// Returns the unit callback with words if available, or an error if the operation fails.
-    pub(super) fn unit_callback_with_words(
+    pub(super) fn unit_callback_with_words<const SAVE_ROUTE: bool>(
         &mut self,
         assets: &GameAssets,
         id: UnitId,
@@ -134,8 +134,12 @@ impl World {
                 request.slot == 17,
             )?), // coverage-exclude: The ownership predicate only errors for a missing actor, which the callback already rejected.
             12 => {
-                let outcome =
-                    self.route_unit(assets, id, words.decode(self, arg()? as u16), random)?;
+                let target = words.decode(self, arg()? as u16);
+                let outcome = if SAVE_ROUTE {
+                    self.route_unit(assets, id, target, random)?
+                } else {
+                    self.route_inner(assets, id, target, random)?
+                };
                 return Ok(Some(HostReply {
                     reply: CallbackReply {
                         value: outcome.script_result(),

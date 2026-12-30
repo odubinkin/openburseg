@@ -65,3 +65,11 @@ the allocation delegate and world counters and skips trace serialization.
 One untimed warm-up precedes five runs. For web timing the temporary loader
 uses the monotonic browser clock in place of the millisecond wall clock.
 Render intervals include waiting for presentation. GPU duration is unknown.
+
+## Scheduled routes
+
+`python3 -B tools/performance/run.py native route HEAD` runs a supplemental
+S2 stream with eight units executing destination, route and delay callbacks.
+Repeat with `web`. The default S2 sends direct route orders. This probe
+distinguishes those calls from slot 12 inside a scheduler-owned transaction.
+One warm-up and five 240-tick runs precede a separate exact replay.

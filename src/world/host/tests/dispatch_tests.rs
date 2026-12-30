@@ -253,7 +253,7 @@ fn unit_callbacks_read_the_worm_counter_and_reject_empty_cargo_delivery() {
     for (slot, value) in [(32, 7), (47, 1)] {
         assert_eq!(
             world
-                .unit_callback_with_words(
+                .unit_callback_with_words::<true>(
                     &assets,
                     worm,
                     CallbackRequest {
@@ -287,7 +287,7 @@ fn field_dispatch_distinguishes_vacant_and_outside_admission_indices() {
     let before = random;
     let mut invoke = |slot, argument| {
         world
-            .unit_callback_with_words(
+            .unit_callback_with_words::<true>(
                 &assets,
                 actor,
                 CallbackRequest {

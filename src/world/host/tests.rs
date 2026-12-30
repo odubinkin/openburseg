@@ -901,3 +901,52 @@ fn building_vm_publishes_turret_and_reservation_registers_before_pending_callbac
 mod dispatch_tests;
 
 mod transport_callbacks;
+
+#[test]
+fn scheduled_routes_skip_one_clone_without_changing_repeated_orders() {
+    use crate::world::WORLD_CLONES;
+    let assets = crate::test_fixtures::assets();
+    let mut direct = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let mut protected = direct.clone();
+    let id = direct.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
+    let mut left = GameRandom::new([4, 2, 8]);
+    let mut right = left;
+    let request = CallbackRequest {
+        module: Module::Unit,
+        slot: 12,
+    };
+    let count = || WORLD_CLONES.with(|n| n.get());
+    let goal = direct
+        .script_target_word(Target::Cell(Cell { x: 23, y: 25 }))
+        .unwrap();
+    for word in [0, goal, goal] {
+        let vm = vm_with_argument(Module::Unit, word);
+        let before = count();
+        let expected = direct
+            .unit_callback_with_words::<true>(
+                &assets,
+                id,
+                request,
+                &vm,
+                &mut left,
+                OperandWords::Admission,
+            )
+            .unwrap();
+        let standalone = count() - before;
+        let before = count();
+        let actual = protected
+            .unit_callback_with_words::<false>(
+                &assets,
+                id,
+                request,
+                &vm,
+                &mut right,
+                OperandWords::Admission,
+            )
+            .unwrap();
+        assert_eq!(standalone, count() - before + 1);
+        assert_eq!(expected, actual);
+        assert_eq!(left, right);
+        assert_eq!(direct.unit(id), protected.unit(id));
+    }
+}
