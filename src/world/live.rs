@@ -569,9 +569,9 @@ impl World {
             }
             if due.motion {
                 report.motion = Some(if matches!(actor.kind.id(), 18..=24) {
-                    self.tick_projectile(assets, id, random)?
+                    self.tick_projectile_in_transaction(assets, id, random)?
                 } else {
-                    let moved = self.tick_motion(assets, id, random)?;
+                    let moved = self.tick_motion_inner::<true>(assets, id, random)?;
                     self.tick_field_reload(assets, id);
                     moved
                 });

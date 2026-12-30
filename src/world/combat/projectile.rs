@@ -522,12 +522,24 @@ impl World {
     ) -> Result<MotionTick, LiveError> {
         let mut trial = self.clone();
         let mut rng = *random;
-        let out = trial.projectile_tick_inner(assets, id, &mut rng)?;
-        trial.tick_field_reload(assets, id);
+        let out = trial.tick_projectile_in_transaction(assets, id, &mut rng)?;
         *self = trial;
         *random = rng;
         Ok(out)
     }
+
+    /// The enclosing FIELD prefix or standalone wrapper rolls back on failure.
+    pub(in crate::world) fn tick_projectile_in_transaction(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        random: &mut GameRandom,
+    ) -> Result<MotionTick, LiveError> {
+        let out = self.projectile_tick_inner(assets, id, random)?;
+        self.tick_field_reload(assets, id);
+        Ok(out)
+    }
+
     /// Obtain the projectile tick inner for the mission world.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.

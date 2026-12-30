@@ -349,6 +349,16 @@ impl World {
         id: UnitId,
         random: &mut GameRandom,
     ) -> Result<MotionTick, LiveError> {
+        self.tick_motion_inner::<false>(assets, id, random)
+    }
+
+    /// Inside FIELD the prefix already owns the world and RNG checkpoint.
+    pub(super) fn tick_motion_inner<const IN_FIELD: bool>(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        random: &mut GameRandom,
+    ) -> Result<MotionTick, LiveError> {
         let mut unit = self.unit(id).ok_or(LiveError::MissingUnit)?.clone();
         let from = unit.position().ok_or(LiveError::InvalidPosition)?;
         let class = assets.catalog.fields[unit.kind.id()].movement_class;
@@ -372,7 +382,11 @@ impl World {
                 // The original accumulator writes the residual phase after
                 // the move child, including when arrival reset the speed.
                 let phase = unit.motion.speed.phase;
-                let report = self.commit_movement(assets, unit, to, random)?;
+                let report = if IN_FIELD {
+                    self.commit_movement_inner(assets, unit, to, random)?
+                } else {
+                    self.commit_movement(assets, unit, to, random)?
+                };
                 if let Ok(u) = self.unit_mut(id) {
                     u.motion.speed.phase = phase;
                 }
