@@ -121,3 +121,60 @@ test("replay download owns its bytes before navigation", async () => {
     assert.equal(clicked, "openburseg.obsr");
     assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [1, 2, 3]);
 });
+
+test("saved replay headers and selected recording survive a new browser session", async () => {
+    const stores = {headers: new Map(), files: new Map()};
+    const indexedDB = {
+        open() {
+            const req = {result: {
+                close() {},
+                transaction() {
+                    const tx = {objectStore(name) {
+                        const store = stores[name];
+                        return {
+                            add(value, key) { store.set(key, value); },
+                            get(key) { return {result: store.get(key)}; },
+                            getAll() { return {result: [...store.values()]}; }
+                        };
+                    }};
+                    setImmediate(() => tx.oncomplete());
+                    return tx;
+                }
+            }};
+            queueMicrotask(() => req.onsuccess());
+            return req;
+        }
+    };
+    const memory = new Uint8Array(1024);
+    function session() {
+        const env = {};
+        vm.runInNewContext(fs.readFileSync(__dirname + "/network.js", "utf8"), {
+            Uint8Array, Blob, indexedDB, wasm_exports: {memory}, setTimeout() {},
+            URL: {createObjectURL() { return "blob:local"; }},
+            document: {addEventListener() {}, createElement() { return {click() {}}; }},
+            miniquad_add_plugin(plugin) { plugin.register_plugin({env}); }
+        });
+        return env;
+    }
+    const flush = async () => {
+        await new Promise(resolve => setImmediate(resolve));
+        await new Promise(resolve => setImmediate(resolve));
+    };
+    const original = Uint8Array.from({length: 512}, (_, i) => i % 251);
+    memory.set(original);
+    session().obs_replay(0, original.length);
+    memory.fill(0);
+    await flush();
+    const env = session();
+    env.obs_library_list();
+    await flush();
+    assert.equal(env.obs_library_count(), 1);
+    const stamp = env.obs_library_row(0, 0);
+    assert.deepEqual(memory.slice(0, 128), original.slice(0, 128));
+    assert.equal(memory[128], 0);
+    env.obs_library_open(stamp);
+    await flush();
+    assert.equal(env.obs_replay_size(), original.length);
+    assert.equal(env.obs_read_replay(0, original.length), 1);
+    assert.deepEqual(memory.slice(0, original.length), original);
+});

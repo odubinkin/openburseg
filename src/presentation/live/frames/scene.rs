@@ -32,7 +32,6 @@ pub struct Ground<'a> {
 }
 
 /// CPU samples of the pinned world before compositing the screen HUD.
-#[cfg(feature = "test-support")]
 pub struct WorldReference {
     /// Resolved colors including selection and effects.
     pub raster: Raster,
@@ -250,7 +249,6 @@ impl Scene {
     /// - `crop` Half-open absolute world bounds.
     ///
     /// Returns software colors and both comparison masks for this crop.
-    #[cfg(feature = "test-support")]
     pub fn world_reference_crop(
         &self,
         assets: &GameAssets,

@@ -151,6 +151,21 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
     let bytes = a.replay.unwrap().encode();
     assert!(Replay::parse(&bytes[..bytes.len() - 1]).is_err());
     let replay = Replay::parse(&bytes).unwrap();
+    let summary = Replay::summary(&bytes[..128]).unwrap();
+    assert_eq!(
+        summary.houses,
+        replay
+            .player()
+            .unwrap()
+            .view()
+            .settings
+            .houses
+            .iter()
+            .copied()
+            .filter(|&h| h != EMPTY)
+            .collect::<Vec<_>>()
+    );
+    assert!(Replay::summary(&bytes[..20]).is_err());
     assert_eq!(replay.result(), Some(1));
     let mut player = replay.player().unwrap();
     assert!(player.view().status.winner.is_none());

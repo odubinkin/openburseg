@@ -306,18 +306,7 @@ impl Battle {
         let mut display = self.display.borrow_mut();
         display.prepare(window, dpi);
         let layers = || {
-            bind_world_color(&self.world_copy, color, self.linear_world);
-            draw_texture_ex(
-                color,
-                view.offset.0 as f32,
-                view.offset.1 as f32,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
-                    ..Default::default()
-                },
-            );
-            gl_use_default_material();
+            self.draw_world(color, view);
             self.draw_hud(view);
         };
         if !display.draw(window, layers) {
@@ -327,6 +316,22 @@ impl Battle {
         self.draw_cursor(view, cursor);
         #[cfg(feature = "test-support")]
         METRICS.with_borrow_mut(|stats| stats.compositions += 1);
+    }
+
+    /// Present the world layer without the interactive mission HUD.
+    pub(super) fn draw_world(&self, color: &Texture2D, view: View) {
+        bind_world_color(&self.world_copy, color, self.linear_world);
+        draw_texture_ex(
+            color,
+            view.offset.0 as f32,
+            view.offset.1 as f32,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
+                ..Default::default()
+            },
+        );
+        gl_use_default_material();
     }
 
     /// Composite the HUD using the exact layout used for input.

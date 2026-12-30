@@ -271,6 +271,45 @@ impl Renderer {
         })
     }
 
+    /// Compose only the projected map, leaving room for the replay transport.
+    #[cfg(not(test))]
+    pub(super) fn present_replay(
+        &mut self,
+        a: &GameAssets,
+        frames: &openburseg::presentation::live::MissionFrames,
+        view: openburseg::presentation::live::view::View,
+    ) -> Result<()> {
+        use macroquad::prelude::*;
+        let scene = frames.scene(self.generation)?;
+        clear_background(BLACK);
+        if self.backend == Backend::Macroquad {
+            match self.native(a, &scene, Some(view), 0) {
+                Ok(color) => {
+                    self.gpu.as_ref().unwrap().draw_world(&color, view);
+                    return Ok(());
+                }
+                Err(reason) => {
+                    recover(reason);
+                    self.synchronize();
+                }
+            }
+        }
+        let raster = scene.world_reference_crop(a, view.capture())?.raster;
+        let texture = Texture2D::from_rgba8(raster.width, raster.height, &raster.rgba);
+        texture.set_filter(FilterMode::Nearest);
+        draw_texture_ex(
+            &texture,
+            view.offset.0 as f32,
+            view.offset.1 as f32,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
+                ..Default::default()
+            },
+        );
+        Ok(())
+    }
+
     /// Present the campaign scene built from a filtered seat, with the same GPU and software paths.
     /// - `a` Loaded game assets.
     /// - `frame` Current display and input sample.

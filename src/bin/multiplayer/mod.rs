@@ -17,6 +17,7 @@ use net::{
     server::Server,
 };
 mod field;
+mod library;
 mod playback;
 use super::{
     multiplayer_input::{Field, Navigation},
@@ -326,9 +327,9 @@ impl<'a> Ui<'a> {
     /// Returns whether the field was activated.
     fn text_field(&self, field: Field, value: &str, focus: Option<Field>) -> bool {
         let (x, y, width, hint) = match field {
-            Field::Lan => (258., 325., 614., "Enter host IP"),
+            Field::Lan => (58., 325., 236., "Enter host IP"),
             Field::Relay => (58., 215., 814., "Use default relay"),
-            Field::Code => (258., 325., 614., "Enter room code"),
+            Field::Code => (58., 325., 236., "Enter room code"),
         };
         if focus != Some(field) {
             return self.button(x, y, width, if value.is_empty() { hint } else { value });
@@ -457,7 +458,7 @@ pub(super) async fn menu(
     let nav = RefCell::new(Navigation::default());
     let mut focus = None;
     let mut message = String::new();
-    let mut record = true;
+    let mut library = None;
     let mut online = true;
     let mut sound = Sound::new(settings, simulation, texture, audio);
     loop {
@@ -487,14 +488,41 @@ pub(super) async fn menu(
             if !internet && cfg!(target_arch = "wasm32") {
                 continue;
             }
-            if ui.button(x, 122., 190., label) && internet != online {
+            if ui.button(x, 122., 190., label) && (internet != online || library.is_some()) {
                 online = internet;
+                library = None;
                 message.clear();
                 focus = None;
             }
-            if online == internet {
+            if library.is_none() && online == internet {
                 ui.rect(x, 156., 190., 3., GOLD);
             }
+        }
+        let tab = if cfg!(target_arch = "wasm32") {
+            260.
+        } else {
+            462.
+        };
+        if ui.button(tab, 122., 202., "WATCH REPLAY") {
+            ui.rect(58., 156., 392., 3., BG);
+            library = Some(library::Library::new());
+            message.clear();
+            focus = None;
+            if was_editing {
+                keyboard(false);
+            }
+        }
+        if let Some(list) = &mut library {
+            ui.rect(tab, 156., 202., 3., GOLD);
+            if let Some(result) = list.draw(&ui).await {
+                message.clear();
+                if let Err(e) = playback::open(assets, &mut sound, result).await {
+                    message = format!("Cannot open replay ({e:?})");
+                }
+            }
+            ui.text(58., 515., 17., &message, GOLD);
+            next_frame().await;
+            continue;
         }
         if online {
             ui.text(58., 205., 20., "Relay address", PALE);
@@ -519,7 +547,10 @@ pub(super) async fn menu(
         } else {
             (Field::Lan, &lan)
         };
-        if ui.button(58., 325., 185., "Join game") {
+        if ui.text_field(field, value, focus) {
+            activate = Some(field);
+        }
+        if ui.button(306., 325., 185., "Join game") {
             if let Some(prompt) = field.join_prompt(value) {
                 message = prompt.into();
                 activate = Some(field);
@@ -527,54 +558,7 @@ pub(super) async fn menu(
                 launch = Some((false, online));
             }
         }
-        if ui.text_field(field, value, focus) {
-            activate = Some(field);
-        }
-        if ui.button(
-            58.,
-            411.,
-            250.,
-            if record {
-                "Record replay   ON"
-            } else {
-                "Record replay   OFF"
-            },
-        ) {
-            record = !record
-        }
-        let music = sound.simulation.sound_preferences().music;
-        if ui.button(
-            572.,
-            411.,
-            180.,
-            if music { "Music   ON" } else { "Music   OFF" },
-        ) {
-            sound.settings.toggle_music(sound.simulation);
-        }
-        if ui.button(321., 411., 238., "Watch replay") {
-            if was_editing {
-                keyboard(false);
-            }
-            message = match playback::open(assets, &mut sound).await {
-                Ok(()) => String::new(),
-                Err(e) => format!("Cannot open replay ({e:?})"),
-            };
-            focus = None;
-            next_frame().await;
-            continue;
-        }
         ui.text(58., 494., 20., &message, GOLD);
-        ui.text(
-            550.,
-            558.,
-            18.,
-            if focus.is_some() {
-                "Enter / B   Finish editing"
-            } else {
-                "A   Select / Edit      B   Back"
-            },
-            PALE,
-        );
         if let Some(field) = activate {
             focus = Some(field);
             keyboard(true);
@@ -606,7 +590,7 @@ pub(super) async fn menu(
             let result = if host {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    host_room(assets, online.then_some(url.as_str()), record, &mut sound).await
+                    host_room(assets, online.then_some(url.as_str()), &mut sound).await
                 }
                 #[cfg(target_arch = "wasm32")]
                 {
@@ -617,7 +601,6 @@ pub(super) async fn menu(
                     assets,
                     if online { &url } else { &lan },
                     online.then_some(code.as_str()),
-                    record,
                     &mut sound,
                 )
                 .await
@@ -782,11 +765,11 @@ fn lobby(
         346.,
         22.,
         if *bot_choice {
-            "Confirm bot house"
+            "Bot house"
         } else if ready {
-            "Select Not ready to change house"
+            "House locked"
         } else {
-            "Choose your house"
+            "Your house"
         },
         PALE,
     );

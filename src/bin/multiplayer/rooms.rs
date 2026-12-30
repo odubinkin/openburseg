@@ -36,7 +36,6 @@ fn copy_connection(value: &str) -> bool {
 /// - `address` relay URL or LAN endpoint.
 /// - `assets` game assets for compatibility, audio, and rendering.
 /// - `code` optional relay invitation.
-/// - `record` whether to record a replay.
 /// - `sound` output for multiplayer sound cues.
 ///
 /// Returns success when the player leaves, or a transport or protocol error.
@@ -44,12 +43,10 @@ pub(super) async fn guest_room(
     assets: &GameAssets,
     address: &str,
     code: Option<&str>,
-    record: bool,
     sound: &mut Sound<'_>,
 ) -> net::Result<()> {
     let font = settings_font(assets);
     let mut client = Client::new(assets, "Guest".into(), now())?;
-    client.recording = record;
     let mut socket = Some(connect(address, code, false)?);
     let mut field = Battlefield::new();
     let nav = RefCell::new(Navigation::default());
@@ -143,6 +140,40 @@ pub(super) async fn guest_room(
                 }
                 Event::Leave => return Ok(()),
                 Event::Save => field.save(client.replay.as_ref()),
+                Event::Watch => {
+                    if let Some(recording) = client.replay.take() {
+                        let identity = view.identity.clone();
+                        let result = playback::play(&mut &*assets, sound, &recording, |a| {
+                            if let Some(link) = socket.as_mut() {
+                                if link.pump(&mut client, now()).is_err() {
+                                    client.disconnect();
+                                    socket = None;
+                                    deadline = Some(now() + 60000);
+                                    retry = now() + 1000;
+                                    return Ok(None);
+                                }
+                            }
+                            Ok((client.phase() == RESULTS
+                                && client
+                                    .replica
+                                    .view()
+                                    .is_some_and(|v| v.identity == identity))
+                            .then_some(*a))
+                        })
+                        .await;
+                        if client.replay.is_none()
+                            && client
+                                .replica
+                                .view()
+                                .is_some_and(|v| v.identity == identity)
+                        {
+                            client.replay = Some(recording);
+                        }
+                        if let Err(e) = result {
+                            field.notice = format!("Replay error ({e:?})");
+                        }
+                    }
+                }
                 _ => (),
             }
             field.receive(&mut client.results);
@@ -187,7 +218,6 @@ pub(super) async fn guest_room(
 ///
 /// - `relay` relay URL, or None to host on the LAN.
 /// - `assets` game assets used to prepare and render the match.
-/// - `record` whether to record gameplay.
 /// - `sound` output for multiplayer sound cues.
 ///
 /// Returns success on normal exit, or an error from setup, transport, or the match.
@@ -195,7 +225,6 @@ pub(super) async fn guest_room(
 pub(super) async fn host_room(
     assets: &mut GameAssets,
     relay: Option<&str>,
-    record: bool,
     sound: &mut Sound<'_>,
 ) -> net::Result<()> {
     let (mut io, addresses) = if let Some(url) = relay {
@@ -206,7 +235,6 @@ pub(super) async fn host_room(
     let mut page = 0;
     let pages = addresses.len();
     let mut server = Server::new(Compatibility::local(assets)?)?;
-    server.recording = record;
     let mut notice = String::new();
     let mut bot_choice = false;
     let font = settings_font(assets);
@@ -402,6 +430,19 @@ pub(super) async fn host_room(
                     return Ok(());
                 }
                 Event::Save => field.save(server.replay.as_ref()),
+                Event::Watch => {
+                    if let Some(recording) = server.replay.take() {
+                        let result = playback::play(&mut game, sound, &recording, |game| {
+                            io.pump(&mut server, Some(game), now())?;
+                            Ok((server.state().phase == RESULTS).then(|| game.assets()))
+                        })
+                        .await;
+                        server.replay = Some(recording);
+                        if let Err(e) = result {
+                            field.notice = format!("Replay error ({e:?})");
+                        }
+                    }
+                }
                 Event::Rematch => match server.configure(Action::Rematch, now()) {
                     Ok(()) => break,
                     Err(Rejection::NotReady) => field.notice = "Waiting for state transfer".into(),

@@ -896,7 +896,7 @@ impl Server {
                     game.forfeit(seat as u8)
                 }
             }
-            let step = if self.state().fast { 16 } else { 20 };
+            let step = replay::step_ms(self.state().fast);
             let elapsed = now.saturating_sub(self.last.replace(now).unwrap_or(now));
             self.debt = self.debt.saturating_add(elapsed);
             if self.debt > step * 8 {

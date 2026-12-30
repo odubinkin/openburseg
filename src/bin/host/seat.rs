@@ -119,6 +119,71 @@ impl Seat {
         self.scene.control.panel.is_some()
     }
 
+    /// Pan and zoom the recorded seat without enabling any gameplay actions.
+    pub(crate) fn replay(
+        &mut self,
+        a: &GameAssets,
+        v: &PlayerWorldView,
+        tick: u64,
+        height: f32,
+        zoom: &mut f64,
+        drag: Vec2,
+    ) -> Result<()> {
+        use live::view::{Mode, View, ViewPreferences};
+        self.scene.sync(a, v, tick)?;
+        self.renderer.synchronize();
+        let region = self.scene.world().map.region;
+        let window = (f64::from(screen_width().max(1.)), f64::from(height.max(1.)));
+        let dpi = f64::from(screen_dpi_scale());
+        let Some(classic) = View::classic(window, dpi, false) else {
+            return Ok(());
+        };
+        let top = classic.scale;
+        let bottom = View::map_fit(window, region).min(top);
+        *zoom = (*zoom + gamepad::zoom() / 100.).clamp(bottom / top, 1.);
+        let scale = top * *zoom;
+        let prefs = ViewPreferences {
+            window,
+            dpi,
+            mode: Mode::Extended(scale * dpi),
+            integer: false,
+            ui: dpi,
+        };
+        let Some(view) = prefs.project(self.camera, region) else {
+            return Ok(());
+        };
+        let pad = gamepad::pan();
+        let axis = |k, l, mask| i32::from(is_key_down(k) || is_key_down(l) || pad & mask != 0);
+        let dx = axis(KeyCode::Right, KeyCode::D, 8) - axis(KeyCode::Left, KeyCode::A, 4);
+        let dy = axis(KeyCode::Down, KeyCode::S, 2) - axis(KeyCode::Up, KeyCode::W, 1);
+        let speed = f64::from(get_frame_time().min(0.1)) * window.1;
+        let pan = |origin: f64, extent: f64, classic: usize, key: i32, movement: f32| {
+            (origin + (extent * 0.5 + speed * f64::from(key) - f64::from(movement)) / view.scale
+                - classic as f64 * 0.5)
+                .round() as i32
+        };
+        self.camera = Camera {
+            x: pan(view.origin.0, view.size.0, WIDTH as usize, dx, drag.x),
+            y: pan(view.origin.1, view.size.1, HEIGHT as usize, dy, drag.y),
+        };
+        self.camera.pan(region, 0, 0);
+        let Some(view) = prefs.project(self.camera, region) else {
+            return Ok(());
+        };
+        self.frames = self.frames.next_seat_frame(tick as u32);
+        self.frames.request_view(Some(prefs));
+        self.frames.seed_battlefield(
+            a,
+            self.scene.world(),
+            self.camera,
+            &self.scene.control,
+            &self.nav,
+            0,
+            tick as u32,
+        );
+        self.renderer.present_replay(a, &self.frames, view)
+    }
+
     /// Synchronize and present the current seat.
     /// - `settings` Local display and input preferences.
     /// - `a` Loaded game assets.

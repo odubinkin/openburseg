@@ -306,3 +306,45 @@ mod tests {
         }
     }
 }
+
+/// Playback clock in half-milliseconds, preserving fractional ticks at every rate.
+#[derive(Default)]
+pub(crate) struct ReplayClock {
+    remainder: u64,
+}
+impl ReplayClock {
+    pub(crate) fn advance(&mut self, elapsed: u64, step: u64, rate: usize) -> u64 {
+        let total = self
+            .remainder
+            .saturating_add(elapsed.saturating_mul([1, 2, 4, 8, 16][rate]));
+        self.remainder = total % (step * 2);
+        total / (step * 2)
+    }
+    pub(crate) fn seek(start: u64, end: u64, fraction: f32) -> u64 {
+        start
+            .saturating_add(
+                ((end - start) as f64 * f64::from(fraction.clamp(0., 1.))).round() as u64,
+            )
+            .min(end)
+    }
+    pub(crate) fn label(seconds: u64) -> String {
+        format!("{:02}:{:02}", seconds / 60, seconds % 60)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn replay_time_scales_and_seek_bounds() {
+    for step in [16, 20] {
+        for rate in 0..5 {
+            let mut clock = ReplayClock::default();
+            let ticks: u64 = (0..1000).map(|_| clock.advance(1, step, rate)).sum();
+            assert_eq!(ticks, (1000 << rate) / (step * 2));
+        }
+    }
+    assert_eq!(ReplayClock::seek(100, 200, -1.), 100);
+    assert_eq!(ReplayClock::seek(100, 200, 0.5), 150);
+    assert_eq!(ReplayClock::seek(100, 200, 2.), 200);
+    assert_eq!(ReplayClock::seek(80, 80, 1.), 80);
+    assert_eq!(ReplayClock::label(3607), "60:07");
+}

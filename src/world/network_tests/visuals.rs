@@ -359,3 +359,60 @@ fn unloading_harvester_stays_on_the_pad_until_redeployment() {
     assert_eq!(harvester.cell(), Some(exit.cell));
     assert_eq!(scene.world().map.at(exit.cell).unit, Some(harvester.id));
 }
+
+#[test]
+fn replay_crops_follow_camera_and_zoom_across_a_backward_seek() {
+    use crate::presentation::live::view::{Mode, ViewPreferences};
+    let (assets, world) = fixture();
+    let p = projection(&assets, &world, 0);
+    let mut stream = Stream::new(p.view()).unwrap();
+    let mut replay = replay::Replay::new(stream.cut(1, 0).unwrap()).unwrap();
+    replay.checkpoint(3250).unwrap();
+    let data = replay.encode();
+    assert_eq!(replay::Replay::summary(&data[..128]).unwrap().seconds, 65);
+    let mut player = replay.player().unwrap();
+    let mut seat = SeatScene::new(&assets, player.view(), 0).unwrap();
+    let mut initial = None;
+    for (tick, scale, x) in [(0, 2., 640), (3250, 1., 960), (0, 2., 640)] {
+        player.seek(tick).unwrap();
+        seat.sync(&assets, player.view(), tick).unwrap();
+        let mut frames = MissionFrames::default();
+        let camera = Camera { x, y: 640 };
+        let prefs = ViewPreferences {
+            window: (800., 450.),
+            dpi: 1.,
+            mode: Mode::Extended(scale),
+            integer: false,
+            ui: 1.,
+        };
+        let view = prefs.project(camera, seat.world().map.region).unwrap();
+        frames.request_view(Some(prefs));
+        frames.seed_battlefield(
+            &assets,
+            seat.world(),
+            camera,
+            &seat.control,
+            &Navigation::new((155, 115)),
+            0,
+            tick as u32,
+        );
+        let scene = frames.scene(0).unwrap();
+        assert!(scene.supports(view));
+        let image = scene
+            .world_reference_crop(&assets, view.capture())
+            .unwrap()
+            .raster;
+        assert_eq!(image.width, (800. / scale) as u16);
+        assert_eq!(
+            image.rgba.len(),
+            usize::from(image.width) * usize::from(image.height) * 4
+        );
+        if tick == 0 {
+            if let Some(first) = initial.take() {
+                assert_eq!(first, image.rgba);
+            } else {
+                initial = Some(image.rgba);
+            }
+        }
+    }
+}

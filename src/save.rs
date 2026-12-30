@@ -262,7 +262,19 @@ impl Entry {
     /// Returns a compact faction, level and timestamp label.
     /// Short UTC time, shared by the desktop and browser save lists.
     pub fn label(&self) -> String {
-        let minutes = self.millis / 60_000;
+        format!(
+            "{:<9} L{}  {}",
+            format!("{:?}", self.house).to_ascii_uppercase(),
+            self.stage,
+            Self::utc_label(self.millis)
+        )
+    }
+
+    /// Format a local file timestamp in the same UTC format on all platforms.
+    /// - `millis` Milliseconds since the Unix epoch.
+    /// Returns the compact date and time.
+    pub fn utc_label(millis: u64) -> String {
+        let minutes = millis / 60_000;
         let mut days = minutes / 1440;
         // Gregorian leap years repeat every 400 years.
         let mut year = 1970 + 400 * (days / 146097);
@@ -299,9 +311,7 @@ impl Entry {
             month += 1;
         }
         format!(
-            "{:<9} L{}  {:02}.{:02}.{:02} {:02}:{:02}",
-            format!("{:?}", self.house).to_ascii_uppercase(),
-            self.stage,
+            "{:02}.{:02}.{:02} {:02}:{:02}",
             days + 1,
             month,
             year % 100,

@@ -77,6 +77,8 @@ pub enum Event {
     Leave,
     /// Save the available replay.
     Save,
+    /// Watch this match without requiring a file export.
+    Watch,
     /// Request a rematch.
     Rematch,
     /// Continue without emitting an action.
@@ -163,7 +165,7 @@ impl Battlefield {
     /// - `replay` recording to export if one is available.
     pub fn save(&mut self, replay: Option<&Replay>) {
         let Some(replay) = replay else {
-            self.notice = "Recording disabled".into();
+            self.notice = "Recording unavailable".into();
             return;
         };
         let bytes = replay.encode();
@@ -196,23 +198,24 @@ impl Battlefield {
         }
     }
 
-    /// Display a recorded battlefield frame.
-    /// - `settings` Local preferences for replay presentation.
-    /// - `a` Loaded game assets.
-    /// - `tick` Logical simulation tick.
-    /// - `ui` Menu drawing context.
-    /// - `v` Filtered player view.
-    pub fn replay(
+    /// Render the spectator map independently of gameplay controls.
+    pub(super) fn replay(
         &mut self,
-        ui: &Ui,
         a: &GameAssets,
         v: &PlayerWorldView,
         tick: u64,
         settings: &Settings,
-    ) {
-        if let Err(error) = self.present(a, v, tick, false, settings) {
-            ui.text(16., 35., 20., &error.to_string(), GOLD);
+        height: f32,
+        zoom: &mut f64,
+        drag: Vec2,
+    ) -> openburseg::assets::Result<()> {
+        if self.seat.is_none() {
+            self.seat = Some(Seat::new(settings, a, v, tick)?);
         }
+        self.seat
+            .as_mut()
+            .unwrap()
+            .replay(a, v, tick, height, zoom, drag)
     }
     /// Display the current match and collect local orders.
     /// - `settings` Local preferences for live presentation.
@@ -310,16 +313,19 @@ impl Battlefield {
                     HOUSES[v.settings.houses[winner as usize] as usize]
                 )
             };
-            ui.rect(740., 200., 220., 200., BG);
+            ui.rect(740., 200., 220., 224., BG);
             ui.text(750., 226., 20., &title, GOLD);
             ui.text(16., 585., 19., &self.notice, PALE);
             if ui.button(746., 257., 198., "Save replay") {
                 return Event::Save;
             }
-            if host && ui.button(746., 297., 198., "Rematch") {
+            if ui.button(746., 297., 198., "Watch replay") {
+                return Event::Watch;
+            }
+            if host && ui.button(746., 337., 198., "Rematch") {
                 return Event::Rematch;
             }
-            if ui.button(746., 337., 198., "Leave") {
+            if ui.button(746., 377., 198., "Leave") {
                 return Event::Leave;
             }
             return Event::None;
@@ -383,6 +389,15 @@ impl Battlefield {
             return Event::None;
         }
         if self.popup || !enabled {
+            let music = sound.simulation.sound_preferences().music;
+            if ui.button(
+                746.,
+                277.,
+                198.,
+                if music { "Music   ON" } else { "Music   OFF" },
+            ) {
+                sound.settings.toggle_music(sound.simulation);
+            }
             if ui.button(746., 317., 198., "Options") {
                 if let Some(seat) = &mut self.seat {
                     let mut menu = PauseMenu::open_multiplayer(

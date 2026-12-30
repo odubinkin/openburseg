@@ -20,7 +20,73 @@ pub struct Replay {
     /// Last recorded tick, including checkpoint-only advances.
     last: u64,
 }
+/// Metadata read without decoding all batches. Playback still validates the entire file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Summary {
+    /// Participating houses in seat order.
+    pub houses: Vec<u8>,
+    /// Elapsed seconds at normal playback speed.
+    pub seconds: u64,
+}
+
+/// Convert recorded intervals using the same step as the match authority.
+/// - `fast` Whether fast mode was active.
+/// Returns milliseconds per simulation tick.
+pub fn step_ms(fast: bool) -> u64 {
+    if fast {
+        16
+    } else {
+        20
+    }
+}
+
 impl Replay {
+    /// Read the fixed OBSR and initial cut headers only.
+    /// - `input` First 128 bytes of the recording or a longer slice.
+    /// Returns unverified display metadata or an unsupported header error.
+    pub fn summary(mut input: &[u8]) -> Result<Summary> {
+        if <[u8; 4]>::read(&mut input)? != *b"OBSR"
+            || u16::read(&mut input)? != SCHEMA
+            || u16::read(&mut input)? != RULES
+        {
+            return Err(Error::Version);
+        }
+        let end = u64::read(&mut input)?;
+        if u8::read(&mut input)? != 0 {
+            return Err(Error::Invalid);
+        }
+        let len = u32::read(&mut input)? as usize;
+        input = &input[..len.min(input.len())];
+        if u16::read(&mut input)? != SCHEMA {
+            return Err(Error::Version);
+        }
+        let _id = u64::read(&mut input)?;
+        let _phase = u8::read(&mut input)?;
+        let _sequence = u64::read(&mut input)?;
+        let _identity = Identity::read(&mut input)?;
+        let settings = Settings::read(&mut input)?;
+        let start = u64::read(&mut input)?;
+        let houses: Vec<_> = settings
+            .houses
+            .into_iter()
+            .filter(|&h| h != EMPTY)
+            .collect();
+        if houses.len() != usize::from(settings.players)
+            || houses.len() < 2
+            || houses.iter().any(|&h| h >= 3)
+        {
+            return Err(Error::Invalid);
+        }
+        Ok(Summary {
+            houses,
+            seconds: end
+                .checked_sub(start)
+                .ok_or(Error::Gap)?
+                .saturating_mul(step_ms(settings.fast))
+                / 1000,
+        })
+    }
+
     /// Start recording from a complete view.
     ///
     /// - `first` first snapshot for the recorded seat.

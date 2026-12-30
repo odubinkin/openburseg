@@ -126,9 +126,58 @@
                 state = 0;
                 return 1;
             };
+            // Keep headers separate so opening the tab never loads all recording data.
+            const library = async (mode, action) => {
+                const db = await new Promise((resolve, reject) => {
+                    const request = indexedDB.open("openburseg-replays", 1);
+                    request.onupgradeneeded = () => {
+                        request.result.createObjectStore("headers");
+                        request.result.createObjectStore("files");
+                    };
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+                try {
+                    const tx = db.transaction(["headers", "files"], mode);
+                    return await new Promise((resolve, reject) => {
+                        const result = action(tx.objectStore("headers"), tx.objectStore("files"));
+                        tx.oncomplete = () => resolve(result?.result);
+                        tx.onabort = () => reject(tx.error);
+                    });
+                } finally { db.close(); }
+            };
+            let headers = [], revision = 0;
+            api.obs_library_list = () => {
+                const id = ++revision;
+                headers = null;
+                library("readonly", h => h.getAll()).then(rows => {
+                    if (revision === id) headers = rows;
+                }).catch(() => { if (revision === id) headers = []; });
+            };
+            api.obs_library_count = () => headers?.length ?? -1;
+            api.obs_library_row = (index, dst) => {
+                const { stamp, prefix } = headers[index];
+                memory(dst, 128).set(prefix.subarray(0, 128));
+                return stamp;
+            };
+            api.obs_library_open = stamp => {
+                const id = ++pick;
+                selected = undefined;
+                state = 0;
+                library("readonly", (_, files) => files.get(stamp)).then(data => {
+                    if (id !== pick) return;
+                    selected = data;
+                    state = data?.length || -2;
+                }).catch(() => { if (id === pick) state = -2; });
+            };
             api.obs_replay = (ptr, length) => {
+                const data = memory(ptr, length).slice(), stamp = Date.now();
+                library("readwrite", (h, files) => {
+                    h.add({ stamp, prefix: data.slice(0, 128) }, stamp);
+                    files.add(data, stamp);
+                }).catch(() => console.warn("Replay library unavailable, use the downloaded file."));
                 const link = document.createElement("a");
-                link.href = URL.createObjectURL(new Blob([memory(ptr, length).slice()]));
+                link.href = URL.createObjectURL(new Blob([data]));
                 link.download = "openburseg.obsr";
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(link.href), 1000);

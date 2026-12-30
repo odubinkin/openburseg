@@ -1,71 +1,25 @@
-//! Local playback has no transport, token or live world.
+//! Replay presentation reads the recorded seat while the caller services any live room.
 use super::*;
 
-/// Present local recordings and wait for the user's choice.
-/// Returns the loaded recording, cancellation, or an error listing or opening files.
-#[cfg(not(target_arch = "wasm32"))]
-async fn select() -> net::Result<Option<Vec<u8>>> {
-    use std::io::Read;
-    let dir = openburseg::native_storage::data_directory()
-        .ok_or(Error::Unavailable)?
-        .join("replays");
-    let mut paths = std::fs::read_dir(dir)
-        .map_err(|_| Error::Unavailable)?
-        .flatten()
-        .filter(|e| {
-            e.file_type().is_ok_and(|t| t.is_file())
-                && e.path().extension().is_some_and(|s| s == "obsr")
-        })
-        .map(|e| e.path())
-        .collect::<Vec<_>>();
-    if paths.is_empty() {
-        return Err(Error::Unavailable);
+#[cfg(target_arch = "wasm32")]
+pub(super) fn pick() {
+    #[link(wasm_import_module = "env")]
+    #[allow(unsafe_code, reason = "Browser file picker")]
+    unsafe extern "C" {
+        safe fn obs_pick_replay();
     }
-    paths.sort_unstable();
-    paths.reverse();
-    let mut page = 0;
-    let nav = RefCell::new(Navigation::default());
-    loop {
-        next_frame().await;
-        let mut ui = Ui::new();
-        ui.navigate(&nav);
-        ui.page("Local seat recordings");
-        for (row, path) in paths.iter().skip(page * 9).take(9).enumerate() {
-            if ui.button(
-                60.,
-                125. + row as f32 * 40.,
-                820.,
-                &path.file_name().unwrap().to_string_lossy(),
-            ) {
-                let mut bytes = Vec::new();
-                std::fs::File::open(path)
-                    .and_then(|f| f.take(256 * 1024 * 1024 + 1).read_to_end(&mut bytes))
-                    .map_err(|_| Error::Unavailable)?;
-                return Ok(Some(bytes));
-            }
-        }
-        if ui.button(60., 530., 150., "Back") || ui.back() {
-            return Ok(None);
-        }
-        if page > 0 && ui.button(490., 530., 180., "Newer") {
-            page -= 1
-        }
-        if (page + 1) * 9 < paths.len() && ui.button(690., 530., 180., "Older") {
-            page += 1
-        }
-    }
+    obs_pick_replay();
 }
 
-/// Request a replay file from the browser picker.
+/// Receive a replay from the browser picker or library.
 /// Returns the selected bytes, cancellation, or an error from the bridge.
 #[cfg(target_arch = "wasm32")]
-async fn select() -> net::Result<Option<Vec<u8>>> {
+pub(super) async fn select() -> net::Result<Option<Vec<u8>>> {
     #[link(wasm_import_module = "env")]
     #[allow(unsafe_code, reason = "Browser env ABI")]
     // SAFETY: picker commands and status use no memory arguments.
     unsafe extern "C" {
-        /// Ask JavaScript to show the replay file picker.
-        safe fn obs_pick_replay();
+
         /// Poll the browser for the selected replay length.
         /// Returns a positive length, zero while waiting, or a negative cancellation or error code.
         safe fn obs_replay_size() -> i32;
@@ -85,7 +39,7 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
         // SAFETY: JS checks the exact length before writing and retains no pointer.
         unsafe { obs_read_replay(bytes.as_mut_ptr(), bytes.len()) == 1 }
     }
-    obs_pick_replay();
+
     let nav = RefCell::new(Navigation::default());
     loop {
         next_frame().await;
@@ -108,82 +62,264 @@ async fn select() -> net::Result<Option<Vec<u8>>> {
     }
 }
 
-/// Open and play a local multiplayer recording.
-///
-/// - `assets` assets used to play and render the recording.
-/// - `sound` output for recorded sound cues.
-///
-/// Returns success on cancellation or normal exit, or a recording error.
-pub(super) async fn open(assets: &GameAssets, sound: &mut Sound<'_>) -> net::Result<()> {
-    let Some(bytes) = select().await? else {
-        return Ok(());
-    };
+use crate::multiplayer_input::ReplayClock;
+
+pub(super) async fn open(
+    assets: &GameAssets,
+    sound: &mut Sound<'_>,
+    result: net::Result<Option<Vec<u8>>>,
+) -> net::Result<()> {
+    let Some(bytes) = result? else { return Ok(()) };
     let replay = Replay::parse(&bytes)?;
     drop(bytes);
+    play(&mut &*assets, sound, &replay, |a| Ok(Some(*a))).await
+}
+
+#[derive(Clone, Copy)]
+enum Icon {
+    Close,
+    Restart,
+    Earlier,
+    Play,
+    Pause,
+    Later,
+    Slower,
+    Faster,
+    Out,
+    In,
+}
+
+fn icon(ui: &Ui, x: f32, icon: Icon) -> bool {
+    let clicked = ui.button(x, 558., 40., "");
+    let c = if Rect::new(x, 558., 40., 32.).contains(ui.mouse) {
+        BG
+    } else {
+        PALE
+    };
+    let p = |dx: f32, dy: f32| {
+        vec2(
+            ui.x + (x + 20. + dx) * ui.scale,
+            ui.y + (574. + dy) * ui.scale,
+        )
+    };
+    let line = |x: f32, y: f32, xx: f32, yy: f32| {
+        let a = p(x, y);
+        let b = p(xx, yy);
+        draw_line(a.x, a.y, b.x, b.y, 2.4 * ui.scale, c)
+    };
+    let triangle = |dx: f32, d: f32| {
+        draw_triangle(
+            p(dx - 4. * d, -7.),
+            p(dx + 5. * d, 0.),
+            p(dx - 4. * d, 7.),
+            c,
+        )
+    };
+    match icon {
+        Icon::Close => {
+            line(-6., -6., 6., 6.);
+            line(6., -6., -6., 6.)
+        }
+        Icon::Restart => {
+            line(-7., -7., -7., 7.);
+            triangle(2., -1.)
+        }
+        Icon::Earlier | Icon::Later => {
+            let d = if matches!(icon, Icon::Earlier) {
+                -1.
+            } else {
+                1.
+            };
+            triangle(-5., d);
+            triangle(5., d)
+        }
+        Icon::Play => triangle(0., 1.),
+        Icon::Pause => {
+            for dx in [15., 22.] {
+                ui.rect(x + dx, 567., 4., 14., c)
+            }
+        }
+        Icon::Slower | Icon::Faster => {
+            let d = if matches!(icon, Icon::Slower) {
+                -1.
+            } else {
+                1.
+            };
+            line(-4. * d, -6., 3. * d, 0.);
+            line(3. * d, 0., -4. * d, 6.)
+        }
+        Icon::Out | Icon::In => {
+            let center = p(-2., -2.);
+            draw_circle_lines(center.x, center.y, 8. * ui.scale, 2. * ui.scale, c);
+            line(3., 3., 9., 9.);
+            line(-6., -2., 2., -2.);
+            if matches!(icon, Icon::In) {
+                line(-2., -6., -2., 2.)
+            }
+        }
+    }
+    clicked
+}
+
+/// Keep the room transport alive while viewing a completed match.
+pub(super) async fn play<T>(
+    context: &mut T,
+    sound: &mut Sound<'_>,
+    replay: &Replay,
+    mut pump: impl FnMut(&mut T) -> net::Result<Option<&GameAssets>>,
+) -> net::Result<()> {
     let mut player = replay.player()?;
-    let step = if player.view().settings.fast { 16 } else { 20 };
+    let step = net::replay::step_ms(player.view().settings.fast);
+    let (start, end) = (replay.start(), replay.end());
+    let mut tick = start;
     let mut field = Battlefield::new();
-    let mut tick = replay.start();
-    let mut last = now();
     let mut paused = false;
+    let mut rate = 1usize;
+    let mut zoom = 0.65;
+    let mut drag = None;
+    let mut scrubbing = false;
     let nav = RefCell::new(Navigation::default());
+    let mut timer = ReplayClock::default();
+    let mut last = now();
+    let mut font = None;
+    show_mouse(true);
     loop {
         next_frame().await;
-        let time = now();
-        if !paused {
-            let n = (time - last) / step;
-            tick = tick.saturating_add(n).min(replay.end());
-            last += n * step;
-            let cues = player.advance(tick)?;
-            sound.play(assets, &cues, &mut field);
-            paused = tick == replay.end();
-        } else {
-            last = time
-        }
-        let mut ui = Ui::new();
-        ui.navigate(&nav);
-        field.replay(&ui, assets, player.view(), tick, sound.settings);
-        ui.rect(742., 0., 218., 48., BG);
-        ui.rect(740., 222., 220., 378., BG);
-        ui.rect(0., 559., 740., 41., BG);
-        let gap = player
-            .gap
-            .map_or(String::new(), |t| format!("   /   Refresh gap at {t}"));
-        let status = if replay.result().is_none() {
-            "Incomplete"
-        } else {
-            "Replay"
-        };
-        ui.text(
-            16.,
-            585.,
-            19.,
-            &format!("{status}   {tick} / {}{gap}", replay.end()),
-            GOLD,
-        );
-        if ui.button(748., 10., 198., "Back") || ui.back() {
+        let Some(assets) = pump(context)? else {
             return Ok(());
+        };
+        let mut ui = Ui::new();
+        ui.font = Some(font.get_or_insert_with(|| settings_font(assets)).clone());
+        ui.y = screen_height() - 600. * ui.scale;
+        let pointer = Vec2::from(mouse_position());
+        ui.mouse.y = (pointer.y - ui.y) / ui.scale;
+        let pad = crate::host::menu_pad();
+        nav.borrow_mut().navigate(
+            pad | if is_key_pressed(KeyCode::Enter) {
+                64
+            } else {
+                0
+            },
+            if is_key_pressed(KeyCode::Tab) {
+                if is_key_down(KeyCode::LeftShift) {
+                    -1
+                } else {
+                    1
+                }
+            } else {
+                0
+            },
+        );
+        ui.nav = Some(&nav);
+        let time = now();
+        let elapsed = time.saturating_sub(last);
+        last = time;
+        let down = is_mouse_button_down(MouseButton::Left);
+        let pressed = is_mouse_button_pressed(MouseButton::Left);
+        let bar = Rect::new(274., 558., 308., 32.);
+        if pressed {
+            scrubbing = bar.contains(ui.mouse);
         }
-        if ui.button(748., 238., 198., if paused { "Play" } else { "Pause" })
+        if !down && !pressed {
+            scrubbing = false;
+            drag = None;
+        }
+        if pressed && ui.mouse.y < 548. {
+            drag = Some(pointer)
+        }
+        let movement = drag.map_or(Vec2::ZERO, |old| pointer - old);
+        if drag.is_some() {
+            drag = Some(pointer)
+        }
+        let wheel = mouse_wheel().1;
+        if wheel != 0. {
+            zoom += f64::from(wheel.signum()) * 0.10
+        }
+        let mut target = None;
+        if scrubbing {
+            target = Some(ReplayClock::seek(start, end, (ui.mouse.x - bar.x) / bar.w));
+        }
+        if !paused && !scrubbing {
+            tick = tick
+                .saturating_add(timer.advance(elapsed, step, rate))
+                .min(end);
+            sound.play(assets, &player.advance(tick)?, &mut field);
+            paused = tick == end;
+        } else {
+            sound.music(assets, false)
+        }
+        let height = screen_height() - 52. * ui.scale;
+        field
+            .replay(
+                assets,
+                player.view(),
+                tick,
+                sound.settings,
+                height,
+                &mut zoom,
+                movement,
+            )
+            .map_err(|_| Error::Invalid)?;
+        draw_rectangle(0., height, screen_width(), 52. * ui.scale, BG);
+        ui.rect(0., 548., 960., 1., GOLD);
+        if icon(&ui, 12., Icon::Restart) || is_key_pressed(KeyCode::Home) {
+            target = Some(start);
+            paused = false;
+        }
+        if icon(&ui, 60., Icon::Earlier) || is_key_pressed(KeyCode::J) {
+            target = Some(tick.saturating_sub(10_000 / step))
+        }
+        if icon(&ui, 108., if paused { Icon::Play } else { Icon::Pause })
             || is_key_pressed(KeyCode::Space)
         {
-            paused = !paused
+            if paused && tick == end {
+                target = Some(start);
+            }
+            paused = !paused;
         }
-        let mut seek = None;
-        if ui.button(748., 278., 198., "Earlier") {
-            seek = Some(tick.saturating_sub(1000))
+        if icon(&ui, 156., Icon::Later) || is_key_pressed(KeyCode::L) {
+            target = Some(tick.saturating_add(10_000 / step))
         }
-        if ui.button(748., 318., 198., "Later") {
-            seek = Some(tick.saturating_add(1000))
+        let label = |t: u64| ReplayClock::label((t - start).saturating_mul(step) / 1000);
+        ui.text(206., 580., 17., &label(tick), GOLD);
+        let fraction = (tick - start) as f32 / (end - start).max(1) as f32;
+        ui.rect(bar.x, 571., bar.w, 6., PANEL);
+        ui.rect(bar.x, 571., bar.w * fraction, 6., GOLD);
+        ui.rect(bar.x + bar.w * fraction - 3., 565., 6., 18., PALE);
+        ui.text(595., 580., 17., &label(end), PALE);
+        if icon(&ui, 662., Icon::Slower) || is_key_pressed(KeyCode::Comma) {
+            rate = rate.saturating_sub(1);
         }
-        if ui.button(748., 358., 198., "Restart") {
-            seek = Some(replay.start());
-            paused = false
+        ui.text(
+            710.,
+            580.,
+            17.,
+            ["0.5x", "1x", "2x", "4x", "8x"][rate],
+            GOLD,
+        );
+        if icon(&ui, 753., Icon::Faster) || is_key_pressed(KeyCode::Period) {
+            rate = (rate + 1).min(4);
         }
-        if let Some(target) = seek {
-            tick = target.clamp(replay.start(), replay.end());
-            player.seek(tick)?;
-            last = time;
+        if icon(&ui, 809., Icon::Out) || is_key_pressed(KeyCode::Minus) {
+            zoom -= 0.10;
+        }
+        if icon(&ui, 857., Icon::In) || is_key_pressed(KeyCode::Equal) {
+            zoom += 0.10;
+        }
+        if icon(&ui, 909., Icon::Close) || ui.back() {
+            return Ok(());
+        }
+        if let Some(next) = target {
+            let next = next.clamp(start, end);
+            if next != tick {
+                player.seek(next)?;
+                tick = next;
+            }
+            timer = ReplayClock::default();
+            if tick == end {
+                paused = true;
+            }
+            last = now();
         }
     }
 }
