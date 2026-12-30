@@ -877,7 +877,7 @@ impl World {
     ) -> Result<(), LiveError> {
         if let Some(net) = &mut self.skirmish {
             for cell in WorldMap::radius_cells(center, radius).filter(|&c| self.map.active(c)) {
-                net.sight[cell.index()] |= 1 << owner.id();
+                net.sight.reveal(cell, owner);
             }
         } else if owner == self.mission.house {
             self.reveal_radius(assets, center, radius)?;

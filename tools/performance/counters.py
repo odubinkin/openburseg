@@ -63,3 +63,9 @@ impl std::ops::DerefMut for Sight {
     fn deref_mut(&mut self)->&mut Self::Target { &mut self.0 }
 }
 """)
+    elif "struct Sight(Arc<[u8; 4096]>)" in path.read_text():
+        replace(path, "        Arc::make_mut(&mut self.0)",
+                """        if Arc::strong_count(&self.0)>1 { super::record(3,1); }
+        Arc::make_mut(&mut self.0)""")
+    else:
+        raise ValueError("Unrecognized multiplayer sight storage")

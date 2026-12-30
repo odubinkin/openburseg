@@ -11,6 +11,7 @@ use crate::{
 use scheduler::{MissionSimulation, Progress};
 use scripts::{GameRandom, Viewport};
 use std::collections::{BTreeSet, VecDeque};
+use std::sync::Arc;
 
 /// Campaign map selectors start at one. Host and projected seat worlds
 /// supply their terrain directly and reserve zero for the multiplayer panel.
@@ -20,6 +21,35 @@ pub(super) const NETWORK_MAP: u8 = 0;
 const HOST_VIEWPORT: Viewport = Viewport {
     origin: Cell { x: 1, y: 1 },
 };
+
+/// Historical discovery bits shared by transaction snapshots.
+#[derive(Debug, Clone)]
+pub(super) struct Sight(Arc<[u8; 4096]>);
+
+impl Sight {
+    /// Reveal a cell for one house. Overlapping visits keep the shared array.
+    pub(super) fn reveal(&mut self, cell: Cell, house: House) {
+        let bit = 1 << house.id();
+        let index = cell.index();
+        if self[index] & bit == 0 {
+            self[index] |= bit;
+        }
+    }
+}
+
+impl std::ops::Deref for Sight {
+    type Target = [u8; 4096];
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Sight {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        Arc::make_mut(&mut self.0)
+    }
+}
 
 /// World state used by multiplayer skirmish rules.
 #[derive(Debug, Clone)]
@@ -48,7 +78,7 @@ pub(super) struct MatchRules {
     /// Hostile observers from the preceding sight pass, by live unit.
     contacts: std::collections::BTreeMap<UnitId, u8>,
     /// Per-cell mask of houses that have explored that cell.
-    pub sight: Box<[u8; 4096]>,
+    pub sight: Sight,
 }
 impl World {
     /// Bind camera-dependent rules at the start of a spatial operation.
@@ -261,12 +291,14 @@ impl World {
     ///
     /// - `assets` battlefield and actor definitions used to calculate sight.
     pub(super) fn refresh_sight(&mut self, assets: &GameAssets) {
-        let mut sight = *self.skirmish.as_ref().unwrap().sight;
+        let mut sight = self.skirmish.as_ref().unwrap().sight.clone();
         for h in House::ALL {
-            self.observe_radius(assets, h, |c| sight[c.index()] |= 1 << h.id());
+            self.observe_radius(assets, h, |c| sight.reveal(c, h));
         }
         let net = self.skirmish.as_mut().unwrap();
-        *net.sight = sight;
+        if !Arc::ptr_eq(&net.sight.0, &sight.0) {
+            net.sight = sight;
+        }
         let mut discovered = 0u8;
         let mut contacts = std::collections::BTreeMap::new();
         for u in self.units.iter().filter(|u| u.alive()) {
@@ -277,7 +309,7 @@ impl World {
             if !super::visibility::contact_eligible(&assets.catalog, kind) {
                 continue;
             }
-            let mut observers = sight[cell.index()];
+            let mut observers = net.sight[cell.index()];
             for house in House::ALL {
                 if assets
                     .world_rules
@@ -620,7 +652,7 @@ impl Preset {
             preferred_ports: [None; 6],
             deliveries: [None; 6],
             contacts: Default::default(),
-            sight: Box::new([0; 4096]),
+            sight: Sight(Arc::new([0; 4096])),
             market_revision: 0,
             cosmetic: GameRandom::new([2, 3, 4]),
         };
