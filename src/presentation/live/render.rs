@@ -27,6 +27,11 @@ pub(super) struct Painter<'a> {
 }
 impl Painter<'_> {
     /// Record the original descriptor order in the Classic tile list.
+    ///
+    /// - `descriptors` World sprites to project.
+    /// - `order` Reusable ordering state.
+    /// - `pass` Sprite projection state.
+    /// - `view` Optional viewport for visibility checks.
     pub(super) fn paint_descriptors(
         &mut self,
         descriptors: &[WorldDescriptor<'_>],

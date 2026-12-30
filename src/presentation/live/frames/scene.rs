@@ -199,6 +199,11 @@ impl Scene {
     }
 
     /// Collect the shared world layers without the independent HUD for device comparisons.
+    ///
+    /// - `assets` Loaded game resources.
+    /// - `crop` World region to draw instead of the full screen.
+    ///
+    /// Returns recorded layers or a projection error.
     #[cfg(any(test, feature = "test-support"))]
     pub fn world_picture(
         &self,
@@ -208,6 +213,12 @@ impl Scene {
         self.commands(assets, Some(crop))
     }
 
+    /// Record a complete screen or a world crop.
+    ///
+    /// - `assets` Loaded game resources.
+    /// - `crop` World region to draw instead of the full screen.
+    ///
+    /// Returns recorded layers or a projection error.
     fn commands(
         &self,
         assets: &GameAssets,

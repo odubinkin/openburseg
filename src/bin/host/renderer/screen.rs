@@ -100,6 +100,10 @@ impl Screens {
     }
 
     /// Allocate a logical target, also used for unscaled audit crops.
+    ///
+    /// - `size` Width and height in pixels.
+    ///
+    /// Returns initialized targets or a graphics error.
     pub(super) fn with_size(size: (u32, u32)) -> Result<Self, &'static str> {
         Ok(Self {
             index: shader(INDEX, &[])?,
@@ -120,6 +124,8 @@ impl Screens {
     }
 
     /// Read the indexed Classic priority and occupancy layers for the audit.
+    ///
+    /// Returns priority and occupancy in pixel order.
     #[cfg(feature = "test-support")]
     pub(super) fn audit_masks(&self) -> (Vec<bool>, Vec<bool>) {
         let masks = |surface: &Surface, channel: usize| {

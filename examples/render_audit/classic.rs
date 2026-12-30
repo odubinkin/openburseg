@@ -10,6 +10,12 @@ use openburseg::{
 };
 
 /// Compare a pinned publication using the live and fixed-screen Classic paths.
+///
+/// - `assets` Loaded game resources.
+/// - `scene` Published battlefield frame.
+/// - `steps` Palette fade level.
+/// - `gpu` Live renderer under test.
+/// - `n` Observation number for mismatch reports.
 fn check(assets: &GameAssets, gpu: &mut Battle, scene: &Scene, n: u64, steps: u8) {
     let baseline_frame = reference::picture(assets, scene, steps);
     gpu.render_faded(assets, scene, steps).unwrap();
@@ -28,6 +34,8 @@ fn check(assets: &GameAssets, gpu: &mut Battle, scene: &Scene, n: u64, steps: u8
 }
 
 /// Exercise initial state, camera motion, map corners and palette transitions on each mission.
+///
+/// - `assets` Loaded game resources.
 pub(super) async fn campaign(assets: &GameAssets) {
     let mut count = 0;
     for house in [House::Atreides, House::Harkonnen, House::Ordos] {
@@ -203,6 +211,8 @@ pub(super) fn interactions() {
 }
 
 /// Check the entire tutorial and both independent briefing histories through deployment.
+///
+/// - `a` Loaded game resources.
 pub(super) async fn sequences(a: &GameAssets) {
     use openburseg::{
         campaign::briefing::{BriefingFlow, Outcome},
@@ -275,6 +285,8 @@ pub(super) async fn sequences(a: &GameAssets) {
 }
 
 /// Compare every selectable product on every producer in the initial mission layouts.
+///
+/// - `a` Loaded game resources.
 pub(super) fn panels(a: &GameAssets) {
     use openburseg::presentation::live::production_panel_frame_observed;
     let mut gpu = super::screen::Screens::new().unwrap();

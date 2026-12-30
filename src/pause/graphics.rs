@@ -166,6 +166,9 @@ impl super::PauseMenu {
     }
 
     /// Synchronize the active display settings with the menu.
+    ///
+    /// - `_assets` Unused resources retained for caller compatibility.
+    /// - `current` Active graphics settings.
     pub fn sync_graphics(&mut self, _assets: &crate::assets::GameAssets, current: Graphics) {
         self.graphics = current;
     }

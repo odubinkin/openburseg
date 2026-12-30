@@ -366,11 +366,20 @@ fn replay_time_scales_and_seek_bounds() {
 /// Fractional world pixels retained between replay frames.
 #[derive(Default)]
 pub(crate) struct ReplayPan {
+    /// Subpixel motion carried into the next frame.
     remainder: (f64, f64),
 }
 
 impl ReplayPan {
     /// Only an unclaimed pointer may scroll the map at its edges.
+    ///
+    /// - `view` Current battlefield projection.
+    /// - `hover` Unclaimed pointer position.
+    /// - `drag` Pointer displacement.
+    /// - `keys` Keyboard scroll direction.
+    /// - `seconds` Elapsed frame time.
+    ///
+    /// Returns whole world pixels to pan along each axis.
     pub(crate) fn delta(
         &mut self,
         view: openburseg::presentation::live::view::View,
