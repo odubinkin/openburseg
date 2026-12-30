@@ -99,8 +99,6 @@ pub struct Battlefield {
     confirm: u8,
     /// Whether the multiplayer action menu is visible.
     popup: bool,
-    /// Expiration time and text of the latest order notice.
-    feedback_message: Option<(f64, String)>,
 }
 impl Drop for Battlefield {
     /// Restore the system pointer when leaving the battlefield.
@@ -109,6 +107,11 @@ impl Drop for Battlefield {
     }
 }
 impl Battlefield {
+    /// Return whether local settings currently own audio playback.
+    pub fn options_open(&self) -> bool {
+        self.preferences.is_some()
+    }
+
     /// Associate a purchase with the local command sequence.
     /// - `id` Assigned command number.
     /// - `port` Purchasing facility when applicable.
@@ -117,21 +120,12 @@ impl Battlefield {
             seat.scene.pending_purchase(id, h)
         }
     }
-    /// Distribute every finalized command to its panel or group summary.
+    /// Resolve pending purchases without adding network-only order notices.
     /// - `results` Local or remote order outcomes.
     pub fn receive(&mut self, results: &mut net::orders::Results) {
         for r in results.drain() {
-            if self
-                .seat
-                .as_mut()
-                .is_some_and(|s| s.scene.complete_purchase(&r))
-            {
-                continue;
-            }
-            if let Some(counts) = r.partial() {
-                self.partial(counts)
-            } else if !r.accepted {
-                self.rejected()
+            if let Some(seat) = &mut self.seat {
+                seat.scene.complete_purchase(&r);
             }
         }
     }
@@ -147,7 +141,6 @@ impl Battlefield {
             notice: String::new(),
             confirm: 0,
             popup: false,
-            feedback_message: None,
         }
     }
     /// Deliver visible camera effects and drain local sounds.
@@ -165,20 +158,6 @@ impl Battlefield {
         seat.sounds()
     }
 
-    /// Display a temporary rejection notice.
-    pub fn rejected(&mut self) {
-        self.feedback_message = Some((get_time() + 3., "Order rejected".into()));
-    }
-
-    /// Report how many subjects accepted the order.
-    /// - `ok` Number of accepted subjects.
-    /// - `total` Total subjects in the order.
-    pub fn partial(&mut self, (ok, total): (usize, usize)) {
-        self.feedback_message = Some((
-            get_time() + 3.,
-            format!("Order applied to {ok}/{total} units"),
-        ));
-    }
     /// Export the available replay through the platform's save path.
     ///
     /// - `replay` recording to export if one is available.
@@ -364,11 +343,6 @@ impl Battlefield {
                 self.notice = e.to_string();
                 self.popup = true;
                 show_mouse(true);
-            }
-        }
-        if let Some((until, message)) = &self.feedback_message {
-            if get_time() < *until {
-                ui.text(16., 555., 19., message, GOLD);
             }
         }
         if self.popup || !enabled {

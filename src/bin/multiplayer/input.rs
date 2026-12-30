@@ -6,6 +6,8 @@ use macroquad::prelude::Rect;
 pub(crate) struct Navigation {
     /// Interactive bounds registered during layout.
     controls: Vec<Rect>,
+    /// Icon actions follow the main controls in keyboard traversal.
+    icons: Vec<Rect>,
     /// Current navigation target.
     focus: Option<Rect>,
     /// Pending controller activation.
@@ -18,16 +20,28 @@ impl Navigation {
     /// Navigate the previous frame's layout. Only controls drawn again can activate.
     /// - `buttons` Sampled button mask.
     pub(crate) fn begin(&mut self, buttons: u8) {
+        self.navigate(buttons, 0);
+    }
+
+    /// Navigate spatially or cycle through the layout in reading order.
+    /// - `buttons` Direction and activation edges.
+    /// - `tab` Signed Tab traversal step.
+    pub(crate) fn navigate(&mut self, buttons: u8, tab: i32) {
+        self.controls
+            .sort_by_key(|r| (self.icons.contains(r), r.y as i32, r.x as i32));
+        self.icons.clear();
         self.back = buttons & 16 != 0;
         self.confirm = buttons & 64 != 0 && !self.back;
         let current = self.focus.filter(|r| self.controls.contains(r));
         self.focus = match current {
             None => {
                 self.confirm = false;
-                self.controls
-                    .iter()
-                    .copied()
-                    .min_by_key(|r| (r.y as i32, r.x as i32))
+                self.controls.first().copied()
+            }
+            Some(from) if tab != 0 => {
+                self.confirm = false;
+                let index = self.controls.iter().position(|&r| r == from).unwrap() as i32;
+                Some(self.controls[(index + tab).rem_euclid(self.controls.len() as i32) as usize])
             }
             Some(from) => {
                 let distance = |r: &Rect| {
@@ -51,6 +65,12 @@ impl Navigation {
             }
         };
         self.controls.clear();
+    }
+
+    /// Defer an icon in the next traversal.
+    /// - `bounds` Interactive icon bounds.
+    pub(crate) fn defer(&mut self, bounds: Rect) {
+        self.icons.push(bounds);
     }
 
     /// Register one enabled control and return its focus and activation states.
@@ -169,6 +189,29 @@ mod tests {
         }
         assert_eq!(Field::Code.join_prompt("ABC12345"), None);
         assert_eq!(Field::Lan.join_prompt("192.168.1.2:8788"), None);
+    }
+
+    #[test]
+    fn tab_visits_icons_last_and_wraps_in_both_directions() {
+        let mut nav = Navigation::default();
+        let mut frame = |tab| {
+            nav.navigate(0, tab);
+            [52., 118., 532., 361.]
+                .map(|y| {
+                    let r = Rect::new(58., y, 36., 32.);
+                    if y < 200. {
+                        nav.defer(r);
+                    }
+                    nav.control(r, false).0
+                })
+                .iter()
+                .position(|&focused| focused)
+        };
+        frame(0);
+        assert_eq!(
+            [0, 1, 1, 1, 1, -1].map(&mut frame),
+            [3, 2, 0, 1, 3, 1].map(Some)
+        );
     }
 
     #[test]

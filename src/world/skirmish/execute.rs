@@ -447,7 +447,9 @@ impl Host<'_> {
                 })
                 .is_ok();
         }
-        if matches!(order.intent, Intent::Repeat(_)) && !applied.contains(&true) {
+        // The authoritative site may have changed since the local placement preview.
+        if matches!(order.intent, Intent::Repeat(_) | Intent::Place(_)) && !applied.contains(&true)
+        {
             if let Some(world) = self.simulation.world_mut() {
                 world.feedback(Some(owner), None, crate::network::Cue::Effect(47));
             }

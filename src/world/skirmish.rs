@@ -223,9 +223,11 @@ impl World {
                 && (u.owner == house
                     || (self.skirmish.is_some() && rules.related(house, u.owner, house)))
         }) {
-            // As in reveal_unit, zero sight must not reveal even the center.
-            // Aircraft launches have their own reveal event in spawn_projectile.
-            let radius = rules.fields[u.kind.id()].sight;
+            // Stock ornithopters have zero table sight. Scout along their
+            // flight path independently of the wider projectile launch flash.
+            let radius = rules.fields[u.kind.id()]
+                .sight
+                .max(u8::from(u.kind.id() == 1));
             if let Some(c) = u.cell().filter(|_| radius > 0) {
                 area(c, radius)
             }

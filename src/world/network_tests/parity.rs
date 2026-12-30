@@ -522,10 +522,28 @@ fn second_refinery_dispatches_its_own_harvester_for_host_and_guest() {
             .unwrap();
         let mut p = projection(a, &w, seat as u8);
         let h = handle(&p, Actor::Building(yard));
+        let mut scene = SeatScene::new(a, p.view(), 0).unwrap();
+        let origin = w.buildings[yard.0].origin;
+        scene.click(a, p.view(), origin);
+        scene.take_sounds();
+        assert!(scene.click(a, p.view(), origin).is_none());
+        assert_eq!(scene.take_sounds(), [Sound::Effect(47)]);
+        assert_eq!(
+            scene.click(a, p.view(), site),
+            Some((vec![h], Intent::Place(site.index() as u16)))
+        );
         *game.simulation.world_mut().unwrap() = w;
         let place = Intent::Place(site.index() as u16);
         assert!(issue(&mut game, &p, vec![h], place.clone()).accepted);
+        game.clear_transients();
         assert!(!issue(&mut game, &p, vec![h], place).accepted);
+        assert_eq!(
+            game.world().seat_feedback(owner).collect::<Vec<_>>(),
+            [crate::network::Cue::Effect(47)]
+        );
+        for other in House::ALL.into_iter().filter(|&house| house != owner) {
+            assert!(game.world().seat_feedback(other).next().is_none());
+        }
         let a = game.assets();
         let mut w = game.world().clone();
         let new_refinery = w.map.at(site).building.unwrap();
@@ -608,7 +626,7 @@ fn second_refinery_dispatches_its_own_harvester_for_host_and_guest() {
 }
 
 #[test]
-fn zero_sight_aircraft_do_not_trace_their_route_through_fog() {
+fn only_ornithopters_scout_along_zero_sight_aircraft_routes() {
     let mut assets = crate::test_fixtures::assets();
     for k in [0, 1, 26] {
         assets.world_rules.fields[k].sight = 0;
@@ -627,7 +645,8 @@ fn zero_sight_aircraft_do_not_trace_their_route_through_fog() {
         for x in 26..=38 {
             for y in 29..=35 {
                 let i = Cell { x, y }.index() as u16;
-                assert!(!own.view().visible(i));
+                let on_route = (31..=33).contains(&y);
+                assert_eq!(own.view().visible(i), k == 1 && on_route);
                 assert!(!other.view().visible(i));
             }
         }
@@ -636,7 +655,7 @@ fn zero_sight_aircraft_do_not_trace_their_route_through_fog() {
 
 #[test]
 #[ignore = "requires extracted stock assets"]
-fn stock_ornithopter_flight_and_launch_match_campaign_discovery() {
+fn stock_ornithopter_scouts_before_campaign_launch_flash() {
     let mut assets = GameAssets::load("assets").unwrap();
     let g = host(&mut assets);
     let a = g.assets();
@@ -681,6 +700,7 @@ fn stock_ornithopter_flight_and_launch_match_campaign_discovery() {
             assert_eq!(
                 own.view().visible(c.index() as u16),
                 campaign.map.at(c).revealed
+                    || WorldMap::radius_cells(center, 1).any(|cell| cell == c)
             );
             assert!(!other.view().visible(c.index() as u16));
         }

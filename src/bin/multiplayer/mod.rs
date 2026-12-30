@@ -36,6 +36,10 @@ struct Sound<'a> {
     texture: &'a ScreenTexture,
     /// Audio output used during multiplayer.
     output: &'a mut HostAudio,
+    /// Presentation time and randomness stay independent of authoritative orders.
+    clock: crate::frame_clock::FrameClock,
+    /// Local stream for campaign track selection.
+    random: openburseg::world::scripts::GameRandom,
     /// Dispatcher that turns game cues into playback requests.
     dispatch: openburseg::audio::dispatch::Dispatcher,
 }
@@ -57,10 +61,31 @@ impl<'a> Sound<'a> {
             simulation,
             texture,
             output,
+            clock: Default::default(),
+            random: openburseg::world::scripts::GameRandom::cold_start(),
             dispatch: Default::default(),
         };
         sound.dispatch.preferences = sound.simulation.sound_preferences();
         sound
+    }
+
+    /// Advance the campaign playlist on the local display clock.
+    /// - `assets` Shared music maps.
+    /// - `options` Suspend the playlist for audio previews.
+    fn music(&mut self, assets: &GameAssets, options: bool) {
+        let seconds = get_frame_time().clamp(0., 0.1);
+        self.output
+            .advance(std::time::Duration::from_secs_f32(seconds));
+        self.dispatch.preferences = self.simulation.sound_preferences();
+        self.clock.add_frame(seconds);
+        while self.clock.take_tick() {
+            self.dispatch
+                .multiplayer_music(&assets.audio.maps, &mut self.random, options);
+        }
+        self.dispatch.interrupt();
+        for command in self.dispatch.take_commands() {
+            self.output.accept(command);
+        }
     }
 
     /// Play newly received multiplayer cues.
@@ -70,9 +95,7 @@ impl<'a> Sound<'a> {
     /// - `field` Active match display.
     fn play(&mut self, assets: &GameAssets, cues: &[net::Cue], field: &mut Battlefield) {
         use openburseg::{audio::dispatch::Cue, world::combat::ImpactCue};
-        self.output.advance(std::time::Duration::from_secs_f32(
-            get_frame_time().clamp(0., 0.1),
-        ));
+        self.music(assets, field.options_open());
         for cue in field
             .feedback(cues)
             .into_iter()
@@ -130,15 +153,34 @@ impl<'a> Ui<'a> {
     /// Attach menu navigation to this screen.
     /// - `nav` Controller navigation state.
     fn navigate(&mut self, nav: &'a RefCell<Navigation>) {
-        self.use_pad(nav, crate::host::menu_pad());
+        self.menu_input(nav, false);
     }
 
-    /// Bind a controller sample to the current screen.
+    /// Merge keyboard edges with the sampled gamepad.
     /// - `nav` Controller navigation state.
-    /// - `pad` Sampled controller mask.
-    fn use_pad(&mut self, nav: &'a RefCell<Navigation>, pad: u8) {
-        self.pad = pad;
-        nav.borrow_mut().begin(self.pad);
+    /// - `editing` Leave Enter and Space to the active text field.
+    fn menu_input(&mut self, nav: &'a RefCell<Navigation>, editing: bool) {
+        self.pad = crate::host::menu_pad();
+        for (key, mask) in [
+            (KeyCode::Up, 1),
+            (KeyCode::Down, 2),
+            (KeyCode::Left, 4),
+            (KeyCode::Right, 8),
+        ] {
+            if is_key_pressed(key) {
+                self.pad |= mask;
+            }
+        }
+        if !editing && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space)) {
+            self.pad |= 64;
+        }
+        if is_key_pressed(KeyCode::Tab) {
+            let reverse = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+            nav.borrow_mut()
+                .navigate(self.pad, if reverse { -1 } else { 1 });
+        } else {
+            nav.borrow_mut().begin(self.pad);
+        }
         self.nav = Some(nav);
     }
 
@@ -245,14 +287,25 @@ impl<'a> Ui<'a> {
         self.text(x + 8., y + 22., size, label, if hover { BG } else { PALE });
         activate
     }
+    /// Register an icon after the main actions in the focus order.
+    /// - `bounds` Logical button bounds.
+    /// Returns whether the icon was activated.
+    fn icon_button(&self, bounds: Rect) -> bool {
+        if let Some(nav) = self.nav {
+            nav.borrow_mut().defer(bounds);
+        }
+        self.button(bounds.x, bounds.y, bounds.w, "")
+    }
+
     /// Two overlapping sheets with the same focus and hit area as other buttons.
     /// - `x` Left edge of the button.
     /// - `y` Top edge of the button.
     /// Returns whether the button was activated.
     #[cfg(not(target_arch = "wasm32"))]
     fn copy_button(&self, x: f32, y: f32) -> bool {
-        let clicked = self.button(x, y, 38., "");
-        let hover = Rect::new(x, y, 38., 32.).contains(self.mouse);
+        let bounds = Rect::new(x, y, 38., 32.);
+        let clicked = self.icon_button(bounds);
+        let hover = bounds.contains(self.mouse);
         for (dx, dy) in [(10., 6.), (15., 11.)] {
             self.rect(x + dx, y + dy, 13., 16., if hover { BG } else { PALE });
             self.rect(
@@ -312,8 +365,11 @@ impl<'a> Ui<'a> {
     fn page(&self, subtitle: &str) {
         clear_background(BG);
         self.rect(36., 38., 4., 54., GOLD);
-        self.text(58., 60., 35., "MULTIPLAYER", GOLD);
-        self.text(58., 87., 22., subtitle, PALE);
+        let title_y = if subtitle.is_empty() { 79. } else { 60. };
+        self.text(58., title_y, 35., "MULTIPLAYER", GOLD);
+        if !subtitle.is_empty() {
+            self.text(58., 87., 22., subtitle, PALE);
+        }
     }
 }
 /// Build an atlas from the same 8x8 tiles used by the settings screen.
@@ -403,25 +459,28 @@ pub(super) async fn menu(
     let mut message = String::new();
     let mut record = true;
     let mut online = true;
+    let mut sound = Sound::new(settings, simulation, texture, audio);
     loop {
+        sound.music(assets, false);
         let mut ui = Ui::new();
-        ui.navigate(&nav);
+        ui.menu_input(&nav, focus.is_some());
         ui.font = Some(font.clone());
         let was_editing = focus.is_some();
         let leave_editor = ui.back()
             || is_key_pressed(KeyCode::Enter)
+            || is_key_pressed(KeyCode::Tab)
             || ui.pad & 15 != 0
             || is_mouse_button_pressed(MouseButton::Left);
         if leave_editor {
             focus = None;
         }
         let mut activate = None;
-        ui.page("Private skirmish    /    Two or three houses");
+        ui.page("");
         if ui.button(58., 536., 130., "Back") || (!was_editing && ui.back()) {
             if was_editing {
                 keyboard(false);
             }
-            settings.save_relay(&url);
+            sound.settings.save_relay(&url);
             break;
         }
         for (internet, x, label) in [(true, 58., "INTERNET"), (false, 260., "LAN")] {
@@ -483,11 +542,19 @@ pub(super) async fn menu(
         ) {
             record = !record
         }
+        let music = sound.simulation.sound_preferences().music;
+        if ui.button(
+            572.,
+            411.,
+            180.,
+            if music { "Music   ON" } else { "Music   OFF" },
+        ) {
+            sound.settings.toggle_music(sound.simulation);
+        }
         if ui.button(321., 411., 238., "Watch replay") {
             if was_editing {
                 keyboard(false);
             }
-            let mut sound = Sound::new(settings, simulation, texture, audio);
             message = match playback::open(assets, &mut sound).await {
                 Ok(()) => String::new(),
                 Err(e) => format!("Cannot open replay ({e:?})"),
@@ -531,12 +598,11 @@ pub(super) async fn menu(
         if let Some((host, online)) = launch {
             next_frame().await;
             if online {
-                settings.save_relay(&url);
+                sound.settings.save_relay(&url);
                 if url.is_empty() {
-                    url = settings.relay_url().to_owned();
+                    url = sound.settings.relay_url().to_owned();
                 }
             }
-            let mut sound = Sound::new(settings, simulation, texture, audio);
             let result = if host {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
@@ -566,6 +632,7 @@ pub(super) async fn menu(
         }
         next_frame().await
     }
+    sound.output.reset();
 }
 /// Draw the lobby and collect a local action.
 ///
@@ -665,14 +732,11 @@ fn lobby(
         }
     }
     if host {
-        if ui.button(864., 118., 36., "") {
+        let refresh = Rect::new(604., 118., 36., 32.);
+        if ui.icon_button(refresh) {
             action = Some(Action::RefreshMap);
         }
-        let ink = if Rect::new(864., 118., 36., 32.).contains(ui.mouse) {
-            BG
-        } else {
-            GOLD
-        };
+        let ink = if refresh.contains(ui.mouse) { BG } else { GOLD };
         // Pixel-art circular arrow, independent of the loaded font.
         for (y, row) in [
             "...####..",
@@ -690,7 +754,13 @@ fn lobby(
         {
             for (x, b) in row.bytes().enumerate() {
                 if b == b'#' {
-                    ui.rect(873. + 2. * x as f32, 125. + 2. * y as f32, 2., 2., ink);
+                    ui.rect(
+                        refresh.x + 9. + 2. * x as f32,
+                        refresh.y + 7. + 2. * y as f32,
+                        2.,
+                        2.,
+                        ink,
+                    );
                 }
             }
         }
@@ -812,7 +882,6 @@ fn error(code: u8) -> &'static str {
         11 => "Different map presets. Check the local installation.",
         5 => "Waiting for ready players",
         7 => "Refresh rate limited",
-        8 => "Order rejected",
         9 => "Host closed the match",
         12 => "You were not ready. The host started without you.",
         _ => "Unavailable",

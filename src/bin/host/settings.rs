@@ -514,6 +514,16 @@ impl Settings {
         self.save();
     }
 
+    /// Toggle the shared music preference without changing other overrides.
+    /// - `simulation` Local session used by the options menu.
+    pub(crate) fn toggle_music(&mut self, simulation: &mut MissionSimulation) {
+        let mut sound = simulation.sound_preferences();
+        sound.music = !sound.music;
+        simulation.set_sound_preferences(sound);
+        self.preferences.music = Some(sound.music);
+        self.save();
+    }
+
     /// Return the saved endpoint or the build's default server.
     /// Returns the configured relay endpoint.
     pub(crate) fn relay_url(&self) -> &str {

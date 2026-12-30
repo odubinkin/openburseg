@@ -363,16 +363,15 @@ fn lobby_authority_revision_loading_and_rematch() {
         l.action(0, 5, Action::AddBot(1), 0),
         Err(Rejection::Occupied)
     );
-    assert_eq!(l.state().ready, 0);
+    assert_eq!(l.state().ready, 1 << 1);
     assert_eq!(
         l.action(1, 5, Action::RemoveBot, 0),
         Err(Rejection::HostOnly)
     );
     l.action(0, 5, Action::RemoveBot, 0).unwrap();
     assert_eq!(l.state().free(), 1);
-    for seat in 0..2 {
-        l.action(seat, 6, Action::Ready(true), 0).unwrap()
-    }
+    assert_eq!(l.state().ready, 1 << 1);
+    l.action(0, 6, Action::Ready(true), 0).unwrap();
     l.action(0, 6, Action::Start, 0).unwrap();
     l.poll(60000).unwrap();
     assert_eq!(l.state().phase, OPEN);

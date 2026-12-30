@@ -775,7 +775,7 @@ fn confirmed_start_excludes_only_the_reviewed_unready_guest() {
     let stale = confirm(server.state());
     assert_eq!(server.configure(stale, 0), Err(Rejection::NotReady));
     server.configure(Action::AddBot(2), 0).unwrap();
-    server.configure(Action::Ready(true), 0).unwrap();
+    assert_eq!(server.state().ready, 1);
     assert_eq!(server.configure(stale, 0), Err(Rejection::NotReady));
     assert_eq!(server.configure(Action::Start, 0), Err(Rejection::NotReady));
     assert_eq!(server.state().occupied, 7);
@@ -810,7 +810,49 @@ fn readiness_changes_invalidate_exclusion_and_lock_guest_house() {
     assert_eq!(lobby.state().occupied, 7);
     lobby.action(1, 5, Action::Ready(false), 0).unwrap();
     lobby.action(1, 5, Action::Choose(1), 0).unwrap();
-    assert_eq!(lobby.state().start_action(), None);
+    assert_eq!(lobby.state().ready, 1);
+    assert_eq!(
+        lobby.state().start_action(),
+        Some(Action::StartWithout {
+            revision: 6,
+            guests: 2
+        })
+    );
+    assert_eq!(lobby.action(0, 6, confirm, 0), Err(Rejection::NotReady));
+}
+
+#[test]
+fn roster_edits_preserve_ready_players_and_vacated_seats_start_unready() {
+    let assets = crate::test_fixtures::assets();
+    let compat = Compatibility::local(&assets).unwrap();
+    let mut lobby = Lobby::new(1, compat.clone()).unwrap();
+    lobby.action(0, 1, Action::Choose(0), 0).unwrap();
+    lobby.action(0, 2, Action::Ready(true), 0).unwrap();
+    lobby.join(2, &compat).unwrap();
+    lobby.action(1, 3, Action::Choose(1), 0).unwrap();
+    lobby.action(1, 4, Action::Ready(true), 0).unwrap();
+    for seat in [0, 1] {
+        assert_eq!(
+            lobby.action(seat, 4, Action::Choose(2), 0),
+            Err(Rejection::NotReady)
+        );
+    }
+    lobby.action(0, 4, Action::Ready(false), 0).unwrap();
+    lobby.action(0, 4, Action::Choose(2), 0).unwrap();
+    assert_eq!(lobby.state().ready, 2);
+    lobby.action(0, 5, Action::Ready(true), 0).unwrap();
+    lobby.action(0, 5, Action::AddBot(0), 0).unwrap();
+    assert_eq!(lobby.state().ready_seats(), 7);
+    lobby.action(0, 6, Action::RemoveBot, 0).unwrap();
+    assert_eq!(lobby.state().ready, 3);
+    assert_eq!(lobby.join(7, &compat), Ok(2));
+    assert_eq!(lobby.state().ready, 3);
+    lobby.action(2, 8, Action::Choose(0), 0).unwrap();
+    lobby.action(2, 9, Action::Ready(true), 0).unwrap();
+    lobby.action(1, 9, Action::Leave, 0).unwrap();
+    assert_eq!(lobby.state().ready, 5);
+    assert_eq!(lobby.join(10, &compat), Ok(1));
+    assert_eq!(lobby.state().ready, 5);
 }
 
 #[test]
@@ -888,15 +930,16 @@ fn refresh_synchronizes_terrain_and_clears_readiness() {
     let mut server = Server::new(compat.clone()).unwrap();
     let mut guest = Client::new(&assets, "Guest".into(), 0).unwrap();
     server.configure(Action::Choose(0), 0).unwrap();
+    server.configure(Action::Ready(true), 0).unwrap();
     server.connect(1, 0).unwrap();
     exchange(&mut server, None, &mut guest, 1, 0);
     server.confirm(1, true).unwrap();
     exchange(&mut server, None, &mut guest, 1, 0);
+    assert_eq!(server.state().ready, 1);
     guest.choose(1).unwrap();
     exchange(&mut server, None, &mut guest, 1, 0);
     guest.ready(true).unwrap();
     exchange(&mut server, None, &mut guest, 1, 0);
-    server.configure(Action::Ready(true), 0).unwrap();
     assert_eq!(server.state().ready, 3);
     for _ in 0..32 {
         let before = server.state().clone();

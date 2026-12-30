@@ -199,6 +199,13 @@ impl SeatScene {
         }
         let cell = c.index() as u16;
         if let Some(h) = self.ready_placement(v) {
+            let (_, kind) = self.control.ready_placement(&self.world)?;
+            if !self.world.check_control_placement(a, kind, c) {
+                self.world
+                    .sound_cues
+                    .push(crate::audio::dispatch::Cue::Effect(47));
+                return None;
+            }
             return Some((vec![h], Intent::Place(cell)));
         }
         let w = &mut self.world;

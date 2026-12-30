@@ -248,6 +248,21 @@ impl Dispatcher {
         true
     }
 
+    /// Advance the local playlist without consuming simulation randomness.
+    /// - `maps` Campaign music mappings.
+    /// - `rng` Local cosmetic stream.
+    /// - `options` Whether the settings screen owns playback.
+    pub fn multiplayer_music(&mut self, maps: &SoundMaps, rng: &mut GameRandom, options: bool) {
+        if options || !self.preferences.music {
+            if self.current_music != 0 || self.music_deadline != u16::MAX {
+                self.music(maps, 0, rng);
+            }
+            self.music_deadline = u16::MAX;
+        } else {
+            self.mission_prefix(maps, rng, 1);
+        }
+    }
+
     /// Source mission prefix checks the signed deadline before the elapsed
     /// clock subtracts its word-sized delta. The same RNG serves gameplay.
     ///
@@ -300,6 +315,42 @@ mod tests {
             audio.take_commands(),
             [Command::Stop(0), Command::Start(23)]
         );
+    }
+
+    #[test]
+    fn multiplayer_uses_campaign_deadlines_and_respects_music_and_options() {
+        let mut assets = test_fixtures::assets();
+        assets.audio.maps.music = vec![
+            MusicChoice {
+                sequence: Some(23),
+                deadline: Some(1),
+            };
+            13
+        ];
+        let mut audio = Dispatcher::default();
+        let mut random = GameRandom::cold_start();
+        let maps = &assets.audio.maps;
+        audio.multiplayer_music(maps, &mut random, false);
+        assert_eq!(
+            audio.take_commands(),
+            [Command::Stop(0), Command::Start(23)]
+        );
+        assert_eq!(audio.music_deadline, 0);
+        for options in [false, true] {
+            audio.preferences.music = options;
+            let before = random;
+            for _ in 0..3 {
+                audio.multiplayer_music(maps, &mut random, options);
+            }
+            assert_eq!(audio.take_commands(), [Command::Stop(23)]);
+            assert_eq!(before, random);
+            audio.preferences.music = true;
+            audio.multiplayer_music(maps, &mut random, false);
+            assert_eq!(
+                audio.take_commands(),
+                [Command::Stop(0), Command::Start(23)]
+            );
+        }
     }
 
     #[test]

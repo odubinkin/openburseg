@@ -82,10 +82,7 @@ pub(super) async fn guest_room(
         }
         let mut ui = Ui::new();
         ui.font = Some(font.clone());
-        if let Some((code, detail)) = client.error.take() {
-            if code == 8 {
-                field.rejected();
-            }
+        if let Some((code, detail)) = client.error.take().filter(|(code, _)| *code != 8) {
             if code == 12 {
                 socket = None;
                 retry = u64::MAX;
@@ -153,6 +150,7 @@ pub(super) async fn guest_room(
             client.cues.clear();
         } else {
             ui.navigate(&nav);
+            sound.music(assets, false);
             ui.page("Guest");
             if let Some(state) = client
                 .state
@@ -217,6 +215,7 @@ pub(super) async fn host_room(
     let dialog = RefCell::new(Navigation::default());
     loop {
         while server.state().phase == OPEN {
+            sound.music(assets, false);
             io.pump(&mut server, None, now())?;
             let mut ui = Ui::new();
             ui.font = Some(font.clone());
@@ -238,14 +237,9 @@ pub(super) async fn host_room(
                 ui.page(if relay.is_some() { "INTERNET" } else { "LAN" });
                 if let Some(value) = value {
                     let text = format!("{label}: {value}");
-                    ui.text(
-                        310.,
-                        78.,
-                        34_f32.min(465. / (text.len() as f32 * 0.54)),
-                        &text,
-                        PALE,
-                    );
-                    if ui.copy_button(783., 52.) {
+                    let width = (34. * text.len() as f32 * 0.54).min(465.);
+                    ui.text(310., 78., width / (text.len() as f32 * 0.54), &text, PALE);
+                    if ui.copy_button(310. + width + 8., 52.) {
                         notice = if copy_connection(&value) {
                             format!("Copied {value}")
                         } else {
@@ -400,8 +394,6 @@ pub(super) async fn host_room(
                     let id = order.id;
                     if game.submit(0, order)? == net::orders::Admission::Queued {
                         field.submitted(id, port)
-                    } else {
-                        field.rejected()
                     }
                 }
                 Event::Leave => {

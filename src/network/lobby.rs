@@ -292,14 +292,15 @@ impl Lobby {
             Ok(())
         }
     }
-    /// Validate and apply a change that invalidates readiness.
+    /// Validate a roster change and retain only the applicable readiness flags.
     ///
     /// - `next` candidate roster before the revision is incremented.
     ///
     /// Returns success or a rejection if the revision or proposed state is invalid.
     fn change(&mut self, mut next: RoomState) -> Decision<()> {
         next.revision = next.revision.checked_add(1).ok_or(Rejection::Invalid)?;
-        next.ready = 0;
+        // Roster edits preserve every remaining player's confirmation.
+        next.ready &= next.humans();
         next.validate().map_err(|_| Rejection::Invalid)?;
         self.state = next;
         self.installed = 0;
@@ -353,6 +354,7 @@ impl Lobby {
         if action == Action::Rematch && next.phase == RESULTS {
             next.match_id = next.match_id.checked_add(1).ok_or(Rejection::Invalid)?;
             next.map_id = next_map(&next);
+            next.ready = 0;
             next.phase = OPEN;
             if next.bot != EMPTY {
                 for i in 1..3 {
@@ -449,6 +451,9 @@ impl Lobby {
             }
             _ => return Err(Rejection::Invalid),
         }
+        if matches!(action, Action::RefreshMap | Action::Configure { .. }) {
+            next.ready = 0;
+        }
         self.change(next)
     }
     /// Record that one seat installed its initial snapshot.
@@ -486,6 +491,7 @@ impl Lobby {
                     let mut next = self.state.clone();
                     next.phase = OPEN;
                     next.match_id = next.match_id.checked_add(1).ok_or(Rejection::Invalid)?;
+                    next.ready = 0;
                     self.change(next)?
                 }
                 COUNTDOWN => self.state.phase = PLAY,

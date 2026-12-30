@@ -174,3 +174,21 @@ fn relay_settings_survive_restart_and_other_menu_changes() {
     assert_eq!(load().relay_url(), default);
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn multiplayer_music_toggle_persists_across_restarts() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!("music-settings-{}.ini", std::process::id()));
+    let mut host = authored_mission();
+    assert!(host.simulation.sound_preferences().music);
+    for enabled in [false, true] {
+        let mut settings = settings::Settings::read(Some(path.clone()));
+        settings.toggle_music(&mut host.simulation);
+        assert_eq!(host.simulation.sound_preferences().music, enabled);
+        let mut fresh = authored_mission();
+        settings::Settings::read(Some(path.clone())).apply_mission(&mut fresh.simulation);
+        assert_eq!(fresh.simulation.sound_preferences().music, enabled);
+    }
+    std::fs::remove_file(path).unwrap();
+}
