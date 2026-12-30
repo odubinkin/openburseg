@@ -1,5 +1,6 @@
 """Run the same synthetic observers in isolated Git archives. No pack input."""
 import argparse
+import scroll
 import hashlib
 from compare import compare, parse, edge_layout
 from render import instrument
@@ -109,6 +110,8 @@ def build(rev, target, mode):
         replace(main, "    workloads::run(&assets).await;\n    info!", "    info!")
     workloads = directory / "examples/render_audit/workloads.rs"
     instrument(workloads, replace)
+    if mode == "scroll":
+        scroll.install_scroll(workloads, main, replace)
     if mode != "count":
         replace(main, '#[path = "render_audit/allocations.rs"]\nmod allocations;',
                 'mod allocations { pub fn count()->usize {0} pub fn bytes()->usize {0} }')
@@ -154,7 +157,7 @@ def capture(binary, path, target):
         command = ["/usr/bin/time", "-l", binary]
     if target == "web":
         loader = ROOT / "target/audit-loader/mq_js_bundle.js"
-        if path.parent.name in ("time", "route", "components"):
+        if path.parent.name in ("time", "route", "components", "scroll"):
             clock = path.parent / "monotonic.js"
             shutil.copyfile(loader, clock)
             replace(clock, "Date.now() / 1000.0", "performance.now() / 1000.0")
@@ -172,12 +175,12 @@ def capture(binary, path, target):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", choices=["native", "web"])
-    parser.add_argument("mode", choices=["trace", "edge", "time", "count", "route", "components"])
+    parser.add_argument("mode", choices=["trace", "edge", "time", "count", "route", "components", "scroll"])
     parser.add_argument("revision", nargs="?", default="HEAD")
     parser.add_argument("--reuse-reference", action="store_true",
                         help="Within one unchanged series, revalidate existing stable and dev logs")
     args = parser.parse_args()
-    parity = args.mode in ("trace", "edge", "route")
+    parity = args.mode in ("trace", "edge", "route", "scroll")
     if parity:
         release = stable()
         print("Stable", *release, flush=True)
@@ -201,6 +204,8 @@ def main():
                 layout = edge_layout() if args.mode == "edge" else None
                 if args.mode == "route":
                     layout = (("route", n, "state events rng") for n in range(1, 241))
+                if args.mode == "scroll":
+                    layout = scroll.layout()
                 records = parse(log, layout)
                 compare(reference or records, records)
                 if reference is None:

@@ -73,3 +73,19 @@ S2 stream with eight units executing destination, route and delay callbacks.
 Repeat with `web`. The default S2 sends direct route orders. This probe
 distinguishes those calls from slot 12 inside a scheduler-owned transaction.
 One warm-up and five 240-tick runs precede a separate exact replay.
+
+## Retained scrolling
+
+Run `python3 -B tools/performance/run.py native scroll HEAD`, then repeat
+with `web`. Use the same reference reuse rules as trace. Scroll and Classic
+use the R2 path including both corners. Open and Partial move continuously
+by five horizontal and two vertical pixels, reversing horizontally after
+18 observations. Partial also toggles one discovery flag every third frame.
+A discovery flag alone need not change a rendered tile.
+
+Each case warms up once, then logs five 36-frame series. The land column
+in the log measures elapsed milliseconds inside terrain rendering per frame.
+Run six checks each composition twice against a separate forced redraw
+renderer so the candidate keeps its history across all 36 frames. Only
+that final run reads pixels. Both compositions are also compared with
+the released build and original dev (288 ordered records per backend).
