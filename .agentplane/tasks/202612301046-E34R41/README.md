@@ -1,10 +1,11 @@
 ---
 id: "202612301046-E34R41"
 title: "Measure performance and verify stable parity before optimization"
-status: "DOING"
+result_summary: "Measured original dev and verified frame and simulation parity with published v0.5.0 on both targets."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T11:12:21.550Z"
+  updated_at: "2026-12-30T11:12:30.363Z"
   updated_by: "CODER"
   note: "Measured original dev and verified frame and simulation parity with published v0.5.0 on both targets."
   attempts: 0
@@ -38,11 +39,16 @@ quality_review:
     - "docs/specs/performance-baseline.md"
   findings:
     - "Verified exact counts, negative controls and independently instrumented runs. Hardware timing limits documented."
-commit: null
+commit:
+  hash: "6a6aae24b5bdca94cf7d5893fb5c15b84749d99d"
+  message: "🧪 E34R41 code: compare synthetic simulation and frame traces against the published release"
 comments:
   -
     author: "CODER"
     body: "Start: Establish release parity and measurement evidence with synthetic data."
+  -
+    author: "CODER"
+    body: "Verified: Measured original dev and verified frame and simulation parity with published v0.5.0 on both targets.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -69,8 +75,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Measured original dev and verified frame and simulation parity with published v0.5.0 on both targets."
+  -
+    type: "verify"
+    at: "2026-12-30T11:12:30.363Z"
+    author: "CODER"
+    state: "ok"
+    note: "Measured original dev and verified frame and simulation parity with published v0.5.0 on both targets."
+  -
+    type: "status"
+    at: "2026-12-30T11:12:30.458Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Measured original dev and verified frame and simulation parity with published v0.5.0 on both targets.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T11:12:21.603Z"
+doc_updated_at: "2026-12-30T11:12:30.459Z"
 doc_updated_by: "CODER"
 description: "Build synthetic baseline and release comparisons for performance.md phases 0 and 1."
 sections:
@@ -171,6 +190,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612301046-E34R41 --result verified-202612301046-E34R41 --commit 6a6aae24b5bdca94cf7d5893fb5c15b84749d99d
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-30T11:12:30.363Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Measured original dev and verified frame and simulation parity with published v0.5.0 on both targets.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T11:12:21.603Z, excerpt_hash=sha256:40b86e4d148979fce81c857861dada3233179824f065a326304ad4267a8d8681
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301046-E34R41/blueprint/resolved-snapshot.json
+    - old_digest: e3345af7bab65c7615783555dddfed2801a21788d13b19cf031977cd5c905345
+    - current_digest: e3345af7bab65c7615783555dddfed2801a21788d13b19cf031977cd5c905345
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612301046-E34R41
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612301046-E34R41 --result verified-202612301046-E34R41 --commit c479286dcc05645b4dcf6a9f7612177b85d36b7c
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -294,6 +343,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612301046-E34R41 --result verified-202612301046-E34R41 --commit 6a6aae24b5bdca94cf7d5893fb5c15b84749d99d
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-30T11:12:30.363Z — VERIFY — ok
+
+By: CODER
+
+Note: Measured original dev and verified frame and simulation parity with published v0.5.0 on both targets.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T11:12:21.603Z, excerpt_hash=sha256:40b86e4d148979fce81c857861dada3233179824f065a326304ad4267a8d8681
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301046-E34R41/blueprint/resolved-snapshot.json
+- old_digest: e3345af7bab65c7615783555dddfed2801a21788d13b19cf031977cd5c905345
+- current_digest: e3345af7bab65c7615783555dddfed2801a21788d13b19cf031977cd5c905345
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612301046-E34R41
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612301046-E34R41 --result verified-202612301046-E34R41 --commit c479286dcc05645b4dcf6a9f7612177b85d36b7c
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
