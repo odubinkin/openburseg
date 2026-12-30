@@ -1,10 +1,11 @@
 ---
 id: "202612300405-VWFGMD"
 title: "Align multiplayer lobby, music, feedback and scouting with campaign"
-status: "DOING"
+result_summary: "Preserved lobby readiness and house locks, updated multiplayer controls and layout, restored music and aligned order feedback and scouting."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 17
+revision: 19
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T04:16:31.551Z"
+  updated_at: "2026-12-30T04:16:46.022Z"
   updated_by: "CODER"
-  note: "955 tests passed across default, graphical and stock asset runs. Graphical check and seven menu tests passed after subtitle removal. Clean diff and formatting."
+  note: "Preserved lobby readiness and house locks, updated multiplayer controls and layout, restored music and aligned order feedback and scouting."
   attempts: 0
 quality_review:
   state: "pass"
@@ -40,7 +41,9 @@ quality_review:
     - "cargo test --offline --lib stock_ornithopter -- --ignored"
   findings:
     - "Stock flight has zero table sight. The requested multiplayer exploration uses a one-cell minimum."
-commit: null
+commit:
+  hash: "d3679a2cbebfc72429814cdce5f4dce16aee2437"
+  message: "🎮 VWFGMD code: preserve ready players and align multiplayer controls, audio and scouting"
 comments:
   -
     author: "CODER"
@@ -63,6 +66,9 @@ comments:
   -
     author: "CODER"
     body: "Start: Align the bot scenario with the confirmed all-seat readiness rule."
+  -
+    author: "CODER"
+    body: "Verified: Preserved lobby readiness and house locks, updated multiplayer controls and layout, restored music and aligned order feedback and scouting.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -119,8 +125,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "955 tests passed across default, graphical and stock asset runs. Graphical check and seven menu tests passed after subtitle removal. Clean diff and formatting."
+  -
+    type: "verify"
+    at: "2026-12-30T04:16:46.022Z"
+    author: "CODER"
+    state: "ok"
+    note: "Preserved lobby readiness and house locks, updated multiplayer controls and layout, restored music and aligned order feedback and scouting."
+  -
+    type: "status"
+    at: "2026-12-30T04:16:46.117Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Preserved lobby readiness and house locks, updated multiplayer controls and layout, restored music and aligned order feedback and scouting.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T04:16:31.614Z"
+doc_updated_at: "2026-12-30T04:16:46.118Z"
 doc_updated_by: "CODER"
 description: "Preserve host readiness, support keyboard navigation, reorder lobby controls and focus, share music preferences, feedback and aircraft exploration."
 sections:
@@ -162,6 +181,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-30T04:16:46.022Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Preserved lobby readiness and house locks, updated multiplayer controls and layout, restored music and aligned order feedback and scouting.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T04:16:31.614Z, excerpt_hash=sha256:f7e62461aa905db1016f4a83324b30bad9bb02dfe18afce1cbeceeb552e1cc30
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300405-VWFGMD/blueprint/resolved-snapshot.json
+    - old_digest: e8082cccc8222700bf24df71e078a385c1259c0d75ee6bbe7a8f681f2dd87bad
+    - current_digest: e8082cccc8222700bf24df71e078a385c1259c0d75ee6bbe7a8f681f2dd87bad
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300405-VWFGMD
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612300405-VWFGMD --result verified-202612300405-VWFGMD --commit cf2220f1734dd538b8076e4b92b393b21b24a541
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -245,6 +294,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-30T04:16:46.022Z — VERIFY — ok
+
+By: CODER
+
+Note: Preserved lobby readiness and house locks, updated multiplayer controls and layout, restored music and aligned order feedback and scouting.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T04:16:31.614Z, excerpt_hash=sha256:f7e62461aa905db1016f4a83324b30bad9bb02dfe18afce1cbeceeb552e1cc30
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300405-VWFGMD/blueprint/resolved-snapshot.json
+- old_digest: e8082cccc8222700bf24df71e078a385c1259c0d75ee6bbe7a8f681f2dd87bad
+- current_digest: e8082cccc8222700bf24df71e078a385c1259c0d75ee6bbe7a8f681f2dd87bad
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300405-VWFGMD
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612300405-VWFGMD --result verified-202612300405-VWFGMD --commit cf2220f1734dd538b8076e4b92b393b21b24a541
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
