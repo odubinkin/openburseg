@@ -6,6 +6,9 @@
 )]
 #[path = "render_audit/allocations.rs"]
 mod allocations;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "render_audit/classic.rs"]
+mod classic;
 #[path = "../src/bin/host/renderer/battle.rs"]
 mod battle;
 #[path = "render_audit/composition.rs"]
@@ -161,6 +164,11 @@ async fn main() {
         return;
     }
     #[cfg(not(target_arch = "wasm32"))]
+    if std::env::args().nth(1).as_deref() == Some("--local-graphics") {
+        classic::graphics_menu(&openburseg::assets::GameAssets::load("assets").unwrap());
+        return;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     if std::env::args().nth(1).as_deref() == Some("--local-pack") {
         local_comparison().await;
         return;
@@ -178,6 +186,8 @@ async fn main() {
     #[cfg(not(target_arch = "wasm32"))]
     qualification::describe_device();
     sampling();
+    #[cfg(not(target_arch = "wasm32"))]
+    classic::interactions();
     placement_audit();
     effects::run();
     kernels::compare_grids();
@@ -680,7 +690,12 @@ async fn local_comparison() {
         error!("local pack unavailable");
         std::process::exit(2);
     };
+    classic::panels(&assets);
+    classic::sequences(&assets).await;
+    classic::campaign(&assets).await;
+    screens::run(&assets);
     parity::run(&assets, false).await;
+    classic::graphics_menu(&assets);
 }
 
 /// Exercise the drawable target, additional coverage and aligned Classic area.
