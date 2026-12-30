@@ -206,8 +206,11 @@ impl Land {
     /// Returns success or the device allocation failure.
     pub fn resize(&mut self, size: (u32, u32)) -> Result<(), &'static str> {
         self.surface = Surface::new(size)?;
-        self.ring = None;
-        self.last = None;
+        // The fallback batch holds the whole publication in camera space.
+        // A ring batch holds only the last patch and cannot be replayed.
+        if self.ring.take().is_some() {
+            self.last = None;
+        }
         self.invalidate();
         Ok(())
     }
@@ -267,6 +270,16 @@ impl Land {
     ) -> Result<Option<usize>, &'static str> {
         #[cfg(feature = "test-support")]
         let ring = ring.filter(|_| !self.full_redraw && !snapshot.has_unpainted_tiles());
+        // Keep the full batch comparison for stationary combat. It can
+        // discard map edits completely hidden behind opaque foreground.
+        // Once panning begins, preserve the ring through short stops.
+        let ring = ring.filter(|_| {
+            self.ring.is_some()
+                || self
+                    .last
+                    .as_ref()
+                    .is_some_and(|old| old.camera != snapshot.camera)
+        });
         let mut retained = None;
         if self.ring != ring
             || self.last.as_ref() != Some(snapshot)
