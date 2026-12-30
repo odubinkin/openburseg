@@ -1,10 +1,11 @@
 ---
 id: "202612300747-AV7DCN"
 title: "Run local asset tests automatically without audio hardware"
-status: "DOING"
+result_summary: "Enable local game tests automatically and decouple graphical tests from native audio"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -41,7 +42,9 @@ quality_review:
     - "target/auto-source.log"
   findings:
     - "1035 passed, 11 ignored on macOS. Both selection modes verified. The additional source checker reported documentation issues only in unchanged files."
-commit: null
+commit:
+  hash: "cfc42a97b778442b16e6fbcddf70720e9b6bf959"
+  message: "🧪 AV7DCN code: auto-enable game asset tests and run graphical tests without audio hardware"
 comments:
   -
     author: "CODER"
@@ -52,6 +55,9 @@ comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: All 99 game asset tests run automatically with graphical features and a local pack, with no native audio device needed for graphics."
 events:
   -
     type: "status"
@@ -80,8 +86,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "All requested checks passed. Both local runs selected all 99 asset cases automatically, public selection retained all 110 ignored names, production check passed. Supplemental documentation scan findings are confined to seven unchanged files."
+  -
+    type: "status"
+    at: "2026-12-30T07:58:35.655Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: All 99 game asset tests run automatically with graphical features and a local pack, with no native audio device needed for graphics."
 doc_version: 3
-doc_updated_at: "2026-12-30T07:58:32.019Z"
+doc_updated_at: "2026-12-30T07:58:35.656Z"
 doc_updated_by: "CODER"
 description: "Detect local game assets, auto-enable 99 tests across the game library and graphical host, keep public coverage independent and remove native device access from graphical tests."
 sections:
