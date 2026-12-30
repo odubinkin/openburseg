@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300602-0NPQXN",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T06:07:41.461Z",
+  "verdict": "pass",
+  "summary": "Verified controls against campaign targeting, focus, pointer ownership and production behavior.",
+  "evaluated_sha": "a17fbaea5daf0ef8701b7ecf9adf5829a4ccc1f9",
+  "blueprint_digest": "eaebc02799053fbcbde7c9b84e30a46bfa81cbc56d41baa51e9edb2f0895181b",
+  "findings": [
+    "Network orders remain authoritative and P toggles a local menu. Projected targets match mouse hits and recall preserves camera position."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300602-0NPQXN/README.md",
+    "src/world/network_tests/seats.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No interactive multiplayer run with hardware input. Existing unrelated source warnings remain."
+  ]
+}
