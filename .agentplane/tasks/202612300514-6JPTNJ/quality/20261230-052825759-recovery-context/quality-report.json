@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300514-6JPTNJ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T05:28:25.759Z",
+  "verdict": "pass",
+  "summary": "Host-only OBSR recording and result-gated guest retrieval satisfy the approved replay scope. Menu callers retain control on close.",
+  "evaluated_sha": "c4aba2ac514d192ddabf572f98843f21428aefee",
+  "blueprint_digest": "6f0f2afba65bf899c54c14efb17339b038842f9284a321088ed631c3a9622696",
+  "findings": [
+    "Confirmed seat-filtered live traffic remains separate from full-map capture. Tests exercise rejected early fetches and continued simulation after host defeat, two and three seat LAN transfers, integrity, cache reset and bounded idle-hour spooling."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300514-6JPTNJ/README.md",
+    "src/network/integration/recordings.rs",
+    "src/network/replay/archive.rs",
+    "cargo test --offline --lib network"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "The relay requires an update. Browser playback uses encoded file memory. No graphical end-to-end session. Global source-check reports existing issues in unchanged files."
+  ]
+}
