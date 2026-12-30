@@ -1,10 +1,11 @@
 ---
 id: "202612300640-JD54PS"
 title: "Localize game timestamps and improve macOS fullscreen and pointer behavior"
-status: "DOING"
+result_summary: "Show local dates, shorten Continue, suppress macOS fullscreen chrome and recover the hidden cursor."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 13
+revision: 15
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T06:47:33.290Z"
+  updated_at: "2026-12-30T06:47:40.746Z"
   updated_by: "CODER"
   note: "Show local dates, shorten Continue, suppress macOS fullscreen chrome and recover the hidden cursor."
   attempts: 0
@@ -39,7 +40,9 @@ quality_review:
     - "src/bin/host/window.m"
   findings:
     - "Save serialization and replay keys remain unchanged. Local calendar regression and simulated AppKit reset passed."
-commit: null
+commit:
+  hash: "fa70a771f8ce4377f2a73d4453f02816a3d044bc"
+  message: "🎮 JD54PS code: show local dates and keep macOS chrome and cursor off the playfield"
 comments:
   -
     author: "CODER"
@@ -50,6 +53,9 @@ comments:
   -
     author: "CODER"
     body: "Start: use the required code scope for the verified implementation."
+  -
+    author: "CODER"
+    body: "Verified: Show local dates, shorten Continue, suppress macOS fullscreen chrome and recover the hidden cursor.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -96,8 +102,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Show local dates, shorten Continue, suppress macOS fullscreen chrome and recover the hidden cursor."
+  -
+    type: "verify"
+    at: "2026-12-30T06:47:40.746Z"
+    author: "CODER"
+    state: "ok"
+    note: "Show local dates, shorten Continue, suppress macOS fullscreen chrome and recover the hidden cursor."
+  -
+    type: "status"
+    at: "2026-12-30T06:47:41.087Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Show local dates, shorten Continue, suppress macOS fullscreen chrome and recover the hidden cursor.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T06:47:33.343Z"
+doc_updated_at: "2026-12-30T06:47:41.087Z"
 doc_updated_by: "CODER"
 description: "Show local save and replay dates, shorten Continue and suppress macOS system UI and duplicate pointers during play."
 sections:
@@ -226,6 +245,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612300640-JD54PS --result verified-202612300640-JD54PS --commit fa70a771f8ce4377f2a73d4453f02816a3d044bc
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-30T06:47:40.746Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Show local dates, shorten Continue, suppress macOS fullscreen chrome and recover the hidden cursor.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T06:47:33.343Z, excerpt_hash=sha256:6eaa1c25b5a85063521401786c07ed6f2ee681b820a998c121d644065799157c
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300640-JD54PS/blueprint/resolved-snapshot.json
+    - old_digest: bb4d8f26d75a91b15bee5924b902b9b436a0dbd165773a573c3576a13c1e17f5
+    - current_digest: bb4d8f26d75a91b15bee5924b902b9b436a0dbd165773a573c3576a13c1e17f5
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300640-JD54PS
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612300640-JD54PS --result verified-202612300640-JD54PS --commit 65dd6497fa82bdf07aef9e4067070496d35eac93
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -396,6 +445,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612300640-JD54PS --result verified-202612300640-JD54PS --commit fa70a771f8ce4377f2a73d4453f02816a3d044bc
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-30T06:47:40.746Z — VERIFY — ok
+
+By: CODER
+
+Note: Show local dates, shorten Continue, suppress macOS fullscreen chrome and recover the hidden cursor.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T06:47:33.343Z, excerpt_hash=sha256:6eaa1c25b5a85063521401786c07ed6f2ee681b820a998c121d644065799157c
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300640-JD54PS/blueprint/resolved-snapshot.json
+- old_digest: bb4d8f26d75a91b15bee5924b902b9b436a0dbd165773a573c3576a13c1e17f5
+- current_digest: bb4d8f26d75a91b15bee5924b902b9b436a0dbd165773a573c3576a13c1e17f5
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300640-JD54PS
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612300640-JD54PS --result verified-202612300640-JD54PS --commit 65dd6497fa82bdf07aef9e4067070496d35eac93
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
