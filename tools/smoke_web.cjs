@@ -5,7 +5,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const { chromium } = require(path.join(root, "target/web-smoke/node_modules/playwright"));
-const [dist, oversized, localPack] = process.argv.slice(2);
+const [dist, oversized, localRom] = process.argv.slice(2);
 assert.ok(dist && oversized, "Pass a distribution path and an oversized synthetic file.");
 const types = {
   "index.html": "text/html",
@@ -203,7 +203,7 @@ const types = {
     });
     assert.deepEqual(favicon, ["/openburseg-icon.png", 64, 64]);
     console.log("PASS: the local favicon decodes at 64 by 64 pixels");
-    const picker = page.getByLabel("Local asset pack");
+    const picker = page.getByLabel("Choose ROM");
     const status = page.getByRole("status");
     const sound = () => page.evaluate(() => window.dune2AudioProbe);
     const reads = () => page.evaluate(() => window.packReads);
@@ -211,7 +211,7 @@ const types = {
       await status.filter({hasText: message}).waitFor();
       assert.ok(await picker.isEnabled(), "the picker did not allow retry");
     };
-    await ready("Choose a local asset pack to continue.");
+    await ready("Select a game ROM");
     const canvas = page.locator("#glcanvas");
     const menuCanceled = element => !element.dispatchEvent(
       new MouseEvent("contextmenu", {button: 2, bubbles: true, cancelable: true}));
@@ -220,22 +220,22 @@ const types = {
     await picker.dispatchEvent("cancel");
     await ready("Selection canceled.");
     await picker.setInputFiles(oversized);
-    await ready("exceeds the asset pack size limit");
+    await ready("Unsupported ROM");
     assert.equal(await reads(), 0, "an oversized file was read");
     await picker.setInputFiles({
-      name: "malformed.pack",
+      name: "malformed.bin",
       mimeType: "application/octet-stream",
-      buffer: Buffer.from("invented invalid archive"),
+      buffer: Buffer.alloc(1 << 20),
     });
-    await ready("not a valid OpenBurseg asset pack");
+    await ready("Unsupported ROM");
     assert.equal(await reads(), 1, "the malformed file was not passed to the decoder");
     assert.equal((await sound()).contexts, 0, "audio opened before resource validation");
     assert.deepEqual(unexpectedRequests, [], "the page requested an unlisted file");
-    assert.deepEqual(errors, [], "browser runtime errors while selecting a pack");
+    assert.deepEqual(errors, [], "browser runtime errors while selecting a ROM");
     console.log("PASS: no pack requests, cancellation, oversized file rejection, and malformed file retry");
-    if (!localPack) return;
+    if (!localRom) return;
 
-    await picker.setInputFiles(localPack);
+    await picker.setInputFiles(localRom);
     await picker.waitFor({state: "hidden"});
     assert.equal(await reads(), 2, "the valid retry did not use the local file");
     await page.waitForFunction(() =>

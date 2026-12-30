@@ -264,10 +264,8 @@ def run_browser(mode):
             file.truncate((32 << 20) + 1)
         smoke = ["node", "tools/smoke_web.cjs", str(dist), str(oversized)]
         if mode == "full":
-            local_pack = work / "assets.pack"
-            subprocess.run([sys.executable, "tools/pack_local.py", "--output", str(local_pack),
-                            "--web-root", str(dist)], check=True)
-            smoke.append(str(local_pack))
+            smoke.append(os.environ.get("OPENBURSEG_TEST_ROM",
+                                        "rom/Dune II - The Battle for Arrakis (Europe).md"))
         subprocess.run(smoke, env=env, check=True)
 
 

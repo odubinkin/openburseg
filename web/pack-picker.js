@@ -4,10 +4,14 @@
     const controls = document.getElementById("local-pack-controls");
     const input = document.getElementById("local-pack");
     const status = document.getElementById("pack-status");
+    const choose = "Select a game ROM";
+    const invalid = "Unsupported ROM. Try another file.";
+    let local = false;
     let limit = 0;
     let pending = null;
 
-    function retry(message) {
+    function retry(message, error = false) {
+        status.dataset.error = String(error);
         pending = null;
         status.textContent = message;
         controls.hidden = false;
@@ -47,7 +51,7 @@
             status.textContent = "Checking the server asset pack…";
             pending = bytes;
         } catch {
-            retry("Choose a local asset pack to continue.");
+            retry(choose);
         } finally {
             clearTimeout(timeout);
             controller.abort();
@@ -55,32 +59,30 @@
     }
 
     input.addEventListener("cancel", () => {
-        retry("Selection canceled. Choose a local asset pack to continue.");
+        retry("Selection canceled. Choose your ROM to continue.");
     });
     input.addEventListener("change", async () => {
         const file = input.files[0];
         // Clear the selection so the same path can be retried.
         input.value = "";
         if (!file) {
-            retry("Selection canceled. Choose a local asset pack to continue.");
+            retry("Selection canceled. Choose your ROM to continue.");
             return;
         }
-        if (file.size > limit) {
-            retry("The selected file exceeds the asset pack size limit.");
+        if (file.size !== 1048576 || file.size > limit) {
+            retry(invalid, true);
             return;
         }
-        if (file.size === 0) {
-            retry("The selected asset pack is empty.");
-            return;
-        }
+        local = true;
         input.disabled = true;
-        status.textContent = "Checking the selected asset pack…";
+        status.dataset.error = "false";
+        status.textContent = "Extracting game data…";
         try {
             const data = await file.arrayBuffer();
             if (data.byteLength !== file.size || data.byteLength > limit) throw new Error();
             pending = new Uint8Array(data);
         } catch {
-            retry("The selected file could not be read. Choose a local asset pack to retry.");
+            retry("The selected file could not be read. Choose your ROM to retry.", true);
         }
     });
 
@@ -160,10 +162,10 @@
                 if (panel.dataset.serverPack) {
                     void loadServerPack(panel.dataset.serverPack);
                 } else {
-                    retry("Choose a local asset pack to continue.");
+                    retry(choose);
                 }
             };
-            imports.env.openburseg_pack_pending_bytes = () => pending?.byteLength ?? 0;
+            imports.env.openburseg_pack_pending_bytes = () => pending ? (local ? -pending.length : pending.length) : 0;
             imports.env.openburseg_pack_copy = (destination, length) => {
                 if (length <= 0 || pending?.byteLength !== length || length > limit ||
                     (destination >>> 0) + length > wasm_exports.memory.buffer.byteLength) return 0;
@@ -176,7 +178,7 @@
                     panel.hidden = true;
                     document.getElementById("glcanvas").focus();
                 } else {
-                    retry("This file is not a valid OpenBurseg asset pack. Choose a file to retry.");
+                    retry(local ? invalid : choose, local);
                 }
             };
         },

@@ -3,28 +3,56 @@ const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
 
-test("pack transfers recheck lengths, refresh memory and protect both guards", async () => {
+function setup(serverPack) {
     const env = {}, handlers = {}, memory = new WebAssembly.Memory({initial: 1});
-    const input = {dataset: {}, addEventListener(name, fn) { handlers[name] = fn; }};
+    const input = {addEventListener(name, fn) { handlers[name] = fn; }};
+    const panel = {dataset: {serverPack}}, status = {dataset: {}}, controls = {};
+    const elements = {"pack-picker": panel, "pack-status": status, "local-pack": input,
+        "local-pack-controls": controls, glcanvas: {focus() {}}};
     vm.runInNewContext(fs.readFileSync(__dirname + "/pack-picker.js", "utf8"), {
-        Uint8Array, wasm_exports: {memory}, document: {getElementById: () => input},
+        Uint8Array, wasm_exports: {memory}, document: {getElementById: id => elements[id]},
         miniquad_add_plugin(plugin) { plugin.register_plugin({env}); },
+        AbortController, setTimeout, clearTimeout, fetch: async () => new Response(Uint8Array.of(1,2,3)),
     });
     env.openburseg_pack_prepare(32 << 20);
-    const data = Uint8Array.of(9, 8, 7);
-    for (const size of [0, (32 << 20) + 1, 2, 3]) {
-        let reads = 0;
-        input.files = [{size, arrayBuffer: async () => { reads++; return data.buffer; }}];
+    return {env, handlers, memory, input, panel, controls, status};
+}
+
+test("local ROM transfers recheck lengths, refresh memory and protect both guards", async () => {
+    const {env, handlers, memory, input, status} = setup();
+    const length = 1 << 20;
+    let reads = 0;
+    for (const size of [0, length - 1, length + 1, length]) {
+        input.files = [{size, arrayBuffer: async () => { reads++; return new ArrayBuffer(3); }}];
         await handlers.change();
-        assert.equal(reads, Number(size === 2 || size === 3));
-        assert.equal(env.openburseg_pack_pending_bytes(), size === 3 ? 3 : 0);
+        assert.equal(reads, Number(size === length));
+        assert.equal(env.openburseg_pack_pending_bytes(), 0);
     }
-    memory.grow(1);
+    input.files = [{size: length, arrayBuffer: async () => new Uint8Array(length).fill(9).buffer}];
+    await handlers.change();
+    assert.equal(env.openburseg_pack_pending_bytes(), -length);
+    memory.grow(17);
     const bytes = new Uint8Array(memory.buffer);
-    bytes.fill(55, 65535, 65540);
-    for (const length of [0, 2, 4]) assert.equal(env.openburseg_pack_copy(65536, length), 0);
-    assert.equal(env.openburseg_pack_copy(bytes.length - 2, 3), 0);
-    assert.equal(env.openburseg_pack_copy(65536, 3), 1);
-    assert.deepEqual([...bytes.slice(65535, 65540)], [55, 9, 8, 7, 55]);
-    assert.equal(env.openburseg_pack_copy(65536, 3), 0);
+    bytes.fill(55);
+    for (const n of [0, length - 1, length + 1]) assert.equal(env.openburseg_pack_copy(65536, n), 0);
+    assert.equal(env.openburseg_pack_copy(bytes.length - 2, length), 0);
+    assert.equal(env.openburseg_pack_copy(65536, length), 1);
+    assert.deepEqual([bytes[65535], bytes[65536], bytes[65536 + length]], [55, 9, 55]);
+    assert.equal(env.openburseg_pack_copy(65536, length), 0);
+    env.openburseg_pack_complete(0);
+    assert.match(status.textContent, /Unsupported ROM/);
+    assert.equal(input.disabled, false);
+});
+
+test("hosted packs bypass ROM selection until rejected by the decoder", async () => {
+    for (const accepted of [0, 1]) {
+        const {env, panel, controls} = setup("/assets.pack");
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(controls.hidden, true);
+        assert.equal(env.openburseg_pack_pending_bytes(), 3);
+        assert.equal(env.openburseg_pack_copy(0, 3), 1);
+        env.openburseg_pack_complete(accepted);
+        assert.equal(!!panel.hidden, !!accepted);
+        assert.equal(controls.hidden, !!accepted);
+    }
 });

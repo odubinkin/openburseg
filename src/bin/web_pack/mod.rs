@@ -1,4 +1,4 @@
-//! Load a user-selected local resource pack through the browser bridge.
+//! Load a hosted resource pack or local ROM through the browser bridge.
 
 use macroquad::prelude::next_frame;
 use openburseg::assets::{bundle, GameAssets};
@@ -12,8 +12,8 @@ unsafe extern "C" {
     safe fn openburseg_pack_prepare(maximum_bytes: u32);
 
     /// Read the size of the selected file waiting to be copied.
-    /// Returns zero when a file is unavailable.
-    safe fn openburseg_pack_pending_bytes() -> u32;
+    /// Positive lengths denote hosted packs, negative lengths local ROMs, zero means idle.
+    safe fn openburseg_pack_pending_bytes() -> i32;
 
     /// Copy the pending file into the supplied WASM allocation once.
     /// - `destination` Pointer to an allocation of at least `length` bytes.
@@ -34,15 +34,19 @@ pub extern "C" fn openburseg_pack_crate_version() -> u32 {
     1
 }
 
-/// Wait for a locally selected pack to decode and pass resource validation.
+/// Wait for the selected input to decode and pass resource validation.
 /// Returns the loaded game assets.
 pub(super) async fn select() -> GameAssets {
     openburseg_pack_prepare(bundle::MAX_BUNDLE_BYTES as u32);
     loop {
-        let length = openburseg_pack_pending_bytes() as usize;
+        let pending = openburseg_pack_pending_bytes();
+        let length = pending.unsigned_abs() as usize;
         if length != 0 {
             let assets = crate::web_transfer::receive(length, bundle::MAX_BUNDLE_BYTES, copy)
                 .and_then(|bytes| {
+                    if pending < 0 {
+                        return crate::asset_export::load_rom(bytes).ok();
+                    }
                     bundle::index(&bytes)
                         .and_then(|resources| GameAssets::load_from(&resources))
                         .ok()

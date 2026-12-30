@@ -104,6 +104,13 @@ impl Cartridge {
         File::open(path)?
             .take((ROM_BYTES + 1) as u64)
             .read_to_end(&mut bytes)?;
+        Self::from_bytes(bytes)
+    }
+
+    /// Validate a raw cartridge image from disk or a browser file selection.
+    /// - `bytes` The complete raw ROM.
+    /// Returns the cartridge or a size or header error.
+    pub(crate) fn from_bytes(bytes: Vec<u8>) -> Result<Self, RomError> {
         if bytes.len() != ROM_BYTES {
             return Err(RomError::Invalid("expected a 1 MiB raw cartridge image"));
         }

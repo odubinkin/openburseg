@@ -41,6 +41,18 @@ mod multiplayer_input;
 mod startup_host;
 #[cfg(target_arch = "wasm32")]
 mod web_pack;
+// The extractor depends on the engine library. Share its modules in this
+// binary without creating a circular Cargo dependency.
+#[cfg(target_arch = "wasm32")]
+#[path = "../../extractor/src/lib.rs"]
+#[allow(
+    dead_code,
+    reason = "Browser extraction skips the offline filesystem writer"
+)]
+mod extractor;
+// The shared decoders use crate-relative paths.
+#[cfg(target_arch = "wasm32")]
+use extractor::*;
 #[cfg(any(test, target_arch = "wasm32"))]
 #[path = "web_pack/transfer.rs"]
 mod web_transfer;
@@ -132,20 +144,40 @@ async fn main() {
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
 
-    let mission =
-        mission_args(std::env::args_os().skip(1)).and_then(|(path, house, stage, direct)| {
-            let assets = native_launch::load_assets(path.as_deref())?;
-            Ok((assets, house, stage, direct))
-        });
-    if let Err(error) = &mission {
-        eprintln!("OpenBurseg: {error}");
+    let Ok((path, house, stage, direct)) =
+        mission_args(std::env::args_os().skip(1)).inspect_err(|e| eprintln!("OpenBurseg: {e}"))
+    else {
         return ExitCode::FAILURE;
+    };
+    let assets = native_launch::load_assets(path.as_deref());
+    if let Err(error) = &assets {
+        eprintln!("OpenBurseg: {error}");
+        if direct
+            && !path
+                .as_deref()
+                .is_some_and(|p| std::path::Path::new(p).is_file())
+        {
+            return ExitCode::FAILURE;
+        }
     }
     let settings = Settings::load();
-    macroquad::Window::from_config(
-        window_config(&settings),
-        launch(mission, settings, HostAudio::load),
-    );
+    macroquad::Window::from_config(window_config(&settings), async move {
+        let assets = match assets {
+            Ok(assets) => assets,
+            Err(_) => {
+                let Some(assets) = native_launch::prompt(path.as_deref()).await else {
+                    return;
+                };
+                assets
+            }
+        };
+        launch(
+            Ok((assets, house, stage, direct)),
+            settings,
+            HostAudio::load,
+        )
+        .await;
+    });
     ExitCode::SUCCESS
 }
 
