@@ -14,7 +14,7 @@ fn open_yard(host: &mut Host) -> (BuildingId, u64) {
 }
 
 #[test]
-#[ignore = "requires locally extracted mission and production graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn a_blanked_panel_opening_drains_outgoing_image_writes_before_loading() {
     let mut host = direct_mission();
     let yard = host
@@ -75,7 +75,7 @@ fn a_blanked_panel_opening_drains_outgoing_image_writes_before_loading() {
 }
 
 #[test]
-#[ignore = "requires locally extracted production and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn an_unrenderable_upgrade_indicator_halts_the_modal_observation() {
     use openburseg::{
         mission::{
@@ -153,7 +153,7 @@ fn an_unrenderable_upgrade_indicator_halts_the_modal_observation() {
 }
 
 #[test]
-#[ignore = "requires locally extracted production and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn invalid_outgoing_panel_art_preserves_the_last_picture_when_the_exit_is_confirmed() {
     let mut host = direct_mission();
     let (_, tick) = open_yard(&mut host);
@@ -182,7 +182,7 @@ fn invalid_outgoing_panel_art_preserves_the_last_picture_when_the_exit_is_confir
 }
 
 #[test]
-#[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn rejected_unit_command_preserves_the_selected_unit_and_its_previous_target() {
     use openburseg::{emc::Module, world::control::Selection};
 
@@ -225,7 +225,7 @@ fn rejected_unit_command_preserves_the_selected_unit_and_its_previous_target() {
 }
 
 #[test]
-#[ignore = "requires locally extracted construction and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn a_destroyed_producer_discards_the_retained_panel_projection() {
     use openburseg::world::control::{Input, InputResult};
 
@@ -268,7 +268,7 @@ fn a_destroyed_producer_discards_the_retained_panel_projection() {
 }
 
 #[test]
-#[ignore = "requires locally extracted product and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn a_confirmed_concrete_order_clears_the_gate_if_the_shown_panel_was_lost() {
     let mut host = direct_mission();
     let (id, frozen) = open_yard(&mut host);
@@ -300,7 +300,7 @@ fn a_confirmed_concrete_order_clears_the_gate_if_the_shown_panel_was_lost() {
 }
 
 #[test]
-#[ignore = "requires locally extracted product and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn yard_reveal_releases_the_restriction_when_committing_a_concrete_order() {
     let mut host = direct_mission();
     let (id, frozen) = open_yard(&mut host);
@@ -369,7 +369,7 @@ fn yard_reveal_releases_the_restriction_when_committing_a_concrete_order() {
 }
 
 #[test]
-#[ignore = "requires local market graphics and native audio"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn escape_closes_starport_without_a_purchase() {
     check_market_return(true);
 }

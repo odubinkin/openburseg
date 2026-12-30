@@ -736,7 +736,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted HUD and production layout resources"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn live_ui_loading_rejects_invalid_geometry_and_color_tables() {
         use crate::test_fixtures::ReplacedResource;
 

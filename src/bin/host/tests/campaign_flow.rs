@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-#[ignore = "requires locally extracted campaign, settings, and mission artwork and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn choosing_another_house_defers_mission_load_until_after_the_briefing() {
     use openburseg::pause::{Confirmation, Screen};
 
@@ -111,7 +111,7 @@ fn choosing_another_house_defers_mission_load_until_after_the_briefing() {
 }
 
 #[test]
-#[ignore = "requires locally extracted campaign results and finale graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn campaign_results_route_a_regular_victory_to_briefing_and_the_final_victory_to_credits() {
     for stage in [2, 9] {
         let (assets, simulation, audio) = won_mission(stage);
@@ -169,7 +169,7 @@ fn campaign_results_route_a_regular_victory_to_briefing_and_the_final_victory_to
 }
 
 #[test]
-#[ignore = "requires the local campaign passwords, password and briefing graphics, and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn password_cancel_returns_to_settings_and_an_accepted_password_opens_its_briefing() {
     use openburseg::pause::Screen;
 
@@ -265,7 +265,7 @@ fn password_cancel_returns_to_settings_and_an_accepted_password_opens_its_briefi
 }
 
 #[test]
-#[ignore = "requires locally extracted credits, title, and house selection graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn exiting_the_credits_cold_restarts_the_host_and_returns_to_house_selection() {
     let mut host = direct_mission();
     let idle = graphics::Frame {

@@ -128,7 +128,7 @@ fn building_credit_block_commits_only_after_a_returned_script() {
 }
 
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_build_contact_enables_the_same_visits_economy() {
     use crate::{
         audio::synth::{AudioEngine, SAMPLE_RATE},
@@ -382,7 +382,7 @@ fn native_gameplay_chain_mcv_player_deployment() {
     eprintln!("MCV deployed at tick 255: {:?}", site);
 }
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_construct_and_air_delivery() {
     use crate::mission::{BuildingKind, Cell};
     use crate::world::{
@@ -570,12 +570,12 @@ fn native_gameplay_chain_construct_and_air_delivery() {
 
 /// The factory produces a real deferred unit; BUILD releases that same unit.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_factory_order_and_release() {
     factory_order_and_release(false);
 }
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_factory_blocked_exit_airlift() {
     factory_order_and_release(true);
 }

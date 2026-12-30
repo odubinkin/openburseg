@@ -267,7 +267,7 @@ fn briefing_choice_can_return_to_the_first_option() {
 }
 
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn stock_briefing_flow_renders_and_suspends_mission() {
     use crate::{audio::dispatch::Preferences, presentation::briefing::briefing, world::World};
     let assets =

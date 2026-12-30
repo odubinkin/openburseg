@@ -8,7 +8,7 @@ use openburseg::{
 use std::{collections::BTreeMap, path::Path};
 
 #[test]
-#[ignore = "requires locally extracted startup graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn the_idle_title_cold_restarts_after_the_authored_demonstration() {
     struct PracticeDemo<'a> {
         stock: FileAssets<'a>,

@@ -296,7 +296,7 @@ fn injected_asset_sources_enforce_named_resource_boundaries() {
 /// Stock extracted assets are deliberately not checked in. Run this test
 /// explicitly on a local verified asset pack; it never reads the cartridge.
 #[test]
-#[ignore = "requires locally extracted assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn stock_assets_memory_parity() {
     struct Capture<'a> {
         files: FileAssets<'a>,

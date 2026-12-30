@@ -565,7 +565,7 @@ fn native_scheduler_blocked_actor_does_not_replay_completed_work() {
     assert_eq!(sim.phase(), Phase::Buildings);
 }
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_interactive_first_mission_commands() {
     use crate::mission::Cell;
     use crate::presentation::live::Camera;
@@ -667,7 +667,7 @@ fn native_interactive_first_mission_commands() {
     println!("60 initial and 60 repeated interactive orders; 72000 complete scheduler ticks");
 }
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_palette_panel_transitions_freeze_world_and_use_stock_pixels() {
     use crate::{
         mission::{

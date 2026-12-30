@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-#[ignore = "requires locally extracted title and tutorial artwork and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn aborting_an_explicit_tutorial_returns_to_the_title_with_the_current_session() {
     let (mut assets, mut audio) = stock_graphics_with_silent_audio();
     let mut simulation = startup::new_session(&assets, House::Ordos, 2).unwrap();

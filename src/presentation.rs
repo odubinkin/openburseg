@@ -300,7 +300,7 @@ mod tests {
         assert_eq!(top(Some((true, 1)), Some((true, 2))), 1);
     }
     #[test]
-    #[ignore = "requires locally extracted assets"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn stock_preview_rasters_match_engine_ground_rendering() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
         let a = GameAssets::load(root).unwrap();

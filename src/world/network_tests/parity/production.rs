@@ -229,7 +229,7 @@ fn palace_infantry_explores_for_atreides_as_it_moves() {
 }
 
 #[test]
-#[ignore = "requires extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn stock_guest_starport_rejects_orders_during_unloading_and_departs() {
     let mut assets = GameAssets::load("assets").unwrap();
     let mut g = host(&mut assets);
@@ -555,7 +555,7 @@ fn starport_stock_refreshes_without_resetting_campaign_prices() {
 }
 
 #[test]
-#[ignore = "requires extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn stock_skirmish_yards_reach_siege_tanks_through_the_campaign_catalog() {
     let mut assets = GameAssets::load("assets").unwrap();
     let g = host(&mut assets);

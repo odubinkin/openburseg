@@ -720,7 +720,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted screen banks and their canonical upload metadata"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn screen_loading_validates_selectors_fonts_and_labels_against_the_loaded_banks() {
         use crate::test_fixtures::ReplacedResource;
 
@@ -863,7 +863,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted stock assets"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn screen_layout_rejects_a_changed_length_in_every_bank() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
         let screens = ScreenAssets::load(&root).unwrap();

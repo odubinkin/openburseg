@@ -735,7 +735,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the locally extracted stock asset pack"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn stock_world_rosters_and_reserve_links() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
         let assets = GameAssets::load(root).unwrap();

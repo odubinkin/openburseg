@@ -62,7 +62,7 @@ fn ceremony_releases_only_eligible_offscreen_aircraft() {
 /// battlefield or a preloaded harvester. Only victory is suppressed so
 /// that a complete cargo cycle can be observed.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_atreides_first_mission_return() {
     use crate::mission::{BuildingKind, Cell};
     use crate::presentation::live::Camera;
@@ -596,7 +596,7 @@ fn native_campaign_defeat_repeats_original_scenario() {
 /// Remove combat from the fixture so harvesting can reach the ending gate;
 /// neither the credits displayed by the HUD nor the outcome are injected.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_campaign_harvest_victory_and_reload() {
     use crate::mission::{
         BuildingKind, Cell, FieldKind, Heading, HealthRatio, Order, StructureMode, StructureSpawn,

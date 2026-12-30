@@ -101,23 +101,13 @@ impl HostAudio {
     /// - `tuning` The tuning used by this operation.
     ///
     /// Returns the host audio on success, or the error that prevented it from being created.
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[cfg(all(not(test), any(target_os = "linux", target_os = "windows")))]
     pub async fn load(bank: &AudioBank, tuning: &Tuning) -> Result<Self, AssetError> {
         #[cfg(target_os = "linux")]
         let open = linux::Output::open;
         #[cfg(target_os = "windows")]
         let open = windows::Output::open;
         Self::start(AudioEngine::new(bank, tuning), open)
-    }
-
-    #[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
-    pub(crate) fn without_device(_bank: &AudioBank, _tuning: &Tuning) -> Self {
-        Self {
-            messages: mpsc::channel().0,
-            running: Arc::new(AtomicBool::new(false)),
-            worker: None,
-            reported_failure: false,
-        }
     }
 
     /// Start the host audio.

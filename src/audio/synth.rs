@@ -638,7 +638,7 @@ mod tests {
     use super::*;
 
     #[test]
-    #[ignore = "requires locally extracted stock assets"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn stock_fm_retune_preserves_the_previous_channels_note() {
         use crate::audio::AudioAssets;
         use std::path::Path;

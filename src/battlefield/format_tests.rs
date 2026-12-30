@@ -137,7 +137,7 @@ fn store(resources: BTreeMap<String, Vec<u8>>) -> MemoryAssets {
 }
 
 #[test]
-#[ignore = "requires the locally extracted periodic tile index whose valid byte layout is fixed"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn generated_atlas_selects_the_two_animation_banks_independently() {
     let extracted = FileAssets(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")));
     let index = extracted.resource(PERIODIC_INDEX).unwrap();
@@ -201,7 +201,7 @@ fn generated_atlas_rejects_overlapping_or_incompatible_tile_banks() {
 }
 
 #[test]
-#[ignore = "requires the local periodic index, whose valid byte layout is fixed"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn battlefield_loading_rejects_an_out_of_range_metatile_or_terrain_class() {
     let extracted = FileAssets(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")));
     let mut files = authored_atlas_resources();

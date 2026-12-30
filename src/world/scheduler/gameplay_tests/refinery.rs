@@ -219,13 +219,13 @@ fn refinery_releases_its_airborne_payload_at_the_origin_and_preserves_speed() {
 /// Run the UNIT and BUILD scripts from the local asset pack on a controlled
 /// map to test movement and production independently of combat.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_refinery_delivery_and_harvest() {
     refinery_delivery_and_harvest(false);
 }
 
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_refinery_blocked_exit_airlift() {
     refinery_delivery_and_harvest(true);
 }
@@ -408,7 +408,7 @@ fn refinery_delivery_and_harvest(blocked: bool) {
 /// or two refinery slots. No fabricated host callback results or
 /// direct delivery calls after the scenario starts.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_contending_harvesters() {
     use crate::mission::{
         BuildingKind, Cell, FieldKind, Heading, HealthRatio, Order, StructureMode, StructureSpawn,

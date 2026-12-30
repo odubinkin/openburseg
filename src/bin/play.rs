@@ -242,7 +242,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted mission assets"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn launch_checks_the_selected_mission_before_creating_the_host() {
         use std::{pin::pin, task::Poll};
 
@@ -263,7 +263,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a locally extracted mission to reach audio initialization"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn launch_reports_audio_startup_failure_without_starting_the_frame_loop() {
         use std::{cell::Cell, pin::pin, task::Poll};
 
@@ -293,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn direct_launch_draws_the_mission_and_exits_after_a_blocked_script() {
         use openburseg::{
             catalog::FIELD_COUNT,
@@ -390,7 +390,6 @@ mod tests {
 
     pub(super) fn stock_graphics_with_silent_audio() -> (GameAssets, HostAudio) {
         use openburseg::audio::AudioBank;
-        use std::{pin::pin, task::Poll};
 
         let mut assets = GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap();
         let silent = AudioBank {
@@ -401,19 +400,12 @@ mod tests {
         };
         assets.audio.title = silent.clone();
         assets.audio.game = silent;
-        let audio = {
-            let mut task = pin!(HostAudio::load(&assets.audio.game, &assets.audio.tuning));
-            let Poll::Ready(audio) = graphics::step(task.as_mut(), graphics::Frame::default()).0
-            else {
-                panic!("native audio did not initialize synchronously"); // coverage-exclude: This diagnostic runs only when the test fails.
-            };
-            audio.unwrap()
-        };
+        let audio = HostAudio::without_device(&assets.audio.game, &assets.audio.tuning);
         (assets, audio)
     }
 
     #[test]
-    #[ignore = "requires locally extracted graphics and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn native_title_advances_from_boot_to_house_selection() {
         use std::{pin::pin, task::Poll};
 
@@ -457,7 +449,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn native_direct_entry_draws_a_letterboxed_battlefield_and_moves_the_cursor() {
         use std::{pin::pin, task::Poll};
 
@@ -576,7 +568,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted campaign artwork and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn native_result_screen_accepts_escape_and_stops_the_frame_loop() {
         use std::{pin::pin, task::Poll};
 

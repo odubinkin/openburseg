@@ -15,7 +15,7 @@ fn mission_with_transparent_square() -> Host {
 }
 
 #[test]
-#[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn the_stock_square_cursor_replaces_the_white_arrow() {
     let mut host = direct_mission();
     host.settings = settings::Settings::with_mouse(false, false);
@@ -33,7 +33,7 @@ fn the_stock_square_cursor_replaces_the_white_arrow() {
 }
 
 #[test]
-#[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn pointer_leave_retains_hover_and_edge_scroll_until_reentry() {
     let mut host = mission_with_transparent_square();
     let frame = graphics::Frame {
@@ -82,7 +82,7 @@ fn pointer_leave_retains_hover_and_edge_scroll_until_reentry() {
 }
 
 #[test]
-#[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn white_pointer_gives_way_to_the_target_cursor_inside_the_window() {
     let mut host = mission_with_transparent_square();
     let unit = host

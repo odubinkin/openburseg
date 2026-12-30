@@ -2,7 +2,7 @@ use super::*;
 use openburseg::pause::{Key, PasswordEditor};
 
 #[test]
-#[ignore = "requires locally extracted startup graphics and campaign passwords and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn the_startup_password_opens_a_briefing_for_the_requested_house_and_stage() {
     let (mut assets, mut audio) = stock_graphics_with_silent_audio();
     let house = House::Ordos;

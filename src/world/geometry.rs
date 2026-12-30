@@ -913,7 +913,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "requires the locally extracted canonical movement and construction tables"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn movement_loading_reports_the_invalid_table_after_accepting_its_predecessors() {
         use crate::{assets::FileAssets, test_fixtures::ReplacedResource};
         use std::path::Path;

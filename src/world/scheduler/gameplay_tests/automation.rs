@@ -3,7 +3,7 @@ use super::*;
 /// Exercise Starport and factory production through team selection using
 /// the BUILD and TEAM scripts loaded from the local asset pack.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_ai_economy_factory_to_team() {
     use crate::mission::{
         BuildingKind, Cell, FieldKind, HealthRatio, StructureMode, StructureSpawn, TeamSpawn,

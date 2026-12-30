@@ -10,7 +10,7 @@ use openburseg::{
 };
 
 #[test]
-#[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn the_host_restores_cursor_and_grid_pan_changes_made_during_the_actor_pass() {
     let mut host = direct_mission();
     let origin = Position::center(Cell { x: 29, y: 35 });

@@ -174,7 +174,7 @@ fn host_hover_moves_directly_between_houses_before_confirming() {
 }
 
 #[test]
-#[ignore = "requires locally extracted settings and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn settings_fade_drains_the_deferred_sound_on_its_display_interrupt() {
     use openburseg::audio::{dispatch::Cue, Delivery};
 
@@ -239,7 +239,7 @@ fn settings_fade_drains_the_deferred_sound_on_its_display_interrupt() {
 }
 
 #[test]
-#[ignore = "requires locally extracted briefing graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn briefing_aborts_if_the_territory_destination_cannot_be_loaded() {
     use openburseg::campaign::briefing::Phase;
 

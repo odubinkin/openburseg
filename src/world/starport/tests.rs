@@ -717,7 +717,7 @@ fn native_starport_lethal_damage_releases_chain_and_waiting_frigate() {
 }
 
 #[test]
-#[ignore = "requires extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_starport_stock_emc_delivery() {
     let (a, mut w, id, viewport) = fixture(
         crate::assets::GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap(),

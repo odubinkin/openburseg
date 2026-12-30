@@ -278,6 +278,7 @@ mod platform {
         /// - `tuning` The tuning used by this operation.
         ///
         /// Returns the host audio on success, or the error that prevented it from being created.
+        #[cfg(not(test))]
         pub async fn load(bank: &AudioBank, tuning: &Tuning) -> Result<Self, AssetError> {
             Self::open(bank, tuning)
         }
@@ -591,8 +592,13 @@ pub use web::HostAudio;
     all(test, not(target_arch = "wasm32"))
 ))]
 mod desktop;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(all(not(test), any(target_os = "linux", target_os = "windows")))]
 pub use desktop::HostAudio;
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod silent;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub use silent::HostAudio;
 
 /// Platform support for the enclosing mod module.
 #[cfg(not(any(
@@ -717,5 +723,10 @@ mod platform {
         }
     }
 }
-#[cfg(not(any(target_os = "linux", target_os = "windows", target_arch = "wasm32")))]
+#[cfg(not(any(
+    test,
+    target_os = "linux",
+    target_os = "windows",
+    target_arch = "wasm32"
+)))]
 pub use platform::HostAudio;

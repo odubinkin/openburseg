@@ -4,7 +4,7 @@ title: "Run local asset tests automatically without audio hardware"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 9
 origin:
   system: "manual"
 depends_on: []
@@ -27,6 +27,12 @@ comments:
   -
     author: "CODER"
     body: "Start: Enable all 99 asset cases with a local pack and exercise graphical host tests without opening platform audio."
+  -
+    author: "CODER"
+    body: "Blocked: Additional source documentation scan reported 55 pre-existing violations exclusively outside the approved test changes. Record as a separate baseline issue."
+  -
+    author: "CODER"
+    body: "Start: continue direct-mode task in current checkout."
 events:
   -
     type: "status"
@@ -35,8 +41,22 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Enable all 99 asset cases with a local pack and exercise graphical host tests without opening platform audio."
+  -
+    type: "status"
+    at: "2026-12-30T07:52:23.930Z"
+    author: "CODER"
+    from: "DOING"
+    to: "BLOCKED"
+    note: "Blocked: Additional source documentation scan reported 55 pre-existing violations exclusively outside the approved test changes. Record as a separate baseline issue."
+  -
+    type: "status"
+    at: "2026-12-30T07:52:32.680Z"
+    author: "CODER"
+    from: "BLOCKED"
+    to: "DOING"
+    note: "Start: continue direct-mode task in current checkout."
 doc_version: 3
-doc_updated_at: "2026-12-30T07:47:32.924Z"
+doc_updated_at: "2026-12-30T07:58:19.891Z"
 doc_updated_by: "CODER"
 description: "Detect local game assets, auto-enable 99 tests across the game library and graphical host, keep public coverage independent and remove native device access from graphical tests."
 sections:
@@ -55,7 +75,34 @@ sections:
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: |-
+    The graphical test host runs the real score scheduler with a silent sink on simulated frame time. The native device smoke test remains opt-in. Cargo monitors both pack markers and treats an incomplete installation with either marker as testable. Production output remains native.
+
+    Command: cargo test --locked --offline -p openburseg --all-features --lib --bins --no-fail-fast --message-format short
+    Command: cargo test --locked --offline -p openburseg --features graphical --lib --bins --message-format short
+    Result: pass
+    Evidence: 878 library tests, 156 host tests and one check binary test passed. Compared test names against the previous ignore list and confirmed all 99 asset tests passed. The new silent PCM test confirmed delayed start and reset across a bank switch. The isolated macOS output test and ten network cases stayed ignored.
+    Scope: both automatic test selections with local data, including a rebuild after public mode.
+
+    Command: OPENBURSEG_SKIP_ASSET_TESTS=1 cargo test --locked --offline -p openburseg --all-features --lib --bins --no-fail-fast --message-format short -- --ignored --list
+    Result: pass
+    Evidence: 47 library and 63 host cases ignored, matching all previous names. A separate build script probe in a disposable local directory checked seven states including absent, partial, present, overridden and removed markers.
+    Scope: public coverage and no-pack test selection.
+
+    Command: cargo check --locked --offline -p openburseg --features graphical --bin openburseg --message-format short
+    Result: pass
+    Evidence: Cargo finished the production graphical build check.
+    Scope: production audio and graphical host.
+
+    Command: git diff --check
+    Result: pass
+    Evidence: no whitespace errors. Rustfmt checks on changed Rust files and Python syntax validation passed.
+    Scope: changed sources.
+
+    Command: target/cargo/debug/openburseg-source-check
+    Result: fail
+    Evidence: 55 documentation violations, all in seven paths verified byte-identical to pre-task b520741 with git diff --exit-code. No changed paths reported.
+    Scope: additional repository-wide baseline check outside the requested verification contract.
 id_source: "generated"
 ---
 ## Summary
@@ -88,3 +135,31 @@ Run locked offline game tests with graphical features and the local pack. Confir
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+The graphical test host runs the real score scheduler with a silent sink on simulated frame time. The native device smoke test remains opt-in. Cargo monitors both pack markers and treats an incomplete installation with either marker as testable. Production output remains native.
+
+Command: cargo test --locked --offline -p openburseg --all-features --lib --bins --no-fail-fast --message-format short
+Command: cargo test --locked --offline -p openburseg --features graphical --lib --bins --message-format short
+Result: pass
+Evidence: 878 library tests, 156 host tests and one check binary test passed. Compared test names against the previous ignore list and confirmed all 99 asset tests passed. The new silent PCM test confirmed delayed start and reset across a bank switch. The isolated macOS output test and ten network cases stayed ignored.
+Scope: both automatic test selections with local data, including a rebuild after public mode.
+
+Command: OPENBURSEG_SKIP_ASSET_TESTS=1 cargo test --locked --offline -p openburseg --all-features --lib --bins --no-fail-fast --message-format short -- --ignored --list
+Result: pass
+Evidence: 47 library and 63 host cases ignored, matching all previous names. A separate build script probe in a disposable local directory checked seven states including absent, partial, present, overridden and removed markers.
+Scope: public coverage and no-pack test selection.
+
+Command: cargo check --locked --offline -p openburseg --features graphical --bin openburseg --message-format short
+Result: pass
+Evidence: Cargo finished the production graphical build check.
+Scope: production audio and graphical host.
+
+Command: git diff --check
+Result: pass
+Evidence: no whitespace errors. Rustfmt checks on changed Rust files and Python syntax validation passed.
+Scope: changed sources.
+
+Command: target/cargo/debug/openburseg-source-check
+Result: fail
+Evidence: 55 documentation violations, all in seven paths verified byte-identical to pre-task b520741 with git diff --exit-code. No changed paths reported.
+Scope: additional repository-wide baseline check outside the requested verification contract.

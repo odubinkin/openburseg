@@ -3,7 +3,7 @@ use super::*;
 /// Real UNIT scripts must acquire targets and exchange fire without input.
 /// Keep both bases outside the engagement so victory cannot mask a stall.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_autonomous_combat() {
     use crate::mission::{
         BuildingKind, Cell, FieldKind, Heading, HealthRatio, Order, StructureMode, StructureSpawn,
@@ -109,7 +109,7 @@ fn native_gameplay_chain_autonomous_combat() {
 /// The same field removal transition must invalidate live pursuit and
 /// defensive references without making a suspended identity unallocated.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_combat_target_lifecycle_reacquires_after_suspension() {
     use crate::mission::{
         BuildingKind, Cell, FieldKind, Heading, HealthRatio, Order, StructureMode, StructureSpawn,
@@ -226,7 +226,7 @@ fn native_combat_target_lifecycle_reacquires_after_suspension() {
 /// A formed stock TEAM chooses a target and issues attack orders.
 /// FIELD actors and BUILD defenders then operate through the same scheduler.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_team_assault() {
     use crate::mission::{
         BuildingKind, Cell, FieldKind, Heading, HealthRatio, Order, StructureMode, StructureSpawn,
@@ -380,7 +380,7 @@ fn native_gameplay_chain_team_assault() {
 }
 
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_unit_effect_devastator_stock_script_lifecycle() {
     use crate::mission::{
         BuildingKind, Cell, FieldKind, Heading, HealthRatio, Order, StructureMode, StructureSpawn,

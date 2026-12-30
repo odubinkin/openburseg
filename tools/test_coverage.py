@@ -192,6 +192,8 @@ def run_rust(mode, offline, force):
     if offline:
         flags.append("--offline")
     env = os.environ.copy()
+    if mode == "public":
+        env["OPENBURSEG_SKIP_ASSET_TESTS"] = "1"
     encoded = env.get("CARGO_ENCODED_RUSTFLAGS")
     if encoded is None:
         encoded = "\x1f".join(env.get("RUSTFLAGS", "").split())

@@ -102,7 +102,7 @@ fn assert_prompt_visible_return(host: &mut Host, frozen: u64) {
 }
 
 #[test]
-#[ignore = "requires locally extracted settings and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn gameplay_settings_pause_the_actor_pass_and_resume_after_loading() {
     let mut host = direct_mission();
     let idle = graphics::Frame::default();
@@ -163,7 +163,7 @@ fn gameplay_settings_pause_the_actor_pass_and_resume_after_loading() {
 }
 
 #[test]
-#[ignore = "requires locally extracted production and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn mouse_opens_the_yard_and_the_exit_card_returns_through_the_mission_reveal() {
     let mut host = direct_mission();
     let idle = graphics::Frame::default();
@@ -245,7 +245,7 @@ fn open_panel(host: &mut Host, id: BuildingId, origin: openburseg::mission::Cell
 }
 
 #[test]
-#[ignore = "requires locally extracted market and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn mouse_market_purchase_closes_starport_and_keeps_the_debit_after_the_reveal() {
     check_market_return(false);
 }
@@ -340,7 +340,7 @@ fn check_market_return(escape: bool) {
 }
 
 #[test]
-#[ignore = "requires locally extracted mission graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn battlefield_shake_consumes_observations_and_restores_the_camera() {
     let mut host = direct_mission();
     let idle = graphics::Frame::default();
@@ -366,7 +366,7 @@ fn battlefield_shake_consumes_observations_and_restores_the_camera() {
 }
 
 #[test]
-#[ignore = "requires locally extracted mission and production graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn escape_closes_a_suspended_product_panel_and_stops_halted_gameplay() {
     let mut host = direct_mission();
     let yard = host
@@ -402,7 +402,7 @@ fn escape_closes_a_suspended_product_panel_and_stops_halted_gameplay() {
 }
 
 #[test]
-#[ignore = "requires locally extracted settings and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn invalid_settings_glyphs_stop_both_the_opening_and_active_screen() {
     let mut host = direct_mission();
     let frozen = host.simulation.tick();
@@ -428,7 +428,7 @@ fn invalid_settings_glyphs_stop_both_the_opening_and_active_screen() {
 }
 
 #[test]
-#[ignore = "requires locally extracted briefing and territory artwork and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn briefing_keeps_the_current_mission_when_the_requested_scenario_is_missing() {
     use openburseg::campaign::briefing::{DeploymentPhase, Phase};
 
@@ -464,7 +464,7 @@ fn briefing_keeps_the_current_mission_when_the_requested_scenario_is_missing() {
 }
 
 #[test]
-#[ignore = "requires locally extracted production and mission graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn product_panel_rebuilds_a_missing_projection_and_stops_if_its_card_art_is_gone() {
     let mut host = direct_mission();
     let yard = host
@@ -500,7 +500,7 @@ fn product_panel_rebuilds_a_missing_projection_and_stops_if_its_card_art_is_gone
 }
 
 #[test]
-#[ignore = "requires locally extracted product and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn stale_modal_selection_halts_without_consuming_the_suspended_actor_pass() {
     let mut host = direct_mission();
     let yard = host
@@ -532,7 +532,7 @@ fn stale_modal_selection_halts_without_consuming_the_suspended_actor_pass() {
 }
 
 #[test]
-#[ignore = "requires locally extracted house and briefing graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn declining_a_house_introduction_returns_to_the_retained_chooser_position() {
     use openburseg::campaign::briefing::Phase;
 
@@ -605,7 +605,7 @@ fn declining_a_house_introduction_returns_to_the_retained_chooser_position() {
 }
 
 #[test]
-#[ignore = "requires locally extracted mission graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn bad_battlefield_patterns_stop_rendering_and_abort_a_settings_fade() {
     let mut host = direct_mission();
     host.assets.battlefield.metatiles.clear();
@@ -660,7 +660,7 @@ fn bad_battlefield_patterns_stop_rendering_and_abort_a_settings_fade() {
 }
 
 #[test]
-#[ignore = "requires locally extracted startup and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn graphical_host_routes_the_title_selection_and_rejects_a_broken_startup_image() {
     let (assets, audio) = stock_graphics_with_silent_audio();
     let sim = openburseg::startup::new_session(&assets, House::Atreides, 1).unwrap();

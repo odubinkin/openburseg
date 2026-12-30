@@ -128,7 +128,7 @@ impl Preset {
 mod tests {
     use super::*;
     #[test]
-    #[ignore = "requires extracted stock assets"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn stock_multiplayer_lineups() {
         let mut assets = GameAssets::load("assets").unwrap();
         let full: Vec<_> = assets

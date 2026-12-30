@@ -742,7 +742,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted stock assets"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn native_palace_interactive_weapons() {
         let a = stock_assets();
         for house in [House::Atreides, House::Harkonnen, House::Ordos] {

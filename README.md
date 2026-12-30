@@ -176,8 +176,19 @@ Install the LLVM coverage tools for the active Rust toolchain:
 rustup component add llvm-tools-preview
 ```
 
-Run the asset-independent Rust suite or the full suite with locally extracted
-assets:
+Run `cargo test --locked -p openburseg --features graphical` to include both
+library and graphical host tests. Cargo enables the 37 library and 62 host
+asset tests automatically when it finds `assets/asset-format.txt` or
+`assets/asset-manifest.tsv`. With neither marker, those tests are ignored.
+A partial installation with a marker is tested so missing data is reported.
+The graphical tests use a silent score scheduler driven by simulated time.
+Tests of actual output devices and network qualification remain opt-in.
+
+Set `OPENBURSEG_SKIP_ASSET_TESTS=1` to keep the asset tests ignored even
+with a local pack. Explicit `--include-ignored` still runs ignored tests.
+
+To measure coverage, run the asset-independent Rust suite or the full suite
+with locally extracted assets:
 
 ```sh
 python3 tools/test_coverage.py public
@@ -286,7 +297,7 @@ selected build outputs against your verified inputs:
 rom_path="rom/Dune II - The Battle for Arrakis (Europe).md"
 python3 -B tools/provenance.py local --rom "$rom_path" --artifact target/web/openburseg.wasm
 OPENBURSEG_AUDIT_ROM="$rom_path" cargo test --locked -p openburseg \
-  test_fixtures::provenance::authored_resource_bytes_do_not_match_stock_files -- --ignored --nocapture
+  test_fixtures::provenance::authored_resource_bytes_do_not_match_stock_files -- --include-ignored --nocapture
 ```
 
 Pass `--artifact` again for each release or test binary being reviewed. The

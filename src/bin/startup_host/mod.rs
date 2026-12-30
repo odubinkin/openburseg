@@ -658,7 +658,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted title and settings graphics and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn title_settings_restores_the_title_with_the_held_start_button() {
         let (assets, mut audio) = stock_graphics_with_silent_audio();
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
@@ -728,7 +728,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted tutorial graphics and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn tutorial_can_be_interrupted_without_advancing_the_mission_clock() {
         let (assets, mut audio) = stock_graphics_with_silent_audio();
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
@@ -775,7 +775,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted title graphics and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn warm_title_accepts_the_tutorial_selection_in_a_small_window() {
         let (mut assets, mut audio) = stock_graphics_with_silent_audio();
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
@@ -853,7 +853,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted title and settings graphics and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn native_startup_returns_to_the_title_after_changing_a_sound_setting() {
         let (mut assets, mut audio) = stock_graphics_with_silent_audio();
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();

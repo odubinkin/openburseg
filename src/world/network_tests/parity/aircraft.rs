@@ -29,7 +29,7 @@ fn zero_sight_aircraft_do_not_trace_their_route_through_fog() {
 }
 
 #[test]
-#[ignore = "requires extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn stock_ornithopter_flight_and_launch_match_campaign_discovery() {
     let mut assets = GameAssets::load("assets").unwrap();
     let g = host(&mut assets);
@@ -82,7 +82,7 @@ fn stock_ornithopter_flight_and_launch_match_campaign_discovery() {
 }
 
 #[test]
-#[ignore = "requires extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn stock_ornithopter_acquires_scouted_base() {
     let mut assets = GameAssets::load("assets").unwrap();
     let mut game = host(&mut assets);
@@ -158,7 +158,7 @@ fn stock_ornithopter_acquires_scouted_base() {
 }
 
 #[test]
-#[ignore = "requires extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn stock_ornithopter_native_campaign() {
     let a = &GameAssets::load("assets").unwrap();
     let owner = House::Atreides;

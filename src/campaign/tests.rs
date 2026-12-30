@@ -164,7 +164,7 @@ fn malformed_campaign_tables_fail_at_the_relevant_schema_boundary() {
 }
 
 #[test]
-#[ignore = "requires locally extracted campaign artwork and statistics data"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn campaign_loading_rejects_malformed_banner_graphics() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
     let base = FileAssets(&root);
