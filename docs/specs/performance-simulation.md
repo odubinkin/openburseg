@@ -97,3 +97,48 @@ maps. Defer J. S2 has 238 detachments per 240 ticks. The incremental
 first-write cost is about 4 microseconds native and 2.7 web. S3 has just
 279 detachments in 90,000 ticks. This does not justify changing every cell
 lookup or the save representation. Revisit only if profiles change.
+
+## H · shared mission definition
+
+Accepted `13f8296`. The public world field now uses a copy-on-write
+`WorldMission` that dereferences to the original definition. Direct reads
+and mutations retain their syntax. Callers that need an owned
+`MissionDefinition` use `(*world.mission).clone()`. Conditions detach with
+the whole definition on first mutation. The existing Arc codec writes
+identical bytes. An isolated rollback is `git revert 13f8296`.
+
+Both targets passed the main, edge and scheduled-route comparisons against
+stable v0.5.0 (92,883 records per target). Idle allocations dropped from
+56,567 to 49,111. The following columns compare the original dev and E.
+
+| Step | Backend | Work | Mean | Range | p95 | p99 | Δ dev | Δ prior |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| H 13f8296 | native | S1idle | 11.35 | 11.00–11.70 | 15.0 | 21.9 | -10.53 (-48.1%) | -0.99 (-8.0%) |
+| H 13f8296 | native | S1mid | 56.35 | 55.39–56.53 | 64.1 | 76.1 | -65.05 (-53.6%) | -3.49 (-5.8%) |
+| H 13f8296 | native | S1cap | 480.88 | 436.81–623.38 | 530.0 | 875.0 | -1068.70 (-69.0%) | -139.22 (-22.5%) |
+| H 13f8296 | native | S2 | 81.08 | 80.28–82.31 | 123.0 | 178.8 | -180.94 (-69.1%) | -23.76 (-22.7%) |
+| H 13f8296 | native | S3 | 19.65 | 18.47–22.30 | 30.0 | 36.0 | -21.27 (-52.0%) | -2.28 (-10.4%) |
+| H 13f8296 | native | S4normal | 33.96 | 33.15–34.06 | 41.0 | 63.9 | -31.07 (-47.8%) | -9.06 (-21.1%) |
+| H 13f8296 | native | S4fast | 33.50 | 33.08–33.94 | 39.1 | 53.9 | -40.07 (-54.5%) | -9.21 (-21.6%) |
+| H 13f8296 | web | S1idle | 16.52 | 15.58–19.52 | 25.0 | 30.0 | -21.90 (-57.0%) | -4.71 (-22.2%) |
+| H 13f8296 | web | S1mid | 75.65 | 75.25–76.12 | 90.0 | 100.0 | -123.44 (-62.0%) | -22.35 (-22.8%) |
+| H 13f8296 | web | S1cap | 489.06 | 488.38–490.21 | 535.0 | 570.0 | -687.12 (-58.4%) | -100.42 (-17.0%) |
+| H 13f8296 | web | S2 | 81.69 | 80.08–82.23 | 115.0 | 195.0 | -101.38 (-55.4%) | -26.71 (-24.6%) |
+| H 13f8296 | web | S3 | 19.74 | 19.72–20.29 | 25.0 | 30.0 | -20.66 (-51.1%) | -2.26 (-10.3%) |
+| H 13f8296 | web | S4normal | 46.33 | 45.85–48.10 | 55.0 | 80.0 | -39.44 (-46.0%) | -3.00 (-6.1%) |
+| H 13f8296 | web | S4fast | 45.56 | 45.46–46.98 | 55.0 | 75.0 | -35.60 (-43.9%) | -2.52 (-5.2%) |
+
+Component costs after H, using the same microsecond scale as E.
+
+| Backend | Work | Setup | World | Mission | 16× setup | Scripts | Map | Map and write |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| native | S1idle | 18.000 | 0.939 | 0.010 | 0.010 | 0.152 | 0.147 | 4.096 |
+| native | S1mid | 18.000 | 1.416 | 0.009 | 0.009 | 0.320 | 0.355 | 4.235 |
+| native | S1cap | 18.000 | 3.488 | 0.010 | 0.010 | 0.983 | 1.018 | 5.122 |
+| native | S2 | 18.000 | 1.419 | 0.009 | 0.009 | 0.302 | 0.358 | 4.394 |
+| native | S3 | 18.000 | 0.977 | 0.009 | 0.010 | 0.154 | 0.150 | 4.038 |
+| web | S1idle | 18.000 | 1.458 | 0.005 | 0.005 | 0.258 | 0.130 | 2.362 |
+| web | S1mid | 18.000 | 2.083 | 0.005 | 0.003 | 0.510 | 0.388 | 2.620 |
+| web | S1cap | 18.000 | 4.315 | 0.005 | 0.005 | 1.512 | 1.245 | 3.605 |
+| web | S2 | 18.000 | 2.015 | 0.005 | 0.005 | 0.422 | 0.420 | 2.507 |
+| web | S3 | 18.000 | 1.420 | 0.005 | 0.005 | 0.225 | 0.128 | 2.252 |
