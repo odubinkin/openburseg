@@ -50,6 +50,7 @@ pub(super) async fn guest_room(
     let mut socket = Some(connect(address, code, false)?);
     let mut field = Battlefield::new();
     let nav = RefCell::new(Navigation::default());
+    let mut pending_replay = None;
     let mut retry = 0;
     let mut deadline = None;
     loop {
@@ -99,6 +100,13 @@ pub(super) async fn guest_room(
         if phase == ABORTED {
             return Err(Error::Unavailable);
         }
+        #[cfg(target_arch = "wasm32")]
+        if client.flush_replay(browser::store_window).is_err() {
+            field.notice = "Replay storage failed".into();
+        }
+        if phase != RESULTS {
+            pending_replay = None;
+        }
         if let Some(view) = client.replica.view() {
             ui.navigate(&nav);
             let enabled = client.can_order();
@@ -132,6 +140,22 @@ pub(super) async fn guest_room(
                     GOLD,
                 )
             }
+            let event = if matches!(event, Event::Leave) {
+                event
+            } else if let Some(progress) = client.progress() {
+                field.notice = format!("Downloading replay {progress}%");
+                Event::None
+            } else if let Some(action) = pending_replay.take() {
+                if client.replay.is_some() {
+                    field.notice.clear();
+                    action
+                } else {
+                    field.notice = "Download failed. Try again".into();
+                    Event::None
+                }
+            } else {
+                event
+            };
             match event {
                 Event::Issue(ids, intent) if enabled => {
                     let port = matches!(intent, Intent::Purchase { .. }).then(|| ids[0]);
@@ -139,11 +163,26 @@ pub(super) async fn guest_room(
                     field.submitted(id, port);
                 }
                 Event::Leave => return Ok(()),
+                Event::Save | Event::Watch if client.replay.is_none() => {
+                    #[cfg(target_arch = "wasm32")]
+                    browser::obs_archive_reset();
+                    if client.fetch_replay().is_ok() {
+                        pending_replay = Some(event)
+                    } else {
+                        field.notice = "Recording unavailable".into()
+                    }
+                }
+                #[cfg(not(target_arch = "wasm32"))]
                 Event::Save => field.save(client.replay.as_ref()),
+                #[cfg(target_arch = "wasm32")]
+                Event::Save => {
+                    browser::obs_archive_save();
+                    field.notice = "Replay downloaded".into();
+                }
                 Event::Watch => {
-                    if let Some(recording) = client.replay.take() {
-                        let identity = view.identity.clone();
-                        let result = playback::play(&mut &*assets, sound, &recording, |a| {
+                    let identity = view.identity.clone();
+                    let result =
+                        playback::watch(&mut &*assets, sound, client.replay.clone(), |a| {
                             if let Some(link) = socket.as_mut() {
                                 if link.pump(&mut client, now()).is_err() {
                                     client.disconnect();
@@ -161,17 +200,8 @@ pub(super) async fn guest_room(
                             .then_some(*a))
                         })
                         .await;
-                        if client.replay.is_none()
-                            && client
-                                .replica
-                                .view()
-                                .is_some_and(|v| v.identity == identity)
-                        {
-                            client.replay = Some(recording);
-                        }
-                        if let Err(e) = result {
-                            field.notice = format!("Replay error ({e:?})");
-                        }
+                    if let Err(e) = result {
+                        field.notice = format!("Replay error ({e:?})");
                     }
                 }
                 _ => (),
@@ -384,6 +414,9 @@ pub(super) async fn host_room(
             ui.font = Some(font.clone());
             ui.navigate(&nav);
             let view = game.view(0)?;
+            if phase == RESULTS && server.replay.is_none() {
+                field.notice = "Recording unavailable. Check storage and the 256 MiB limit.".into();
+            }
             let enabled = phase == PLAY && !view.defeated();
             let event = field.draw(
                 &ui,
@@ -431,16 +464,13 @@ pub(super) async fn host_room(
                 }
                 Event::Save => field.save(server.replay.as_ref()),
                 Event::Watch => {
-                    if let Some(recording) = server.replay.take() {
-                        let result = playback::play(&mut game, sound, &recording, |game| {
-                            io.pump(&mut server, Some(game), now())?;
-                            Ok((server.state().phase == RESULTS).then(|| game.assets()))
-                        })
-                        .await;
-                        server.replay = Some(recording);
-                        if let Err(e) = result {
-                            field.notice = format!("Replay error ({e:?})");
-                        }
+                    let result = playback::watch(&mut game, sound, server.replay.clone(), |game| {
+                        io.pump(&mut server, Some(game), now())?;
+                        Ok((server.state().phase == RESULTS).then(|| game.assets()))
+                    })
+                    .await;
+                    if let Err(e) = result {
+                        field.notice = format!("Replay error ({e:?})");
                     }
                 }
                 Event::Rematch => match server.configure(Action::Rematch, now()) {

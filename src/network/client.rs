@@ -1,5 +1,5 @@
 //! Shared desktop/browser guest. Host observations are the only game state.
-use super::{lobby::*, orders::*, protocol::*, replay::Replay, transport::Buffer, *};
+use super::{lobby::*, orders::*, protocol::*, transport::Buffer, *};
 use crate::{assets::GameAssets, world::skirmish::Preset};
 use std::collections::BTreeSet;
 
@@ -31,10 +31,14 @@ pub struct Client {
     latest: u64,
     /// Last issued snapshot request ID.
     request: u64,
-    /// Recording assembled for the local seat.
-    pub replay: Option<Replay>,
-    /// Whether to retain replay data for this match.
-    pub recording: bool,
+    /// Verified, cached download for this result only.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub replay: Option<replay::Archive>,
+    /// Browser cache availability marker.
+    #[cfg(target_arch = "wasm32")]
+    pub replay: Option<()>,
+    /// One pending replay transfer.
+    download: Option<replay::Download>,
     /// IDs of issued orders that still await receipts.
     pub pending: BTreeSet<u64>,
     /// Reported round-trip times per seat.
@@ -92,7 +96,7 @@ impl Client {
             latest: 0,
             request: 0,
             replay: None,
-            recording: true,
+            download: None,
             pending: Default::default(),
             latency: [0; 3],
             error: None,
@@ -209,8 +213,55 @@ impl Client {
             seq: self.replica.sequence(),
         })
     }
+    /// Start an on-demand download, never during play or for cached matches.
+    /// Returns success or a connection, output or storage error.
+    pub fn fetch_replay(&mut self) -> Result<()> {
+        if self.phase() != RESULTS || !self.connected {
+            return Err(Error::Unavailable);
+        }
+        if self.download.is_none() && self.replay.is_none() {
+            let d = replay::Download::new()?;
+            self.send(Message::FetchReplay { offset: 0 })?;
+            self.download = Some(d);
+        }
+        Ok(())
+    }
+    /// Inspect replay download status.
+    /// Returns percentage complete while a transfer is active.
+    pub fn progress(&self) -> Option<usize> {
+        self.download
+            .as_ref()
+            .map(|d| 100 * d.offset / d.total.max(1))
+    }
+    /// Apply backpressure until IndexedDB has committed the previous window.
+    /// - `store` Commit a window and report whether it is durable.
+    /// Returns success or a storage or network error.
+    #[cfg(target_arch = "wasm32")]
+    pub fn flush_replay(
+        &mut self,
+        store: impl FnOnce(usize, &[u8], bool) -> Result<bool>,
+    ) -> Result<()> {
+        let Some(mut d) = self.download.take() else {
+            return Ok(());
+        };
+        if d.window.len() == replay::WINDOW * CHUNK || (d.total != 0 && d.offset == d.total) {
+            if store(d.offset - d.window.len(), &d.window, d.offset == d.total)? {
+                if d.offset == d.total {
+                    self.replay = Some(());
+                    return Ok(());
+                }
+                d.window.clear();
+                self.send(Message::FetchReplay {
+                    offset: d.offset as u32,
+                })?;
+            }
+        }
+        self.download = Some(d);
+        Ok(())
+    }
     /// Drop outgoing and partial transfer state after disconnection.
     pub fn disconnect(&mut self) {
+        self.download = None;
         self.connected = false;
         self.out = Default::default();
         self.transfer = None;
@@ -254,6 +305,7 @@ impl Client {
         self.observed_tick = 0;
         self.next = 1;
         self.latest = 0;
+        self.download = None;
         self.replay = None;
         self.results = Default::default();
         self.cues.clear()
@@ -366,12 +418,29 @@ impl Client {
                 if seq > self.replica.sequence() && !self.refreshing {
                     self.request(1)?
                 }
-                if let Some(replay) = self
-                    .replay
-                    .as_mut()
-                    .filter(|_| !self.refreshing && seq == self.replica.sequence())
-                {
-                    replay.checkpoint(tick)?
+            }
+            ReplayBlock {
+                offset,
+                total,
+                bytes,
+            } if self.phase() == RESULTS => {
+                if let Some(mut d) = self.download.take() {
+                    if d.accept(offset as usize, total as usize, &bytes).is_err() {
+                        return Ok(());
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        if d.offset == d.total {
+                            self.replay = d.spool.complete().ok();
+                            return Ok(());
+                        }
+                        if d.offset.is_multiple_of(replay::WINDOW * CHUNK) {
+                            self.send(FetchReplay {
+                                offset: d.offset as u32,
+                            })?;
+                        }
+                    }
+                    self.download = Some(d);
                 }
             }
             Latency { seat, ms } => self.latency[seat as usize] = ms,
@@ -430,13 +499,6 @@ impl Client {
                 self.pending.retain(|&id| id > s.view.economy.finalized);
                 self.observed_tick = s.view.tick;
                 let seq = s.seq;
-                if self.recording {
-                    if let Some(replay) = &mut self.replay {
-                        replay.replacement(s)?
-                    } else {
-                        self.replay = Some(Replay::new(s)?)
-                    }
-                }
                 self.send(Installed { id, seq })?
             }
             CaughtUp { stream, seq, tick } => {
@@ -459,11 +521,6 @@ impl Client {
                             self.cues.extend(cues)
                         }
                         if before != self.replica.sequence() {
-                            if self.recording {
-                                if let Some(r) = &mut self.replay {
-                                    r.append(batch.clone())?
-                                }
-                            }
                             if !self.refreshing && batch.seq.is_multiple_of(10) {
                                 self.send(Progress {
                                     stream: batch.identity.stream,

@@ -171,6 +171,8 @@ messages! {
  30 Host Acknowledged{id:u64,code:u8,next:u64},
  31 Guest Query{id:u64},
  32 Host Latency{seat:u8,ms:u16},
+ 33 Guest FetchReplay{offset:u32},
+ 34 Host ReplayBlock{offset:u32,total:u32,bytes:Vec<u8>},
 }
 /// One game protocol envelope independent of the relay wrapper.
 #[derive(Clone, PartialEq, Eq)]

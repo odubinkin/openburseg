@@ -59,8 +59,10 @@ fn direction(packet: &[u8], host: bool) -> bool {
         return false;
     }
     match packet[2] {
-        1 | 3 | 7 | 8 | 12 | 15 | 17 | 18 | 20 | 24 | 27 | 31 => !host && packet.len() <= 16384,
-        2 | 4..=6 | 9..=11 | 13 | 14 | 16 | 19 | 21..=23 | 25 | 26 | 28..=30 | 32 => {
+        1 | 3 | 7 | 8 | 12 | 15 | 17 | 18 | 20 | 24 | 27 | 31 | 33 => {
+            !host && packet.len() <= 16384
+        }
+        2 | 4..=6 | 9..=11 | 13 | 14 | 16 | 19 | 21..=23 | 25 | 26 | 28..=30 | 32 | 34 => {
             host && packet.len() <= 65536
         }
         _ => false,
@@ -374,6 +376,16 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn replay_blocks_only_travel_from_host() {
+        let mut packet = [0; GAME_HEADER];
+        packet[..2].copy_from_slice(&GAME_VERSION.to_le_bytes());
+        for (tag, host) in [(33, false), (34, true)] {
+            packet[2] = tag;
+            assert!(direction(&packet, host));
+            assert!(!direction(&packet, !host));
+        }
+    }
     #[test]
     fn current_version_direction_and_frame_limits() {
         for (host, tag, limit) in [(false, 1, 16384), (true, 14, 65536)] {

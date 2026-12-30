@@ -164,16 +164,69 @@
                 const id = ++pick;
                 selected = undefined;
                 state = 0;
-                library("readonly", (_, files) => files.get(stamp)).then(data => {
+                library("readonly", (_, files) => files.get(stamp)).then(async data => {
+                    if (data instanceof Blob) data = new Uint8Array(await data.arrayBuffer());
                     if (id !== pick) return;
                     selected = data;
                     state = data?.length || -2;
                 }).catch(() => { if (id === pick) state = -2; });
             };
+            // One temporary IndexedDB record per window. Keep only Blob handles
+            // while receiving. The completed Blob survives until rematch or exit.
+            let archive;
+            api.obs_archive_reset = () => {
+                archive = { parts: [], next: 0, status: 0, key: "tmp-" + Math.random() };
+            };
+            api.obs_archive_window = (offset, ptr, length, last) => {
+                const job = archive;
+                if (!job || offset !== job.next || length <= 0 || length > 262144) return -1;
+                if (job.status === 1) {
+                    job.next += length;
+                    job.status = 0;
+                    return 1;
+                }
+                if (job.status === -1) return -1;
+                if (job.busy) return 0;
+                job.busy = true;
+                const part = new Blob([memory(ptr, length).slice()]);
+                if (!offset) job.prefix = memory(ptr, Math.min(128, length)).slice();
+                // Read the committed Blob back so large chunks can be disk-backed.
+                library("readwrite", (_, f) => f.add(part, job.key))
+                    .then(() => library("readwrite", (_, f) => {
+                        const request = f.get(job.key);
+                        f.delete(job.key);
+                        return request;
+                    })).then(stored => {
+                        if (!stored || stored.size !== length) throw new Error();
+                        job.parts.push(stored);
+                        if (last) {
+                            job.blob = new Blob(job.parts);
+                            job.parts = [];
+                        }
+                        job.busy = false;
+                        job.status = 1;
+                    }).catch(() => { job.status = -1; });
+                return 0;
+            };
+            api.obs_archive_open = () => {
+                const id = ++pick;
+                state = 0;
+                selected = undefined;
+                archive.blob.arrayBuffer().then(buf => {
+                    if (id !== pick) return;
+                    selected = new Uint8Array(buf);
+                    state = selected.length;
+                }).catch(() => { if (id === pick) state = -2; });
+            };
+            api.obs_archive_save = () => save(archive.blob, archive.prefix);
             api.obs_replay = (ptr, length) => {
-                const data = memory(ptr, length).slice(), stamp = Date.now();
+                const data = memory(ptr, length).slice();
+                save(data, data.slice(0, 128));
+            };
+            const save = (data, prefix) => {
+                const stamp = Date.now();
                 library("readwrite", (h, files) => {
-                    h.add({ stamp, prefix: data.slice(0, 128) }, stamp);
+                    h.add({ stamp, prefix }, stamp);
                     files.add(data, stamp);
                 }).catch(() => console.warn("Replay library unavailable, use the downloaded file."));
                 const link = document.createElement("a");

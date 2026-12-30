@@ -35,11 +35,16 @@ unsafe extern "C" {
     ///
     /// - `generation` handle returned by the bridge when it opened the socket.
     safe fn obs_ws_close(generation: i32);
-    /// Copy a replay to the browser download bridge.
-    ///
-    /// - `n` replay length in bytes.
-    /// - `ptr` pointer to the replay bytes.
-    fn obs_replay(ptr: *const u8, n: usize);
+    pub(super) safe fn obs_archive_reset();
+    pub(super) safe fn obs_archive_save();
+    pub(super) safe fn obs_archive_open();
+    /// Poll or start a browser storage operation.
+    /// - `offset` Start in the temporary file.
+    /// - `ptr` Source in WASM memory.
+    /// - `n` Number of bytes to copy.
+    /// - `last` Whether this completes the file.
+    /// Returns zero while busy, one on completion or a negative error code.
+    fn obs_archive_window(offset: usize, ptr: *const u8, n: usize, last: i32) -> i32;
 }
 /// Expose the network bridge version to JavaScript.
 /// Returns the current bridge ABI version.
@@ -49,13 +54,19 @@ pub extern "C" fn openburseg_network_crate_version() -> u32 {
     1
 }
 
-/// Offer a replay download through the browser.
-///
-/// - `bytes` encoded replay to copy for download.
+/// Poll an IndexedDB write without keeping a WASM pointer across frames.
+/// - `offset` Byte position in the download.
+/// - `bytes` Received window.
+/// - `last` Whether to assemble the final Blob.
+/// Returns completion status or a storage error.
 #[allow(unsafe_code, reason = "Reviewed platform boundary")]
-pub fn save(bytes: &[u8]) {
-    // SAFETY: JS copies exactly the supplied slice before returning.
-    unsafe { obs_replay(bytes.as_ptr(), bytes.len()) }
+pub fn store_window(offset: usize, bytes: &[u8], last: bool) -> Result<bool> {
+    // SAFETY: JS copies this slice synchronously before scheduling storage.
+    match unsafe { obs_archive_window(offset, bytes.as_ptr(), bytes.len(), i32::from(last)) } {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(Error::Unavailable),
+    }
 }
 /// Read at most one message without exposing a foreign length to the client.
 /// - `scratch` Reusable receive storage.

@@ -519,6 +519,9 @@ pub(super) async fn menu(
                 if let Err(e) = playback::open(assets, &mut sound, result).await {
                     message = format!("Cannot open replay ({e:?})");
                 }
+                // The replay owns its own frame loop. Rebuild the menu before drawing again.
+                next_frame().await;
+                continue;
             }
             ui.text(58., 515., 17., &message, GOLD);
             next_frame().await;

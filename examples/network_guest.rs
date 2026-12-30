@@ -23,9 +23,11 @@ struct Trial {
     session: Option<(Client, browser::GuestSocket)>,
     /// Progress through the scripted trial.
     stage: u8,
+    /// Verified download windows retained for the crossplay assertion.
+    download: Vec<u8>,
 }
 thread_local! {
-    static TRIAL:RefCell<Trial>=const {RefCell::new(Trial{address:[0;512],length:0,session:None,stage:0})};
+    static TRIAL:RefCell<Trial>=const {RefCell::new(Trial{address:[0;512],length:0,session:None,stage:0,download:Vec::new()})};
 }
 /// Expose the connection input buffer to the JavaScript driver.
 /// Returns a pointer to the writable address buffer.
@@ -70,6 +72,7 @@ pub extern "C" fn advance(now: u32) -> u32 {
         let mut t = t.borrow_mut();
         let Trial {
             session,
+            download,
             stage,
             address,
             length,
@@ -129,13 +132,24 @@ pub extern "C" fn advance(now: u32) -> u32 {
                 *stage = 5
             }
             5 if guest.phase() == RESULTS => {
-                let replay = Replay::parse(&guest.replay.as_ref().unwrap().encode()).unwrap();
+                assert!(guest.replay.is_none());
+                guest.fetch_replay().unwrap();
+                *stage = 9;
+            }
+            9 => {
+                guest
+                    .flush_replay(|offset, bytes, _| {
+                        assert_eq!(offset, download.len());
+                        download.extend_from_slice(bytes);
+                        Ok(true)
+                    })
+                    .unwrap();
+                if guest.replay.is_none() {
+                    return 5;
+                }
+                let replay = Replay::parse(download).unwrap();
                 assert_eq!(replay.result(), Some(0));
-                assert_eq!(
-                    replay.seek(replay.end()).unwrap().view(),
-                    guest.replica.view()
-                );
-                assert!(replay.gaps().next().is_some());
+                assert_eq!(replay.player().unwrap().view().cells.len(), 4096);
                 return 6;
             }
             _ => (),

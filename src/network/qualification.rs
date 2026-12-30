@@ -80,7 +80,7 @@ fn parity() {
     assert_eq!(first, session(false, 80, 1, 3, true));
     assert_eq!(
         first,
-        "fd0ed2f37af43b3649a5f92bfce720076ef6830b410376ce74603f64e328987e"
+        "bf2959f64a2bdc012ba95d2538e4fed4b90c6478c090efed220c1eb6b5c11a7f"
     );
 }
 fn session(fast: bool, rtt: u64, loss: u64, seats: u64, short: bool) -> String {
@@ -228,7 +228,7 @@ fn session(fast: bool, rtt: u64, loss: u64, seats: u64, short: bool) -> String {
     assert!(short || work < step as u64 * 1000);
     println!("ordered-link seats={seats} seed=1,2,3 step_p95_us={work} missed={missed} projection_ns={} encode_ns={} apply_ns={} retries_install_integrity_deadline={:?}",stats.projection_ns,stats.encode_ns,stats.apply_ns,stats.retries);
     if short {
-        trace.update(&server.replay.unwrap().encode());
+        assert!(server.replay.is_none());
     }
     for mut r in routes {
         assert!(
@@ -245,7 +245,6 @@ fn session(fast: bool, rtt: u64, loss: u64, seats: u64, short: bool) -> String {
         if let Some(h) = r.trace {
             trace
                 .update(h.finalize().as_bytes())
-                .update(&r.guest.replay.as_ref().unwrap().encode())
                 .update(format!("{:?}", r.guest.cues).as_bytes());
         }
         println!("seat={} frame_p95_ns={} peak_messages_down_up={:?} oldest_ms={:?} cut_chunk_end_installed_caught_order_ms={:?}",r.id,percentile(&mut r.frames,95),r.depth,r.age,r.stages);

@@ -59,10 +59,13 @@ src/bin/host/settings.rs | unsafe extern "C" {
 src/bin/host/windows_icon.rs | unsafe { let module = ptr::null_mut();
 src/bin/multiplayer/browser.rs | no_mangle] pub extern "C" fn openburseg_network_crate_version() -> u32 {
 src/bin/multiplayer/browser.rs | unsafe extern "C" {
-src/bin/multiplayer/browser.rs | unsafe { obs_replay(bytes.as_ptr(), bytes.len()) }
+src/bin/multiplayer/browser.rs | unsafe { obs_archive_window(offset, bytes.as_ptr(), bytes.len(), i32::from(last)) } {
 src/bin/multiplayer/browser.rs | unsafe { obs_ws_open(url.as_ptr(), url.len()) };
 src/bin/multiplayer/browser.rs | unsafe { obs_ws_read(scratch.as_mut_ptr(), scratch.len()) };
 src/bin/multiplayer/browser.rs | unsafe { obs_ws_send(bytes.as_ptr(), bytes.len()) } == 0 {
+src/bin/multiplayer/library.rs | unsafe extern "C" {
+src/bin/multiplayer/library.rs | unsafe { obs_library_row(i, header.as_mut_ptr()) } as u64;
+src/bin/multiplayer/playback.rs | unsafe extern "C" {
 src/bin/multiplayer/playback.rs | unsafe extern "C" {
 src/bin/multiplayer/playback.rs | unsafe { obs_read_replay(bytes.as_mut_ptr(), bytes.len()) == 1 }
 src/bin/web_pack/mod.rs | no_mangle] pub extern "C" fn openburseg_pack_crate_version() -> u32 {

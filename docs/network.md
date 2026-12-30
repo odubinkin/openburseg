@@ -20,7 +20,9 @@ Esc opens local options while simulation continues. **Request full state** refre
 
 Confirm **Surrender** to give up your seat. Losing all qualifying structures and recoverable construction vehicles also eliminates a house. Walls and paving do not count. A defeated player sees the last permitted view and public results. A defeated host should keep the game open until the remaining players finish. **Close hosted match** aborts play for everyone. A rematch draws a different map and fresh starts, removes all bots and requires a fresh ready check.
 
-Enable **Record replay** before joining. At results, select **Save replay** before leaving or starting a rematch. The browser downloads an `.obsr` file. Desktop recordings live under `replays` in the [application data directory](../README.md). Choose **Watch replay** to view a local recording. Space pauses, **Earlier** and **Later** seek by 1,000 ticks. The viewer marks gaps after replacement snapshots. Each recording contains only one seat's observations. Keep recordings private if they reveal your strategy.
+The desktop host automatically streams one full-map replay to a temporary file. Live players still see only their permitted view. After the match, choose **Watch replay** or **Save replay**. Guests download the finished recording once per match. Keep the host room open until everyone has finished downloading. A rematch clears the previous result. Internet games need a relay that supports replay requests and blocks (tags 33 and 34).
+
+**Save replay** keeps a copy under `replays` in the [application data directory](../README.md). Browsers download the file and keep a library copy in IndexedDB. Recordings are limited to 256 MiB. The viewer also accepts older seat-specific `.obsr` files with their original visibility. Space pauses, J and L seek ten seconds, and Escape or the close icon returns to the library or match results.
 
 ## Deploy with Docker Compose and Dokploy
 

@@ -75,11 +75,13 @@ pub struct Server {
     pub room: u64,
     #[cfg(test)]
     seed: Option<[u8; 3]>,
-    /// Recording of the host seat if recording is enabled.
-    pub replay: Option<replay::Replay>,
+    /// Finalized full-map replay, available only at results.
+    pub replay: Option<replay::Archive>,
+    /// Private writer discarded on cancellation or storage failure.
+    recorder: Option<replay::archive::Recorder>,
     /// Host audio cues produced by the latest poll.
     pub cues: Vec<Cue>,
-    /// Whether to record local seat observations.
+    /// Whether to record this match.
     pub recording: bool,
     /// Locally applied order receipts.
     pub results: Results,
@@ -140,6 +142,7 @@ impl Server {
             #[cfg(test)]
             seed: None,
             replay: None,
+            recorder: None,
             cues: Vec::new(),
             recording: true,
             results: Default::default(),
@@ -236,6 +239,7 @@ impl Server {
             p.retries = 0;
         }
         self.replay = None;
+        self.recorder = None;
     }
     /// Publish the latest roster to seated guests.
     fn roster(&mut self) {
@@ -312,6 +316,8 @@ impl Server {
             }
         }
         if action == Action::Rematch {
+            self.replay = None;
+            self.recorder = None;
             for seat in 1..3 {
                 if self.route(seat).is_none() && self.state().humans() & (1 << seat) != 0 {
                     self.grants[seat as usize] = None;
@@ -360,8 +366,9 @@ impl Server {
         #[cfg(test)]
         let seed = self.seed.unwrap_or(seed);
         let mut game = Authority::prepare(assets, self.room, state.clone(), setup, seed)?;
-        self.replay = if self.recording {
-            Some(replay::Replay::new(game.stream(0)?.cut(1, now)?)?)
+        self.replay = None;
+        self.recorder = if self.recording {
+            replay::archive::Recorder::new(&game, now).ok()
         } else {
             None
         };
@@ -646,6 +653,12 @@ impl Server {
                 }
                 self.roster()
             }
+            Message::FetchReplay { offset } if self.state().phase == RESULTS => {
+                let archive = self.replay.clone();
+                for message in replay::archive::window(archive.as_ref(), offset) {
+                    self.send(id, message);
+                }
+            }
             Message::Leave {} => self.disconnect(id, now),
             Message::Pong { time, .. } => {
                 self.latency[seat as usize] = now.saturating_sub(time).min(65535) as u16;
@@ -914,15 +927,15 @@ impl Server {
                 for r in &outputs[0].receipts {
                     self.results.record(r.clone());
                 }
-                if let Some(replay) = &mut self.replay {
-                    if let Some(batch) = &outputs[0].batch {
-                        replay.append(batch.clone())?
+                // A storage failure should never abort the authoritative game.
+                if let Some(mut recorder) = self.recorder.take() {
+                    if recorder.step(game, now).is_ok() {
+                        if game.status().winner.is_some() {
+                            self.replay = recorder.finish(game.tick()).ok();
+                        } else {
+                            self.recorder = Some(recorder);
+                        }
                     }
-                    if outputs[0].refresh {
-                        let id = game.tick() + 1;
-                        replay.replacement(game.stream(0)?.cut(id, now)?)?
-                    }
-                    replay.checkpoint(game.stream(0)?.sealed_tick())?;
                 }
                 for (seat, o) in outputs.into_iter().enumerate().skip(1) {
                     let seat = seat as u8;

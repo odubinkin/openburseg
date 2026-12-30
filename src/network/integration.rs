@@ -114,6 +114,19 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
         exchange(&mut server, Some(&mut game), &mut a, 3, now);
     }
     assert!(a.can_order());
+    assert_eq!(a.fetch_replay(), Err(Error::Unavailable));
+    let forged = protocol::Packet {
+        room: server.room,
+        match_id: server.state().match_id,
+        message: protocol::Message::FetchReplay { offset: 0 },
+    }
+    .encode()
+    .unwrap();
+    assert_eq!(
+        server.receive(3, &forged, 4084, Some(&mut game)),
+        Err(Error::Invalid)
+    );
+    assert!(server.replay.is_none());
     assert_eq!(a.diagnostics.requests[0], 1);
     assert!(a.diagnostics.up.payload > 0 && a.diagnostics.down.payload > 0);
     assert!(a.diagnostics.reconnect_ms <= 3);
@@ -148,33 +161,7 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
             crate::presentation::campaign::match_statistics(game.assets(), view, u32::MAX).unwrap();
         assert_eq!((frame.width, frame.height), (320, 224));
     }
-    let bytes = a.replay.unwrap().encode();
-    assert!(Replay::parse(&bytes[..bytes.len() - 1]).is_err());
-    let replay = Replay::parse(&bytes).unwrap();
-    let summary = Replay::summary(&bytes[..128]).unwrap();
-    assert_eq!(
-        summary.houses,
-        replay
-            .player()
-            .unwrap()
-            .view()
-            .settings
-            .houses
-            .iter()
-            .copied()
-            .filter(|&h| h != EMPTY)
-            .collect::<Vec<_>>()
-    );
-    assert!(Replay::summary(&bytes[..20]).is_err());
-    assert_eq!(replay.result(), Some(1));
-    let mut player = replay.player().unwrap();
-    assert!(player.view().status.winner.is_none());
-    player.advance(replay.end()).unwrap();
-    assert_eq!(Some(player.view()), a.replica.view());
-    player.seek(0).unwrap();
-    assert!(player.view().status.winner.is_none());
-    assert!(player.advance(replay.end() + 1).is_err());
-    assert_eq!(replay.seek(game.tick()).unwrap().view(), a.replica.view());
+    recordings::check_download(&mut server, &mut game, &mut a);
     // B has not drained the terminal batch yet.
     server.configure(Action::Rematch, 6030).unwrap();
     exchange(&mut server, None, &mut b, 2, 6030);
@@ -188,6 +175,7 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
 }
 
 mod links;
+mod recordings;
 fn socket_match(endpoint: Option<&str>, bot: bool, browser: bool) {
     trial(endpoint, bot, browser, 3, false, 0, 18788)
 }
@@ -392,7 +380,13 @@ fn trial(
             }
         }
         if server.state().phase == RESULTS && clients.iter().all(|(g, _)| g.phase() == RESULTS) {
-            break;
+            if !measure && !browser && clients.iter().any(|(g, _)| g.replay.is_none()) {
+                for (g, _) in &mut clients {
+                    g.fetch_replay().unwrap();
+                }
+            } else {
+                break;
+            }
         }
         wait()
     }
@@ -424,16 +418,25 @@ fn trial(
         }
     }
     for (guest, _) in clients {
+        if !measure && !browser {
+            let replay = guest.replay.unwrap().open().unwrap();
+            assert_eq!(
+                replay.encode(),
+                server.replay.as_ref().unwrap().open().unwrap().encode()
+            );
+            assert_eq!(replay.result(), game.status().winner);
+        }
         assert_eq!(guest.replica.view(), Some(game.view(guest.seat).unwrap()));
         assert_eq!(
-            guest.replay.unwrap().result(),
+            guest.replica.view().unwrap().status.winner,
             Some(if bot { 1 } else { 0 })
         );
     }
 }
 #[test]
 fn offline_lan_real_websockets() {
-    socket_match(None, false, false)
+    socket_match(None, false, false);
+    trial(None, false, false, 2, false, 0, 18789)
 }
 #[test]
 #[ignore = "requires a running test relay configured with BURSEG_TEST_RELAY"]
@@ -512,7 +515,9 @@ fn disconnects_before_and_after_commit_and_during_terminal_transfer() {
     assert_eq!(a.phase(), RESULTS);
     assert_eq!(a.replica.view(), Some(game.view(1).unwrap()));
     assert!(!a.can_order());
-    assert_eq!(a.replay.as_ref().unwrap().result(), Some(1));
+    a.fetch_replay().unwrap();
+    exchange(&mut server, Some(&mut game), &mut a, 5, 4270);
+    assert_eq!(a.replay.as_ref().unwrap().open().unwrap().result(), Some(1));
 }
 
 #[test]
@@ -667,7 +672,7 @@ fn isolated_wss() {
                     }
                 } else if guest.phase() == RESULTS {
                     assert_eq!(stage, 3);
-                    assert_eq!(guest.replay.as_ref().unwrap().result(), winner);
+                    assert_eq!(guest.replica.view().unwrap().status.winner, winner);
                     assert_eq!(guest.diagnostics.installations, 2);
                     assert_eq!(guest.diagnostics.rejected, 0);
                     break;
@@ -871,7 +876,7 @@ fn roster_edits_preserve_ready_players_and_vacated_seats_start_unready() {
 }
 
 #[test]
-fn partial_context_orders_reach_both_players_and_replay_only_their_own_audio() {
+fn partial_context_orders_reach_both_players_without_guest_recordings() {
     let (mut assets, mut server, mut guest, mut observer) = ready_room();
     let mut game = server.prepare(&mut assets, 0).unwrap();
     for now in (0..=4000).step_by(20) {
@@ -931,11 +936,8 @@ fn partial_context_orders_reach_both_players_and_replay_only_their_own_audio() {
     assert!(!guest.cues.is_empty());
     assert_eq!(server.cues, guest.cues);
     assert!(observer.cues.is_empty());
-    let replay = guest.replay.as_ref().unwrap();
-    let mut player = replay.player().unwrap();
-    assert!(player.advance(game.tick() - 1).unwrap().is_empty());
-    assert_eq!(player.advance(game.tick()).unwrap(), guest.cues);
-    assert!(player.advance(game.tick()).unwrap().is_empty());
+    assert!(guest.replay.is_none() && observer.replay.is_none());
+    assert!(server.replay.is_none());
 }
 
 #[test]

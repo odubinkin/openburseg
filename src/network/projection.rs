@@ -30,6 +30,8 @@ pub struct Projection {
     effects: BTreeMap<u64, Handle>,
     /// Last allocated visible handle serial.
     serial: u32,
+    /// Only the offline recorder can bypass seat vision.
+    spectator: bool,
 }
 /// Construct a stationary pose at an observed position.
 ///
@@ -123,9 +125,15 @@ impl Projection {
             samples: BTreeMap::new(),
             effects: BTreeMap::new(),
             serial: 0,
+            spectator: false,
         };
         result.observe(world, assets, 0, result.view.status.clone())?;
         Ok(result)
+    }
+    /// Enable full-map observation for a detached replay projection.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn spectator(&mut self) {
+        self.spectator = true;
     }
     /// Borrow the current projected world.
     /// Returns the latest world view available to this seat.
@@ -236,7 +244,9 @@ impl Projection {
         if tick < self.view.tick {
             return Err(Error::Gap);
         }
-        if self.view.defeated() || status.eliminated & (1 << self.view.identity.seat) != 0 {
+        if !self.spectator
+            && (self.view.defeated() || status.eliminated & (1 << self.view.identity.seat) != 0)
+        {
             self.contacts.clear();
             self.view.status = status;
             self.view.tick = tick;
@@ -251,7 +261,7 @@ impl Projection {
             terrain.visible = false
         }
         let rules = &assets.world_rules;
-        world.observe_sight(assets, house, |c| {
+        let mut reveal = |c: crate::mission::Cell| {
             let t = world.map.at(c);
             let overlay = if (rules.fog[0]..=rules.fog[15]).contains(&t.overlay) {
                 0
@@ -273,7 +283,16 @@ impl Projection {
                     overlay,
                 },
             );
-        });
+        };
+        if self.spectator {
+            for y in 0..64 {
+                for x in 0..64 {
+                    reveal(crate::mission::Cell { x, y });
+                }
+            }
+        } else {
+            world.observe_sight(assets, house, reveal);
+        }
         let mut entities = BTreeMap::new();
         for u in world.units().iter().filter(|u| u.allocated()) {
             let own = u.owner == house;

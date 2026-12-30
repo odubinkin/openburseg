@@ -1,6 +1,13 @@
 //! A recording only accepts validated seat observations. It has no message
 //! path for credentials, room invitations, other seats or private orders.
 use super::{wire::*, *};
+mod index;
+/// Maximum accepted recording size on every platform.
+pub(crate) const LIMIT: usize = 256 << 20;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod archive;
+#[cfg(not(target_arch = "wasm32"))]
+pub use archive::Archive;
 
 /// One validated observation added to a recording.
 enum Entry {
@@ -9,8 +16,10 @@ enum Entry {
     /// Contiguous batch of world events.
     Events(Batch),
 }
-/// Recording of one seat's replicated view.
+/// Full-map recording or a legacy seat recording.
 pub struct Replay {
+    /// Immutable indexed source for opened recordings.
+    index: Option<index::Index>,
     /// Snapshots and batches in playback order.
     entries: Vec<Entry>,
     /// Snapshot ticks and their entry positions for seeking.
@@ -97,6 +106,7 @@ impl Replay {
         replica.install(first.clone())?;
         let last = first.view.tick;
         Ok(Self {
+            index: None,
             entries: vec![Entry::Cut(Box::new(first), false)],
             checkpoints: vec![(last, 0)],
             last,
@@ -109,6 +119,9 @@ impl Replay {
     ///
     /// Returns success or a gap or snapshot identity error.
     pub fn replacement(&mut self, s: Snapshot) -> Result<()> {
+        if self.index.is_some() {
+            return Err(Error::Invalid);
+        }
         if s.view.tick < self.last {
             return Err(Error::Gap);
         }
@@ -124,6 +137,9 @@ impl Replay {
     ///
     /// Returns success or an error if playback could not apply the batch.
     pub fn append(&mut self, b: Batch) -> Result<()> {
+        if self.index.is_some() {
+            return Err(Error::Invalid);
+        }
         let prev = self.replica.sequence();
         self.replica.apply(&b)?;
         if self.replica.sequence() != prev {
@@ -139,6 +155,9 @@ impl Replay {
     ///
     /// Returns success or an error for a backwards tick or invalid snapshot.
     pub fn checkpoint(&mut self, tick: u64) -> Result<()> {
+        if self.index.is_some() {
+            return Err(Error::Invalid);
+        }
         if tick < self.last {
             return Err(Error::Gap);
         }
@@ -155,10 +174,11 @@ impl Replay {
     /// Enumerate the discontinuities in the recording.
     /// Returns ticks at which replacement snapshots began after a gap.
     pub fn gaps(&self) -> impl Iterator<Item = u64> + '_ {
-        self.entries.iter().filter_map(|e| match e {
+        let index = self.index.iter().flat_map(|d| d.gaps().iter().copied());
+        index.chain(self.entries.iter().filter_map(|e| match e {
             Entry::Cut(s, true) => Some(s.view.tick),
             _ => None,
-        })
+        }))
     }
     /// Inspect the recorded match result.
     /// Returns the winning seat if one has been recorded.
@@ -176,26 +196,16 @@ impl Replay {
     ///
     /// Returns the reconstructed replica or an error if the tick cannot be reached.
     pub fn seek(&self, tick: u64) -> Result<WorldReplica> {
-        let index = self
-            .checkpoints
-            .partition_point(|&(t, _)| t <= tick)
-            .checked_sub(1)
-            .ok_or(Error::Gap)?;
-        let mut replica = WorldReplica::default();
-        for e in &self.entries[self.checkpoints[index].1..] {
-            match e {
-                Entry::Cut(s, _) if s.view.tick <= tick => replica.install(*s.clone())?,
-                Entry::Events(b) if b.tick <= tick => {
-                    replica.apply(b)?;
-                }
-                _ => break,
-            }
-        }
-        Ok(replica)
+        let mut player = self.player()?;
+        player.seek(tick)?;
+        Ok(player.replica)
     }
     /// Serialize the complete seat recording.
     /// Returns file bytes using the OBSR format.
     pub fn encode(&self) -> Vec<u8> {
+        if let Some(d) = &self.index {
+            return d.bytes().unwrap_or_default();
+        }
         let mut out = b"OBSR".to_vec();
         SCHEMA.put(&mut out);
         RULES.put(&mut out);
@@ -219,48 +229,10 @@ impl Replay {
     ///
     /// Returns a playable recording, or a format, bounds, or replay validation error.
     pub fn parse(bytes: &[u8]) -> Result<Self> {
-        if bytes.len() > 256 * 1024 * 1024 {
+        if bytes.len() > LIMIT {
             return Err(Error::Limit);
         }
-        let (mut input, digest) = bytes.split_last_chunk::<32>().ok_or(Error::Invalid)?;
-        if blake3::hash(input).as_bytes() != digest {
-            return Err(Error::Digest);
-        }
-        if <[u8; 4]>::read(&mut input)? != *b"OBSR"
-            || u16::read(&mut input)? != SCHEMA
-            || u16::read(&mut input)? != RULES
-        {
-            return Err(Error::Version);
-        }
-        let end = u64::read(&mut input)?;
-        let mut result = None;
-        while !input.is_empty() {
-            let tag = u8::read(&mut input)?;
-            let len = u32::read(&mut input)? as usize;
-            let (payload, tail) = input.split_at_checked(len).ok_or(Error::Invalid)?;
-            input = tail;
-            match (tag, &mut result) {
-                (0, None) => result = Some(Self::new(Snapshot::parse(payload)?)?),
-                (0, Some(replay)) => {
-                    let s = Snapshot::parse(payload)?;
-                    let mut expected = replay.replica.view().unwrap().clone();
-                    if s.view.tick < expected.tick || s.seq != replay.replica.sequence() {
-                        return Err(Error::Gap);
-                    }
-                    expected.tick = s.view.tick;
-                    if s.view != expected {
-                        return Err(Error::Conflict);
-                    }
-                    replay.checkpoint(s.view.tick)?;
-                }
-                (1, Some(replay)) => replay.replacement(Snapshot::parse(payload)?)?,
-                (2, Some(replay)) => replay.append(Batch::parse(payload)?)?,
-                _ => return Err(Error::Invalid),
-            }
-        }
-        let mut replay = result.ok_or(Error::Invalid)?;
-        replay.checkpoint(end)?;
-        Ok(replay)
+        Self::from_bytes(bytes.to_vec())
     }
 }
 
@@ -273,6 +245,8 @@ pub struct Player<'a> {
     replica: WorldReplica,
     /// Index of the next entry to process.
     next: usize,
+    /// First decoded event beyond the playback tick and its end offset.
+    pending: Option<(Entry, usize)>,
     /// Current playback tick.
     tick: u64,
     /// Latest discontinuity reached during playback.
@@ -291,6 +265,7 @@ impl Replay {
             recording: self,
             replica: Default::default(),
             next: 0,
+            pending: None,
             tick: 0,
             gap: None,
         };
@@ -317,6 +292,7 @@ impl Player<'_> {
             .checked_sub(1)
             .ok_or(Error::Gap)?;
         (self.tick, self.next) = self.recording.checkpoints[index];
+        self.pending = None;
         self.replica = Default::default();
         self.gap = self.recording.gaps().take_while(|&t| t <= tick).last();
         self.advance(tick)?;
@@ -334,7 +310,20 @@ impl Player<'_> {
         }
         self.tick = tick;
         let mut cues = vec![];
-        for entry in &self.recording.entries[self.next..] {
+        loop {
+            if let Some(d) = &self.recording.index {
+                if self.pending.is_none() {
+                    self.pending = d.entry(self.next)?;
+                }
+            }
+            let Some(entry) = self
+                .pending
+                .as_ref()
+                .map(|p| &p.0)
+                .or_else(|| self.recording.entries.get(self.next))
+            else {
+                break;
+            };
             match entry {
                 Entry::Cut(s, gap) if s.view.tick <= tick => {
                     self.replica.install(*s.clone())?;
@@ -350,8 +339,78 @@ impl Player<'_> {
                 }
                 _ => break,
             }
-            self.next += 1;
+            self.next = self.pending.take().map_or(self.next + 1, |p| p.1);
         }
         Ok(cues)
+    }
+}
+
+/// Keep a request under the per-link output budget, including framing.
+pub(crate) const WINDOW: usize = 8;
+
+/// One ordered results transfer. The final digest may straddle two blocks.
+pub(crate) struct Download {
+    /// Next expected byte position.
+    pub offset: usize,
+    /// Announced length, initially unknown.
+    pub total: usize,
+    /// Incremental hash excluding the trailer.
+    hash: blake3::Hasher,
+    /// Received portion of the digest.
+    digest: Vec<u8>,
+    /// Guest temporary file.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub spool: archive::Spool,
+    /// Pending IndexedDB write.
+    #[cfg(target_arch = "wasm32")]
+    pub window: Vec<u8>,
+}
+impl Download {
+    /// Initialize a download.
+    /// Returns an empty receiver or a storage error.
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            offset: 0,
+            total: 0,
+            hash: blake3::Hasher::new(),
+            digest: vec![],
+            #[cfg(not(target_arch = "wasm32"))]
+            spool: archive::Spool::new()?,
+            #[cfg(target_arch = "wasm32")]
+            window: vec![],
+        })
+    }
+    /// Validate, hash and buffer one ordered block.
+    /// - `offset` Position in file.
+    /// - `total` Announced size including digest.
+    /// - `bytes` Block payload.
+    /// Returns success or a sequence, length, storage or digest error.
+    pub fn accept(&mut self, offset: usize, total: usize, bytes: &[u8]) -> Result<()> {
+        if !(48..=LIMIT).contains(&total)
+            || self.offset != offset
+            || offset >= total
+            || (self.total != 0 && self.total != total)
+            || bytes.len() != CHUNK.min(total - offset)
+        {
+            return Err(Error::Invalid);
+        }
+        let body = (total - 32).saturating_sub(offset).min(bytes.len());
+        self.hash.update(&bytes[..body]);
+        self.digest.extend_from_slice(&bytes[body..]);
+        self.offset += bytes.len();
+        self.total = total;
+        if self.offset == total && self.hash.finalize().as_bytes() != self.digest.as_slice() {
+            return Err(Error::Digest);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.spool.push(bytes)?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            if self.window.len() + bytes.len() > WINDOW * CHUNK {
+                return Err(Error::Limit);
+            }
+            self.window.extend_from_slice(bytes);
+        }
+        Ok(())
     }
 }

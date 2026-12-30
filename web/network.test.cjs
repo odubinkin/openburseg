@@ -133,6 +133,7 @@ test("saved replay headers and selected recording survive a new browser session"
                         const store = stores[name];
                         return {
                             add(value, key) { store.set(key, value); },
+                            delete(key) { store.delete(key); },
                             get(key) { return {result: store.get(key)}; },
                             getAll() { return {result: [...store.values()]}; }
                         };
@@ -176,5 +177,33 @@ test("saved replay headers and selected recording survive a new browser session"
     await flush();
     assert.equal(env.obs_replay_size(), original.length);
     assert.equal(env.obs_read_replay(0, original.length), 1);
+    assert.deepEqual(memory.slice(0, original.length), original);
+
+    // Download two windows, growing no WASM buffers between IndexedDB writes.
+    const guest = session();
+    guest.obs_archive_reset();
+    for (const offset of [0, 256]) {
+        memory.set(original.subarray(offset, offset + 256));
+        const write = () => guest.obs_archive_window(offset, 0, 256, Number(offset === 256));
+        assert.equal(write(), 0);
+        memory.fill(0);
+        assert.equal(write(), 0);
+        await flush();
+        await flush();
+        assert.equal(write(), 1);
+    }
+    assert.equal(stores.files.size, 1);
+    guest.obs_archive_open();
+    await flush();
+    assert.equal(guest.obs_read_replay(0, original.length), 1);
+    assert.deepEqual(memory.slice(0, original.length), original);
+    guest.obs_archive_save();
+    await flush();
+    const last = [...stores.files.keys()].at(-1);
+    const reopened = session();
+    reopened.obs_library_open(last);
+    await flush();
+    await flush();
+    assert.equal(reopened.obs_read_replay(0, original.length), 1);
     assert.deepEqual(memory.slice(0, original.length), original);
 });

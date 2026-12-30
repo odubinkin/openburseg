@@ -1,16 +1,22 @@
-//! Browse local seat recordings without loading every battle into memory.
+//! Browse local recordings without loading every battle into memory.
 use super::*;
 use net::replay::Summary;
 #[cfg(not(target_arch = "wasm32"))]
 use std::io::Read;
 
+/// Metadata for one selectable OBSR file.
 struct Row {
+    /// Save time in milliseconds since the Unix epoch.
     stamp: u64,
+    /// Header summary, absent for unsupported files.
     summary: Option<Summary>,
+    /// Native path for deferred loading.
     #[cfg(not(target_arch = "wasm32"))]
     path: std::path::PathBuf,
 }
 
+/// Inspect saved recording headers.
+/// Returns the native replay list.
 #[cfg(not(target_arch = "wasm32"))]
 fn rows() -> Vec<Row> {
     let Some(dir) = openburseg::native_storage::data_directory() else {
@@ -56,6 +62,7 @@ fn rows() -> Vec<Row> {
         .collect()
 }
 
+/// Browser recording library bridge.
 #[cfg(target_arch = "wasm32")]
 mod web {
     use super::*;
@@ -64,9 +71,15 @@ mod web {
     unsafe extern "C" {
         pub(super) safe fn obs_library_list();
         safe fn obs_library_count() -> i32;
+        /// Read a header into WASM.
+        /// - `index` Row in the current query.
+        /// - `dst` Writable 128-byte output.
+        /// Returns the recording timestamp.
         fn obs_library_row(index: i32, dst: *mut u8) -> f64;
         pub(super) safe fn obs_library_open(stamp: f64);
     }
+    /// Poll the current library query.
+    /// Returns rows once the browser has loaded their headers.
     #[allow(unsafe_code, reason = "Fixed size synchronous header copy")]
     pub(super) fn rows() -> Option<Vec<Row>> {
         let n = obs_library_count();
@@ -90,14 +103,12 @@ mod web {
 }
 
 impl Row {
-    async fn load(&self) -> net::Result<Option<Vec<u8>>> {
+    /// Validate and index the selected recording.
+    /// Returns a playable replay, cancellation or an error.
+    async fn load(&self) -> net::Result<Option<Replay>> {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let mut bytes = Vec::new();
-            std::fs::File::open(&self.path)
-                .and_then(|f| f.take((256 << 20) + 1).read_to_end(&mut bytes))
-                .map_err(|_| Error::Unavailable)?;
-            Ok(Some(bytes))
+            Replay::from_file(&self.path).map(Some)
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -107,14 +118,20 @@ impl Row {
     }
 }
 
+/// Paged recording picker for the multiplayer menu.
 pub(super) struct Library {
+    /// Header rows in descending save order.
     items: Vec<Row>,
+    /// Zero-based page number.
     page: usize,
+    /// Whether the current IndexedDB query is outstanding.
     #[cfg(target_arch = "wasm32")]
     loading: bool,
 }
 
 impl Library {
+    /// Start loading library metadata.
+    /// Returns the initial picker.
     pub(super) fn new() -> Self {
         #[cfg(target_arch = "wasm32")]
         web::obs_library_list();
@@ -132,7 +149,10 @@ impl Library {
         list
     }
 
-    pub(super) async fn draw(&mut self, ui: &Ui<'_>) -> Option<net::Result<Option<Vec<u8>>>> {
+    /// Display a page and process selection.
+    /// - `ui` Menu input and drawing surface.
+    /// Returns the load result on selection, otherwise no action.
+    pub(super) async fn draw(&mut self, ui: &Ui<'_>) -> Option<net::Result<Option<Replay>>> {
         #[cfg(target_arch = "wasm32")]
         {
             if ui.button(210., 536., 156., "Open file") {
@@ -149,6 +169,7 @@ impl Library {
                 self.loading = false;
             }
         }
+        /// Rows per page.
         const N: usize = 7;
         for (x, title) in [(70., "HOUSES"), (518., "SAVED (UTC)"), (775., "DURATION")] {
             ui.text(x, 197., 16., title, GOLD);

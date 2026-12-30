@@ -91,6 +91,35 @@ impl<'a> Authority<'a> {
             failed: false,
         })
     }
+    /// Create a full-map observation outside all guest streams.
+    /// Returns the spectator or a setup error.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn spectator(&self) -> Result<Projection> {
+        let seat = self.view(0)?;
+        let mut projection = Projection::new(
+            seat.identity.clone(),
+            seat.settings.clone(),
+            self.host.world(),
+            self.assets(),
+        )?;
+        projection.spectator();
+        self.observe_replay(&mut projection)?;
+        Ok(projection)
+    }
+
+    /// Refresh the full-map observation.
+    /// - `projection` Recorder-owned contact table.
+    /// Returns observed sounds or a projection error.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn observe_replay(&self, projection: &mut Projection) -> Result<Vec<Cue>> {
+        projection.observe(
+            self.host.world(),
+            self.assets(),
+            self.tick(),
+            self.status().clone(),
+        )
+    }
+
     /// Allow the prepared simulation to process commands and advance.
     pub fn go(&mut self) {
         self.started = true

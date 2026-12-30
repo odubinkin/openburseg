@@ -1,6 +1,7 @@
 //! Replay presentation reads the recorded seat while the caller services any live room.
 use super::*;
 
+/// Open the browser file picker.
 #[cfg(target_arch = "wasm32")]
 pub(super) fn pick() {
     #[link(wasm_import_module = "env")]
@@ -14,7 +15,7 @@ pub(super) fn pick() {
 /// Receive a replay from the browser picker or library.
 /// Returns the selected bytes, cancellation, or an error from the bridge.
 #[cfg(target_arch = "wasm32")]
-pub(super) async fn select() -> net::Result<Option<Vec<u8>>> {
+pub(super) async fn select() -> net::Result<Option<Replay>> {
     #[link(wasm_import_module = "env")]
     #[allow(unsafe_code, reason = "Browser env ABI")]
     // SAFETY: picker commands and status use no memory arguments.
@@ -54,8 +55,9 @@ pub(super) async fn select() -> net::Result<Option<Vec<u8>>> {
             0 => continue,
             n if (1..=256 * 1024 * 1024).contains(&n) => {
                 return crate::web_transfer::receive(n as usize, 256 << 20, copy)
-                    .map(Some)
-                    .ok_or(Error::Invalid);
+                    .ok_or(Error::Invalid)
+                    .and_then(Replay::from_bytes)
+                    .map(Some);
             }
             _ => return Err(Error::Limit),
         }
@@ -64,31 +66,50 @@ pub(super) async fn select() -> net::Result<Option<Vec<u8>>> {
 
 use crate::multiplayer_input::ReplayClock;
 
+/// Play a library selection and return control to the same menu.
+/// - `assets` Loaded graphics resources.
+/// - `sound` Session audio output.
+/// - `result` Selected replay, cancellation or load error.
+/// Returns success on close or cancellation, or a playback error.
 pub(super) async fn open(
     assets: &GameAssets,
     sound: &mut Sound<'_>,
-    result: net::Result<Option<Vec<u8>>>,
+    result: net::Result<Option<Replay>>,
 ) -> net::Result<()> {
-    let Some(bytes) = result? else { return Ok(()) };
-    let replay = Replay::parse(&bytes)?;
-    drop(bytes);
+    let Some(replay) = result? else { return Ok(()) };
     play(&mut &*assets, sound, &replay, |a| Ok(Some(*a))).await
 }
 
+/// Controls drawn under the spectator map.
 #[derive(Clone, Copy)]
 enum Icon {
+    /// Return to the calling menu.
     Close,
+    /// Resume from the first tick.
     Restart,
+    /// Jump back ten seconds.
     Earlier,
+    /// Resume playback.
     Play,
+    /// Freeze the playback clock.
     Pause,
+    /// Skip forward ten seconds.
     Later,
+    /// Decrease playback rate.
     Slower,
+    /// Increase playback rate.
     Faster,
+    /// Zoom out.
     Out,
+    /// Zoom in.
     In,
 }
 
+/// Draw a playback control.
+/// - `ui` Spectator toolbar surface.
+/// - `x` Horizontal origin.
+/// - `icon` Action glyph.
+/// Returns whether the player activated the control.
 fn icon(ui: &Ui, x: f32, icon: Icon) -> bool {
     let clicked = ui.button(x, 558., 40., "");
     let c = if Rect::new(x, 558., 40., 32.).contains(ui.mouse) {
@@ -161,7 +182,55 @@ fn icon(ui: &Ui, x: f32, icon: Icon) -> bool {
     clicked
 }
 
+/// Load a cached result without blocking the native room transport.
+/// - `context` Host game or guest assets.
+/// - `sound` Local playback preferences and audio output.
+/// - `archive` Session cache of the completed match.
+/// - `pump` Maintain the room and detect a rematch.
+/// Returns after closing the viewer, changing rooms or encountering an error.
+pub(super) async fn watch<T>(
+    context: &mut T,
+    sound: &mut Sound<'_>,
+    #[cfg(not(target_arch = "wasm32"))] archive: Option<net::replay::Archive>,
+    #[cfg(target_arch = "wasm32")] archive: Option<()>,
+    mut pump: impl FnMut(&mut T) -> net::Result<Option<&GameAssets>>,
+) -> net::Result<()> {
+    let archive = archive.ok_or(Error::Unavailable)?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let replay = {
+        let worker = std::thread::Builder::new()
+            .spawn(move || archive.open())
+            .map_err(|_| Error::Unavailable)?;
+        while !worker.is_finished() {
+            next_frame().await;
+            if pump(context)?.is_none() {
+                return Ok(());
+            }
+            Ui::new().page("Opening replay...");
+        }
+        worker.join().map_err(|_| Error::Unavailable)??
+    };
+    #[cfg(target_arch = "wasm32")]
+    let replay = {
+        let () = archive;
+        browser::obs_archive_open();
+        let Some(replay) = select().await? else {
+            return Ok(());
+        };
+        if pump(context)?.is_none() {
+            return Ok(());
+        }
+        replay
+    };
+    play(context, sound, &replay, pump).await
+}
+
 /// Keep the room transport alive while viewing a completed match.
+/// - `context` Caller state retained during playback.
+/// - `sound` Session audio output.
+/// - `replay` Validated recording.
+/// - `pump` Frame callback supplying assets while the session remains active.
+/// Returns to the caller on close or session change, or reports playback failure.
 pub(super) async fn play<T>(
     context: &mut T,
     sound: &mut Sound<'_>,
@@ -307,6 +376,9 @@ pub(super) async fn play<T>(
             zoom += 0.10;
         }
         if icon(&ui, 909., Icon::Close) || ui.back() {
+            // Consume the closing edge before handing input back to the caller.
+            show_mouse(true);
+            next_frame().await;
             return Ok(());
         }
         if let Some(next) = target {

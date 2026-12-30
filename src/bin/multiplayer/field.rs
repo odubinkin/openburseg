@@ -110,6 +110,7 @@ impl Drop for Battlefield {
 }
 impl Battlefield {
     /// Return whether local settings currently own audio playback.
+    /// Returns whether the local options menu is open.
     pub fn options_open(&self) -> bool {
         self.preferences.is_some()
     }
@@ -163,18 +164,12 @@ impl Battlefield {
     /// Export the available replay through the platform's save path.
     ///
     /// - `replay` recording to export if one is available.
-    pub fn save(&mut self, replay: Option<&Replay>) {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn save(&mut self, replay: Option<&net::replay::Archive>) {
         let Some(replay) = replay else {
             self.notice = "Recording unavailable".into();
             return;
         };
-        let bytes = replay.encode();
-        #[cfg(target_arch = "wasm32")]
-        {
-            browser::save(&bytes);
-            self.notice = "Replay downloaded".into();
-        }
-        #[cfg(not(target_arch = "wasm32"))]
         {
             let Some(root) = openburseg::native_storage::data_directory() else {
                 self.notice = "No storage".into();
@@ -186,19 +181,25 @@ impl Battlefield {
                 .unwrap_or_default()
                 .as_millis();
             let path = directory.join(format!("{stamp}.obsr"));
-            self.notice = if std::fs::create_dir_all(directory)
-                .and_then(|_| std::fs::write(path, bytes))
-                .is_ok()
-            {
-                "Replay saved"
-            } else {
-                "Save failed"
-            }
-            .into()
+            self.notice =
+                if std::fs::create_dir_all(directory).is_ok() && replay.save(&path).is_ok() {
+                    "Replay saved"
+                } else {
+                    "Save failed"
+                }
+                .into()
         }
     }
 
     /// Render the spectator map independently of gameplay controls.
+    /// - `a` Loaded graphics resources.
+    /// - `v` Current spectator observation.
+    /// - `tick` Playback position.
+    /// - `settings` Local display preferences.
+    /// - `height` Map area above the toolbar.
+    /// - `zoom` Camera magnification.
+    /// - `drag` Camera displacement.
+    /// Returns success or a rendering error.
     pub(super) fn replay(
         &mut self,
         a: &GameAssets,
