@@ -1,10 +1,11 @@
 ---
 id: "202612301112-R3J6QK"
 title: "Evaluate simulation transactions and exploration sharing"
-status: "DOING"
+result_summary: "Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T12:26:05.814Z"
+  updated_at: "2026-12-30T12:26:10.058Z"
   updated_by: "CODER"
   note: "Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts."
   attempts: 0
@@ -38,11 +39,16 @@ quality_review:
     - "docs/specs/performance-simulation.md"
   findings:
     - "E required reversed-order retests. D reduces memory traffic. Only H warrants a storage experiment."
-commit: null
+commit:
+  hash: "88606b6cc3bbb196bc0dbec1cfc4d4c3acf495dc"
+  message: "📊 R3J6QK code: measure snapshot components and report five simulation experiments"
 comments:
   -
     author: "CODER"
     body: "Start: Evaluate performance.md A, B, C, D and E sequentially with separate local commits, targeted regression tests and per-experiment evidence. Reprofile before selecting H, I or J."
+  -
+    author: "CODER"
+    body: "Verified: Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -57,8 +63,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts."
+  -
+    type: "verify"
+    at: "2026-12-30T12:26:10.058Z"
+    author: "CODER"
+    state: "ok"
+    note: "Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts."
+  -
+    type: "status"
+    at: "2026-12-30T12:26:10.149Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T12:26:05.865Z"
+doc_updated_at: "2026-12-30T12:26:10.150Z"
 doc_updated_by: "CODER"
 description: "Evaluate performance.md A, B, C, D and E sequentially with separate local commits, targeted regression tests and per-experiment evidence. Reprofile before selecting H, I or J."
 sections:
@@ -104,6 +123,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-30T12:26:10.058Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T12:26:05.865Z, excerpt_hash=sha256:61f36d2abfb6bf2b4da21e5cede9d1edea09f21c2e093155dd825a62e1de1bbe
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301112-R3J6QK/blueprint/resolved-snapshot.json
+    - old_digest: 2c3486ab0753fba9027ccbc231ed12fa6419921cf1b564fee85fbc63bf2d8849
+    - current_digest: 2c3486ab0753fba9027ccbc231ed12fa6419921cf1b564fee85fbc63bf2d8849
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612301112-R3J6QK
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612301112-R3J6QK --result verified-202612301112-R3J6QK --commit b7fdbe6d898e3444e78e34de7d55265a4fd77040
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -167,6 +216,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-30T12:26:10.058Z — VERIFY — ok
+
+By: CODER
+
+Note: Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T12:26:05.865Z, excerpt_hash=sha256:61f36d2abfb6bf2b4da21e5cede9d1edea09f21c2e093155dd825a62e1de1bbe
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301112-R3J6QK/blueprint/resolved-snapshot.json
+- old_digest: 2c3486ab0753fba9027ccbc231ed12fa6419921cf1b564fee85fbc63bf2d8849
+- current_digest: 2c3486ab0753fba9027ccbc231ed12fa6419921cf1b564fee85fbc63bf2d8849
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612301112-R3J6QK
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612301112-R3J6QK --result verified-202612301112-R3J6QK --commit b7fdbe6d898e3444e78e34de7d55265a4fd77040
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
