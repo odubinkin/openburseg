@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300542-CB494W",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T05:55:09.938Z",
+  "verdict": "pass",
+  "summary": "Verified multiplayer termination, survivors, host recording and synchronized flag presentation.",
+  "evaluated_sha": "ebe96233b9acece3c46c04ef5d8993b679bf6df0",
+  "blueprint_digest": "3c21f81e022bc623c25f40487444df21a718272c49148538b1d1112494e10216",
+  "findings": [
+    "Forced explosions only occur while two active seats remain. Current and previous OBSR formats passed fixture playback."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300542-CB494W/README.md",
+    "src/network/authority/end_tests.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No interactive graphics session. Unrelated source-check findings remain."
+  ]
+}
