@@ -1,10 +1,11 @@
 ---
 id: "202612300654-BBJ5QS"
 title: "Remove software renderer and adopt Hardware Classic as reference"
-status: "DOING"
+result_summary: "Classic is the pixel reference for Extended and all game rendering now uses Macroquad device targets"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 9
 origin:
   system: "manual"
 depends_on:
@@ -44,11 +45,16 @@ quality_review:
     - "target/classic-pack-final.log"
   findings:
     - "All 27 local missions and both synthetic region transitions passed. The final replay field records indexed commands. No software backend or CPU recovery remains."
-commit: null
+commit:
+  hash: "b98ed6ba2ca322f0f5ba75a66594393b81a65926"
+  message: "🎮 BBJ5QS code: remove software rendering and verify Extended against Classic"
 comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: Removed software rendering after the approved campaign parity check. All 1046 selected tests and desktop and Web device audits passed."
 events:
   -
     type: "status"
@@ -63,8 +69,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "All 946 normal and 100 local asset/audio tests passed. Desktop, local pack and Chromium WebGL audits passed with Classic as reference. Both production targets checked offline."
+  -
+    type: "status"
+    at: "2026-12-30T07:42:54.276Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Removed software rendering after the approved campaign parity check. All 1046 selected tests and desktop and Web device audits passed."
 doc_version: 3
-doc_updated_at: "2026-12-30T07:42:45.887Z"
+doc_updated_at: "2026-12-30T07:42:54.277Z"
 doc_updated_by: "CODER"
 description: "Only after successful exact pixel parity on all scenarios remove CPU renderer including fallback and test compositor, migrate audits to Classic and validate desktop and web."
 sections:
