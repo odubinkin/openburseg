@@ -620,7 +620,6 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
         wide.render(assets, &large).unwrap();
         let color = wide.color.target.texture.get_texture_data();
         let (ground, sprite) = wide.audit_layers();
-        let (ground, sprite) = (ground.get_texture_data(), sprite.get_texture_data());
         let expected = large.world_reference_crop(assets, crop).unwrap();
         let classic_world = base.world_reference_crop(assets, classic_crop).unwrap();
         overlap(n, &classic_world, &expected, camera, crop).expect("first overlap difference");

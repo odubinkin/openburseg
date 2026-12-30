@@ -1,5 +1,10 @@
 //! Ordered sprite occupancy and final indexed battlefield composition.
-use super::{device::*, display::SharedDisplay, hud::Hud, land::Land};
+use super::{
+    device::*,
+    display::SharedDisplay,
+    hud::Hud,
+    land::{Land, Ring},
+};
 use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
@@ -58,10 +63,10 @@ impl Battle {
     ///
     /// Returns indexed terrain and sprite surfaces before color resolve.
     #[cfg(feature = "test-support")]
-    pub fn audit_layers(&self) -> (&Texture2D, &Texture2D) {
+    pub fn audit_layers(&self) -> (Image, Image) {
         (
-            &self.land.surface.target.texture,
-            &self.sprites.target.texture,
+            self.land.pixels(),
+            self.sprites.target.texture.get_texture_data(),
         )
     }
 
@@ -96,7 +101,7 @@ impl Battle {
             display,
             hud_shader: shader(HUD, &["Palette"])?,
             index: shader(INDEX, &[])?,
-            resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
+            resolve: battlefield_resolve()?,
             world_copy: world_color()?,
             linear_world: false,
             atlas: Atlas::new(assets.battlefield.atlas.palette)?,
@@ -487,8 +492,15 @@ impl Battle {
             if let Some(terrain) = if fixed_ground {
                 None
             } else {
-                self.land
-                    .render(&mut self.atlas, &self.index, assets, scene.terrain(), clip)?
+                self.land.render(
+                    &mut self.atlas,
+                    &self.index,
+                    assets,
+                    scene.terrain(),
+                    clip,
+                    self.view
+                        .and_then(|v| Ring::new(v, self.size, scene.generation)),
+                )?
             } {
                 world_changed = true;
                 draws += terrain;
@@ -527,6 +539,7 @@ impl Battle {
         if !world_changed && !palette_changed {
             return Ok(0);
         }
+        self.resolve.set_uniform("TerrainUv", self.land.uv());
         self.atlas.resolve(
             &self.resolve,
             &self.land.surface,

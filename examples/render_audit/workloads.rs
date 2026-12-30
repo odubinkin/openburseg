@@ -421,12 +421,10 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
                 ("sprites", cached_sprites, forced_sprites),
                 (
                     "resolve",
-                    &cached.color.target.texture,
-                    &forced.color.target.texture,
+                    cached.color.target.texture.get_texture_data(),
+                    forced.color.target.texture.get_texture_data(),
                 ),
             ] {
-                let a = a.get_texture_data();
-                let b = b.get_texture_data();
                 let first_difference = a
                     .bytes
                     .chunks_exact(4)

@@ -324,6 +324,16 @@ impl TerrainSnapshot {
     pub fn ground<'a>(
         &'a self,
         assets: &'a GameAssets,
+        visit: impl FnMut(Ground<'a>),
+    ) -> Result<()> {
+        self.ground_where(assets, |_, _| true, visit)
+    }
+
+    /// Resolve only tiles selected by their absolute upper-left world pixel.
+    pub fn ground_where<'a>(
+        &'a self,
+        assets: &'a GameAssets,
+        mut select: impl FnMut(i32, i32) -> bool,
         mut visit: impl FnMut(Ground<'a>),
     ) -> Result<()> {
         let terrain = self;
@@ -346,6 +356,9 @@ impl TerrainSnapshot {
             .unwrap_or(((left, top), (left + WIDTH as i32, top + HEIGHT as i32)));
         for y in (start.1 & !7..end.1).step_by(8) {
             for x in (start.0 & !7..end.0).step_by(8) {
+                if !select(x, y) {
+                    continue;
+                }
                 let cell = Cell {
                     x: (x / 32) as u8,
                     y: (y / 32) as u8,

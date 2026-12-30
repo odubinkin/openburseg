@@ -336,6 +336,32 @@ impl TerrainSnapshot {
             && self.same_sources(previous)
     }
 
+    /// Verify all shared cells before reusing any pixels across a scroll.
+    pub fn unchanged_overlap(&self, previous: &Self) -> bool {
+        if !self.same_sources(previous) {
+            return false;
+        }
+        let x0 = self.origin.0.max(previous.origin.0);
+        let x1 = (self.origin.0 + self.size.0).min(previous.origin.0 + previous.size.0);
+        let y0 = self.origin.1.max(previous.origin.1);
+        let y1 = (self.origin.1 + self.size.1).min(previous.origin.1 + previous.size.1);
+        (y0..y1).all(|y| {
+            (x0..x1).all(|x| {
+                let cell = Cell {
+                    x: x as u8,
+                    y: y as u8,
+                };
+                self.pattern(cell) == previous.pattern(cell)
+            })
+        })
+    }
+
+    /// Audit holes require clearing the destination even for an exposed strip.
+    #[cfg(feature = "test-support")]
+    pub fn has_unpainted_tiles(&self) -> bool {
+        self.cells.iter().any(|cell| cell.painted != u16::MAX)
+    }
+
     fn same_sources(&self, previous: &Self) -> bool {
         self.phases == previous.phases
             && self.marker_frame == previous.marker_frame

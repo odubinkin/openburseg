@@ -1,15 +1,79 @@
 //! Retained terrain projection. Equal-priority overlays are submitted last.
 use super::device::{Atlas, Region, Surface, PAGES};
-use macroquad::prelude::Material;
+use macroquad::prelude::{vec2, vec4, Material, Vec4};
 use openburseg::{
     assets::GameAssets,
     battlefield::TileChunk,
-    presentation::live::{scene::Tile, view::Capture, TerrainSnapshot},
+    presentation::live::{
+        scene::Tile,
+        view::{Capture, View},
+        TerrainSnapshot,
+    },
 };
 
 /// Positions within a layer never overlap. Group by texture page while
 /// keeping every opaque backdrop ahead of its transparent foreground.
 type Layer = [Vec<(Region, (i32, i32))>; PAGES];
+
+/// A world tile always maps to the same physical 8x8 slot. At integral
+/// magnification the existing target has space for both partially visible
+/// edges. Store one texel per source pixel and magnify only at resolve.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Ring {
+    bounds: Capture,
+    size: (i32, i32),
+    generation: u64,
+}
+
+impl Ring {
+    pub(super) fn new(view: View, size: (u32, u32), generation: u64) -> Option<Self> {
+        let bounds = view.capture();
+        let (w, h) = (bounds.end.0 - bounds.start.0, bounds.end.1 - bounds.start.1);
+        let size = (size.0 as i32, size.1 as i32);
+        if view.origin != (bounds.start.0 as f64, bounds.start.1 as f64)
+            || (view.size.0 / view.scale, view.size.1 / view.scale) != (w as f64, h as f64)
+            || w <= 0
+            || h <= 0
+            || size.0 % 8 != 0
+            || size.1 % 8 != 0
+            || size.0 % w != 0
+            || size.1 % h != 0
+            || size.0 / w != size.1 / h
+            || size.0 < w + 7
+            || size.1 < h + 7
+        {
+            return None;
+        }
+        Some(Self {
+            bounds,
+            size,
+            generation,
+        })
+    }
+
+    fn slot(self, x: i32, y: i32) -> (i32, i32) {
+        (x.rem_euclid(self.size.0), y.rem_euclid(self.size.1))
+    }
+
+    fn contains(self, x: i32, y: i32) -> bool {
+        x + 8 > self.bounds.start.0
+            && y + 8 > self.bounds.start.1
+            && x < self.bounds.end.0
+            && y < self.bounds.end.1
+    }
+
+    fn uv(self) -> Vec4 {
+        let (x, y) = self.bounds.start;
+        let (u, v) = self.slot(x, y);
+        let (w, h) = (self.size.0 as f32, self.size.1 as f32);
+        vec4(
+            (self.bounds.end.0 - x) as f32 / w,
+            (self.bounds.end.1 - y) as f32 / h,
+            u as f32 / w,
+            v as f32 / h,
+        )
+    }
+}
 
 /// Cache only within a single immutable snapshot traversal. The same tile ID
 /// may resolve to different storage for an animated bank or a marker.
@@ -87,6 +151,7 @@ pub struct Land {
     pub surface: Surface,
     /// Content key independent of palette and host refresh count.
     last: Option<TerrainSnapshot>,
+    ring: Option<Ring>,
     /// Resident handles retained until a new observation replaces them.
     tiles: [Layer; 2],
     /// Resolve the next publication before dropping the previous handles.
@@ -108,6 +173,7 @@ impl Land {
         Ok(Self {
             surface: Surface::new(size)?,
             last: None,
+            ring: None,
             tiles: Default::default(),
             pending: Default::default(),
             dirty: true,
@@ -125,6 +191,8 @@ impl Land {
     /// Returns success or the device allocation failure.
     pub fn resize(&mut self, size: (u32, u32)) -> Result<(), &'static str> {
         self.surface = Surface::new(size)?;
+        self.ring = None;
+        self.last = None;
         self.invalidate();
         Ok(())
     }
@@ -135,6 +203,31 @@ impl Land {
         self.last = None;
         self.invalidate();
         self.full_redraw = true;
+    }
+
+    /// Normalized address transform for the current indexed surface.
+    pub(super) fn uv(&self) -> Vec4 {
+        self.ring.map_or(vec4(1., 1., 0., 0.), Ring::uv)
+    }
+
+    /// Return the logical indexed layer independently of the shader.
+    #[cfg(feature = "test-support")]
+    pub(super) fn pixels(&self) -> macroquad::prelude::Image {
+        let mut image = self.surface.target.texture.get_texture_data();
+        if let Some(r) = self.ring {
+            let raw = image.bytes.clone();
+            let width = r.size.0;
+            let zoom = width / (r.bounds.end.0 - r.bounds.start.0);
+            for (i, pixel) in image.bytes.chunks_exact_mut(4).enumerate() {
+                let (u, v) = r.slot(
+                    r.bounds.start.0 + (i as i32 % width) / zoom,
+                    r.bounds.start.1 + (i as i32 / width) / zoom,
+                );
+                let j = ((v * width + u) * 4) as usize;
+                pixel.copy_from_slice(&raw[j..j + 4]);
+            }
+        }
+        image
     }
 
     /// Submit covered tiles with the opaque priority bit of the winning source.
@@ -154,9 +247,26 @@ impl Land {
         assets: &GameAssets,
         snapshot: &TerrainSnapshot,
         clip: Option<Capture>,
+        ring: Option<Ring>,
     ) -> Result<Option<usize>, &'static str> {
-        if self.last.as_ref() != Some(snapshot) {
-            self.dirty |= self.prepare(atlas, assets, snapshot)?;
+        #[cfg(feature = "test-support")]
+        let ring = ring.filter(|_| !self.full_redraw && !snapshot.has_unpainted_tiles());
+        let mut retained = None;
+        if self.ring != ring
+            || self.last.as_ref() != Some(snapshot)
+            || (self.dirty && ring.is_some())
+        {
+            if let (Some(next), Some(old), Some(previous)) = (ring, self.ring, &self.last) {
+                if next.generation == old.generation
+                    && next.size == old.size
+                    && snapshot.unchanged_overlap(previous)
+                {
+                    retained = Some(old);
+                }
+            }
+            let changed = self.prepare(atlas, assets, snapshot, ring, retained)?;
+            self.dirty |= changed || self.ring.is_some() || ring.is_some();
+            self.ring = ring;
         }
         if !self.dirty {
             return Ok(None);
@@ -168,13 +278,19 @@ impl Land {
             clip
         };
         let mut count = 0;
-        self.surface.pass(Some(index), || {
+        if let Some(r) = ring {
+            let extent = vec2(r.size.0 as f32, r.size.1 as f32);
+            self.surface.project(extent * 0.5, extent);
+        }
+        self.surface.update(Some(index), retained.is_none(), || {
             for (layer, pages) in self.tiles.iter().enumerate() {
                 for (region, at) in pages.iter().flatten() {
                     let (x, y) = *at;
-                    if clip.is_some_and(|r| {
-                        x >= r.end.0 || y >= r.end.1 || x + 8 <= r.start.0 || y + 8 <= r.start.1
-                    }) {
+                    if ring.is_none()
+                        && clip.is_some_and(|r| {
+                            x >= r.end.0 || y >= r.end.1 || x + 8 <= r.start.0 || y + 8 <= r.start.1
+                        })
+                    {
                         continue;
                     }
                     atlas.draw(region, (x, y), layer == 0);
@@ -198,6 +314,8 @@ impl Land {
         atlas: &mut Atlas,
         assets: &GameAssets,
         snapshot: &TerrainSnapshot,
+        ring: Option<Ring>,
+        retained: Option<Ring>,
     ) -> Result<bool, &'static str> {
         self.pending.iter_mut().flatten().for_each(Vec::clear);
         let mut error = None;
@@ -222,25 +340,38 @@ impl Land {
             }
         };
         snapshot
-            .ground(assets, |ground| {
-                #[cfg(feature = "test-support")]
-                super::device::METRICS.with_borrow_mut(|stats| stats.ground_cells += 1);
-                let mut append = || {
-                    let (first, last) = layers(ground.base, ground.overlay, |tile| {
-                        cull && opacity.opaque(tile)
+            .ground_where(
+                assets,
+                |x, y| {
+                    ring.is_none_or(|r| r.contains(x, y))
+                        && !retained.is_some_and(|r| r.contains(x, y))
+                },
+                |ground| {
+                    let at = ring.map_or(ground.position, |r| {
+                        r.slot(
+                            ground.position.0 + snapshot.camera.x,
+                            ground.position.1 + snapshot.camera.y,
+                        )
                     });
-                    let first = resolve(first)?;
-                    self.pending[0][first.page()].push((first, ground.position));
-                    if let Some(top) = last {
-                        let top = resolve(top)?;
-                        self.pending[1][top.page()].push((top, ground.position));
+                    #[cfg(feature = "test-support")]
+                    super::device::METRICS.with_borrow_mut(|stats| stats.ground_cells += 1);
+                    let mut append = || {
+                        let (first, last) = layers(ground.base, ground.overlay, |tile| {
+                            cull && opacity.opaque(tile)
+                        });
+                        let first = resolve(first)?;
+                        self.pending[0][first.page()].push((first, at));
+                        if let Some(top) = last {
+                            let top = resolve(top)?;
+                            self.pending[1][top.page()].push((top, at));
+                        }
+                        Ok::<_, &'static str>(())
+                    };
+                    if error.is_none() {
+                        error = append().err();
                     }
-                    Ok::<_, &'static str>(())
-                };
-                if error.is_none() {
-                    error = append().err();
-                }
-            })
+                },
+            )
             .map_err(|_| "invalid published terrain")?;
         if let Some(reason) = error {
             return Err(reason);
