@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300839-EYDVGX",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T08:51:02.076Z",
+  "verdict": "pass",
+  "summary": "Rustdoc additions restore CI without runtime changes. Merge contains the requested version and release notes.",
+  "evaluated_sha": "4665c67359008080748938772810f8c95584ec60",
+  "blueprint_digest": "43772ea813c90ed40672b4f6654569ec3fb3a5895573ab665821cb4dc3aa7803",
+  "findings": [
+    "Tag resolves to the two-parent merge and all six platform packages are published. Supplemental formatting differences predate this change."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300839-EYDVGX/README.md",
+    "docs/releases/v0.5.0.md",
+    "GitHub Actions 52714599312, 52714625729, 52714599356 and 52713879060 passed"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
