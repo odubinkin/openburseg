@@ -1,10 +1,11 @@
 ---
 id: "202612300626-0B0QPF"
 title: "Restore mouse map navigation during replay playback"
-status: "DOING"
+result_summary: "Restored mouse edge scrolling and slow dragging in replays. Graphical client checks passed."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 13
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T06:28:48.577Z"
+  updated_at: "2026-12-30T06:28:56.355Z"
   updated_by: "CODER"
   note: "Restored mouse edge scrolling and slow dragging in replays. Graphical client checks passed."
   attempts: 0
@@ -39,11 +40,16 @@ quality_review:
     - "src/bin/host/seat.rs"
   findings:
     - "Projected view rejects margins and toolbar. Left button capture suppresses edge scroll. No order dispatch changed."
-commit: null
+commit:
+  hash: "83219e626d2cd577e3de47b8467db9a651d2434f"
+  message: "🐛 0B0QPF code: restore replay mouse edge scrolling and preserve slow drags"
 comments:
   -
     author: "CODER"
     body: "Start: Trace playback mouse handling and restore spectator navigation with regression coverage."
+  -
+    author: "CODER"
+    body: "Verified: Restored mouse edge scrolling and slow dragging in replays. Graphical client checks passed.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -74,8 +80,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Restored mouse edge scrolling and slow dragging in replays. Graphical client checks passed."
+  -
+    type: "verify"
+    at: "2026-12-30T06:28:56.355Z"
+    author: "CODER"
+    state: "ok"
+    note: "Restored mouse edge scrolling and slow dragging in replays. Graphical client checks passed."
+  -
+    type: "status"
+    at: "2026-12-30T06:28:56.460Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Restored mouse edge scrolling and slow dragging in replays. Graphical client checks passed.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T06:28:48.633Z"
+doc_updated_at: "2026-12-30T06:28:56.461Z"
 doc_updated_by: "CODER"
 description: "Allow spectator camera movement with the mouse while keeping replay gameplay controls read-only."
 sections:
@@ -178,6 +197,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612300626-0B0QPF --result verified-202612300626-0B0QPF --commit 83219e626d2cd577e3de47b8467db9a651d2434f
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-30T06:28:56.355Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Restored mouse edge scrolling and slow dragging in replays. Graphical client checks passed.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T06:28:48.633Z, excerpt_hash=sha256:a53492bbb0b9310427bb8606ae63a568423c43a75b24e9950c8090e57bb9e48d
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300626-0B0QPF/blueprint/resolved-snapshot.json
+    - old_digest: 8f6762ce2eee7db5fe7778f0386563b3dcf155ad1d79edd19be80352ea2f3897
+    - current_digest: 8f6762ce2eee7db5fe7778f0386563b3dcf155ad1d79edd19be80352ea2f3897
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300626-0B0QPF
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612300626-0B0QPF --result verified-202612300626-0B0QPF --commit 282c4543aa3e76a7a7d2d542de8a5983e328b67f
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -301,6 +350,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612300626-0B0QPF --result verified-202612300626-0B0QPF --commit 83219e626d2cd577e3de47b8467db9a651d2434f
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-30T06:28:56.355Z — VERIFY — ok
+
+By: CODER
+
+Note: Restored mouse edge scrolling and slow dragging in replays. Graphical client checks passed.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T06:28:48.633Z, excerpt_hash=sha256:a53492bbb0b9310427bb8606ae63a568423c43a75b24e9950c8090e57bb9e48d
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300626-0B0QPF/blueprint/resolved-snapshot.json
+- old_digest: 8f6762ce2eee7db5fe7778f0386563b3dcf155ad1d79edd19be80352ea2f3897
+- current_digest: 8f6762ce2eee7db5fe7778f0386563b3dcf155ad1d79edd19be80352ea2f3897
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300626-0B0QPF
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612300626-0B0QPF --result verified-202612300626-0B0QPF --commit 282c4543aa3e76a7a7d2d542de8a5983e328b67f
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
