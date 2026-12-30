@@ -55,6 +55,8 @@ def build(rev, target, mode):
         stream.write((HERE / "retry.rs").read_text())
         if mode == "route":
             stream.write((HERE / "route.rs").read_text())
+        if mode == "components":
+            stream.write((HERE / "components.rs").read_text())
         counter = "crate::world::WORLD_CLONES.with(|c| c.get())" if mode == "count" else "0"
         stream.write("fn clone_sample() -> usize {" + counter + "}\n")
     replace(parity, "        hud_pixels(n, &expected_pixels, &output.bytes, color.width as usize)",
@@ -100,6 +102,11 @@ def build(rev, target, mode):
     info!("audit complete");
     return;
     let mode = env!("PERF_MODE");""")
+    if mode == "components":
+        replace(scenario, "                records = sim.world.units().len();",
+                """                components(name, sim.world(), clock, &emit);
+                records = sim.world.units().len();""")
+        replace(main, "    workloads::run(&assets).await;\n    info!", "    info!")
     workloads = directory / "examples/render_audit/workloads.rs"
     instrument(workloads, replace)
     if mode != "count":
@@ -147,7 +154,7 @@ def capture(binary, path, target):
         command = ["/usr/bin/time", "-l", binary]
     if target == "web":
         loader = ROOT / "target/audit-loader/mq_js_bundle.js"
-        if path.parent.name in ("time", "route"):
+        if path.parent.name in ("time", "route", "components"):
             clock = path.parent / "monotonic.js"
             shutil.copyfile(loader, clock)
             replace(clock, "Date.now() / 1000.0", "performance.now() / 1000.0")
@@ -165,7 +172,7 @@ def capture(binary, path, target):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", choices=["native", "web"])
-    parser.add_argument("mode", choices=["trace", "edge", "time", "count", "route"])
+    parser.add_argument("mode", choices=["trace", "edge", "time", "count", "route", "components"])
     parser.add_argument("revision", nargs="?", default="HEAD")
     parser.add_argument("--reuse-reference", action="store_true",
                         help="Within one unchanged series, revalidate existing stable and dev logs")
