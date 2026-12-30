@@ -138,3 +138,27 @@ fn aircraft_reinforcements_replace_the_slot_schedule_and_respect_capacity() {
     );
     assert!(!world.field_capacity_available(kind));
 }
+
+#[test]
+fn mission_snapshot_detaches_conditions_and_preserves_the_legacy_payload() {
+    use crate::save::{Input, Save};
+    let assets = test_fixtures::assets();
+    let mission = MissionDefinition::from_assets(&assets, HOUSE, 5).unwrap();
+    let mut legacy = Vec::new();
+    mission.write(&mut legacy);
+    let original = initialize(&assets, mission);
+    let mut trial = original.clone();
+    assert!(std::ptr::eq(&*original.mission, &*trial.mission));
+    let mut bytes = Vec::new();
+    trial.mission.write(&mut bytes);
+    assert!(bytes == legacy);
+    let mut input = Input::new(&legacy);
+    let restored = crate::world::WorldMission::read(&mut input).unwrap();
+    assert!(input.bytes.is_empty());
+    trial.mission.conditions.ending_flags ^= 1;
+    trial.mission.legacy_labels[0].clear();
+    trial.mission.setup.clear();
+    assert_ne!(trial.mission.conditions, original.mission.conditions);
+    assert_eq!(restored, original.mission);
+    assert!(!original.mission.setup.is_empty());
+}

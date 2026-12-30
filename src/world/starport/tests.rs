@@ -638,7 +638,7 @@ fn native_starport_capacity_refund_retry_and_demolition() {
 fn native_starport_lethal_damage_releases_chain_and_waiting_frigate() {
     let (a, mut w, id, viewport) = fixture(crate::test_fixtures::assets());
     let h = House::Atreides;
-    let mut mission = w.mission.clone();
+    let mut mission = (*w.mission).clone();
     mission.setup.push(Setup::Structure(StructureSpawn {
         owner: h,
         kind: BuildingKind::from_id(11).unwrap(),

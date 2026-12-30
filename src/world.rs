@@ -306,6 +306,38 @@ impl Clone for WorldCloneCount {
     }
 }
 
+/// Mission data shared across world transactions. Direct field reads borrow the
+/// definition, while mutating a condition detaches it from earlier snapshots.
+/// The save codec writes the inner definition without ownership metadata.
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
+pub struct WorldMission(std::sync::Arc<MissionDefinition>);
+
+impl std::ops::Deref for WorldMission {
+    type Target = MissionDefinition;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for WorldMission {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        std::sync::Arc::make_mut(&mut self.0)
+    }
+}
+
+impl PartialEq<MissionDefinition> for WorldMission {
+    fn eq(&self, other: &MissionDefinition) -> bool {
+        self.0.as_ref() == other
+    }
+}
+
+impl From<MissionDefinition> for WorldMission {
+    fn from(mission: MissionDefinition) -> Self {
+        Self(mission.into())
+    }
+}
+
 /// The world used by the world module.
 #[derive(Debug, Clone, save_derive::Save)]
 pub struct World {
@@ -317,7 +349,7 @@ pub struct World {
     #[transient]
     _clone_count: WorldCloneCount,
     /// The scenario definition or mission state to use.
-    pub mission: MissionDefinition,
+    pub mission: WorldMission,
     /// The units stored for this mission world.
     units: ActorRecords<Unit>,
     /// The field allocations stored for this mission world.
