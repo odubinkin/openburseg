@@ -720,7 +720,7 @@ fn save_and_restore_a_running_battlefield() {
         mission.stage,
     )
     .unwrap();
-    host.simulation.world_mut().unwrap().mission = definition;
+    host.simulation.world_mut().unwrap().mission = definition.into();
     host.simulation.world_mut().unwrap().spice_income[0] = 777;
     let before = host.tick;
     host.pause_menu = PauseMenu::open(&host.assets, &mut host.simulation, 0);
