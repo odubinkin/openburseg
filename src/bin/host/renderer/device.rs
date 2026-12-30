@@ -478,6 +478,15 @@ pub struct Region {
 }
 
 impl Region {
+    /// Synthetic handle for cache tests that do not create a graphics context.
+    #[cfg(test)]
+    pub(super) fn for_test(attributes: TileRef) -> Self {
+        Self {
+            slot: Rc::new(0),
+            attributes,
+        }
+    }
+
     /// Returns the texture page used to batch independent tile draws.
     pub(super) fn page(&self) -> usize {
         *self.slot / (ROW * ROW)

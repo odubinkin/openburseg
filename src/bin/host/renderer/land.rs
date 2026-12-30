@@ -3,6 +3,7 @@ use super::device::{Atlas, Region, Surface, PAGES};
 use macroquad::prelude::Material;
 use openburseg::{
     assets::GameAssets,
+    battlefield::TileChunk,
     presentation::live::{scene::Tile, view::Capture, TerrainSnapshot},
 };
 
@@ -30,6 +31,32 @@ impl<'a> Opacity<'a> {
         self.slots[id] = Some((tile.pixels, opaque));
         opaque
     }
+}
+
+/// Resolve only the immutable source bank by ID. Periodic banks, radar and
+/// marker images with the same ID still use the content lookup.
+fn terrain_region(
+    tile: Tile<'_>,
+    bank: &TileChunk,
+    regions: &mut [Option<Region>; 2048],
+    resolve: impl FnOnce(Tile<'_>) -> Result<Region, &'static str>,
+) -> Result<Region, &'static str> {
+    let id = tile.attributes.id();
+    if !bank
+        .tile(id)
+        .is_some_and(|pixels| std::ptr::eq(pixels, tile.pixels))
+    {
+        return resolve(tile);
+    }
+    let slot = &mut regions[usize::from(id)];
+    if let Some(region) = slot {
+        let mut reused = region.clone();
+        reused.attributes = tile.attributes;
+        return Ok(reused);
+    }
+    let region = resolve(tile)?;
+    *slot = Some(region.clone());
+    Ok(region)
 }
 
 /// Resolve priority first. A foreground with no transparent ink covers the
@@ -181,6 +208,19 @@ impl Land {
         let cull = !self.full_redraw;
         #[cfg(not(feature = "test-support"))]
         let cull = true;
+        // These handles already belong to the pending batch. Drop the lookup
+        // table at the end of this traversal, before any later asset or device
+        // generation can reuse a slot. Full redraw audits bypass both caches.
+        let mut regions = [const { None }; 2048];
+        let mut resolve = |tile| {
+            if cull {
+                terrain_region(tile, &assets.battlefield.atlas.terrain, &mut regions, |t| {
+                    atlas.region(t)
+                })
+            } else {
+                atlas.region(tile)
+            }
+        };
         snapshot
             .ground(assets, |ground| {
                 #[cfg(feature = "test-support")]
@@ -189,10 +229,10 @@ impl Land {
                     let (first, last) = layers(ground.base, ground.overlay, |tile| {
                         cull && opacity.opaque(tile)
                     });
-                    let first = atlas.region(first)?;
+                    let first = resolve(first)?;
                     self.pending[0][first.page()].push((first, ground.position));
                     if let Some(top) = last {
-                        let top = atlas.region(top)?;
+                        let top = resolve(top)?;
                         self.pending[1][top.page()].push((top, ground.position));
                     }
                     Ok::<_, &'static str>(())
@@ -275,5 +315,41 @@ mod tests {
                 assert_eq!(front.unwrap().attributes, over.attributes);
             }
         }
+    }
+
+    #[test]
+    fn only_the_immutable_bank_reuses_regions_and_attributes_are_per_draw() {
+        let bank = TileChunk {
+            first: 3,
+            bytes: vec![17; 32],
+        };
+        let tile = Tile {
+            attributes: TileRef(3),
+            pixels: bank.tile(3).unwrap(),
+        };
+        let mut cache = [const { None }; 2048];
+        let mut calls = 0;
+        let mut lookup = |t: Tile<'_>| {
+            calls += 1;
+            Ok(Region::for_test(t.attributes))
+        };
+        terrain_region(tile, &bank, &mut cache, &mut lookup).unwrap();
+        let flipped = Tile {
+            attributes: TileRef(0xb803),
+            ..tile
+        };
+        let hit = terrain_region(flipped, &bank, &mut cache, &mut lookup).unwrap();
+        assert_eq!(hit.attributes, flipped.attributes);
+        let marker = Tile {
+            pixels: &[17; 32],
+            ..tile
+        };
+        terrain_region(marker, &bank, &mut cache, &mut lookup).unwrap();
+        let animation = Tile {
+            pixels: &[99; 32],
+            ..tile
+        };
+        terrain_region(animation, &bank, &mut cache, &mut lookup).unwrap();
+        assert_eq!(calls, 3);
     }
 }
