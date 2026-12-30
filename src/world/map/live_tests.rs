@@ -44,7 +44,9 @@ fn native_visibility_contact_callbacks_preserve_source_order_and_gates() {
         t.unit = Some(UnitId(i + 1));
         t.building = Some(BuildingId(i + 1));
     }
+    assert!(!map.has_pending_contacts());
     map.reveal_cell(c, rules, None);
+    assert!(map.has_pending_contacts());
     assert_eq!(
         map.take_contacts(),
         vec![
@@ -56,6 +58,7 @@ fn native_visibility_contact_callbacks_preserve_source_order_and_gates() {
             MapContact::Field(FieldMarker::Issued(UnitId(3))),
         ]
     );
+    assert!(!map.has_pending_contacts());
     assert!(map.take_contacts().is_empty());
     // An already exposed/crater cell is not a new contact.
     let east = offset(c, 1, 0).unwrap();

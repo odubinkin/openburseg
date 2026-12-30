@@ -352,11 +352,13 @@ impl MissionSimulation {
                 Work::FieldReturn => {
                     // The final ordered contact drain is its own retry boundary;
                     // an interrupted actor is never replayed if it blocks.
-                    self.transaction(|w, _| Ok(w.publish_map_contacts(assets)?))
-                        .map_err(|reason| Blocked {
-                            actor: Actor::Visibility,
-                            reason,
-                        })?;
+                    if self.world.map.has_pending_contacts() {
+                        self.transaction(|w, _| Ok(w.publish_map_contacts(assets)?))
+                            .map_err(|reason| Blocked {
+                                actor: Actor::Visibility,
+                                reason,
+                            })?;
+                    }
                     if !frame.report.interrupted {
                         frame.report.interrupted = input_pending(PassBoundary::FieldsFinished);
                     }
