@@ -1046,10 +1046,6 @@ fn stock_ornithopter_acquires_scouted_base() {
     overflight.unit_mut(id).unwrap().location = UnitLocation::Deployed(Position::center(site));
     overflight.refresh_sight(a);
     assert_eq!(overflight.target_score(a, id, target), 0);
-    overflight.skirmish = None;
-    overflight.mission.house = owner;
-    overflight.reveal_unit(a, id).unwrap();
-    assert_eq!(overflight.target_score(a, id, target), 0);
     assert_eq!(world.target_score(a, id, target), 0);
     assert_eq!(world.scan_combat_buildings(a, id, 4), None);
     *game.simulation.world_mut().unwrap() = world;
@@ -1135,5 +1131,97 @@ fn unit_selection_and_cues_match_each_campaign_control_scheme() {
             assert_eq!(scene.control.selection, control.selection);
             assert_eq!(scene.take_sounds(), solo.sound_cues);
         }
+    }
+}
+
+#[test]
+#[ignore = "requires extracted stock assets"]
+fn stock_ornithopter_native_campaign() {
+    let a = &GameAssets::load("assets").unwrap();
+    let owner = House::Atreides;
+    for (stage, score) in (2..=9).zip([150, 200, 175, 225, 175, 275, 300, 300]) {
+        let mut w = World::from_assets(a, owner, stage).unwrap();
+        let b = w
+            .buildings()
+            .iter()
+            .find(|b| {
+                b.owner != owner
+                    && b.placed()
+                    && !a.world_rules.related(owner, owner, b.owner)
+                    && a.world_rules.buildings[b.kind.id()].target_weight > 0
+                    && b.footprint.iter().all(|&c| !w.map.at(c).revealed)
+            })
+            .unwrap();
+        let site = b.origin;
+        let building = b.id;
+        let target = Target::Building(building);
+        let id = w
+            .create_transport_actor(
+                a,
+                owner,
+                FieldKind::from_id(1).unwrap(),
+                UnitLocation::Deployed(Position::center(site)),
+                Heading::from_byte(0),
+                &mut GameRandom::cold_start(),
+            )
+            .unwrap()
+            .unwrap();
+        w.reveal_unit(a, id).unwrap();
+        let before = (
+            w.target_score(a, id, target),
+            w.choose_combat_target(a, id, 4).unwrap(),
+        );
+        assert_eq!(before, (0, None), "stage {stage}");
+        let mut rebuilt = w.clone();
+        rebuilt.publish_rebuilt_building(building);
+        assert!(!rebuilt.map.at(site).revealed);
+        assert_eq!(
+            rebuilt.choose_combat_target(a, id, 4).unwrap(),
+            Some(target)
+        );
+        w.reveal_for_house(a, owner, site, 2).unwrap();
+        let after = (
+            w.target_score(a, id, target),
+            w.choose_combat_target(a, id, 4).unwrap(),
+        );
+        assert_eq!(after, (score, Some(target)), "stage {stage}");
+    }
+}
+
+#[test]
+fn automatic_acquisition_of_rebuilt_bases_does_not_disclose_them() {
+    let mut assets = crate::test_fixtures::assets();
+    assets.world_rules.buildings[8].target_weight = 3000;
+    let game = host(&mut assets);
+    let a = game.assets();
+    for seat in 0..3 {
+        let mut w = game.world().clone();
+        let id = UnitId(seat);
+        let owner = w.unit(id).unwrap().owner;
+        let enemy = BuildingId((seat + 1) % 3);
+        let site = w.buildings[enemy.0].origin;
+        let target = Target::Building(enemy);
+        w.unit_mut(id).unwrap().kind = FieldKind::from_id(1).unwrap();
+        assert_eq!(w.scan_combat_buildings(a, id, 4), None);
+        let mut scouted = w.clone();
+        scouted.reveal_for_house(a, owner, site, 2).unwrap();
+        assert_eq!(
+            scouted.choose_combat_target(a, id, 4).unwrap(),
+            Some(target)
+        );
+        assert!(scouted.target_in_sight(owner, target));
+        w.publish_rebuilt_building(enemy);
+        assert_eq!(w.choose_combat_target(a, id, 4).unwrap(), Some(target));
+        assert!(!w.target_in_sight(owner, target));
+        let p = projection(a, &w, seat as u8);
+        assert!(!p.view().visible(site.index() as u16));
+        assert!(!p
+            .view()
+            .entities
+            .keys()
+            .any(|&h| p.resolve(h) == Some(Actor::Building(enemy))));
+        w.reveal_for_house(a, owner, site, 2).unwrap();
+        assert!(w.target_in_sight(owner, target));
+        assert_eq!(w.choose_combat_target(a, id, 4).unwrap(), Some(target));
     }
 }

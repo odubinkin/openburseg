@@ -219,7 +219,7 @@ impl World {
                         _ => return Err(LiveError::InvalidPosition),
                     };
                     require(
-                        self.combat_visible(owner, target)
+                        self.target_in_sight(owner, target)
                             && projection.view().visible(c.index() as u16),
                     )?;
                     (c, target)
@@ -263,7 +263,7 @@ impl World {
                     }
                     _ => return Err(LiveError::InvalidPosition),
                 };
-                require(self.combat_visible(owner, t))?;
+                require(self.target_in_sight(owner, t))?;
                 ResolvedOrder::Target(0, t)
             }
             Harvest(c) if kind == 16 => {

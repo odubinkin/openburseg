@@ -252,31 +252,49 @@ impl World {
             .map(|net| net.sight[cell.index()] & (1 << owner.id()) != 0)
     }
 
-    /// Tactical visibility is the object's historical observer set, not the
-    /// currently drawn shroud tile (aircraft and buildings differ here).
-    ///
-    /// - `owner` The house that owns or controls the entity.
-    /// - `target` The selected entity, cell, or other target.
-    ///
-    /// Returns whether the combat visible test or action succeeded.
+    /// Translate per-seat exploration into the observer format used by the campaign.
+    /// - `target` Live object at its current position.
+    /// Returns no override in a campaign, where map callbacks record contacts directly.
+    fn seat_observers(&self, target: Target) -> Option<Observers> {
+        let sight = &self.skirmish.as_ref()?.sight;
+        let mask = match target {
+            Target::Unit(id) => self
+                .unit(id)
+                .and_then(|u| u.cell())
+                .map_or(0, |c| sight[c.index()]),
+            Target::Building(id) => self.building(id).map_or(0, |b| {
+                b.footprint
+                    .iter()
+                    .fold(0u8, |bits, c| bits | sight[c.index()])
+            }),
+            _ => 0,
+        };
+        Some(Observers(std::array::from_fn(|i| mask & (1 << i) != 0)))
+    }
+
+    /// Test physical contact independently of automatic combat knowledge.
+    /// - `owner` Issuing house.
+    /// - `target` Object resolved from the authorized projection.
+    /// Returns whether the object is on explored ground for this seat.
+    pub(super) fn target_in_sight(&self, owner: House, target: Target) -> bool {
+        self.seat_observers(target)
+            .is_some_and(|known| known.contains(owner))
+    }
+
+    /// Automatic acquisition uses logical contacts, including published rebuilds.
+    /// - `owner` House performing the scan.
+    /// - `target` Candidate object.
+    /// Returns whether the house knows this object for combat.
     pub fn combat_visible(&self, owner: House, target: Target) -> bool {
-        if self.skirmish.is_some() {
-            let visible = |c: Cell| self.seat_sight(owner, c) == Some(true);
-            return match target {
-                Target::Unit(id) => self.unit(id).and_then(|u| u.cell()).is_some_and(visible),
-                Target::Building(id) => self
-                    .building(id)
-                    .is_some_and(|b| b.footprint.iter().copied().any(visible)),
-                _ => false,
-            };
-        }
-        match target {
-            Target::Unit(id) => self.unit(id).is_some() && self.field_observers(id).contains(owner),
-            Target::Building(id) => {
-                self.allocated_building(id).is_some() && self.building_observers(id).contains(owner)
-            }
-            _ => false,
-        }
+        let observers = match target {
+            // Mobile contacts expire on leaving explored ground.
+            Target::Unit(id) => self
+                .seat_observers(target)
+                .unwrap_or_else(|| self.field_observers(id)),
+            Target::Building(id) => self.building_observers(id),
+            _ => return false,
+        };
+        observers.contains(owner)
     }
 
     /// Obtain the field observers for the mission world.
@@ -296,11 +314,33 @@ impl World {
     ///
     /// Returns the building observers.
     pub fn building_observers(&self, id: BuildingId) -> Observers {
-        if self.allocated_building(id).is_none() {
+        let Some(b) = self.allocated_building(id) else {
             return Observers::default();
+        };
+        let mut flags = self.visibility.building(id);
+        if let Some(current) = self.seat_observers(Target::Building(id)) {
+            if !b.placed() {
+                return Observers::default();
+            }
+            flags.union(current);
         }
-        self.visibility.building(id)
+        flags
     }
+
+    /// A campaign publishes the selected house to its AI opponents. No
+    /// multiplayer participant is the selected house for every other seat.
+    /// - `owner` House owning the structure.
+    /// Returns the initial logical observers.
+    fn initial_building_observers(&self, owner: House) -> Observers {
+        if self.skirmish.is_some() {
+            let mut flags = Observers::default();
+            flags.insert(owner);
+            flags
+        } else {
+            Observers::owner(owner, self.mission.house)
+        }
+    }
+
     /// Obtain the contact counts for the mission world.
     ///
     /// - `house` The house selected for this operation.
@@ -335,11 +375,12 @@ impl World {
             }
         }
         for b in self.buildings.iter() {
+            let initial = self.initial_building_observers(b.owner);
             self.visibility
                 .buildings
                 .entry(b.id)
                 .or_default()
-                .union(Observers::owner(b.owner, selected));
+                .union(initial);
         }
     }
 
@@ -679,8 +720,8 @@ impl World {
     pub(super) fn register_building_visibility(&mut self, id: BuildingId) {
         if let Some(b) = self.building(id) {
             let mut flags = self.visibility.building(id);
-            flags.union(Observers::owner(b.owner, self.mission.house));
-            if b.footprint.iter().any(|&c| self.map.at(c).revealed) {
+            flags.union(self.initial_building_observers(b.owner));
+            if self.skirmish.is_none() && b.footprint.iter().any(|&c| self.map.at(c).revealed) {
                 flags.union(Observers::observation(self.mission.house, false));
             }
             self.visibility.buildings.insert(id, flags);
@@ -713,6 +754,10 @@ impl World {
     ///
     /// - `cell` The map cell to inspect or update.
     fn observe_building_at(&mut self, cell: Cell) {
+        // The shared raster cannot grant discoveries to the first seat.
+        if self.skirmish.is_some() {
+            return;
+        }
         let tile = self.map.at(cell);
         let mask = Observers::observation(self.mission.house, false);
         if let Some(id) = tile.building {
