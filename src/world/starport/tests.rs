@@ -408,7 +408,7 @@ fn native_modal_starport_scheduler_and_raster_replay() {
             Some((&mut projection, tick)),
         )
         .unwrap();
-        assert_eq!(first.rgba, replay.rgba);
+        assert_eq!(first, replay);
         assert_eq!(projection, saved);
     }
     assert_eq!(modal.selection, 1);
@@ -462,7 +462,7 @@ fn native_starport_market_and_chain_lifecycle() {
     for i in 0..6 {
         let (image, _) =
             production_panel_frame_observed(&a, &w, id, i, 10000, None, None, None).unwrap();
-        assert_eq!(image.rgba.len(), 320 * 224 * 4);
+        assert!(!image.picture.unwrap().planes.is_empty());
     }
     for _ in 0..220 {
         w.starport.animation.idle(&mut rng);

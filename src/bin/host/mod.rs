@@ -34,7 +34,7 @@ mod renderer;
 mod surface;
 #[cfg(not(test))]
 pub(super) use surface::ScreenTexture;
-/// The mock host keeps its inspectable software texture.
+/// The mock host records the submitted commands.
 #[cfg(test)]
 pub(super) type ScreenTexture = Texture2D;
 mod gamepad;
@@ -359,7 +359,11 @@ async fn start(
     #[cfg(not(test))]
     let texture = renderer.screen_texture();
     #[cfg(test)]
-    let texture = Texture2D::from_rgba8(initial.width, initial.height, &initial.rgba);
+    let texture = {
+        let t = Texture2D::default();
+        t.publish(&initial);
+        t
+    };
     #[cfg(test)]
     let last_live = initial;
     #[cfg(not(test))]
@@ -367,7 +371,7 @@ async fn start(
         width: WIDTH as u16,
         height: HEIGHT as u16,
         rgba: Vec::new(),
-        picture: None,
+        picture: Some(Default::default()),
         fade: 0,
     };
     let last_palette = assets.battlefield.atlas.palette;
@@ -537,8 +541,6 @@ impl Host {
             self.audio
                 .advance(Duration::from_secs_f32(frame_time.max(0.0)));
         }
-        #[cfg(not(test))]
-        self.renderer.synchronize();
         let mut view = FrameView::sample();
         self.last_mouse = view.mouse.or(self.last_mouse);
         view.mouse = self.last_mouse;
@@ -582,10 +584,10 @@ pub(super) fn present_live(
 /// Publish a fixed-aspect picture through the selected backend.
 ///
 /// - `texture` Current session's destination.
-/// - `raster` Software pixels or immutable source description.
+/// - `raster` Immutable screen description.
 fn update_screen(texture: &ScreenTexture, raster: &Raster) {
     #[cfg(test)]
-    texture.update_from_bytes(raster.width.into(), raster.height.into(), &raster.rgba);
+    texture.publish(raster);
     #[cfg(not(test))]
     texture.update(raster);
 }

@@ -69,7 +69,7 @@ impl Battle {
     ///
     /// - `assets` Current resource pack.
     ///
-    /// Returns a complete renderer or the reason to recover in software.
+    /// Returns a complete renderer or the device initialization error.
     #[cfg(feature = "test-support")]
     pub fn new(assets: &GameAssets) -> Result<Self, &'static str> {
         Self::with_display(assets, SharedDisplay::default())

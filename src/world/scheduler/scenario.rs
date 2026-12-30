@@ -267,7 +267,7 @@ impl Scenario {
     ///
     /// - `assets` Fixture used to construct the scenario.
     ///
-    /// Returns the software reference for the panel.
+    /// Returns the retained picture for the panel.
     pub fn panel(&self, assets: &GameAssets) -> crate::presentation::Raster {
         let world = self.simulation.world();
         world

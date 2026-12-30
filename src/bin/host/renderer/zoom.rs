@@ -214,7 +214,7 @@ pub fn projection(
             ..WheelInput::default()
         };
     }
-    if !display.native || !display.extended {
+    if !display.extended {
         *input = WheelInput::default();
         return None;
     }

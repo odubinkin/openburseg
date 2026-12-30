@@ -1,16 +1,16 @@
 //! Product and Starport modal display publication. The modal owns its
 //! retained descriptor order, not the suspended mission's object list.
 use super::{
-    bad, blit_world_piece,
+    bad,
     descriptors::{credit_tiles, project, WorldDescriptor},
     hud::HudBarHistory,
     product_icon_palette,
     projection::{DescriptorId, ModalRole, SpriteTimeline},
-    MissionFrames, Point, Raster, TerrainSnapshot, HEIGHT, WIDTH,
+    MissionFrames, Point, Raster, TerrainSnapshot,
 };
 use crate::{
     assets::{GameAssets, Result},
-    battlefield::{color_rgb, sprites::SpriteFrame, TileChunk},
+    battlefield::{sprites::SpriteFrame, TileChunk},
     catalog::{
         panel::{CardArt, Panel, PowerIndicator},
         Family,
@@ -613,45 +613,28 @@ pub fn modal_piece_trace(
 ///
 /// - `descriptors` The descriptors used by this operation.
 /// - `out` The out to update.
-/// - `priority` The priority used by this operation.
 /// - `palette` The color palette used for selection or rendering.
 /// - `state` The state to update.
 /// - `tick` The logical tick at which to perform the operation.
 pub(super) fn paint(
     descriptors: &[WorldDescriptor<'_>],
     out: &mut Raster,
-    priority: &[bool],
     palette: &[u16; 64],
     state: &mut ModalProjection,
     tick: u32,
 ) {
     let mut order = state.timeline.retained_order();
     let mut pass = state.timeline.begin(tick);
-    let mut occupied = vec![false; WIDTH * HEIGHT];
     project(descriptors, &mut order, &mut pass, None, |d, p, xy| {
         if let Some(g) = d.graphic.as_deref() {
-            if let Some(list) = out.record(palette) {
+            {
+                let list = out.record(palette);
                 list.piece(p, xy, |id| g.tile(id));
-                return;
-            }
-            if let Some(rgba) = p.rgba_with(
-                |id| g.tile(id),
-                |c| color_rgb(palette[usize::from(p.tile.palette()) * 16 + usize::from(c)]),
-            ) {
-                blit_world_piece(
-                    out,
-                    xy,
-                    &rgba,
-                    p.columns() * 8,
-                    p.rows() * 8,
-                    priority,
-                    &mut occupied,
-                    p.tile.priority(),
-                );
             }
         }
     });
-    if let Some(list) = out.record(palette) {
+    {
+        let list = out.record(palette);
         list.sprites.reverse();
     }
     state.timeline.commit_order(tick, pass, order);
@@ -660,6 +643,7 @@ pub(super) fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::presentation::live::{HEIGHT, WIDTH};
     use crate::{
         mission::{Cell, House},
         test_fixtures,
@@ -722,16 +706,14 @@ mod tests {
             bytes: Vec::new(),
         }));
         let mut raster = Raster::new(WIDTH as u16, HEIGHT as u16);
-        let initial = raster.clone();
         paint(
             &descriptors,
             &mut raster,
-            &vec![false; WIDTH * HEIGHT],
             &assets.battlefield.atlas.palette,
             &mut projection,
             27,
         );
-        assert_eq!(raster, initial);
+        assert!(raster.picture.unwrap().sprites.is_empty());
         assert!(projection.timeline.has_observed(27));
     }
 

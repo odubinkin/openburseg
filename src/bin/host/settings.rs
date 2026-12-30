@@ -487,7 +487,7 @@ impl Settings {
             }
         });
         Graphics {
-            extended: current.native && settings.extended.unwrap_or(current.extended),
+            extended: settings.extended.unwrap_or(current.extended),
             ui: settings.ui_scale.unwrap_or(current.ui),
             linear: settings.linear.unwrap_or(current.linear),
             effect: settings.effect.unwrap_or(current.effect),

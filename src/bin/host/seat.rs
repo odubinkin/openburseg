@@ -144,7 +144,6 @@ impl Seat {
     ) -> Result<()> {
         use live::view::{Mode, View, ViewPreferences};
         self.scene.sync(a, v, tick)?;
-        self.renderer.synchronize();
         let region = self.scene.world().map.region;
         let window = (f64::from(screen_width().max(1.)), f64::from(height.max(1.)));
         let dpi = f64::from(screen_dpi_scale());
@@ -239,7 +238,6 @@ impl Seat {
             // The host has removed the ready product. Leave grid mode once.
             self.nav.finish_placement(self.camera);
         }
-        self.renderer.synchronize();
         let mut frame = FrameView::from_sampled_pad();
         let (primary, secondary) = mouse::action_buttons(settings);
         let left = active && is_mouse_button_pressed(primary);
@@ -524,7 +522,6 @@ impl Seat {
             a,
             frames,
             frame,
-            &self.texture,
             arrow.is_some()
                 || self.mouse.rectangle(frame).is_some()
                 || frames

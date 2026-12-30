@@ -1,6 +1,7 @@
 //! Targeted synthetic missions for the two playable map sizes.
 #[path = "conformance/actors.rs"]
 pub(super) mod actors;
+use super::reference::{self, ClassicReadback};
 use super::{battle::Battle, compare, device::Surface, parity, Readback, HEIGHT, WIDTH};
 use macroquad::prelude::*;
 use openburseg::{
@@ -74,11 +75,11 @@ fn observe(
     view: View,
 ) {
     classic.render(assets, scene).unwrap();
-    let cpu = scene.picture(assets).unwrap();
+    let baseline_frame = reference::picture(assets, scene, 0);
     let gpu = classic.color.target.texture.get_texture_data();
     compare(
         n,
-        &cpu.rgba,
+        &baseline_frame.rgba,
         Readback {
             bytes: &gpu.bytes,
             stride: WIDTH * 4,

@@ -1,4 +1,5 @@
-//! Three render paths observed in lockstep. Readbacks and replay bytes stay in memory.
+//! Classic and Extended observed in lockstep. Readbacks and replay bytes stay in memory.
+use super::reference::{self, ClassicReadback, WorldReference};
 use super::{battle::Battle, compare, device::Surface, Readback};
 use macroquad::prelude::*;
 use openburseg::{
@@ -8,7 +9,7 @@ use openburseg::{
     presentation::{
         live::{
             projection::{DescriptorId, UiRole},
-            scene::{Scene, WorldReference},
+            scene::Scene,
             view::{Capture, Mode, Pair, View, ViewPreferences},
             Camera, HEIGHT, WIDTH,
         },
@@ -119,7 +120,7 @@ fn view(camera: Camera, region: Region, size: Pair, ui: f64) -> View {
     View::new(size, 1., camera, region, Mode::Extended(1.), false, ui).unwrap()
 }
 
-/// Compare the two software publications where their world samples coincide.
+/// Compare the two Classic publications where their world samples coincide.
 ///
 /// - `n` Observation number.
 /// - `classic` Classic color and masks.
@@ -157,7 +158,7 @@ fn overlap(
 /// Compare indexed layers and resolved Extended colors.
 ///
 /// - `n` Observation number.
-/// - `expected` Software color and masks.
+/// - `expected` Classic color and masks.
 /// - `crop` World coordinates of the samples.
 /// - `color` Resolved device image.
 /// - `terrain` Indexed terrain readback.
@@ -589,11 +590,11 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
         counts.reload += usize::from(n == 81 && a.stage == 6);
 
         native.render(assets, &base).unwrap();
-        let cpu = classic.retained().raster(assets).unwrap();
+        let baseline_frame = reference::picture(assets, &base, 0);
         let gpu = native.color.target.texture.get_texture_data();
         compare(
             n,
-            &cpu.rgba,
+            &baseline_frame.rgba,
             Readback {
                 bytes: &gpu.bytes,
                 stride: WIDTH * 4,
@@ -728,10 +729,7 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
                     extended.pause_restore(assets, n),
                 )
             };
-            assert!(
-                panels.0.rgba == panels.1.rgba,
-                "observation {n}, replacement screen"
-            );
+            assert!(panels.0 == panels.1, "observation {n}, replacement screen");
             assert!(
                 base.same(&classic.retained().scene(1).unwrap()),
                 "observation {n}, retained Classic identity"
@@ -759,6 +757,6 @@ pub async fn run(assets: &GameAssets, synthetic: bool) {
         "missing scrolling, panel, pause/restore or reload observation"
     );
     assert_eq!(counts.faults, if synthetic { 5 } else { 0 });
-    info!("audit three-path regions={start_region:?}->{last_region:?} observations={OBSERVATIONS} shared_samples={} extra_samples={} scroll={} panel={} restore={} reload={} detected_faults={}",
+    info!("audit Classic-Extended regions={start_region:?}->{last_region:?} observations={OBSERVATIONS} shared_samples={} extra_samples={} scroll={} panel={} restore={} reload={} detected_faults={}",
         counts.samples.0, counts.samples.1, counts.scroll, counts.panel, counts.restore, counts.reload, counts.faults);
 }

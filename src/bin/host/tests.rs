@@ -86,7 +86,7 @@ fn assert_prompt_visible_return(host: &mut Host, frozen: u64) {
         let mut task = pin!(host.step_frame());
         let (result, draw) = graphics::step(task.as_mut(), frame);
         assert!(result.is_pending());
-        if draw.is_none_or(|picture| !picture.pixels.chunks_exact(4).any(|px| px[..3] != [0; 3])) {
+        if draw.is_none_or(|picture| !picture.has_content()) {
             blank += 1;
         }
         assert!(matches!(

@@ -588,7 +588,7 @@ mod tests {
         let mut audio = HostAudio::without_device(&assets.audio.game, &assets.audio.tuning);
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
         let before = simulation.sound_preferences();
-        let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let texture = Texture2D::default();
         let outgoing = Raster {
             width: WIDTH as u16,
             height: HEIGHT as u16,
@@ -663,7 +663,7 @@ mod tests {
         let (assets, mut audio) = stock_graphics_with_silent_audio();
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
         assert!(simulation.begin_pause(&assets));
-        let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let texture = Texture2D::default();
         let outgoing = Raster {
             width: WIDTH as u16,
             height: HEIGHT as u16,
@@ -732,7 +732,7 @@ mod tests {
     fn tutorial_can_be_interrupted_without_advancing_the_mission_clock() {
         let (assets, mut audio) = stock_graphics_with_silent_audio();
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
-        let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let texture = Texture2D::default();
         let (wait, held, opening) = {
             let mut settings = Settings::default();
             let mut task = pin!(tutorial(
@@ -779,7 +779,7 @@ mod tests {
     fn warm_title_accepts_the_tutorial_selection_in_a_small_window() {
         let (mut assets, mut audio) = stock_graphics_with_silent_audio();
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
-        let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let texture = Texture2D::default();
         let opening = TitleOpening::new(
             Raster {
                 width: WIDTH as u16,
@@ -792,10 +792,7 @@ mod tests {
             false,
         );
         let expected = title_menu_pictures(&assets, &simulation, false);
-        assert!(expected[0]
-            .rgba
-            .chunks_exact(4)
-            .any(|pixel| pixel[..3] != [0; 3]));
+        assert!(!expected[0].picture.as_ref().unwrap().planes.is_empty());
         let frame = graphics::Frame {
             window: (160.0, 112.0),
             ..Default::default()
@@ -819,7 +816,10 @@ mod tests {
                 let picture = draw.unwrap();
                 assert_eq!(picture.size, (160.0, 112.0));
                 assert_eq!(picture.position, (0.0, 0.0));
-                if expected.iter().any(|menu| picture.pixels == menu.rgba) {
+                if expected
+                    .iter()
+                    .any(|menu| picture.publication.as_ref() == Some(menu))
+                {
                     saw_menu = true;
                     break;
                 }
@@ -858,7 +858,7 @@ mod tests {
         let (mut assets, mut audio) = stock_graphics_with_silent_audio();
         let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
         assert!(simulation.sound_preferences().music);
-        let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let texture = Texture2D::default();
         let cold_menu = title_menu_pictures(&assets, &simulation, true);
         let warm_menu = title_menu_pictures(&assets, &simulation, false);
         let idle = graphics::Frame::default();
@@ -878,7 +878,11 @@ mod tests {
             assert!((0..800).any(|_| {
                 let (state, draw) = graphics::step(task.as_mut(), fast);
                 assert!(state.is_pending());
-                draw.is_some_and(|draw| cold_menu.iter().any(|menu| draw.pixels == menu.rgba))
+                draw.is_some_and(|draw| {
+                    cold_menu
+                        .iter()
+                        .any(|menu| draw.publication.as_ref() == Some(menu))
+                })
             }));
             for keys in [&[KeyCode::Down][..], &[][..], &[KeyCode::Enter][..]] {
                 for _ in 0..5 {
@@ -916,7 +920,11 @@ mod tests {
             for _ in 0..1400 {
                 let (state, draw) = graphics::step(task.as_mut(), idle);
                 assert!(state.is_pending());
-                if draw.is_some_and(|draw| warm_menu.iter().any(|menu| draw.pixels == menu.rgba)) {
+                if draw.is_some_and(|draw| {
+                    warm_menu
+                        .iter()
+                        .any(|menu| draw.publication.as_ref() == Some(menu))
+                }) {
                     returned = true;
                     break;
                 }

@@ -119,7 +119,6 @@ impl Wheel {
         };
         let navigation = Navigation::new((40, 90));
         let mut graphics = Graphics {
-            native: true,
             extended: true,
             zoom: starting_zoom,
             ..Default::default()

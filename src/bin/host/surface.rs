@@ -20,8 +20,8 @@ pub(crate) struct ScreenTexture {
     changed: std::cell::Cell<bool>,
     /// Optional device composition targets.
     screens: RefCell<Option<Screens>>,
-    /// Software fallback storage only.
-    software: RefCell<Option<Texture2D>>,
+    /// Device failure for the current publication, cleared by a successful retry.
+    failure: std::cell::Cell<Option<&'static str>>,
     /// Most recently published color texture.
     current: RefCell<Option<Texture2D>>,
 }
@@ -39,57 +39,37 @@ impl ScreenTexture {
         }
     }
 
-    /// Replace the displayed revision, preserving the previous one on failure.
+    /// Replace the displayed revision, discarding invalid context targets on failure.
     ///
-    /// - `frame` Authored screen description or software image.
+    /// - `frame` Authored screen description.
     pub(super) fn update(&self, frame: &Raster) {
-        use openburseg::presentation::retained;
-        if frame.picture.is_some() && retained::enabled() {
-            let mut cache = self.screens.borrow_mut();
-            let result = (|| {
-                if cache.is_none() {
-                    *cache = Some(Screens::new()?);
+        let mut cache = self.screens.borrow_mut();
+        let result = (|| {
+            if cache.is_none() {
+                *cache = Some(Screens::new()?);
+            }
+            cache.as_mut().unwrap().render(frame)
+        })();
+        match result {
+            Ok(texture) => {
+                self.failure.set(None);
+                let swapped = self
+                    .current
+                    .borrow()
+                    .as_ref()
+                    .is_none_or(|old| old != &texture);
+                self.changed
+                    .set(self.changed.get() || swapped || cache.as_ref().unwrap().changed);
+                self.current.replace(Some(texture));
+            }
+            Err(reason) => {
+                if self.failure.replace(Some(reason)) != Some(reason) {
+                    eprintln!("OpenBurseg screen: {reason}");
                 }
-                cache.as_mut().unwrap().render(frame)
-            })();
-            match result {
-                Ok(texture) => {
-                    let swapped = self
-                        .current
-                        .borrow()
-                        .as_ref()
-                        .is_none_or(|old| old != &texture);
-                    self.changed
-                        .set(self.changed.get() || swapped || cache.as_ref().unwrap().changed);
-                    self.software.replace(None);
-                    self.current.replace(Some(texture));
-                    return;
-                }
-                Err(reason) => {
-                    eprintln!("OpenBurseg screen recovery: {reason}");
-                    super::renderer::recover(reason);
-                    *cache = None;
-                }
+                *cache = None;
+                self.current.replace(None);
             }
         }
-        self.screens.replace(None);
-        let recovered;
-        let frame = if frame.picture.is_some() {
-            recovered = frame.recover();
-            &recovered
-        } else {
-            frame
-        };
-        self.changed.set(true);
-        let mut software = self.software.borrow_mut();
-        if let Some(texture) = software.as_ref() {
-            texture.update_from_bytes(frame.width.into(), frame.height.into(), &frame.rgba);
-        } else {
-            let texture = Texture2D::from_rgba8(frame.width, frame.height, &frame.rgba);
-            texture.set_filter(FilterMode::Nearest);
-            *software = Some(texture);
-        }
-        self.current.replace(software.clone());
     }
 
     /// Present the retained target.
@@ -109,6 +89,10 @@ impl ScreenTexture {
             );
         } else {
             clear_background(BLACK);
+            if let Some(reason) = self.failure.get() {
+                draw_text("Graphics error", 16., 32., 22., WHITE);
+                draw_text(reason, 16., 60., 18., WHITE);
+            }
         }
     }
 }

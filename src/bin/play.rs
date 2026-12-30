@@ -419,7 +419,7 @@ mod tests {
 
         let (mut assets, mut audio) = stock_graphics_with_silent_audio();
         let mut sim = startup::new_session(&assets, House::Atreides, 1).unwrap();
-        let texture = graphics::Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let texture = graphics::Texture2D::default();
         let mut settings = host::settings::Settings::default();
         let mut task = pin!(startup_host::run(
             &mut assets,
@@ -440,12 +440,7 @@ mod tests {
                 ..Default::default()
             };
             let (result, draw) = graphics::step(task.as_mut(), frame);
-            seen_color |= draw.is_some_and(|frame| {
-                frame
-                    .pixels
-                    .chunks_exact(4)
-                    .any(|pixel| pixel[..3] != [0; 3])
-            });
+            seen_color |= draw.is_some_and(|frame| frame.has_content());
             if let Poll::Ready(result) = result {
                 let startup::Destination::ChooseHouse { outgoing, .. } = result.unwrap() else {
                     panic!("the title confirmed an unexpected destination"); // coverage-exclude: Diagnostic for a failing title navigation test.
@@ -480,7 +475,7 @@ mod tests {
                 window: (1000.0, 720.0),
                 ..Default::default()
             };
-            let mut last = Vec::new();
+            let mut last = None;
             for tick in 0..35 {
                 let input = graphics::Frame {
                     keys: if tick > 10 { keys } else { &[] },
@@ -494,7 +489,7 @@ mod tests {
                 let draw = draw.expect("the battlefield was not drawn");
                 assert_eq!(draw.position, (0.0, 10.0));
                 assert_eq!(draw.size, (1000.0, 700.0));
-                last = draw.pixels;
+                last = draw.publication;
             }
             last
         };

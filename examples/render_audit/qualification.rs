@@ -1,4 +1,5 @@
 //! Qualification of window layouts, context limits and retained recovery.
+use super::reference::{self, ClassicReadback};
 use super::{
     battle::Battle,
     device::{self, Atlas, Surface},
@@ -14,7 +15,7 @@ use openburseg::{
         navigation::Navigation,
         scene::Tile,
         view::{Capture, Mode, Pair, View, ViewPreferences},
-        BattlefieldPaint, Camera, MissionFrames,
+        Camera, MissionFrames,
     },
     world::{control::Control, World},
 };
@@ -250,12 +251,9 @@ pub(super) async fn windows(assets: &GameAssets) {
     gpu.render_faded(assets, &scene, 4).unwrap();
     let classic = gpu.color.target.texture.get_texture_data();
     drop(gpu);
-    let software = BattlefieldPaint::default()
-        .paint_faded(assets, &scene, false, 4)
-        .unwrap()
-        .unwrap();
+    let rebuilt = reference::picture(assets, &scene, 4);
     assert!(
-        software.rgba == classic.bytes,
+        rebuilt.rgba == classic.bytes,
         "retained recovery after releasing native targets"
     );
     assert!(scene.same(&frames.scene(1).unwrap()));
@@ -267,6 +265,7 @@ pub(super) async fn windows(assets: &GameAssets) {
 ///
 /// - `assets` Mission and graphics resources for the recovery trials.
 pub(super) fn recover_during_zoom(assets: &GameAssets) {
+    reference::release();
     let original_budget = device::remaining_backing();
     let mut checks = 0;
     for region in [Region::Full, Region::Centered] {
@@ -337,10 +336,7 @@ pub(super) fn recover_during_zoom(assets: &GameAssets) {
             Err("context lost")
         ));
         drop(native);
-        let recovered = BattlefieldPaint::default()
-            .paint_faded(assets, &scene, false, fade)
-            .unwrap()
-            .unwrap();
+        let recovered = reference::picture(assets, &scene, fade);
         assert!(
             recovered.rgba == classic.bytes,
             "same scene and palette step after native recovery"
@@ -348,6 +344,7 @@ pub(super) fn recover_during_zoom(assets: &GameAssets) {
         checks += 1;
     }
     filter::SETTINGS.set(Default::default());
+    reference::release();
     assert_eq!(
         device::remaining_backing(),
         original_budget,

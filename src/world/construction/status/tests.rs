@@ -261,7 +261,7 @@ fn native_building_status_markers_and_hud() {
     assert_eq!(denied.restriction, Some(Restriction::OwnerQuota));
     assert!(denied.hud_restricted);
     assert!(
-        allowed.rgba != draw(&w, factory).rgba,
+        allowed != draw(&w, factory),
         "restriction icon must change pixels" // coverage-exclude: This diagnostic runs only when the test fails.
     );
     assert!(
@@ -306,7 +306,7 @@ fn native_building_status_markers_and_hud() {
     w.tick_building_indicator(&a, yard);
     assert_eq!(w.building_marker(yard), None);
     assert!(
-        producing.rgba != draw(&w, yard).rgba,
+        producing != draw(&w, yard),
         "completed order must change pixels" // coverage-exclude: This diagnostic runs only when the test fails.
     );
     w.set_building_repair(&a, yard, true).unwrap();

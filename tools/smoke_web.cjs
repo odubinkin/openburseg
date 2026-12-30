@@ -307,20 +307,15 @@ const types = {
       }));
     }
     const mission = await observePicture();
-    const beforeScroll = await page.evaluate(() => window.frameTransfers);
     await page.keyboard.down("ArrowRight");
     await page.waitForTimeout(900);
     await page.keyboard.up("ArrowRight");
     const scrolled = await observePicture();
     assert.notEqual(mission, scrolled, "live battlefield did not scroll");
     const afterScroll = await page.evaluate(() => window.frameTransfers);
-    if (process.env.OPENBURSEG_RENDERER !== "software") {
-      assert.equal(afterScroll.uploads, 0, "native play uploaded a CPU frame");
-      assert.equal(afterScroll.reads, 0, "native play read back a logical frame");
-      console.log("PASS: native battlefield starts and scrolls without logical frame transfers");
-    } else {
-      assert.ok(afterScroll.uploads > beforeScroll.uploads, "software reference was not selected");
-    }
+    assert.equal(afterScroll.uploads, 0, "native play uploaded a CPU frame");
+    assert.equal(afterScroll.reads, 0, "native play read back a logical frame");
+    console.log("PASS: native battlefield starts and scrolls without logical frame transfers");
 
     async function waitForQuiet(label) {
       try {
@@ -355,8 +350,7 @@ const types = {
       }});
       await page.waitForTimeout(150);
     }
-    const extended = process.env.OPENBURSEG_RENDERER !== "software" &&
-      process.env.OPENBURSEG_VIEW !== "classic";
+    const extended = process.env.OPENBURSEG_VIEW !== "classic";
     if (extended) {
       assert.ok(await page.evaluate(() => window.worldPasses > 0), "Extended world target absent");
       await page.keyboard.press("Minus", {delay: 90});
@@ -373,18 +367,17 @@ const types = {
     }
     await hoverSettingsRow(152); // Graphics
     await page.keyboard.press("Enter", {delay: 90});
-    const reference = process.env.OPENBURSEG_RENDERER === "software";
-    await hoverSettingsRow(56); // View or reference sampling
+    await hoverSettingsRow(56); // View
     await page.keyboard.press("ArrowRight", {delay: 90});
-    await hoverSettingsRow(reference ? 56 : 104); // Sampling or Effect
+    await hoverSettingsRow(104); // Effect
     let previous = await observePicture();
-    for (let i = 0; i < (reference ? 2 : 7); i++) {
+    for (let i = 0; i < 7; i++) {
       await page.keyboard.press("ArrowRight", {delay: 90});
       const current = await observePicture();
       assert.notEqual(current, previous, "graphics did not change");
       previous = current;
     }
-    await hoverSettingsRow(reference ? 88 : 136); // Reset display defaults
+    await hoverSettingsRow(136); // Reset display defaults
     await page.keyboard.press("Enter", {delay: 90});
     await hoverSettingsRow(40); // Back
     await page.keyboard.press("Enter", {delay: 90});

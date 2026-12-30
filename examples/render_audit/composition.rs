@@ -1,4 +1,5 @@
 //! Pixel checks on the final host draw, with independently authored HUD patterns.
+use super::reference::ClassicReadback;
 use super::{battle::Battle, device::Surface, effects, filter, parity};
 use macroquad::prelude::*;
 use openburseg::{

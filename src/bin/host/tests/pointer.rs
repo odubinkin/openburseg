@@ -230,10 +230,9 @@ fn production_keeps_the_game_pointer_through_transitions_and_cached_frames() {
     let fade = &host.panel_fade.as_ref().unwrap().fade;
     assert!(fade.raster().is_none());
     let pinned = host.renderer.presented.as_ref().unwrap();
-    let fade = live::BattlefieldPaint::default()
-        .paint_faded(&host.assets, pinned, false, fade.blackening_steps())
-        .unwrap()
-        .unwrap();
+    let step = fade.blackening_steps();
+    let mut fade = pinned.picture(&host.assets).unwrap();
+    fade.fade = step;
     let while_fading = graphics::Frame {
         elapsed: 0.0,
         window: (480.0, 400.0),
@@ -246,7 +245,7 @@ fn production_keeps_the_game_pointer_through_transitions_and_cached_frames() {
         let (status, draw) = graphics::step(frame.as_mut(), while_fading);
         assert!(status.is_pending());
         let draw = draw.unwrap();
-        assert_eq!(draw.pixels, fade.rgba);
+        assert_eq!(draw.publication.as_ref(), Some(&fade));
         assert_eq!(draw.size, (480.0, 336.0));
         assert_eq!(draw.position, (0.0, 32.0));
         assert!(!graphics::mouse_visible());
@@ -294,7 +293,7 @@ fn production_keeps_the_game_pointer_through_transitions_and_cached_frames() {
     let (exit, card) = (point(0), point(1));
     let tick = host.simulation.display_tick();
     let uploads = host.texture.upload_count();
-    let pixels = host.last_live.rgba.clone();
+    let held = host.last_live.clone();
     let hover = graphics::Frame {
         mouse: card,
         elapsed: 0.005,
@@ -304,7 +303,7 @@ fn production_keeps_the_game_pointer_through_transitions_and_cached_frames() {
         let mut frame = pin!(host.step_frame());
         let (status, draw) = graphics::step(frame.as_mut(), hover);
         assert!(status.is_pending());
-        assert_eq!(draw.unwrap().pixels, pixels);
+        assert_eq!(draw.unwrap().publication.as_ref(), Some(&held));
         assert!(!graphics::mouse_visible());
         assert_eq!(graphics::white_pointer_tip(), Some(card));
         assert!(matches!(
@@ -326,7 +325,7 @@ fn production_keeps_the_game_pointer_through_transitions_and_cached_frames() {
     assert_eq!(host.simulation.display_tick(), tick + 1);
     assert_eq!(host.texture.upload_count(), uploads + 1);
     assert_eq!(host.selection, 1);
-    assert_ne!(host.last_live.rgba, pixels);
+    assert_ne!(host.last_live, held);
     assert!(!graphics::mouse_visible());
     assert_eq!(graphics::white_pointer_tip(), Some(card));
 

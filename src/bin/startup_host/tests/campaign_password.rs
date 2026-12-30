@@ -9,7 +9,7 @@ fn the_startup_password_opens_a_briefing_for_the_requested_house_and_stage() {
     let stage = 2;
     let password = assets.campaign.password(house, stage).unwrap();
     let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
-    let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+    let texture = Texture2D::default();
     let menu = title_menu_pictures(&assets, &simulation, true);
     let idle = graphics::Frame {
         elapsed: 0.080,
@@ -42,7 +42,10 @@ fn the_startup_password_opens_a_briefing_for_the_requested_house_and_stage() {
         assert!((0..800).any(|_| {
             let (state, draw) = graphics::step(task.as_mut(), idle);
             assert!(state.is_pending());
-            draw.is_some_and(|draw| menu.iter().any(|menu| draw.pixels == menu.rgba))
+            draw.is_some_and(|draw| {
+                menu.iter()
+                    .any(|menu| draw.publication.as_ref() == Some(menu))
+            })
         }));
 
         let mut observe = |keys, frames| {

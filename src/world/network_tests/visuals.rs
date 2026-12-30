@@ -398,20 +398,18 @@ fn replay_crops_follow_camera_and_zoom_across_a_backward_seek() {
         );
         let scene = frames.scene(0).unwrap();
         assert!(scene.supports(view));
-        let image = scene
-            .world_reference_crop(&assets, view.capture())
-            .unwrap()
-            .raster;
+        let image = scene.world_picture(&assets, view.capture()).unwrap();
         assert_eq!(image.width, (800. / scale) as u16);
         assert_eq!(
-            image.rgba.len(),
-            usize::from(image.width) * usize::from(image.height) * 4
+            image.height,
+            (view.capture().end.1 - view.capture().start.1) as u16
         );
+        assert!(!image.picture.as_ref().unwrap().planes.is_empty());
         if tick == 0 {
             if let Some(first) = initial.take() {
-                assert_eq!(first, image.rgba);
+                assert_eq!(first, image);
             } else {
-                initial = Some(image.rgba);
+                initial = Some(image);
             }
         }
     }

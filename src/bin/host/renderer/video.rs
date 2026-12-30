@@ -1,7 +1,7 @@
 //! Apply changes from the ordinary pause controller at the observation boundary.
 use super::{
     filter::{Settings, SETTINGS},
-    Backend, Renderer,
+    Renderer,
 };
 use openburseg::pause::Graphics;
 impl Renderer {
@@ -9,7 +9,6 @@ impl Renderer {
     pub(in crate::host) fn graphics(&self) -> Graphics {
         let settings = SETTINGS.get();
         Graphics {
-            native: self.backend == Backend::Macroquad,
             linear: settings.linear,
             effect: settings.mode,
             pixel_filter: settings.pixel_filter,
@@ -30,7 +29,6 @@ impl Renderer {
         }
         self.wheel = Default::default();
         self.display = next;
-        self.display.extended &= self.backend == Backend::Macroquad;
         if !self.display.extended {
             self.preferences = None;
         }

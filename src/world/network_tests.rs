@@ -187,7 +187,7 @@ fn two_renderers_blind_refresh_and_revoked_contacts() {
                 tick as u32,
             );
             assert!(frames.published().unwrap().radar_visible());
-            frames.raster(&assets).unwrap().rgba
+            frames.raster(&assets).unwrap()
         };
         assert_eq!(render(&direct), render(&remote));
         assert!(remote.world().buildings()[0]

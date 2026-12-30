@@ -152,12 +152,13 @@ impl RadarOutline {
         self.0.into_iter().filter(|r| r.width > 0 && r.height > 0)
     }
 
-    /// Expand the spans for software composition and clip to the target.
+    /// Inspect the clipped coordinates of the published spans.
     ///
     /// - `width` Destination width in pixels.
     /// - `height` Destination height in pixels.
     ///
     /// Returns covered destination coordinates.
+    #[cfg(test)]
     pub fn pixels(self, width: usize, height: usize) -> impl Iterator<Item = (usize, usize)> {
         self.spans().flat_map(move |r| {
             let x = r.x.max(0) as usize..((r.x + r.width).max(0) as usize).min(width);

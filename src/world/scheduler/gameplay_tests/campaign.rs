@@ -337,7 +337,7 @@ fn verify_campaign_continuation(
         ending.banner_transition(),
         Some(BannerTransition::BattlefieldFade { .. })
     ));
-    assert_ne!(ceremony_rasters[0].rgba, ceremony_rasters[1].rgba);
+    assert_ne!(ceremony_rasters[0], ceremony_rasters[1]);
     let banner = raster::result(assets, &ending).unwrap();
     for _ in 0..200 {
         let blanking = matches!(
@@ -375,7 +375,7 @@ fn verify_campaign_continuation(
     }
     assert!(ending.banner_transition().is_none());
     let banner_end = raster::result(assets, &ending).unwrap();
-    assert_ne!(banner.rgba, banner_end.rgba);
+    assert_ne!(banner, banner_end);
     ending
         .step_inner(assets, sim, true, |_, _, _, _| false)
         .unwrap();
@@ -403,10 +403,7 @@ fn verify_campaign_continuation(
             .unwrap();
     }
     assert!(matches!(&ending.phase, ResultPhase::Message(m) if m.awaiting_ack));
-    assert_ne!(
-        initial_message.rgba,
-        raster::result(assets, &ending).unwrap().rgba
-    );
+    assert_ne!(initial_message, raster::result(assets, &ending).unwrap());
     ending
         .step_inner(assets, sim, false, |_, _, _, _| false)
         .unwrap();
@@ -432,7 +429,7 @@ fn verify_campaign_continuation(
             {
                 if !seen_stats {
                     let image = raster::result(assets, &ending).unwrap();
-                    assert_ne!(stats_initial.rgba, image.rgba);
+                    assert_ne!(stats_initial, image);
                     assert_eq!(s.displayed_counts, ending.report.counts.map(Some));
                     seen_stats = true;
                     false
@@ -443,7 +440,13 @@ fn verify_campaign_continuation(
             ResultPhase::Statistics(s) if s.progress == StatisticsProgress::Password => {
                 if !seen_password {
                     let image = raster::result(assets, &ending).unwrap();
-                    assert!(image.rgba.chunks_exact(4).any(|c| c[..3] != [0, 0, 0]));
+                    assert!(image
+                        .picture
+                        .as_ref()
+                        .unwrap()
+                        .colors
+                        .iter()
+                        .any(|&c| c != 0));
                     seen_password = true;
                     false
                 } else {

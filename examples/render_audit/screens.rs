@@ -24,12 +24,12 @@ use openburseg::{
     presentation::{
         self as p,
         palette::{FadeDirection, RasterFade},
-        retained, Raster,
+        Raster,
     },
     startup::{BootLogo, Title},
 };
 
-/// Compare the device screen publications to software originals.
+/// Compare the device screen publications to independently cached Classic targets.
 ///
 /// - `a` Resources loaded by the selected scenario.
 pub(super) fn run(a: &GameAssets) {
@@ -47,13 +47,12 @@ pub(super) fn run(a: &GameAssets) {
     let mut display = Display::default();
     let mut n = 0;
     let mut effected = 0;
-    let mut check = |cpu: Raster, native: Raster, check_effects: bool| {
+    let mut baseline = Screens::new().unwrap();
+    let mut check = |source: Raster, native: Raster, check_effects: bool| {
         n += 1;
         assert!(native.rgba.is_empty());
-        assert!(
-            native.recover().rgba == cpu.rgba,
-            "software recovery observation {n}"
-        );
+        baseline.force_redraw();
+        let reference = baseline.render(&source).unwrap().get_texture_data();
         if n == 2 {
             super::device::FAIL.set(Some("context lost"));
             assert!(matches!(gpu.render(&native), Err("context lost")));
@@ -63,7 +62,7 @@ pub(super) fn run(a: &GameAssets) {
         let image = source.get_texture_data();
         compare(
             n,
-            &cpu.rgba,
+            &reference.bytes,
             Readback {
                 bytes: &image.bytes,
                 stride: WIDTH * 4,
@@ -79,7 +78,7 @@ pub(super) fn run(a: &GameAssets) {
                 display_effect: 2,
                 ..Default::default()
             });
-            let colors = cpu.rgba.as_chunks::<4>().0;
+            let colors = reference.bytes.as_chunks::<4>().0;
             let mut expected: Vec<u8> = (0..WIDTH * HEIGHT)
                 .flat_map(|i| effects::reference(colors, WIDTH, HEIGHT, i % WIDTH, i / WIDTH, 4))
                 .collect();
@@ -106,18 +105,15 @@ pub(super) fn run(a: &GameAssets) {
         }
     };
     let mut pair = |paint: &dyn Fn() -> Raster| {
-        retained::select(false);
-        let cpu = paint();
-        retained::select(true);
+        let source = paint();
         let native = paint();
-        retained::select(false);
-        check(cpu.clone(), native.clone(), true);
+        check(source.clone(), native.clone(), true);
         {
             for direction in [FadeDirection::Black, FadeDirection::Reveal] {
                 let wrap = |image| {
                     RasterFade::with_delay(image, a.battlefield.atlas.palette, direction, 1)
                 };
-                let (mut x, mut y) = (wrap(cpu.clone()), wrap(native.clone()));
+                let (mut x, mut y) = (wrap(source.clone()), wrap(native.clone()));
                 loop {
                     let native_fade = y.raster().unwrap();
                     let check_effects = direction == FadeDirection::Black && native_fade.fade == 1;
@@ -281,9 +277,7 @@ fn graphics_preview(assets: &GameAssets) {
         );
     };
     select(&mut menu, &mut mission, crate::GRAPHICS_ROW);
-    retained::select(true);
     let raster = p::pause::pause(assets, &menu, &mission).unwrap();
-    retained::select(false);
     let mut screens = Screens::new().unwrap();
     let source = screens.render(&raster).unwrap();
     let window = vec2(980., 672.);

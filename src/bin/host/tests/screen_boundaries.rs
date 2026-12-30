@@ -311,7 +311,7 @@ fn gameplay_restart_discards_the_old_texture_before_starting_a_new_frame() {
 
 #[test]
 fn one_second_stall_keeps_the_native_camera_and_display_clock_replayable() {
-    fn replay() -> (Vec<(u64, u32, i32, i32)>, Vec<u8>) {
+    fn replay() -> (Vec<(u64, u32, i32, i32)>, openburseg::presentation::Raster) {
         let mut host = authored_mission();
         let start_tick = host.simulation.tick();
         let start_display = host.simulation.display_tick();
@@ -342,7 +342,7 @@ fn one_second_stall_keeps_the_native_camera_and_display_clock_replayable() {
                 .collect::<Vec<_>>(),
             [(5, 5), (10, 10), (12, 12), (12, 12)],
         );
-        (observations, host.last_live.rgba)
+        (observations, host.last_live)
     }
     assert_eq!(replay(), replay());
 }

@@ -1,9 +1,9 @@
 //! Compose the 320×224 Mentat briefing screen from the two territory banks,
 //! sprite layout, portrait frames and bitmap font in the local asset pack.
-use super::{bad, sample, top, Raster};
+use super::{bad, Raster};
 use crate::{
     assets::{GameAssets, Result},
-    battlefield::{color_rgb, TileRef},
+    battlefield::TileRef,
     campaign::briefing::{BriefingFlow, Deployment, DeploymentPhase, MentatPiece, Phase, TextKind},
 };
 
@@ -23,7 +23,8 @@ fn piece(
     first: u16,
     colors: &[u16; 64],
 ) -> Result<()> {
-    if let Some(list) = image.record(colors) {
+    {
+        let list = image.record(colors);
         for x in 0..sprite.columns {
             for y in 0..sprite.rows {
                 let sx = if sprite.tile.flip_x() {
@@ -53,30 +54,6 @@ fn piece(
                 });
             }
         }
-        return Ok(());
-    }
-    let w = usize::from(sprite.columns) * 8;
-    let h = usize::from(sprite.rows) * 8;
-    for y in 0..h {
-        for x in 0..w {
-            let px = i32::from(sprite.x) + x as i32;
-            let py = i32::from(sprite.y) + y as i32;
-            if !(0..320).contains(&px) || !(0..224).contains(&py) {
-                continue;
-            }
-            let sx = if sprite.tile.flip_x() { w - 1 - x } else { x };
-            let sy = if sprite.tile.flip_y() { h - 1 - y } else { y };
-            let id = sprite
-                .tile
-                .id()
-                .checked_sub(first)
-                .ok_or_else(|| bad("Mentat sprite range"))?
-                + (sx / 8 * usize::from(sprite.rows) + sy / 8) as u16;
-            let tile = TileRef((sprite.tile.0 & 0xe000) | id);
-            if let Some((_, index)) = sample(tiles, tile, sx % 8, sy % 8)? {
-                image.put(px as usize, py as usize, color_rgb(colors[index]));
-            }
-        }
     }
     Ok(())
 }
@@ -98,24 +75,13 @@ fn phrase(image: &mut Raster, font: &[u8], text: &[u8], colors: &[u16; 64]) -> R
             y += 8;
             continue;
         }
-        if let Some(list) = image.record(colors) {
+        {
+            let list = image.record(colors);
             list.sprites.push(super::retained::Stamp {
                 at: (x as i32, y as i32),
                 tile: TileRef(0xc000),
                 pixels: *super::retained::Picture::source(font, c.into())?,
             });
-            x += 8;
-            continue;
-        }
-        for dy in 0..8 {
-            for dx in 0..8 {
-                if x + dx < 320 && y + dy < 224 {
-                    if let Some((_, index)) = sample(font, TileRef(0xc000 | u16::from(c)), dx, dy)?
-                    {
-                        image.put(x + dx, y + dy, color_rgb(colors[index]));
-                    }
-                }
-            }
         }
         x += 8;
     }
@@ -132,7 +98,6 @@ fn territory_raster(assets: &GameAssets, state: &Deployment) -> Result<Raster> {
     let art = &assets.campaign.briefing.territory;
     let colors = &state.colors;
     let mut image = Raster::new(320, 224);
-    let mut map_coverage = vec![false; 320 * 224];
     let (origin, tiles, second) = if let Some(zoom) = &state.zoom {
         (
             [48 + state.scroll[0], 72 - state.scroll[1]],
@@ -146,7 +111,8 @@ fn territory_raster(assets: &GameAssets, state: &Deployment) -> Result<Raster> {
             Some(state.banks.tiles[1].as_slice()),
         )
     };
-    if let Some(list) = image.record(colors) {
+    {
+        let list = image.record(colors);
         for y in 0..14 {
             for x in 0..33 {
                 let at = (origin[0] as i32 + x * 8, origin[1] as i32 + y * 8);
@@ -155,28 +121,6 @@ fn territory_raster(assets: &GameAssets, state: &Deployment) -> Result<Raster> {
                     list.plane(at, TileRef(0xa000 | id), other)?;
                 }
                 list.plane(at, TileRef(0x8000 | id), tiles)?;
-            }
-        }
-    } else {
-        for y in 0..224usize {
-            for x in 0..320usize {
-                let dx = x as i32 - i32::from(origin[0]);
-                let dy = y as i32 - i32::from(origin[1]);
-                let index = if (0..264).contains(&dx) && (0..112).contains(&dy) {
-                    let (dx, dy) = (dx as usize, dy as usize);
-                    let id = (dy / 8 * 33 + dx / 8) as u16;
-                    let a = sample(tiles, TileRef(0x8000 | id), dx % 8, dy % 8)?;
-                    let b = if let Some(tiles) = second {
-                        sample(tiles, TileRef(0xa000 | id), dx % 8, dy % 8)?
-                    } else {
-                        None
-                    };
-                    top(a, b)
-                } else {
-                    0
-                };
-                map_coverage[y * 320 + x] = index != 0;
-                image.put(x, y, color_rgb(colors[index]));
             }
         }
     }
@@ -197,7 +141,8 @@ fn territory_raster(assets: &GameAssets, state: &Deployment) -> Result<Raster> {
                 rows: p.rows,
                 tile: TileRef(u16::from(p.palette) << 13),
             };
-            if let Some(list) = image.record(colors) {
+            {
+                let list = image.record(colors);
                 for x in 0..sprite.columns {
                     for y in 0..sprite.rows {
                         let id = u16::from(x) * u16::from(sprite.rows) + u16::from(y);
@@ -209,27 +154,6 @@ fn territory_raster(assets: &GameAssets, state: &Deployment) -> Result<Raster> {
                             TileRef(sprite.tile.0 | id),
                             p.tiles,
                         )?;
-                    }
-                }
-                continue;
-            }
-            for y in 0..usize::from(sprite.rows) * 8 {
-                for x in 0..usize::from(sprite.columns) * 8 {
-                    let (px, py) = (
-                        i32::from(sprite.x) + x as i32,
-                        i32::from(sprite.y) + y as i32,
-                    );
-                    if !(0..320).contains(&px) || !(0..224).contains(&py) {
-                        continue;
-                    }
-                    if map_coverage[py as usize * 320 + px as usize] {
-                        continue;
-                    }
-                    let id = (x / 8 * usize::from(sprite.rows) + y / 8) as u16;
-                    if let Some((_, index)) =
-                        sample(p.tiles, TileRef(sprite.tile.0 | id), x % 8, y % 8)?
-                    {
-                        image.put(px as usize, py as usize, color_rgb(colors[index]));
                     }
                 }
             }
@@ -282,28 +206,14 @@ pub fn briefing(assets: &GameAssets, state: &BriefingFlow) -> Result<Raster> {
     let map_left = 48 - dismissal.map_or(0, |d| usize::from(d.dismissal_ticks));
     // Both map grids begin at (48,72), with the retained 24-pixel
     // vertical scroll. Each has 33 columns and fourteen rows.
-    if let Some(list) = image.record(colors) {
+    {
+        let list = image.record(colors);
         for y in 0..14 {
             for x in 0..33 {
                 let at = (map_left as i32 + x * 8, 48 + y * 8);
                 let id = (y * 33 + x) as u16;
                 list.plane(at, TileRef(0xa000 | id), &state.banks.tiles[1])?;
                 list.plane(at, TileRef(0x8000 | id), &state.banks.tiles[0])?;
-            }
-        }
-    } else {
-        for y in 0..224usize {
-            for x in 0..320usize {
-                let index = if (map_left..map_left + 264).contains(&x) && (48..160).contains(&y) {
-                    let (dx, dy) = (x - map_left, y - 48);
-                    let id = (dy / 8 * 33 + dx / 8) as u16;
-                    let a = sample(&state.banks.tiles[0], TileRef(0x8000 | id), dx % 8, dy % 8)?;
-                    let b = sample(&state.banks.tiles[1], TileRef(0xa000 | id), dx % 8, dy % 8)?;
-                    top(a, b)
-                } else {
-                    0
-                };
-                image.put(x, y, color_rgb(colors[index]));
             }
         }
     }

@@ -32,12 +32,10 @@ impl PauseMenu {
             };
             (&slots[..=count], controls)
         } else if self.graphics_menu {
-            if self.graphics.native && self.graphics.extended {
+            if self.graphics.extended {
                 (&graphics::EXTENDED, &[])
-            } else if self.graphics.native {
-                (&graphics::CLASSIC, &[])
             } else {
-                (&graphics::RECOVERY, &[])
+                (&graphics::CLASSIC, &[])
             }
         } else if self.controls_menu {
             if self.guide.is_some() {

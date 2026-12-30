@@ -7,7 +7,6 @@ pub mod scene;
 mod sprites;
 
 use super::{
-    blit_world_piece,
     cursor::{CursorBanks, CursorPublication, CursorRequest},
     descriptors::{
         credit_graphic, mission_descriptors, prepare_mission_order, project_view, radar_graphic,
@@ -118,37 +117,6 @@ struct PublishedFrame {
     terrain: TerrainSnapshot,
     /// View preferences covered by this scene's published geometry.
     coverage_view: Option<super::view::ViewPreferences>,
-}
-
-/// Tracks the host's most recently rasterized battlefield publication.
-#[derive(Default)]
-pub struct BattlefieldPaint {
-    /// The publication used to draw the host's current picture.
-    publication: Option<scene::Scene>,
-    /// Last blackening step drawn into the software texture.
-    fade: u8,
-    /// Terrain pixel priority mask reused between paints.
-    priority: Vec<bool>,
-    /// Sprite pixel occupancy mask reused between paints.
-    occupied: Vec<bool>,
-}
-
-impl BattlefieldPaint {
-    /// Repaint only when a publication or the host's texture contents change.
-    ///
-    /// - `assets` The same asset set used to publish the frame.
-    /// - `frames` The current mission's frame publications.
-    /// - `texture_current` Whether the host still displays the previous raster.
-    ///
-    /// Returns a new raster if needed, or an error if projection fails.
-    pub fn update(
-        &mut self,
-        assets: &GameAssets,
-        frames: &MissionFrames,
-        texture_current: bool,
-    ) -> Result<Option<Raster>> {
-        self.paint(assets, &frames.scene(0)?, texture_current)
-    }
 }
 
 /// Projection history belongs to preparation, not publication or raster.
@@ -901,14 +869,7 @@ impl MissionFrames {
     ///
     /// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
     pub fn raster(&self, assets: &GameAssets) -> Result<Raster> {
-        let frame = self
-            .published
-            .as_ref()
-            .ok_or_else(|| super::bad("mission frame not published"))?;
-        if crate::presentation::retained::enabled() {
-            return self.scene(0)?.picture(assets);
-        }
-        frame.sprites.raster(assets, &frame.terrain)
+        self.scene(0)?.picture(assets)
     }
 
     /// Obtain the battlefield for the mission frames.

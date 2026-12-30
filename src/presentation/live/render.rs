@@ -16,139 +16,17 @@ pub(super) fn after_pointer(ids: impl Iterator<Item = projection::DescriptorId>)
         .unwrap_or(0)
 }
 
-/// Apply the blit world piece operation to the render.
-///
-/// - `out` The out to update.
-/// - `xy` The xy used by this operation.
-/// - `bytes` The byte sequence to read, copy, or interpret.
-/// - `w` The w used by this operation.
-/// - `h` The h used by this operation.
-/// - `priority` The priority used by this operation.
-/// - `occupied` The occupied to update.
-/// - `high` Whether high applies to this operation.
-pub(super) fn blit_world_piece(
-    out: &mut Raster,
-    xy: Point,
-    bytes: &[u8],
-    w: usize,
-    h: usize,
-    priority: &[bool],
-    occupied: &mut [bool],
-    high: bool,
-) {
-    for y in 0..h {
-        for x in 0..w {
-            let (dx, dy) = (xy.0 + x as i32, xy.1 + y as i32);
-            if !(0..i32::from(out.width)).contains(&dx) || !(0..i32::from(out.height)).contains(&dy)
-            {
-                continue;
-            }
-            let at = dy as usize * usize::from(out.width) + dx as usize;
-            let src = (y * w + x) * 4;
-            if occupied[at] || bytes[src + 3] == 0 {
-                continue;
-            }
-            occupied[at] = true;
-            if high || !priority[at] {
-                out.put(
-                    dx as usize,
-                    dy as usize,
-                    bytes[src..src + 3].try_into().unwrap(),
-                );
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-#[test]
-fn world_sprite_opaque_precedence_before_plane_priority() {
-    let mut out = Raster::new(3, 1);
-    let mut occupied = [false; 3];
-    let priority = [true, false, false];
-    let first = [200, 10, 10, 255, 200, 10, 10, 255, 0, 0, 0, 0];
-    let second = [10, 200, 10, 255, 10, 200, 10, 255, 10, 200, 10, 255];
-    blit_world_piece(
-        &mut out,
-        (0, 0),
-        &first,
-        3,
-        1,
-        &priority,
-        &mut occupied,
-        false,
-    );
-    blit_world_piece(
-        &mut out,
-        (0, 0),
-        &second,
-        3,
-        1,
-        &priority,
-        &mut occupied,
-        true,
-    );
-    assert_eq!(out.rgba, [0, 0, 0, 255, 200, 10, 10, 255, 10, 200, 10, 255]);
-}
-
-#[cfg(test)]
-#[test]
-fn clipped_world_piece_samples_the_surviving_pixel_and_mask_entry() {
-    let mut out = Raster::new(2, 2);
-    let bytes: Vec<_> = (0..4u8)
-        .flat_map(|pixel| [47 + pixel, 91 - pixel, 233, 255])
-        .collect();
-    let mut occupied = [false; 4];
-    blit_world_piece(
-        &mut out,
-        (-1, -1),
-        &bytes,
-        2,
-        2,
-        &[false; 4],
-        &mut occupied,
-        false,
-    );
-    assert_eq!(&out.rgba[..4], &[50, 88, 233, 255]);
-    assert_eq!(&occupied, &[true, false, false, false]);
-}
-
 /// Projection using logical 8-subunit pixels and the original piece attributes.
 pub(super) struct Painter<'a> {
     /// The loaded game assets and tables used for this operation.
     pub(super) assets: &'a GameAssets,
     /// The destination or source pixel buffer.
     pub(super) raster: Raster,
-    /// The priority stored for this painter.
-    pub(super) priority: Vec<bool>,
     /// The phases stored for this painter.
     pub(super) phases: [Option<usize>; 2],
 }
 impl Painter<'_> {
-    /// Paint uncovered outline pixels in sprite order.
-    ///
-    /// - `outline` Rounded Classic spans.
-    /// - `occupied` Pixels claimed by foreground sprites.
-    pub(super) fn paint_radar(&mut self, outline: view::RadarOutline, occupied: &mut [bool]) {
-        let white = view::RadarOutline::intensity(0);
-        let (width, height) = (
-            usize::from(self.raster.width),
-            usize::from(self.raster.height),
-        );
-        for (x, y) in outline.pixels(width, height) {
-            if !std::mem::replace(&mut occupied[y * width + x], true) {
-                self.raster.put(x, y, [white; 3]);
-            }
-        }
-    }
-
-    /// Paint the descriptors.
-    ///
-    /// - `descriptors` The descriptors used by this operation.
-    /// - `order` The order to assign or inspect.
-    /// - `pass` The pass to update.
-    ///
-    /// - `view` Published view used when the battlefield outline is requested.
+    /// Record the original descriptor order in the Classic tile list.
     pub(super) fn paint_descriptors(
         &mut self,
         descriptors: &[WorldDescriptor<'_>],
@@ -156,7 +34,7 @@ impl Painter<'_> {
         pass: &mut SpritePass,
         view: Option<view::View>,
     ) {
-        let mut occupied = vec![false; WIDTH * HEIGHT];
+        let list = self.raster.record(&self.assets.battlefield.atlas.palette);
         let atlas = &self.assets.battlefield.atlas;
         let mut pieces = Vec::new();
         project(descriptors, order, pass, None, |d, p, xy| {
@@ -167,10 +45,10 @@ impl Painter<'_> {
             .any(|(d, ..)| d.id == DescriptorId::Ui(UiRole::Radar));
         let position = after_pointer(pieces.iter().map(|(d, ..)| d.id));
         let mut outline = view.and_then(|v| v.radar_outline(visible));
-        for (i, (d, p, xy)) in pieces.into_iter().enumerate() {
-            if i == position {
+        for (i, (d, p, xy)) in pieces.into_iter().enumerate().rev() {
+            if i + 1 == position {
                 if let Some(outline) = outline.take() {
-                    self.paint_radar(outline, &mut occupied);
+                    list.radar = Some((list.sprites.len(), outline));
                 }
             }
             let phases = if d.screen_space {
@@ -178,23 +56,15 @@ impl Painter<'_> {
             } else {
                 self.phases
             };
-            if let Some(rgba) =
-                p.rgba_animated(atlas, d.graphic.as_deref(), Some(p.tile.palette()), phases)
-            {
-                blit_world_piece(
-                    &mut self.raster,
-                    xy,
-                    &rgba,
-                    p.columns() * 8,
-                    p.rows() * 8,
-                    &self.priority,
-                    &mut occupied,
-                    p.tile.priority(),
-                );
-            }
+            list.piece(p, xy, |id| {
+                d.graphic
+                    .as_deref()
+                    .and_then(|g| g.tile(id))
+                    .or_else(|| atlas.animated_tile(id, phases))
+            });
         }
         if let Some(outline) = outline {
-            self.paint_radar(outline, &mut occupied);
+            list.radar = Some((list.sprites.len(), outline));
         }
     }
 }
@@ -518,148 +388,11 @@ pub(super) fn terrain_snapshot_projection<'a>(
     assets: &'a GameAssets,
     terrain: &TerrainSnapshot,
 ) -> Result<Painter<'a>> {
-    terrain_snapshot_projection_using(assets, terrain, Vec::new())
-}
-
-/// Paint captured terrain using a reusable priority buffer.
-///
-/// - `assets` The loaded game resources.
-/// - `terrain` The terrain used by this operation.
-/// - `priority` Scratch storage for the new frame's pixel priorities.
-///
-/// Returns the painter or a terrain projection error.
-pub(super) fn terrain_snapshot_projection_using<'a>(
-    assets: &'a GameAssets,
-    terrain: &TerrainSnapshot,
-    priority: Vec<bool>,
-) -> Result<Painter<'a>> {
-    let camera = terrain.camera;
-    terrain_snapshot_crop(
+    Ok(Painter {
         assets,
-        terrain,
-        view::Capture {
-            start: (camera.x, camera.y),
-            end: (camera.x + WIDTH as i32, camera.y + HEIGHT as i32),
-        },
-        priority,
-    )
-}
-
-/// Paint a crop in world coordinates without changing the published camera.
-///
-/// - `assets` Pinned resource generation.
-/// - `terrain` Captured cells and image banks.
-/// - `crop` Half-open absolute world bounds.
-/// - `priority` Reusable priority mask.
-///
-/// Returns the software plane and its priority mask.
-pub(super) fn terrain_snapshot_crop<'a>(
-    assets: &'a GameAssets,
-    terrain: &TerrainSnapshot,
-    crop: view::Capture,
-    mut priority: Vec<bool>,
-) -> Result<Painter<'a>> {
-    let ((left, top_edge), (right, bottom)) = (crop.start, crop.end);
-    if left < 0
-        || top_edge < 0
-        || right > 2048
-        || bottom > 2048
-        || right <= left
-        || bottom <= top_edge
-    {
-        return Err(bad("terrain viewport outside map"));
-    }
-    let (width, height) = ((right - left) as usize, (bottom - top_edge) as usize);
-    priority.resize(width * height, false);
-    priority.fill(false);
-    let mut p = Painter {
-        assets,
-        raster: Raster::new(width as u16, height as u16),
-        priority,
+        raster: terrain.raster(assets)?,
         phases: terrain.phases(),
-    };
-    let b = &assets.battlefield;
-    let palette = b.atlas.palette.map(color_rgb);
-    let (left, top_edge, right, bottom) = (
-        left as usize,
-        top_edge as usize,
-        right as usize,
-        bottom as usize,
-    );
-    for tile_y in (top_edge & !7..bottom).step_by(8) {
-        for tile_x in (left & !7..right).step_by(8) {
-            let cell = Cell {
-                x: (tile_x / 32) as u8,
-                y: (tile_y / 32) as u8,
-            };
-            let i = (tile_y % 32 / 8) * 4 + tile_x % 32 / 8;
-            let pattern = terrain
-                .pattern(cell)
-                .ok_or_else(|| bad("uncaptured terrain cell"))?;
-            if !pattern.tile_is_painted(i) {
-                continue;
-            }
-            let (ground, overlay) = (pattern.ground, pattern.overlay);
-            let (ground, over) = b
-                .cell_patterns(ground, overlay)
-                .ok_or_else(|| bad("unknown cell pattern"))?;
-            let resolve = |tile: TileRef| {
-                terrain
-                    .tile(&b.atlas, tile.id())
-                    .map(|bytes| (tile, bytes))
-                    .ok_or_else(|| bad("missing animated battlefield tile"))
-            };
-            let overlay = pattern.overlay_tile(assets, i, over[i]);
-            let overlay = match overlay.id() {
-                // The Mercenary's direct marker can read the last radar tile.
-                terrain::OWNER_MARKER_RADAR_TILE => {
-                    let bytes = terrain
-                        .marker_radar()
-                        .ok_or_else(|| bad("missing owner marker radar tile"))?;
-                    Some((overlay, bytes))
-                }
-                1785 if terrain.dust_image_absent() => None,
-                _ => Some(resolve(overlay)?),
-            };
-            let ground = resolve(ground[i])?;
-            for wy in tile_y.max(top_edge)..(tile_y + 8).min(bottom) {
-                let y = wy - top_edge;
-                for wx in tile_x.max(left)..(tile_x + 8).min(right) {
-                    let x = wx - left;
-                    let (tx, ty) = (wx - tile_x, wy - tile_y);
-                    let a = overlay.and_then(|tile| terrain_pixel(tile, tx, ty));
-                    let g = terrain_pixel(ground, tx, ty);
-                    p.raster.put(x, y, palette[top(a, g)]);
-                    p.priority[y * width + x] =
-                        a.is_some_and(|(high, _)| high) || g.is_some_and(|(high, _)| high);
-                }
-            }
-        }
-    }
-    Ok(p)
-}
-
-/// Read an already-resolved tile without consulting the atlas.
-///
-/// - `layer` The tile attributes and its complete pixel data.
-/// - `x` The horizontal coordinate within the tile.
-/// - `y` The vertical coordinate within the tile.
-///
-/// Returns the color index and priority for an opaque pixel.
-fn terrain_pixel(layer: (TileRef, &[u8; TILE_BYTES]), x: usize, y: usize) -> Option<(bool, usize)> {
-    let (tile, pixels) = layer;
-    let x = if tile.flip_x() { 7 - x } else { x };
-    let y = if tile.flip_y() { 7 - y } else { y };
-    let pair = pixels[y * 4 + x / 2];
-    let index = if x.is_multiple_of(2) {
-        pair >> 4
-    } else {
-        pair & 15
-    };
-    (index != 0).then_some((
-        tile.priority(),
-        usize::from(tile.palette()) * 16 + usize::from(index),
-    ))
+    })
 }
 
 #[cfg(test)]
@@ -737,7 +470,7 @@ mod ceremony_tests {
             (direct.width, direct.height),
             (running.width, running.height)
         );
-        assert_ne!(direct.rgba, running.rgba);
+        assert_ne!(direct.picture, running.picture);
         let mut timeline = SpriteTimeline::default();
         observe_ceremony(
             &assets,

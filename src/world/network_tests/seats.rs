@@ -392,7 +392,7 @@ fn invisible_health_cannot_change_seat_frame_or_click() {
             0,
             0,
         );
-        let pixels = frames.raster(&a).unwrap().rgba;
+        let pixels = frames.raster(&a).unwrap();
         let cards = scene.panel_cards(&a, v, BuildingId(0));
         let order = scene.click(&a, v, Cell { x: 26, y: 24 });
         (pixels, cards, order, scene.take_sounds())

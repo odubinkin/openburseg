@@ -1,4 +1,5 @@
 //! Exercise the real campaign callback through its last battlefield observation.
+use super::reference::{self, ClassicReadback};
 use super::{battle::Battle, compare, device, parity, Readback, HEIGHT, WIDTH};
 use macroquad::prelude::*;
 use openburseg::{
@@ -9,7 +10,7 @@ use openburseg::{
         navigation::Navigation,
         projection::DescriptorId,
         view::{Mode, ViewPreferences},
-        BattlefieldPaint, Camera, MissionFrames,
+        Camera, MissionFrames,
     },
     world::{
         control::Control, economy::MissionOutcome, scheduler::MissionSimulation,
@@ -75,7 +76,7 @@ pub async fn run(assets: &GameAssets) {
         let mut extended = Battle::new(assets).unwrap();
         let output = device::Surface::new((480, 352)).unwrap();
         let pointer = vec2(413., 298.);
-        let mut software = BattlefieldPaint::default();
+
         let mut flag_positions = std::collections::BTreeSet::new();
         let mut fade_steps = [0; 8];
         let mut battlefield = 0;
@@ -140,13 +141,10 @@ pub async fn run(assets: &GameAssets) {
                 assert_eq!(difference, None, "ceremony observation {n}, final HUD");
                 classic.render_faded(assets, &scene, steps).unwrap();
                 let native = classic.color.target.texture.get_texture_data();
-                let cpu = software
-                    .paint_faded(assets, &scene, false, steps)
-                    .unwrap()
-                    .unwrap();
+                let baseline_frame = reference::picture(assets, &scene, steps);
                 compare(
                     n,
-                    &cpu.rgba,
+                    &baseline_frame.rgba,
                     Readback {
                         bytes: &native.bytes,
                         stride: WIDTH * 4,
@@ -166,12 +164,9 @@ pub async fn run(assets: &GameAssets) {
                         extended.render_faded(assets, &scene, steps),
                         Err("context lost")
                     ));
-                    let recovered = BattlefieldPaint::default()
-                        .paint_faded(assets, &scene, false, steps)
-                        .unwrap()
-                        .unwrap();
+                    let recovered = reference::picture(assets, &scene, steps);
                     assert!(
-                        recovered.rgba == cpu.rgba,
+                        recovered.rgba == baseline_frame.rgba,
                         "ceremony recovery observation {n}"
                     );
                     assert!(scene.same(&frames.scene(1).unwrap()));

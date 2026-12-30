@@ -90,6 +90,7 @@ pub struct SpritePiece {
 
 impl SpritePiece {
     /// Maximum RGBA bytes for the encoded 4 × 4 tile dimensions.
+    #[cfg(test)]
     pub(crate) const MAX_RGBA_BYTES: usize = 32 * 32 * 4;
 
     /// Original per-piece world clipping and palette/flip composition.

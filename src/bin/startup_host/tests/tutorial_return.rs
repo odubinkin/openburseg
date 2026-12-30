@@ -5,7 +5,7 @@ use super::*;
 fn aborting_an_explicit_tutorial_returns_to_the_title_with_the_current_session() {
     let (mut assets, mut audio) = stock_graphics_with_silent_audio();
     let mut simulation = startup::new_session(&assets, House::Ordos, 2).unwrap();
-    let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+    let texture = Texture2D::default();
     let cold = title_menu_pictures(&assets, &simulation, true);
     let warm = title_menu_pictures(&assets, &simulation, false);
     let idle = graphics::Frame {
@@ -24,7 +24,10 @@ fn aborting_an_explicit_tutorial_returns_to_the_title_with_the_current_session()
         assert!((0..800).any(|_| {
             let (state, draw) = graphics::step(task.as_mut(), idle);
             assert!(state.is_pending());
-            draw.is_some_and(|draw| cold.iter().any(|menu| draw.pixels == menu.rgba))
+            draw.is_some_and(|draw| {
+                cold.iter()
+                    .any(|menu| draw.publication.as_ref() == Some(menu))
+            })
         }));
         for keys in [
             &[KeyCode::Down][..],
@@ -56,7 +59,10 @@ fn aborting_an_explicit_tutorial_returns_to_the_title_with_the_current_session()
                 };
                 let (state, draw) = graphics::step(task.as_mut(), input);
                 assert!(state.is_pending());
-                draw.is_some_and(|draw| warm.iter().any(|menu| draw.pixels == menu.rgba))
+                draw.is_some_and(|draw| {
+                    warm.iter()
+                        .any(|menu| draw.publication.as_ref() == Some(menu))
+                })
             }),
             "the tutorial did not return to the warm title" // coverage-exclude: This diagnostic runs only when the test fails.
         );

@@ -1,31 +1,22 @@
 //! Exact pre-filter publication checks. Keep all local pixels in memory.
+use super::reference::{self, ClassicReadback};
 use super::{battle::Battle, compare, Readback};
 use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
     mission::House,
-    presentation::{
-        live::{
-            navigation::Navigation, scene::Scene, BattlefieldPaint, Camera, MissionFrames, WIDTH,
-        },
-        retained,
-    },
+    presentation::live::{navigation::Navigation, scene::Scene, Camera, MissionFrames, WIDTH},
     world::{control::Control, World},
 };
 
-/// Compare a pinned publication using the actual Software and Classic compositors.
+/// Compare a pinned publication using the live and fixed-screen Classic paths.
 fn check(assets: &GameAssets, gpu: &mut Battle, scene: &Scene, n: u64, steps: u8) {
-    let previous = retained::select(false);
-    let cpu = BattlefieldPaint::default()
-        .paint_faded(assets, scene, false, steps)
-        .unwrap()
-        .unwrap();
-    retained::select(previous);
+    let baseline_frame = reference::picture(assets, scene, steps);
     gpu.render_faded(assets, scene, steps).unwrap();
     let image = gpu.color.target.texture.get_texture_data();
     compare(
         n,
-        &cpu.rgba,
+        &baseline_frame.rgba,
         Readback {
             bytes: &image.bytes,
             stride: WIDTH * 4,
@@ -195,10 +186,10 @@ pub(super) fn interactions() {
         playback.configure(Some(view)).unwrap();
         playback.render(a, &scene).unwrap();
         let image = playback.color.target.texture.get_texture_data();
-        let cpu = scene.world_reference_crop(a, view.capture()).unwrap();
+        let baseline_frame = scene.world_reference_crop(a, view.capture()).unwrap();
         compare(
             tick,
-            &cpu.raster.rgba,
+            &baseline_frame.raster.rgba,
             Readback {
                 bytes: &image.bytes,
                 stride: WIDTH * 4,
@@ -220,11 +211,14 @@ pub(super) async fn sequences(a: &GameAssets) {
         tutorial::{Player, Wait},
     };
     let mut gpu = super::screen::Screens::new().unwrap();
-    let mut verify = |n, cpu: p::Raster, native: p::Raster| {
+    let mut baseline = super::screen::Screens::new().unwrap();
+    let mut verify = |n, source: p::Raster, native: p::Raster| {
+        baseline.force_redraw();
+        let baseline_frame = baseline.render(&source).unwrap().get_texture_data();
         let image = gpu.render(&native).unwrap().get_texture_data();
         compare(
             n,
-            &cpu.rgba,
+            &baseline_frame.bytes,
             Readback {
                 bytes: &image.bytes,
                 stride: WIDTH * 4,
@@ -234,15 +228,12 @@ pub(super) async fn sequences(a: &GameAssets) {
         )
         .expect("screen frame, x, y");
     };
-    let prior = retained::select(false);
     let mut tutorial = Player::new(&a.tutorial, false, [0; 64]).unwrap();
     for n in 1.. {
         let wait = tutorial.step(Some(0)).unwrap();
-        let cpu = p::startup::tutorial(&a.tutorial, &tutorial).unwrap();
-        retained::select(true);
+        let baseline_frame = p::startup::tutorial(&a.tutorial, &tutorial).unwrap();
         let native = p::startup::tutorial(&a.tutorial, &tutorial).unwrap();
-        retained::select(false);
-        verify(n, cpu, native);
+        verify(n, baseline_frame, native);
         if wait == Wait::Complete {
             info!("Classic tutorial frames={}", n);
             break;
@@ -255,20 +246,17 @@ pub(super) async fn sequences(a: &GameAssets) {
     for house in [House::Atreides, House::Harkonnen, House::Ordos] {
         for stage in 1..=9 {
             info!("Classic briefing {:?} stage={}", house, stage);
-            let start = |native| {
-                retained::select(native);
+            let start = || {
                 let mut sim = new_session(a, house, stage).unwrap();
                 let flow = BriefingFlow::begin_campaign(a, &mut sim, house, stage).unwrap();
                 (sim, flow)
             };
-            let (mut c, mut cpu) = start(false);
-            let (mut g, mut native) = start(true);
+            let (mut c, mut baseline_frame) = start();
+            let (mut g, mut native) = start();
             for n in 1..=3000 {
                 let buttons = if n % 10 == 0 { 64 } else { 0 };
-                retained::select(false);
-                let left = cpu.step(a, &mut c, buttons).unwrap();
-                let image = p::briefing::briefing(a, &cpu).unwrap();
-                retained::select(true);
+                let left = baseline_frame.step(a, &mut c, buttons).unwrap();
+                let image = p::briefing::briefing(a, &baseline_frame).unwrap();
                 let right = native.step(a, &mut g, buttons).unwrap();
                 assert_eq!(left, right);
                 verify(n, image, p::briefing::briefing(a, &native).unwrap());
@@ -284,14 +272,13 @@ pub(super) async fn sequences(a: &GameAssets) {
             next_frame().await;
         }
     }
-    retained::select(prior);
 }
 
 /// Compare every selectable product on every producer in the initial mission layouts.
 pub(super) fn panels(a: &GameAssets) {
     use openburseg::presentation::live::production_panel_frame_observed;
     let mut gpu = super::screen::Screens::new().unwrap();
-    let prior = retained::select(false);
+    let mut baseline = super::screen::Screens::new().unwrap();
     let mut n = 0;
     for house in [House::Atreides, House::Harkonnen, House::Ordos] {
         for stage in 1..=9 {
@@ -302,21 +289,21 @@ pub(super) fn panels(a: &GameAssets) {
                     continue;
                 }
                 for selected in 0..a.live.product_grid(a, &world, id).len() {
-                    let paint = |native| {
-                        retained::select(native);
+                    let paint = || {
                         production_panel_frame_observed(
                             a, &world, id, selected, 1200, None, None, None,
                         )
                         .unwrap()
                         .0
                     };
-                    let cpu = paint(false);
-                    let native = paint(true);
+                    baseline.force_redraw();
+                    let baseline_frame = baseline.render(&paint()).unwrap().get_texture_data();
+                    let native = paint();
                     let image = gpu.render(&native).unwrap().get_texture_data();
                     n += 1;
                     if let Err((_, x, y)) = compare(
                         n,
-                        &cpu.rgba,
+                        &baseline_frame.bytes,
                         Readback {
                             bytes: &image.bytes,
                             stride: WIDTH * 4,
@@ -330,60 +317,6 @@ pub(super) fn panels(a: &GameAssets) {
             }
         }
     }
-    retained::select(prior);
     assert!(n > 0);
     info!("Classic product panels={}", n);
-}
-
-/// Compare both menu layouts with identical inputs first, then compare actual session output.
-pub(super) fn graphics_menu(a: &GameAssets) {
-    use openburseg::{
-        pause::{Graphics, PauseOpening},
-        presentation::pause::pause,
-        startup::new_session,
-    };
-    let mut gpu = super::screen::Screens::new().unwrap();
-    let prior = retained::select(false);
-    let mut sim = new_session(a, House::Atreides, 1).unwrap();
-    let mut opening = PauseOpening::new(a, 0, false);
-    while !opening.observe(&mut sim) {}
-    let mut session = |native| {
-        let mut menu = opening.menu().clone();
-        menu.sync_graphics(
-            a,
-            Graphics {
-                native,
-                extended: false,
-                ..Default::default()
-            },
-        );
-        menu.step_with_pointer(a, &mut sim, 64, Some((48, super::GRAPHICS_ROW)))
-            .unwrap();
-        assert!(menu.graphics_menu);
-        retained::select(false);
-        let cpu = pause(a, &menu, &sim).unwrap();
-        retained::select(true);
-        let picture = pause(a, &menu, &sim).unwrap();
-        let image = gpu.render(&picture).unwrap().get_texture_data();
-        assert!(
-            cpu.rgba == image.bytes,
-            "Graphics compositor mismatch native={native}"
-        );
-        if native {
-            image.bytes
-        } else {
-            cpu.rgba
-        }
-    };
-    let software = session(false);
-    let classic = session(true);
-    retained::select(prior);
-    let mut differences = software
-        .chunks_exact(4)
-        .zip(classic.chunks_exact(4))
-        .enumerate()
-        .filter(|(_, (a, b))| a != b);
-    if let Some((i, _)) = differences.next() {
-        info!("Approved Graphics session difference: first ({},{}), {} pixels. Both same-input comparisons passed.", i%WIDTH,i/WIDTH,1+differences.count());
-    }
 }

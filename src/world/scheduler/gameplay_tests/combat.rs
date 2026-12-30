@@ -777,7 +777,6 @@ fn native_unit_effect_linked_confirmation_and_target_feedback() {
             None,
         )
         .unwrap()
-        .rgba
     };
     let before = raster(&w);
     w.advance_field_effect_display(7);

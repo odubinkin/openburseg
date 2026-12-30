@@ -31,16 +31,23 @@ pub struct Ground<'a> {
     pub overlay: Option<Tile<'a>>,
 }
 
-/// CPU samples of the pinned world before compositing the screen HUD.
-pub struct WorldReference {
-    /// Resolved colors including selection and effects.
-    pub raster: Raster,
-    /// Terrain priority at each pixel, independently of sprite occlusion.
-    pub priority: Vec<bool>,
-    /// First opaque world sprite at each pixel, even behind high terrain.
-    pub occupied: Vec<bool>,
+#[cfg(test)]
+impl SpriteFrameSnapshot {
+    pub(super) fn raster(&self, assets: &GameAssets, terrain: &TerrainSnapshot) -> Result<Raster> {
+        if self.camera != terrain.camera {
+            return Err(bad("sprite and terrain viewport mismatch"));
+        }
+        Scene {
+            generation: 0,
+            frame: Arc::new(PublishedFrame {
+                sprites: Arc::new(self.clone()),
+                terrain: terrain.clone(),
+                coverage_view: None,
+            }),
+        }
+        .picture(assets)
+    }
 }
-
 impl MissionFrames {
     /// Pin the last published picture, ignoring any newer preparation.
     ///
@@ -188,34 +195,53 @@ impl Scene {
     ///
     /// Returns a device-independent screen description or a projection error.
     pub fn picture(&self, assets: &GameAssets) -> Result<Raster> {
-        use crate::presentation::retained::Stamp;
-        let mut out = Raster::new(WIDTH as u16, HEIGHT as u16);
-        let Some(list) = out.record(&assets.battlefield.atlas.palette) else {
-            return self.sprites().raster(assets, self.terrain());
-        };
-        list.backdrop = false;
+        self.commands(assets, None)
+    }
+
+    /// Collect the shared world layers without the independent HUD for device comparisons.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn world_picture(
+        &self,
+        assets: &GameAssets,
+        crop: super::super::view::Capture,
+    ) -> Result<Raster> {
+        self.commands(assets, Some(crop))
+    }
+
+    fn commands(
+        &self,
+        assets: &GameAssets,
+        crop: Option<super::super::view::Capture>,
+    ) -> Result<Raster> {
         let mut terrain = self.terrain().clone();
-        terrain.expanded = None;
-        terrain.ground(assets, |tile| {
-            list.covered.push(tile.position);
-            for source in [Some(tile.base), tile.overlay].into_iter().flatten() {
-                list.planes.push(Stamp {
-                    at: tile.position,
-                    tile: source.attributes,
-                    pixels: *source.pixels,
-                });
-            }
-        })?;
-        let outline = self.sprites().radar_outline();
+        terrain.expanded = crop;
+        let camera = terrain.camera;
+        let offset = crop.map_or((0, 0), |r| (camera.x - r.start.0, camera.y - r.start.1));
+        let mut out = terrain.raster(assets)?;
+        let list = out.record(&assets.battlefield.atlas.palette);
+        let outline = if crop.is_none() {
+            self.sprites().radar_outline()
+        } else {
+            None
+        };
         let order = self.sprites().radar_order();
         for (i, item) in self.sprites().pieces.iter().enumerate().rev() {
             if i + 1 == order {
                 list.radar = outline.map(|outline| (list.sprites.len(), outline));
             }
-            list.piece(item.piece, item.position, |id| {
-                self.sprite_tile(assets, i, (id - item.piece.tile.id()) as usize)
-                    .map(|t| t.pixels)
-            });
+            if crop.is_some()
+                && matches!(item.id,DescriptorId::Ui(role) if role != UiRole::Selection && !(role==UiRole::Cursor && self.sprites().world_placement_visible()))
+            {
+                continue;
+            }
+            list.piece(
+                item.piece,
+                (item.position.0 + offset.0, item.position.1 + offset.1),
+                |id| {
+                    self.sprite_tile(assets, i, (id - item.piece.tile.id()) as usize)
+                        .map(|t| t.pixels)
+                },
+            );
         }
         if order == 0 {
             list.radar = outline.map(|outline| (list.sprites.len(), outline));
@@ -227,62 +253,6 @@ impl Scene {
     pub fn sprites(&self) -> &SpriteFrameSnapshot {
         &self.frame.sprites
     }
-    /// Build the software overlap oracle before relocated HUD elements.
-    ///
-    /// - `assets` Original resources.
-    ///
-    /// Returns Classic world pixels excluding independently positioned HUD pieces.
-    #[cfg(feature = "test-support")]
-    pub fn world_reference(&self, assets: &GameAssets) -> Result<Raster> {
-        let camera = self.sprites().camera;
-        let crop = super::super::view::Capture {
-            start: (camera.x, camera.y),
-            end: (camera.x + WIDTH as i32, camera.y + HEIGHT as i32),
-        };
-        self.world_reference_crop(assets, crop)
-            .map(|world| world.raster)
-    }
-
-    /// Compose an arbitrary captured world rectangle using software pixels.
-    ///
-    /// - `assets` The pinned resource generation.
-    /// - `crop` Half-open absolute world bounds.
-    ///
-    /// Returns software colors and both comparison masks for this crop.
-    pub fn world_reference_crop(
-        &self,
-        assets: &GameAssets,
-        crop: super::super::view::Capture,
-    ) -> Result<WorldReference> {
-        let sprites = self.sprites();
-        let pieces = sprites.pieces.iter().filter(|item| match item.id {
-            DescriptorId::Ui(UiRole::Selection) => true,
-            DescriptorId::Ui(UiRole::Cursor) => sprites.world_placement_visible(),
-            DescriptorId::Ui(_) => false,
-            _ => true,
-        });
-        let mut painter =
-            super::super::render::terrain_snapshot_crop(assets, self.terrain(), crop, Vec::new())?;
-        let mut occupied = Vec::new();
-        sprites.paint_pieces(
-            assets,
-            self.terrain(),
-            &mut painter,
-            &mut occupied,
-            (
-                sprites.camera.x - crop.start.0,
-                sprites.camera.y - crop.start.1,
-            ),
-            pieces,
-            None,
-        );
-        Ok(WorldReference {
-            raster: painter.raster,
-            priority: painter.priority,
-            occupied,
-        })
-    }
-
     /// Returns captured coverage, animation phases and retained terrain state.
     pub fn terrain(&self) -> &TerrainSnapshot {
         &self.frame.terrain
@@ -334,17 +304,6 @@ impl Scene {
 }
 
 impl TerrainSnapshot {
-    /// Return independently composited terrain and priority for in-memory audits.
-    ///
-    /// - `assets` Original resources.
-    ///
-    /// Returns the software reference and opaque priority mask.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn reference(&self, assets: &GameAssets) -> Result<(Raster, Vec<bool>)> {
-        let painter = super::super::terrain_snapshot_projection(assets, self)?;
-        Ok((painter.raster, painter.priority))
-    }
-
     /// Visit intersecting painted tiles in row order without copying the map.
     ///
     /// - `assets` Resources of this generation.
@@ -410,65 +369,5 @@ impl TerrainSnapshot {
             }
         }
         Ok(())
-    }
-}
-
-impl BattlefieldPaint {
-    /// Render a pinned scene with the independent software compositor.
-    ///
-    /// - `assets` Original resources.
-    /// - `scene` Immutable publication.
-    /// - `current` Whether the destination still holds the preceding picture.
-    ///
-    /// Returns a replacement raster if needed, or a projection error.
-    pub fn paint(
-        &mut self,
-        assets: &GameAssets,
-        scene: &Scene,
-        current: bool,
-    ) -> Result<Option<Raster>> {
-        self.paint_faded(assets, scene, current, 0)
-    }
-
-    /// Repaint the pinned observation under its published blackening step.
-    /// - `assets` Current resource generation.
-    /// - `scene` Immutable publication to recover or display.
-    /// - `current` Whether the texture still holds the last software picture.
-    /// - `steps` Completed blackening passes.
-    ///
-    /// Returns a new raster when the publication or palette requires it.
-    pub fn paint_faded(
-        &mut self,
-        assets: &GameAssets,
-        scene: &Scene,
-        current: bool,
-        steps: u8,
-    ) -> Result<Option<Raster>> {
-        if current
-            && self.fade == steps
-            && self.publication.as_ref().is_some_and(|old| old.same(scene))
-        {
-            return Ok(None);
-        }
-        let raster = if crate::presentation::retained::enabled() {
-            scene.picture(assets)?
-        } else {
-            scene.sprites().raster_using(
-                assets,
-                scene.terrain(),
-                &mut self.priority,
-                &mut self.occupied,
-            )?
-        };
-        self.publication = Some(scene.clone());
-        self.fade = steps;
-        if steps == 0 {
-            Ok(Some(raster))
-        } else {
-            Ok(Some(crate::presentation::palette::blacken(
-                raster,
-                u32::from(steps),
-            )))
-        }
     }
 }

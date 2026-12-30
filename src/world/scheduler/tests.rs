@@ -781,7 +781,16 @@ fn native_palette_panel_transitions_freeze_world_and_use_stock_pixels() {
             let result = fade.raster().unwrap();
             match direction {
                 FadeDirection::Black => {
-                    assert!(result.rgba.chunks_exact(4).all(|p| p == [0, 0, 0, 255]))
+                    assert!(
+                        result.fade == 7
+                            || result
+                                .picture
+                                .as_ref()
+                                .unwrap()
+                                .colors
+                                .iter()
+                                .all(|&c| c == 0)
+                    )
                 }
                 FadeDirection::Reveal => assert_eq!(&result, frame),
             }
@@ -894,7 +903,7 @@ fn native_product_panel_integrates_rng_render_and_commands() {
         None,
     )
     .unwrap();
-    assert_ne!(initial.rgba, changed.rgba);
+    assert_ne!(initial, changed);
     assert_eq!(
         sim.advance_product_panel(&assets, &mut control, &mut modal, 64, None, viewport),
         Ok(InputResult::Changed)

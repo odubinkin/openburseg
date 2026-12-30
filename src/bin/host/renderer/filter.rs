@@ -31,7 +31,7 @@ impl From<openburseg::pause::Graphics> for Settings {
     /// Returns the settings used to configure presentation.
     fn from(graphics: openburseg::pause::Graphics) -> Self {
         Self {
-            extended: graphics.native && graphics.extended,
+            extended: graphics.extended,
             linear: graphics.linear,
             mode: graphics.effect,
             pixel_filter: graphics.pixel_filter,

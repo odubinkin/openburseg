@@ -1,5 +1,7 @@
 # Rendering audit
 
+Hardware Classic is the pixel reference for gameplay and fixed screens. Extended uses the same device renderer with independent world and HUD projections.
+
 Use the browser prerequisites in the README. Run from the repository root.
 The example requires both test support and Macroquad. It generates its own
 mission from the same authored fixture family as the scheduler replay.
@@ -24,19 +26,17 @@ the browser and graphics backend separately from physical GPU results.
 Compare the unscaled 320 × 224 RGBA8 target in memory after normalizing GL
 row order. The first failure identifies observation and location. Exercise
 120 observations including scroll, a production panel at 35, pause and
-in-memory save restoration at 65, and campaign reload at 81. Repaint after
-both screen replacements and check reuse on every idle redraw. This stage
-checks the software adapter and actual GPU transfer. Independent native
-composition requires a separate comparison against the same reference.
+in-memory save restoration at 65, and campaign reload at 81. Compare each live Classic output against the fixed-screen tile publication.
+After the panel and pause, restore the retained frame and verify that it
+matches the Classic readback. Check idle draws for redundant uploads.
+Fixed screens compare a forced redraw against the ordinary cache.
 
 Release timing excludes all readbacks. After one warm-up run, measure three
 120-refresh runs with one idle refresh and a two-observation catch-up each
 ten refreshes. Report milliseconds, nearest-rank frame percentiles, effective
 refresh rate, application draws and actual texture updates. Preparation
 includes the scheduler. Submission ends after flushing the draw. Cold time
-starts inside the graphics context. The software path allocates one RGBA
-raster per update and keeps one texture, with no additional render target
-during measurement. Driver allocation overhead and GPU timings are unknown.
+starts inside the graphics context. Driver allocation overhead and GPU timings are unknown.
 Use identical display settings, hardware, and build flags for comparisons.
 
 ### Battlefield parity
@@ -44,8 +44,10 @@ Use identical display settings, hardware, and build flags for comparisons.
 The parity run drives independent Classic and Extended simulation histories
 with the same commands for 120 observations. It compares the scheduler
 report, pass order, audio commands, logical camera, display tick and serialized
-simulation state in memory. Both Classic renderers use one pinned publication.
-For Extended, the software compositor samples the requested world crop.
+simulation state in memory. Classic renders the pinned publication at 320 × 224.
+The fixed-screen Classic renderer also resolves the requested world crop at
+one pixel per sample, excluding independently placed HUD pieces. The live
+and fixed-screen paths share indexed shaders and tile data.
 The audit checks every world pixel, including terrain priority and sprite
 occupancy, then independently samples the HUD and pointer over the world.
 It counts occurrences of scrolling, the production screen, pause and restore,
@@ -105,6 +107,11 @@ high one behind high terrain. Only the hole in the front sprite should show
 the rear sprite. The timed native runs reuse warmed atlas pages. Quad counts
 are application submissions, before framework batching.
 
+The desktop local run checks 120 camera and palette observations for each of
+the 27 missions, their initial production choices, the full tutorial, and
+briefings through deployment. The desktop fixture run includes placement,
+group counts, filtered seat views, and forward and backward replay seeks.
+
 For a local desktop comparison, run the following only with a complete
 user-provided pack in the ignored assets directory. It reads through the
 normal pack loader and compares in memory. Do not record or capture the
@@ -123,8 +130,8 @@ for every sampled picture, including each Graphics option. Readback is test-only
 The campaign workload drives victory and defeat through the result callback.
 It checks flag motion, the Classic reference, the Extended world and HUD at
 480 × 352, and the palette holds until the authored banner. A simulated
-context failure mid-fade recovers the same pinned observation in Software
-Classic. Indexed layers, procedural radar ink and the separate Extended HUD
+context failure mid-fade checks that the same pinned observation can be
+rendered again in Classic. Indexed layers, procedural radar ink and the separate Extended HUD
 all consume the published blackening step.
 
 ## Extended coverage
@@ -202,7 +209,7 @@ fade, including the unattenuated cursor.
 | 06–07 | Both map sizes use the same projection for world clicks and construction scores. The publication retains the cell with its geometry. Four synthetic building types cover legal and illegal sites outside Classic at two pointer positions each. |
 | 08 | The HUD uses the displayed extent for the radar rectangle and the row generator's map origin for clicks. Tests cover fractional DPI, clipped maps, hidden radar, independent UI size and device outlines at two zooms. Changing only UI size retains world targets. |
 | 09 | The previous harness applied fades to four screen families. All sampled screens now compare every fade step in both directions, including recovery from retained data. These samples do not traverse every gameplay branch. |
-| 10–11 | Synthetic kernels, unsupported effects, device fault injection, explicit software comparison, native default and the two release targets are covered below. Physical device limitations remain. |
+| 10–11 | Synthetic kernels, unsupported effects, device fault injection, Classic reference comparisons, native default and the two release targets are covered below. Physical device limitations remain. |
 
 ## Refactoring 04 performance
 
@@ -275,7 +282,7 @@ scales of 50%, 115% and 150%. It checks the world pixel grid for the linear
 sampling path and keeps the same publication across all view changes.
 
 The fractional world probes project drawable pixel centers into the
-independent software crop. A source boundary within half of the device's
+Classic world crop. A source boundary within half of the device's
 reported drawable subpixel, plus the 32-bit transform allowance, permits
 the adjacent source samples only. Chromium reports four subpixel bits.
 At 320 × 224 map fit that precision accounts for a nearest-sample boundary
@@ -283,7 +290,7 @@ at drawable coordinate (104, 5). The aligned pixel and HUD comparisons
 still require their exact expected bytes.
 
 The final audit explicitly releases its native world targets and checks
-Software Classic recovery at the same palette step. It also exhausts and
+Classic reconstruction at the same palette step. It also exhausts and
 reuses eight atlas pages while a previously drawn tile stays referenced.
 One-shot failures still cover unsupported target dimensions, allocation,
 shader compilation and context loss. The regression suite covers overlapping
@@ -425,16 +432,16 @@ first covered tile and reusing unchanged terrain reduced native Classic
 submissions from 128,646 to 43,178 quads. Desktop submission still costs
 more than the reference. Vsync hides differences and one browser Classic
 run reached 21 ms p99. No GPU timestamps or physical browser GPU measurements
-are available. Extended is now the default. Set `OPENBURSEG_RENDERER=software`
-at build time for the explicit reference and `OPENBURSEG_RENDERER=macroquad`
-for a native cold start. The pause menu adjusts coverage and output
-settings only. Software is reserved for diagnostic builds, tests and recovery.
-When the native backend is unavailable, Graphics keeps sampling and reset available and discards focus on unavailable controls.
+are available. Extended is the default. Use `OPENBURSEG_VIEW=classic` at
+build time for Classic. The Graphics menu selects the view and effects.
+The earlier timing tables include the retired CPU renderer for historical
+comparison. The current audit measures Classic and Extended only.
 
 The diagnostic driver injects one-shot shader, allocation and context
 failures at device boundaries and checks invalid extents. It rebuilds device
 resources from pinned input without a new simulation step. A reported
-device failure in play selects software and clears the active effect.
+battlefield device failure propagates to the host. A fixed-screen failure
+discards its device cache so the next publication can recreate it.
 Actual driver loss that also destroys Macroquad's window context and
 unreported driver exhaustion are outside this injection test. Physical
 controller input and a full visual traversal of every campaign branch on
@@ -613,8 +620,8 @@ keeps the browser fallback aligned with the independent filter grid.
 Recovery tests exercise shader, allocation, texture-limit and context
 failures while the scene is zooming and partially faded. A failed optional
 HUD or display stage retains its preference and uses a warning reachable
-in Graphics. The recovery audit compares Software Classic with the same
-pinned publication and palette step after releasing the native targets.
+in Graphics. The recovery audit redraws the pinned publication with Classic
+and checks the same palette step after releasing the original targets.
 The workload audit measures GPU submissions and transfers with readback
 outside the timed runs. Provenance checks use the repository's public
 source policy. These runs use generated fixtures and no local packs.

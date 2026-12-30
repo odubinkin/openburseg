@@ -21,8 +21,6 @@ pub const DISPLAY_EFFECTS: [&str; 3] = ["OFF", "SCANLINES", "CRT"];
 /// Session preferences, deliberately separate from saved mission state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Graphics {
-    /// Whether this session supports Extended coverage.
-    pub native: bool,
     /// Increase visible world coverage.
     pub extended: bool,
     /// World magnification as a percentage of the current Classic fit.
@@ -46,7 +44,6 @@ impl Default for Graphics {
     /// Returns the initial Classic preferences.
     fn default() -> Self {
         Self {
-            native: true,
             extended: true,
             zoom: 100,
             minimum_zoom: 0,
@@ -101,8 +98,6 @@ pub(super) const EXTENDED: [Item; 8] = [
     Item::Radar,
     Display(Reset),
 ];
-/// Available output controls when the world device has failed.
-pub(super) const RECOVERY: [Item; 4] = [Item::Back, Display(Sampling), Item::Radar, Display(Reset)];
 impl Graphics {
     /// Resolve the text for an option.
     ///
@@ -136,8 +131,7 @@ impl Graphics {
     pub(super) fn adjust(&mut self, row: Row, key: Key) {
         let step = if key == Key::Left { -1 } else { 1 };
         match row {
-            View if self.native => self.extended = !self.extended,
-            View => {}
+            View => self.extended = !self.extended,
             Interface => self.ui = self.ui.saturating_add_signed(step * 5).clamp(50, 150),
             Sampling => self.linear = !self.linear,
             Effect | PixelFilter | DisplayEffect => {
@@ -152,8 +146,6 @@ impl Graphics {
             }
             Reset if key == Key::Accept => {
                 *self = Self {
-                    native: self.native,
-                    extended: self.native,
                     minimum_zoom: self.minimum_zoom,
                     ..Self::default()
                 }
@@ -173,20 +165,8 @@ impl super::PauseMenu {
             .flatten()
     }
 
-    /// Refresh session preferences and discard a focus invalidated by device loss.
-    ///
-    /// - `assets` Shared row layout.
-    /// - `current` Actual capabilities and settings on this observation.
-    pub fn sync_graphics(&mut self, assets: &crate::assets::GameAssets, current: Graphics) {
-        if self.graphics_menu && current.native != self.graphics.native {
-            self.option = Self::DEFAULT_OPTION;
-            self.highlighted = self.option;
-            self.cursor_y = Self::option_rows(assets)[usize::from(self.option)];
-            self.option_motion = 0;
-        }
-        self.graphics = Graphics {
-            extended: current.native && current.extended,
-            ..current
-        };
+    /// Synchronize the active display settings with the menu.
+    pub fn sync_graphics(&mut self, _assets: &crate::assets::GameAssets, current: Graphics) {
+        self.graphics = current;
     }
 }

@@ -13,7 +13,6 @@ pub use render::{
     battlefield_with_navigation, battlefield_with_navigation_observed, observe_battlefield,
     observe_ceremony, result_ceremony, result_ceremony_observed, terrain_frame,
 };
-use render::{blit_world_piece, terrain_snapshot_projection};
 
 #[cfg(feature = "test-support")]
 pub mod audit;
@@ -27,10 +26,10 @@ pub use frames::scene;
 mod images;
 mod modal;
 mod terrain;
-use super::{bad, index, top, Raster};
+use super::{bad, Raster};
 use crate::{
     assets::{read, text, AssetSource, GameAssets, Result},
-    battlefield::{color_rgb, sprites::SpriteFrame, TileRef, TILE_BYTES},
+    battlefield::{sprites::SpriteFrame, TileRef},
     catalog::{panel::Panel, Family},
     mission::{Cell, Region},
     world::{
@@ -43,7 +42,7 @@ use crate::{
 use descriptors::{
     mission_descriptors, prepare_mission_order, project, CeremonySprites, WorldDescriptor,
 };
-pub use frames::{BattlefieldPaint, FramePiece, MissionFrames, SpriteFrameSnapshot};
+pub use frames::{FramePiece, MissionFrames, SpriteFrameSnapshot};
 pub use modal::{modal_piece_trace, DamageMosaic, ModalPiece, ModalProjection};
 use projection::{DescriptorOrder, SpritePass, SpriteTimeline};
 pub use terrain::TerrainSnapshot;
@@ -228,44 +227,9 @@ pub fn production_panel_frame_observed(
     /// Window first tile used by production panel frame observed.
     const WINDOW_FIRST_TILE: u16 = 0x300;
     let window_art: Vec<_> = map.iter().copied().flat_map(u16::to_be_bytes).collect();
-    let sample_layer = |tile: TileRef, x, y| {
-        let at = usize::from(tile.id()) * TILE_BYTES;
-        let sample_tile = |bytes: &[u8]| index(bytes, TileRef(tile.0 & !0x7ff), x, y);
-        let local_tile = |first: u16, bytes: &[u8]| {
-            let offset = at.checked_sub(usize::from(first) * TILE_BYTES)?;
-            bytes.get(offset..offset + TILE_BYTES).and_then(sample_tile)
-        };
-        let ink = card_tiles
-            .as_deref()
-            .and_then(|bytes| local_tile(CARD_FIRST_TILE, bytes))
-            .or_else(|| local_tile(FONT_FIRST_TILE, &background.font))
-            .or_else(|| index(&background.tiles, tile, x, y))
-            .or_else(|| local_tile(WINDOW_FIRST_TILE, &window_art))
-            // The hidden battlefield still supplies its tile references.
-            // Where a transparent card exposes it, artwork loaded by the
-            // menu's icons and labels may now occupy those same tiles.
-            .or_else(|| {
-                descriptors
-                    .iter()
-                    .rev()
-                    .filter_map(|descriptor| descriptor.graphic.as_deref())
-                    .find_map(|graphic| graphic.tile(tile.id()))
-                    .and_then(|bytes| sample_tile(bytes))
-            })
-            .or_else(|| {
-                terrain.and_then(|terrain| {
-                    let bytes = terrain.tile(&battlefield.atlas, tile.id())?;
-                    sample_tile(bytes)
-                })
-            })
-            .ok_or_else(|| bad("product window tile"))?;
-        Ok((ink != 0).then_some((
-            tile.priority(),
-            usize::from(tile.palette()) * 16 + usize::from(ink),
-        )))
-    };
     let mut out = Raster::new(WIDTH as u16, HEIGHT as u16);
-    if let Some(list) = out.record(&palette) {
+    {
+        let list = out.record(&palette);
         use super::retained::Stamp;
         let mut append = |at, tile: TileRef| -> Result<()> {
             let local = |first: u16, bank: &[u8]| -> Option<[u8; 32]> {
@@ -322,43 +286,8 @@ pub fn production_panel_frame_observed(
                 )?;
             }
         }
-        modal::paint(&descriptors, &mut out, &[], &palette, state, tick);
-        return Ok((out, palette));
+        modal::paint(&descriptors, &mut out, &palette, state, tick);
     }
-    let mut priority = vec![false; WIDTH * HEIGHT];
-    for y in 0..HEIGHT {
-        for x in 0..WIDTH {
-            let window = sample_layer(TileRef(map[y / 8 * 64 + x / 8]), x % 8, y % 8)?;
-            let ground =
-                if let Some(terrain) = terrain.filter(|_| !window.is_some_and(|(high, _)| high)) {
-                    let (wx, wy) = (terrain.camera.x as usize + x, terrain.camera.y as usize + y);
-                    let cell = Cell {
-                        x: (wx / 32) as u8,
-                        y: (wy / 32) as u8,
-                    };
-                    let tile_index = (wy % 32 / 8) * 4 + wx % 32 / 8;
-                    let tile = if let Some(pattern) = terrain
-                        .pattern(cell)
-                        .filter(|pattern| pattern.tile_is_painted(tile_index))
-                    {
-                        let ground = pattern.ground;
-                        battlefield
-                            .metatiles
-                            .get(usize::from(ground))
-                            .ok_or_else(|| bad("unknown ground pattern"))?[tile_index]
-                    } else {
-                        TileRef(0)
-                    };
-                    sample_layer(tile, wx % 8, wy % 8)?
-                } else {
-                    None
-                };
-            out.put(x, y, color_rgb(palette[top(window, ground)]));
-            priority[y * WIDTH + x] =
-                window.is_some_and(|(high, _)| high) || ground.is_some_and(|(high, _)| high);
-        }
-    }
-    modal::paint(&descriptors, &mut out, &priority, &palette, state, tick);
     Ok((out, palette))
 }
 

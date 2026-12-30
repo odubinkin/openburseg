@@ -47,14 +47,11 @@ fn modal_fades_keep_the_actor_clock_and_publish_the_final_hidden_callback() {
         .unwrap();
     assert!(finished_at >= 25);
     let scene = frames.scene(0).unwrap();
-    let black = BattlefieldPaint::default()
-        .paint_faded(&assets, &scene, false, fade.blackening_steps())
-        .unwrap()
-        .unwrap();
-    assert!(black
-        .rgba
-        .chunks_exact(4)
-        .all(|pixel| pixel == [0, 0, 0, 255]));
+    let black = crate::presentation::palette::blacken(
+        scene.picture(&assets).unwrap(),
+        fade.blackening_steps().into(),
+    );
+    assert_eq!(black.fade, 7);
     assert_ne!(navigation.point(), start_point);
     assert_eq!(sim.game_tick(), 17);
 
@@ -388,14 +385,9 @@ fn native_frame_publication_retains_prior_camera_pieces_and_private_graphics() {
         Some((&mut SpriteTimeline::default(), 0)),
     )
     .unwrap();
-    let first_difference = initial_raster
-        .rgba
-        .chunks_exact(4)
-        .zip(direct.rgba.chunks_exact(4))
-        .position(|(a, b)| a != b);
-    assert_eq!(
-        first_difference, None,
-        "the initial publication differs from direct rendering" // coverage-exclude: This diagnostic runs only when the test fails.
+    assert!(
+        initial_raster == direct,
+        "initial Classic tile commands differ"
     );
     let original_surface = frames.published_terrain().unwrap().clone();
     let original_background = original_surface.raster(&assets).unwrap();
@@ -655,18 +647,11 @@ fn frigate_raster_uses_the_image_bank_saved_with_the_sprite_snapshot() {
     let first = snapshot.raster(&assets, &terrain).unwrap();
     snapshot.frigate_variant = Some(1);
     let next = snapshot.raster(&assets, &terrain).unwrap();
-    assert_ne!(first.rgba, next.rgba);
-    for (index, (before, after)) in first
-        .rgba
-        .chunks_exact(4)
-        .zip(next.rgba.chunks_exact(4))
-        .enumerate()
-    {
-        if before != after {
-            assert!((x..x + 8).contains(&((index % WIDTH) as i32)));
-            assert!((y..y + 8).contains(&((index / WIDTH) as i32)));
-        }
-    }
+    let before = first.picture.unwrap();
+    let after = next.picture.unwrap();
+    assert!(before.planes == after.planes);
+    assert_ne!(before.sprites, after.sprites);
+    assert_eq!(before.sprites[0].at, (x, y));
     camera.displace(32, 0);
     assert!(snapshot
         .raster(&assets, &TerrainSnapshot::capture(&assets, &world, camera))

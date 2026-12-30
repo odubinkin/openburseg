@@ -1,38 +1,14 @@
 //! Render the result banner and statistics using the 64-column maps
 //! and indexed 8×8 tiles loaded from the local asset pack.
-use super::{bad, sample, top, Raster};
+use super::{bad, Raster};
 use crate::{
     assets::{GameAssets, Result},
-    battlefield::{color_rgb, TileRef},
+    battlefield::TileRef,
     campaign::{
         BannerState, BannerTransition, CampaignEnding, ResultPhase, StatisticsScreen, MAP_HEIGHT,
         MAP_WIDTH,
     },
 };
-
-/// Obtain the result pixel for the campaign.
-///
-/// - `tiles` The tiles used by this operation.
-/// - `font` The font used by this operation.
-/// - `word` The encoded 16-bit word.
-/// - `x` The horizontal coordinate.
-/// - `y` The vertical coordinate.
-///
-/// Returns the result pixel if available, or an error if the operation fails.
-fn result_pixel(
-    tiles: &[u8],
-    font: &[u8],
-    word: u16,
-    x: usize,
-    y: usize,
-) -> Result<Option<(bool, usize)>> {
-    let tile = TileRef(word);
-    if (0x500..0x580).contains(&tile.id()) {
-        sample(font, TileRef(word - 0x500), x, y)
-    } else {
-        sample(tiles, tile, x, y)
-    }
-}
 
 /// Obtain the statistics for the campaign.
 ///
@@ -118,7 +94,8 @@ fn statistics_planes(
     let font = &assets.screens.menu.settings_font;
     let tiles = &a.statistics_tiles;
     let mut image = Raster::new(320, 224);
-    if let Some(list) = image.record(colors) {
+    {
+        let list = image.record(colors);
         for front in [false, true] {
             let scroll = if front { scroll_y as usize } else { 0 };
             for y in (-(scroll as i32 % 8)..224).step_by(8) {
@@ -143,26 +120,6 @@ fn statistics_planes(
                     }
                 }
             }
-        }
-        return Ok(image);
-    }
-    for y in 0..224usize {
-        let fy = y + usize::from(scroll_y);
-        for x in 0..320usize {
-            let index = (fy / 8) % MAP_HEIGHT * MAP_WIDTH + x / 8;
-            let first = if fy < 224 {
-                foreground[index]
-            } else {
-                window[index]
-            };
-            let second = background_map[y / 8 * MAP_WIDTH + x / 8];
-            let foreground = if first == 0 {
-                None
-            } else {
-                result_pixel(tiles, font, first, x % 8, fy % 8)?
-            };
-            let background = result_pixel(tiles, font, second, x % 8, y % 8)?;
-            image.put(x, y, color_rgb(colors[top(foreground, background)]));
         }
     }
     Ok(image)
@@ -203,7 +160,8 @@ fn banner_with_palette(
     let tiles = &assets.screens.tiles[&selector.tile_bank].bytes;
     let map = &a.maps[usize::from(state.background)];
     let mut image = Raster::new(320, 224);
-    if let Some(list) = image.record(palette) {
+    {
+        let list = image.record(palette);
         for y in 0..28 {
             for x in 0..40 {
                 list.plane(
@@ -217,39 +175,6 @@ fn banner_with_palette(
             list.piece(*p, (128 + p.x as i32, state.y as i32 + p.y as i32), |id| {
                 super::retained::Picture::source(&a.sprite_tiles, id.checked_sub(1408)?).ok()
             });
-        }
-        return Ok(image);
-    }
-    let mut priority = vec![false; 320 * 224];
-    for y in 0..224usize {
-        for x in 0..320usize {
-            let pixel = sample(tiles, TileRef(map[y / 8 * MAP_WIDTH + x / 8]), x % 8, y % 8)?;
-            priority[y * 320 + x] = pixel.is_some_and(|(p, _)| p);
-            image.put(x, y, color_rgb(palette[pixel.map_or(0, |(_, c)| c)]));
-        }
-    }
-    // Source absolute screen descriptor (128, Y), not map coordinates.
-    // Piece tiles are column-major; preserve the stock flips and palette.
-    for p in a.frame.pieces.iter().rev() {
-        let w = p.columns() * 8;
-        let h = p.rows() * 8;
-        for y in 0..h {
-            for x in 0..w {
-                let dx = 128 + i32::from(p.x) + x as i32;
-                let dy = i32::from(state.y) + i32::from(p.y) + y as i32;
-                if !(0..320).contains(&dx) || !(0..224).contains(&dy) {
-                    continue;
-                }
-                let sx = if p.tile.flip_x() { w - 1 - x } else { x };
-                let sy = if p.tile.flip_y() { h - 1 - y } else { y };
-                let id = p.tile.id() - 1408 + (sx / 8 * p.rows() + sy / 8) as u16;
-                let word = (p.tile.0 & 0xe000) | id;
-                if let Some((high, c)) = sample(&a.sprite_tiles, TileRef(word), sx % 8, sy % 8)? {
-                    if high || !priority[dy as usize * 320 + dx as usize] {
-                        image.put(dx as usize, dy as usize, color_rgb(palette[c]));
-                    }
-                }
-            }
         }
     }
     Ok(image)
@@ -304,7 +229,8 @@ pub fn finale(assets: &GameAssets, state: &crate::campaign::finale::Finale) -> R
     let map = &assets.screens.maps[&8].words;
     let font = &assets.screens.title.font;
     let colors = state.display_palette();
-    if let Some(list) = image.record(colors) {
+    {
+        let list = image.record(colors);
         for y in 0..28 {
             for x in 0..40 {
                 list.plane(
@@ -324,28 +250,6 @@ pub fn finale(assets: &GameAssets, state: &crate::campaign::finale::Finale) -> R
                     }
                 }
             }
-        }
-        return Ok(image);
-    }
-    for y in 0..224usize {
-        let fy = state
-            .credits
-            .as_ref()
-            .map_or(y, |c| (y + usize::from(c.scroll)) % 256);
-        for x in 0..320usize {
-            let background = sample(tiles, TileRef(map[y / 8 * MAP_WIDTH + x / 8]), x % 8, y % 8)?;
-            let foreground = match &state.credits {
-                Some(c) => {
-                    let word = c.rows[fy / 8][x / 8];
-                    if word == 0 {
-                        None
-                    } else {
-                        sample(font, TileRef(word - 0x480), x % 8, fy % 8)?
-                    }
-                }
-                None => None,
-            };
-            image.put(x, y, color_rgb(colors[top(foreground, background)]));
         }
     }
     Ok(image)

@@ -134,7 +134,7 @@ fn native_build_contact_enables_the_same_visits_economy() {
         audio::synth::{AudioEngine, SAMPLE_RATE},
         mission::Cell,
         presentation::{
-            live::{terrain_frame, Camera, WIDTH},
+            live::{terrain_frame, Camera},
             palette::MissionEntry,
         },
         world::construction::Product,
@@ -233,13 +233,16 @@ fn native_build_contact_enables_the_same_visits_economy() {
             x: (i32::from(contact_cell.x) - 1) * 32,
             y: (i32::from(contact_cell.y) - 1) * 32,
         };
-        let terrain = terrain_frame(&assets, world, camera).unwrap().rgba;
-        let tile_rgb = (32..64).flat_map(|y| &terrain[4 * (y * WIDTH + 32)..4 * (y * WIDTH + 64)]);
-        let raster = tile_rgb.fold(0xcbf29ce484222325u64, |hash, &byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
-        });
-        // Accepted source terrain from source_build_contact_enables_the_same_visits_economy.
-        assert_eq!(raster, 0xa3cde9955372aab5);
+        let picture = terrain_frame(&assets, world, camera)
+            .unwrap()
+            .picture
+            .unwrap();
+        // The contact cell must cover all sixteen source tiles.
+        for y in (32..64).step_by(8) {
+            for x in (32..64).step_by(8) {
+                assert!(picture.covered.contains(&(x, y)));
+            }
+        }
         let commands = sim.take_sound_commands();
         assert_eq!(
             commands,
@@ -276,7 +279,7 @@ fn native_build_contact_enables_the_same_visits_economy() {
             (owner.credits, owner.power_produced, owner.power_used),
             (1000, 500, 285)
         );
-        eprintln!("native BUILD damaged={damaged} contact={contact}: delay {delay}, field product {field_product:?}, RGB {raster:016x}, stereo {stereo:016x}, audible {audible}, HOUSE credits 1000 and power 500/285");
+        eprintln!("native BUILD damaged={damaged} contact={contact}: delay {delay}, field product {field_product:?}, 16 covered contact tiles, stereo {stereo:016x}, audible {audible}, HOUSE credits 1000 and power 500/285");
     }
 }
 

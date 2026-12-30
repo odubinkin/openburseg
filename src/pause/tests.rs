@@ -692,7 +692,7 @@ fn graphics_uses_the_options_cursor_and_returns_without_resuming() {
     assert!(menu.graphics_menu);
     assert_eq!((menu.cursor_y, menu.option), (rows[1], 1));
     menu.step(&assets, &mut sim, 64).unwrap();
-    assert!(menu.graphics.native && menu.graphics.extended);
+    assert!(menu.graphics.extended);
     assert_eq!(menu.items().count(), 8);
     choose(&mut menu, &mut sim, 4);
     choose(&mut menu, &mut sim, 4);
@@ -733,17 +733,7 @@ fn graphics_uses_the_options_cursor_and_returns_without_resuming() {
     assert_eq!(menu.graphics, Graphics::default());
     assert_eq!((menu.option, menu.cursor_y), (7, rows[7]));
     assert_eq!((menu.graphics.zoom, menu.graphics.ui), (100, 100));
-    menu.sync_graphics(
-        &assets,
-        Graphics {
-            native: false,
-            ..Graphics::default()
-        },
-    );
-    assert_eq!((menu.option, menu.cursor_y), (1, rows[1]));
-    assert_eq!(menu.items().count(), 4);
-    choose(&mut menu, &mut sim, 1);
-    assert!(menu.graphics.linear && !menu.graphics.extended);
+    assert_eq!(menu.items().count(), 8);
     assert_eq!(menu.step(&assets, &mut sim, 128).unwrap(), Outcome::Active);
     assert!(!menu.graphics_menu);
     assert_eq!(sim.sound_preferences(), preferences);

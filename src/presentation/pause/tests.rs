@@ -50,17 +50,19 @@ fn settings_backdrop_replaces_only_the_baked_glyph_and_its_shadow() {
 
     let colors = test_fixtures::palette();
     let image = background(&assets, 14, &colors, false).unwrap();
-    let pixel = |x: usize, y: usize| &image.rgba[(y * 320 + x) * 4..][..3];
-    assert_eq!(pixel(32, 42), color_rgb(colors[2]));
-    assert_eq!(pixel(33, 42), color_rgb(colors[2]));
-    assert_eq!(pixel(36, 42), color_rgb(colors[9]));
-    assert_eq!(pixel(32, 18), color_rgb(colors[8]));
-    assert_eq!(pixel(32, 194), color_rgb(colors[2]));
-    let image = background(&assets, 14, &colors, true).unwrap();
-    assert_eq!(
-        &image.rgba[(18 * 320 + 32) * 4..][..3],
-        color_rgb(colors[2])
-    );
+    let picture = image.picture.unwrap();
+    for (x, y) in [(32, 42), (33, 42), (32, 194)] {
+        assert!(picture.patches.contains(&(x, y, color_rgb(colors[2]))));
+    }
+    assert!(!picture
+        .patches
+        .iter()
+        .any(|&(x, y, _)| (x, y) == (32, 18) || (x, y) == (36, 42)));
+    let replaced = background(&assets, 14, &colors, true)
+        .unwrap()
+        .picture
+        .unwrap();
+    assert!(replaced.patches.contains(&(32, 18, color_rgb(colors[2]))));
 }
 
 #[test]
@@ -221,6 +223,12 @@ fn pause_art_reports_missing_glyph_slots_and_rejects_unknown_sprite_tiles() {
     sprite(&mut display, &frame, (0, 0), &palette, &graphic, &[], 1980).unwrap();
     let x = usize::try_from(frame.pieces[0].x).unwrap();
     let y = usize::try_from(frame.pieces[0].y).unwrap();
-    let point = (y * 320 + x) * 4;
-    assert_eq!(&display.rgba[point..point + 3], &color_rgb(palette[4]));
+    let picture = display.picture.unwrap();
+    let stamp = picture
+        .sprites
+        .iter()
+        .find(|p| p.at == (x as i32, y as i32))
+        .unwrap();
+    assert!(stamp.tile.flip_x() && stamp.tile.flip_y());
+    assert_eq!(stamp.pixels, graphic);
 }

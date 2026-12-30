@@ -218,7 +218,6 @@ fn placement_region(
             let mut painter = Painter {
                 assets: &assets,
                 raster: Raster::new(WIDTH as u16, HEIGHT as u16),
-                priority: vec![false; WIDTH * HEIGHT],
                 phases: [None; 2],
             };
             let mut descriptors = Vec::new();
@@ -244,14 +243,13 @@ fn placement_region(
                 let x0 = 25 + usize::from(dx) * 32;
                 let y0 = 25 + usize::from(dy) * 32;
                 let mut nonblack = 0;
-                for y in y0..y0 + 32 {
-                    for x in x0..x0 + 32 {
-                        let a = (y * WIDTH + x) * 4;
-                        let rgb = &painter.raster.rgba[a..a + 3];
-                        if rgb != [0, 0, 0] {
-                            nonblack += 1;
-                        }
-                        pixels.extend_from_slice(rgb);
+                for tile in &painter.raster.picture.as_ref().unwrap().sprites {
+                    if (x0..x0 + 32).contains(&(tile.at.0 as usize))
+                        && (y0..y0 + 32).contains(&(tile.at.1 as usize))
+                    {
+                        nonblack += usize::from(tile.pixels.iter().any(|&ink| ink != 0));
+                        pixels.push(tile.tile.palette());
+                        pixels.extend_from_slice(&tile.pixels);
                     }
                 }
                 assert!(
@@ -346,7 +344,6 @@ fn placement_region(
         let mut painter = Painter {
             assets: &assets,
             raster: Raster::new(WIDTH as u16, HEIGHT as u16),
-            priority: vec![false; WIDTH * HEIGHT],
             phases: [None; 2],
         };
         let mut descriptors = Vec::new();
@@ -369,9 +366,11 @@ fn placement_region(
         );
         assert!(painter
             .raster
-            .rgba
-            .chunks_exact(4)
-            .any(|p| p[..3] != [0, 0, 0]));
+            .picture
+            .unwrap()
+            .sprites
+            .iter()
+            .any(|t| t.pixels.iter().any(|&ink| ink != 0)));
         assert_eq!(
             nav.command(observation.action, camera, &assets, &w, &control),
             Some(Input::A(site))

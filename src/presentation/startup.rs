@@ -1,10 +1,9 @@
 //! Source-size boot, title and tutorial compositors. Asset tile indices
 //! are resolved in their own graphic banks, not an emulated memory image.
-use super::{bad, sample, top, Raster};
+use super::{bad, Raster};
 use crate::{
     assets::Result,
     battlefield::{
-        color_rgb,
         sprites::{SpriteFrame, SpritePiece},
         TileRef,
     },
@@ -21,7 +20,8 @@ use crate::{
 /// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
 pub fn logo(assets: &ScreenAssets, logo: &BootLogo) -> Result<Raster> {
     let mut raster = Raster::new(320, 224);
-    if let Some(list) = raster.record(&logo.palette) {
+    {
+        let list = raster.record(&logo.palette);
         for row in 0..28 {
             for col in 0..40 {
                 list.plane(
@@ -31,14 +31,6 @@ pub fn logo(assets: &ScreenAssets, logo: &BootLogo) -> Result<Raster> {
                 )?;
             }
         }
-        return Ok(raster);
-    }
-    for y in 0..224usize {
-        for x in 0..320usize {
-            let tile = TileRef(assets.logo.map[y / 8 * 64 + x / 8]);
-            let index = sample(&assets.logo.tiles.bytes, tile, x % 8, y % 8)?.map_or(0, |(_, c)| c);
-            raster.put(x, y, color_rgb(logo.palette[index]));
-        }
     }
     Ok(raster)
 }
@@ -46,7 +38,6 @@ pub fn logo(assets: &ScreenAssets, logo: &BootLogo) -> Result<Raster> {
 /// Obtain the blit frame for the startup.
 ///
 /// - `raster` The destination or source pixel buffer.
-/// - `priority` The priority used by this operation.
 /// - `frame` The frame to render, decode, or advance.
 /// - `origin` The origin relative to which coordinates are interpreted.
 /// - `colors` The colors used by this operation.
@@ -56,7 +47,6 @@ pub fn logo(assets: &ScreenAssets, logo: &BootLogo) -> Result<Raster> {
 /// Returns success after the operation completes, or the error that interrupted it.
 fn blit_frame(
     raster: &mut Raster,
-    priority: &[bool],
     frame: &SpriteFrame,
     origin: (i16, i16),
     colors: &[u16; 64],
@@ -64,37 +54,16 @@ fn blit_frame(
     first_tile: u16,
 ) -> Result<()> {
     for piece in frame.pieces.iter().rev() {
-        if let Some(list) = raster.record(colors) {
+        {
+            let list = raster.record(colors);
             let at = (
                 origin.0 as i32 + piece.x as i32,
                 origin.1 as i32 + piece.y as i32,
             );
-            list.piece(*piece, at, |id| {
+            if !list.piece(*piece, at, |id| {
                 super::retained::Picture::source(bank, id.checked_sub(first_tile)?).ok()
-            });
-            continue;
-        }
-        let (w, h) = (piece.columns() * 8, piece.rows() * 8);
-        for y in 0..h {
-            for x in 0..w {
-                let px = i32::from(origin.0) + i32::from(piece.x) + x as i32;
-                let py = i32::from(origin.1) + i32::from(piece.y) + y as i32;
-                if !(0..320).contains(&px) || !(0..224).contains(&py) {
-                    continue;
-                }
-                let sx = if piece.tile.flip_x() { w - 1 - x } else { x };
-                let sy = if piece.tile.flip_y() { h - 1 - y } else { y };
-                let id = piece.tile.id() + (sx / 8 * piece.rows() + sy / 8) as u16;
-                let id = id
-                    .checked_sub(first_tile)
-                    .ok_or_else(|| bad("cinematic sprite tile range"))?;
-                if let Some((high, c)) =
-                    sample(bank, TileRef((piece.tile.0 & 0xe000) | id), sx % 8, sy % 8)?
-                {
-                    if high || !priority[py as usize * 320 + px as usize] {
-                        raster.put(px as usize, py as usize, color_rgb(colors[c]));
-                    }
-                }
+            }) {
+                return Err(bad("cinematic sprite tile range"));
             }
         }
     }
@@ -115,8 +84,8 @@ pub fn title(assets: &ScreenAssets, state: &Title) -> Result<Raster> {
     let colors = state.display_palette();
     let tiles = &assets.tiles[&12].bytes;
     let background = &assets.maps[&12].words;
-    let mut priority = vec![false; 320 * 224];
-    if let Some(list) = image.record(colors) {
+    {
+        let list = image.record(colors);
         for plane in [1, 0] {
             let scroll = i32::from(state.scroll_x[plane]);
             for y in (0..224).step_by(8) {
@@ -138,29 +107,10 @@ pub fn title(assets: &ScreenAssets, state: &Title) -> Result<Raster> {
                 }
             }
         }
-    } else {
-        for y in 0..224usize {
-            for x in 0..320usize {
-                let fx = (x as i32 - i32::from(state.scroll_x[0])).rem_euclid(1024) as usize;
-                let bx = (x as i32 - i32::from(state.scroll_x[1])).rem_euclid(1024) as usize;
-                let a = TileRef(state.foreground[y / 8 * 128 + fx / 8]);
-                let b = TileRef(background[y / 8 * 128 + bx / 8]);
-                let first = if (0x480..0x500).contains(&a.id()) {
-                    sample(&assets.title.font, TileRef(a.0 - 0x480), fx % 8, y % 8)?
-                } else {
-                    sample(tiles, a, fx % 8, y % 8)?
-                };
-                let second = sample(tiles, b, bx % 8, y % 8)?;
-                priority[y * 320 + x] =
-                    first.is_some_and(|(p, _)| p) || second.is_some_and(|(p, _)| p);
-                image.put(x, y, color_rgb(colors[top(first, second)]));
-            }
-        }
     }
     if let Some((scene, position)) = state.scene_sprite {
         blit_frame(
             &mut image,
-            &priority,
             &assets.title.scenes[scene].frames[position.frame],
             (position.x, position.y),
             colors,
@@ -171,7 +121,6 @@ pub fn title(assets: &ScreenAssets, state: &Title) -> Result<Raster> {
     if state.cursor_visible {
         blit_frame(
             &mut image,
-            &priority,
             &assets.title.cursor,
             (120, crate::startup::MENU_Y + 8 * i16::from(state.option)),
             colors,
@@ -278,14 +227,12 @@ pub fn tutorial_pieces(assets: &TutorialAssets, player: &Player<'_>) -> Result<V
 /// Draw the tutorial overlays.
 ///
 /// - `image` The image to update.
-/// - `priority` The priority used by this operation.
 /// - `assets` The loaded game assets and tables used for this operation.
 /// - `player` The player used by this operation.
 ///
 /// Returns success after the operation completes, or the error that interrupted it.
 fn draw_tutorial_overlays(
     image: &mut Raster,
-    priority: &[bool],
     assets: &TutorialAssets,
     player: &Player<'_>,
 ) -> Result<()> {
@@ -299,7 +246,6 @@ fn draw_tutorial_overlays(
         })
         .map(|i| caption_tiles(assets, &assets.captions()[i]))
         .transpose()?;
-    let mut occupied = vec![false; 320 * 224];
     for TutorialPiece { bank, piece } in pieces {
         let tiles = match bank {
             TutorialBank::Cursor => assets.cursor_tiles.as_slice(),
@@ -307,42 +253,11 @@ fn draw_tutorial_overlays(
                 .as_deref()
                 .ok_or_else(|| bad("missing caption bank"))?,
         };
-        if let Some(list) = image.record(player.display_palette()) {
+        {
+            let list = image.record(player.display_palette());
             list.piece(piece, (piece.x as i32, piece.y as i32), |id| {
                 super::retained::Picture::source(tiles, id).ok()
             });
-            continue;
-        }
-        let (w, h) = (piece.columns() * 8, piece.rows() * 8);
-        for y in 0..h {
-            for x in 0..w {
-                let px = i32::from(piece.x) + x as i32;
-                let py = i32::from(piece.y) + y as i32;
-                if !(0..320).contains(&px) || !(0..224).contains(&py) {
-                    continue;
-                }
-                let at = py as usize * 320 + px as usize;
-                if occupied[at] {
-                    continue;
-                }
-                let sx = if piece.tile.flip_x() { w - 1 - x } else { x };
-                let sy = if piece.tile.flip_y() { h - 1 - y } else { y };
-                let id = piece.tile.id() + (sx / 8 * piece.rows() + sy / 8) as u16;
-                if let Some((high, c)) =
-                    sample(tiles, TileRef((piece.tile.0 & 0xe000) | id), sx % 8, sy % 8)?
-                {
-                    // The first opaque sprite pixel wins even when a high
-                    // priority plane subsequently covers that pixel.
-                    occupied[at] = true;
-                    if high || !priority[at] {
-                        image.put(
-                            px as usize,
-                            py as usize,
-                            color_rgb(player.display_palette()[c]),
-                        );
-                    }
-                }
-            }
         }
     }
     Ok(())
@@ -356,10 +271,10 @@ fn draw_tutorial_overlays(
 /// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
 pub fn tutorial(assets: &TutorialAssets, player: &Player<'_>) -> Result<Raster> {
     let mut image = Raster::new(320, 224);
-    let mut priority = vec![false; 320 * 224];
     let a = player.plane(0).ok_or_else(|| bad("tutorial plane"))?;
     let b = player.plane(1).ok_or_else(|| bad("tutorial plane"))?;
-    if let Some(list) = image.record(player.display_palette()) {
+    {
+        let list = image.record(player.display_palette());
         for plane in [b, a] {
             for row in 0..28 {
                 for col in 0..40 {
@@ -373,7 +288,7 @@ pub fn tutorial(assets: &TutorialAssets, player: &Player<'_>) -> Result<Raster> 
                 }
             }
         }
-        draw_tutorial_overlays(&mut image, &[], assets, player)?;
+        draw_tutorial_overlays(&mut image, assets, player)?;
         image
             .picture
             .as_mut()
@@ -381,33 +296,7 @@ pub fn tutorial(assets: &TutorialAssets, player: &Player<'_>) -> Result<Raster> 
             .unwrap()
             .sprites
             .reverse();
-        return Ok(image);
     }
-    for y in 0..224usize {
-        for x in 0..320usize {
-            let cell = y / 8 * 64 + x / 8;
-            let read = |word: u16| -> Result<Option<(bool, usize)>> {
-                let tile = TileRef(word);
-                if tile.id() < 715 {
-                    sample(player.tiles(), tile, x % 8, y % 8)
-                } else if (715..1472).contains(&tile.id()) {
-                    sample(&assets.cursor_tiles, TileRef(word - 715), x % 8, y % 8)
-                } else {
-                    // Unpopulated tile IDs in the independent film scratch
-                    // model have no graphic; they are transparent.
-                    Ok(None)
-                }
-            };
-            let (first, second) = (read(a[cell])?, read(b[cell])?);
-            priority[y * 320 + x] = first.is_some_and(|(p, _)| p) || second.is_some_and(|(p, _)| p);
-            image.put(
-                x,
-                y,
-                color_rgb(player.display_palette()[top(first, second)]),
-            );
-        }
-    }
-    draw_tutorial_overlays(&mut image, &priority, assets, player)?;
     Ok(image)
 }
 

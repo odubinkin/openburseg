@@ -1,4 +1,4 @@
-//! Logical RGB composition shared by native and browser frontends.
+//! Logical screen descriptions shared by native and browser frontends.
 pub mod briefing;
 pub mod campaign;
 pub mod live;
@@ -8,20 +8,20 @@ pub mod retained;
 pub mod startup;
 use crate::{
     assets::{AssetError, Result},
-    battlefield::{color_rgb, BattlefieldAssets, TileRef},
+    battlefield::{BattlefieldAssets, TileRef},
     screens::ScreenAssets,
 };
 
-/// The pixel buffer used by the presentation module.
+/// A logical screen publication or a raw image for export and readback.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Raster {
     /// The width of the requested area.
     pub width: u16,
     /// The height of the requested area.
     pub height: u16,
-    /// The RGBA stored for this pixel buffer.
+    /// Raw pixels for exports and device readback. Empty on game publications.
     pub rgba: Vec<u8>,
-    /// Retained graphics instead of a CPU framebuffer in device mode.
+    /// Indexed commands for a game screen.
     pub picture: Option<std::sync::Arc<retained::Picture>>,
     /// Quantized blackening applied to the retained palette.
     pub fade: u8,
@@ -34,7 +34,7 @@ impl Raster {
     ///
     /// Returns the constructed pixel buffer.
     fn new(width: u16, height: u16) -> Self {
-        if retained::enabled() && (width, height) == (320, 224) {
+        if (width, height) == (320, 224) {
             return Self {
                 width,
                 height,
@@ -115,6 +115,7 @@ fn sample(tiles: &[u8], tile: TileRef, x: usize, y: usize) -> Result<Option<(boo
 /// - `b` The second operand.
 ///
 /// Returns the top.
+#[cfg(test)]
 fn top(a: Option<(bool, usize)>, b: Option<(bool, usize)>) -> usize {
     match (a, b) {
         (Some((false, _)), Some((true, b))) => b,
@@ -176,18 +177,18 @@ pub fn title_menu(assets: &ScreenAssets) -> Result<Raster> {
         }
     }
     let mut image = Raster::new(320, 224);
-    for y in 0..224 {
-        for x in 0..320 {
-            let a = TileRef(foreground[y / 8 * 128 + (64 + x / 8) % 128]);
-            let b = TileRef(background[y / 8 * 128 + (88 + x / 8) % 128]);
-            let first = if (0x480..0x500).contains(&a.id()) {
-                let glyph = TileRef(a.0 - 0x480);
-                sample(&assets.title.font, glyph, x % 8, y % 8)?
+    let list = image.record(&palette);
+    for y in 0..28 {
+        for x in 0..40 {
+            let at = (x as i32 * 8, y as i32 * 8);
+            let a = TileRef(foreground[y * 128 + 64 + x]);
+            let b = TileRef(background[y * 128 + 88 + x]);
+            list.plane(at, b, tiles)?;
+            if (0x480..0x500).contains(&a.id()) {
+                list.plane(at, TileRef(a.0 - 0x480), &assets.title.font)?;
             } else {
-                sample(tiles, a, x % 8, y % 8)?
-            };
-            let second = sample(tiles, b, x % 8, y % 8)?;
-            image.put(x, y, color_rgb(palette[top(first, second)]));
+                list.plane(at, a, tiles)?;
+            }
         }
     }
     Ok(image)
@@ -244,51 +245,34 @@ pub fn world_raster(
     map: &crate::world::map::WorldMap,
 ) -> Result<Raster> {
     use crate::mission::Cell;
-    use std::collections::BTreeMap;
     let side = map.region.side();
     let margin = usize::from(map.region.margin());
     let width = (side * 32) as u16;
-    let mut image = Raster::new(width, width);
-    let mut cache = BTreeMap::<(u16, u8), Vec<[u8; 3]>>::new();
+    let mut image = Raster::new(320, 224);
+    image.width = width;
+    image.height = width;
+    let list = image.record(&assets.atlas.palette);
     for y in 0..side {
         for x in 0..side {
             let t = map.at(Cell {
                 x: (x + margin) as u8,
                 y: (y + margin) as u8,
             });
-            let key = (t.ground, t.overlay);
-            let pixels = match cache.entry(key) {
-                std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
-                std::collections::btree_map::Entry::Vacant(e) => {
-                    let (ground, overlay) = assets
-                        .cell_patterns(t.ground, t.overlay)
-                        .ok_or_else(|| bad("unknown world cell pattern"))?;
-                    let mut pixels = Vec::with_capacity(32 * 32);
-                    let sample_map = |tile: TileRef, x, y| {
-                        let bytes = assets
-                            .atlas
-                            .map_tile(
-                                tile.id(),
-                                map.periodic_tile_phases(),
-                                map.building_marker_image(),
-                            )
-                            .ok_or_else(|| bad("missing world map tile"))?;
-                        sample(bytes, TileRef(tile.0 & !0x7ff), x, y)
-                    };
-                    for py in 0..32 {
-                        for px in 0..32 {
-                            let n = (py / 8) * 4 + px / 8;
-                            let a = sample_map(overlay[n], px % 8, py % 8)?;
-                            let b = sample_map(ground[n], px % 8, py % 8)?;
-                            pixels.push(color_rgb(assets.atlas.palette[top(a, b)]));
-                        }
-                    }
-                    e.insert(pixels)
-                }
-            };
-            for py in 0..32 {
-                for px in 0..32 {
-                    image.put(x * 32 + px, y * 32 + py, pixels[py * 32 + px]);
+            let (ground, overlay) = assets
+                .cell_patterns(t.ground, t.overlay)
+                .ok_or_else(|| bad("unknown world cell pattern"))?;
+            for n in 0..16 {
+                let at = ((x * 32 + n % 4 * 8) as i32, (y * 32 + n / 4 * 8) as i32);
+                for tile in [ground[n], overlay[n]] {
+                    let pixels = *assets
+                        .atlas
+                        .map_tile(
+                            tile.id(),
+                            map.periodic_tile_phases(),
+                            map.building_marker_image(),
+                        )
+                        .ok_or_else(|| bad("missing world map tile"))?;
+                    list.planes.push(retained::Stamp { at, tile, pixels });
                 }
             }
         }
@@ -322,7 +306,7 @@ mod tests {
         let a = GameAssets::load(root).unwrap();
         let title = title_menu(&a.screens).unwrap();
         assert_eq!((title.width, title.height), (320, 224));
-        assert!(title.rgba.chunks_exact(4).any(|p| p[0..3] != [0, 0, 0]));
+        assert_eq!(title.picture.unwrap().planes.len(), 40 * 28 * 2);
         for id in 1..=27 {
             let r = terrain_preview(&a.battlefield, id).unwrap();
             let ppm = a.battlefield.map_ppm(id).unwrap();
@@ -361,10 +345,10 @@ mod tests {
         let raster = world_raster(battle, &world.map).unwrap();
         let expected = (world.map.region.side() * 32) as u16;
         assert_eq!((raster.width, raster.height), (expected, expected));
-        assert_eq!(&raster.rgba[..3], &color_rgb(battle.atlas.palette[2]));
-        assert_eq!(&raster.rgba[4..7], &color_rgb(battle.atlas.palette[1]));
-        assert_eq!(raster.rgba[3], 255);
-        assert_eq!(raster.rgba[7], 255);
+        let list = raster.picture.unwrap();
+        assert_eq!(list.planes[0].pixels, [0x11; 32]);
+        assert_eq!(list.planes[1].pixels, [0x20; 32]);
+        assert_eq!(list.planes[0].at, list.planes[1].at);
 
         battle.atlas.terrain.bytes.truncate(64);
         assert!(world_raster(battle, &world.map)

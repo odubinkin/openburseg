@@ -24,33 +24,7 @@ use zoom::{complete_observation, projection, WheelInput, ZoomDelta};
 #[cfg(not(test))]
 use openburseg::assets::GameAssets;
 
-use openburseg::{
-    assets::Result,
-    presentation::live::{scene::Scene, BattlefieldPaint},
-};
-
-/// Disable failing device paths for this session until the user explicitly retries.
-///
-/// - `reason` Failure reported by the current context.
-#[cfg(not(test))]
-pub(super) fn recover(reason: &'static str) {
-    openburseg::presentation::retained::select(false);
-    filter::SETTINGS.set(filter::Settings {
-        extended: false,
-        warning: Some(reason),
-        ..filter::SETTINGS.get()
-    });
-}
-
-/// Context renderer selection, independent of view geometry.
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Backend {
-    /// Reference and recovery renderer.
-    Software,
-    /// Default for interactive desktop and browser sessions.
-    #[default]
-    Macroquad,
-}
+use openburseg::{assets::Result, presentation::live::scene::Scene};
 
 /// Host-side presentation adapter for the currently loaded resource set.
 #[derive(Default)]
@@ -83,12 +57,10 @@ pub(super) struct Renderer {
     /// Postprocess the resolved world before presentation.
     #[cfg(not(test))]
     filter: filter::Chain,
-    /// Requested backend for this graphics context.
-    backend: Backend,
-    /// Scratch masks and retained software publication.
-    software: BattlefieldPaint,
     /// Invalidates cached publications after restoring resources.
     generation: u64,
+    #[cfg(test)]
+    test_steps: u8,
     /// Current context resources, allocated only after an explicit selection.
     #[cfg(not(test))]
     gpu: Option<battle::Battle>,
@@ -108,36 +80,20 @@ impl Renderer {
 
     /// Returns a renderer with an explicit build override for qualification.
     pub(super) fn new() -> Self {
-        let mut renderer = Self::default();
-        if cfg!(test) || option_env!("OPENBURSEG_RENDERER") == Some("software") {
-            renderer.backend = Backend::Software;
-        }
+        #[cfg(test)]
+        return Self::default();
         #[cfg(not(test))]
         {
-            renderer.display.extended = renderer.backend == Backend::Macroquad
-                && option_env!("OPENBURSEG_VIEW") != Some("classic");
+            let mut renderer = Self::default();
+            renderer.display.extended = option_env!("OPENBURSEG_VIEW") != Some("classic");
             filter::SETTINGS.set(filter::Settings::from(renderer.display));
-        }
-        openburseg::presentation::retained::select(renderer.backend == Backend::Macroquad);
-        renderer
-    }
-
-    /// Synchronize a deferred screen fallback before processing the next input.
-    #[cfg(not(test))]
-    pub(super) fn synchronize(&mut self) {
-        if self.backend == Backend::Macroquad && !openburseg::presentation::retained::enabled() {
-            self.backend = Backend::Software;
-            self.view = None;
-            self.display.extended = false;
-            self.invalidate();
+            renderer
         }
     }
 
     /// Drop retained state without changing the requested backend.
     pub(super) fn invalidate(&mut self) {
-        openburseg::presentation::retained::select(self.backend == Backend::Macroquad);
         self.generation = self.generation.wrapping_add(1);
-        self.software = BattlefieldPaint::default();
         self.presented = None;
         self.view = None;
         #[cfg(not(test))]
@@ -268,7 +224,7 @@ impl Renderer {
     /// - `view` The matching Extended projection, absent in Classic.
     /// - `steps` Published palette blackening passes.
     ///
-    /// Returns a resolved device texture or a reason to recover the same scene in software.
+    /// Returns a resolved device texture or a device error.
     #[cfg(not(test))]
     fn native(
         &mut self,
@@ -310,40 +266,18 @@ impl Renderer {
         use macroquad::prelude::*;
         let scene = frames.scene(self.generation)?;
         clear_background(BLACK);
-        if self.backend == Backend::Macroquad {
-            match self.native(a, &scene, Some(view), 0) {
-                Ok(color) => {
-                    self.gpu.as_ref().unwrap().draw_world(&color, view);
-                    return Ok(());
-                }
-                Err(reason) => {
-                    recover(reason);
-                    self.synchronize();
-                }
-            }
-        }
-        let raster = scene.world_reference_crop(a, view.capture())?.raster;
-        let texture = Texture2D::from_rgba8(raster.width, raster.height, &raster.rgba);
-        texture.set_filter(FilterMode::Nearest);
-        draw_texture_ex(
-            &texture,
-            view.offset.0 as f32,
-            view.offset.1 as f32,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(view.size.0 as f32, view.size.1 as f32)),
-                ..Default::default()
-            },
-        );
+        let color = self
+            .native(a, &scene, Some(view), 0)
+            .map_err(openburseg::assets::AssetError::invalid)?;
+        self.gpu.as_ref().unwrap().draw_world(&color, view);
         Ok(())
     }
 
-    /// Present the campaign scene built from a filtered seat, with the same GPU and software paths.
+    /// Present the campaign scene built from a filtered seat.
     /// - `a` Loaded game assets.
     /// - `frame` Current display and input sample.
     /// - `frames` Retained mission frames.
     /// - `hide` Whether to suppress display.
-    /// - `texture` Destination texture.
     /// Returns success or a rendering error.
     #[cfg(not(test))]
     pub(super) fn present_seat(
@@ -351,7 +285,6 @@ impl Renderer {
         a: &GameAssets,
         frames: &openburseg::presentation::live::MissionFrames,
         frame: super::FrameView,
-        texture: &super::ScreenTexture,
         hide: bool,
     ) -> Result<()> {
         let mut scene = frames.scene(self.generation)?;
@@ -361,35 +294,23 @@ impl Renderer {
         if hide && view.is_none() {
             scene = scene.without_cursor();
         }
-        if self.backend == Backend::Macroquad {
-            match self.native(a, &scene, view, 0) {
-                Ok(color) => {
-                    if let Some(project) = view {
-                        let cursor = if hide {
-                            None
-                        } else {
-                            frame.scene_cursor(scene.sprites(), project)
-                        };
-                        self.present_extended(&color, cursor);
-                    } else {
-                        super::draw_live(&color, frame.left, frame.top, frame.scale);
-                    }
-                    self.classic_fit = view.is_none().then_some(frame);
-                    self.view = view;
-                    self.presented = Some(scene);
-                    self.awaiting_zoom_anchor = false;
-                    return Ok(());
-                }
-                Err(reason) => {
-                    recover(reason);
-                    self.synchronize();
-                }
-            }
+        let color = self
+            .native(a, &scene, view, 0)
+            .map_err(openburseg::assets::AssetError::invalid)?;
+        if let Some(project) = view {
+            let cursor = if hide {
+                None
+            } else {
+                frame.scene_cursor(scene.sprites(), project)
+            };
+            self.present_extended(&color, cursor);
+        } else {
+            super::draw_live(&color, frame.left, frame.top, frame.scale);
         }
-        self.view = None;
-        frame.present(texture, &scene.picture(a)?);
-        self.classic_fit = Some(frame);
+        self.classic_fit = view.is_none().then_some(frame);
+        self.view = view;
         self.presented = Some(scene);
+        self.awaiting_zoom_anchor = false;
         Ok(())
     }
 
@@ -433,7 +354,7 @@ impl super::Host {
     /// - `frame` Window fit and free pointer.
     /// - `source` Whether an observation is available to replace the visible scene.
     /// - `steps` Blackening already published by the transition clock.
-    /// - `texture_current` Whether the shared texture still contains the last software picture.
+    /// - `texture_current` Whether the shared texture still contains the last test publication.
     ///
     /// Returns whether a game cursor is visible, or a projection error.
     pub(super) fn present_battlefield(
@@ -441,7 +362,7 @@ impl super::Host {
         frame: super::FrameView,
         source: BattlefieldSource,
         steps: u8,
-        texture_current: bool,
+        #[cfg_attr(not(test), allow(unused_variables))] texture_current: bool,
     ) -> Result<bool> {
         // Classic draws its cursor into the picture. Apply the current gesture
         // even on render-only frames that reuse the same simulation snapshot.
@@ -471,7 +392,7 @@ impl super::Host {
             None => self.sprite_frames.scene(self.renderer.generation)?,
         };
         #[cfg(not(test))]
-        let (scene, steps) = if self.renderer.backend == Backend::Macroquad {
+        {
             let previous = self
                 .renderer
                 .presented
@@ -501,77 +422,72 @@ impl super::Host {
             } else {
                 shown
             };
-            match self.renderer.native(&self.assets, &scene, view, steps) {
-                Ok(color) => {
-                    if scene.coverage_view() == self.renderer.preferences {
-                        self.renderer.awaiting_zoom_anchor = false;
-                    }
-                    self.renderer.view = view;
-                    self.renderer.presented = Some(scene.clone());
-                    self.renderer.presented_steps = steps;
-                    let sprites = scene.sprites();
-                    let cursor_visible = if let Some(project) = view {
-                        let cursor = if source == BattlefieldSource::Playing
-                            || sprites.relative_cursor.is_some()
-                            || sprites.placement_mode
-                        {
-                            self.extended_cursor(frame, project)
-                        } else {
-                            self.renderer.cursor
-                        };
-                        self.renderer.present_extended(&color, cursor);
-                        cursor.is_some()
-                    } else {
-                        super::draw_live(&color, frame.left, frame.top, frame.scale);
-                        self.renderer.classic_fit = Some(frame);
-                        !hud_pointer(&scene)
-                    };
-                    self.last_palette = self.assets.battlefield.atlas.palette;
-                    if source == BattlefieldSource::Playing {
-                        self.gameplay_texture = super::gameplay::GameplayTexture::Battlefield;
-                    }
-                    return Ok(steps < 7
-                        && cursor_visible
-                        && super::pointer::snapshot_cursor_visible(&self.assets, sprites));
-                }
-                Err(reason) => {
-                    eprintln!("OpenBurseg: switching to Software Classic ({reason})");
-                    recover(reason);
-                    self.renderer.synchronize();
-                    (scene, steps)
-                }
+            let color = self
+                .renderer
+                .native(&self.assets, &scene, view, steps)
+                .map_err(openburseg::assets::AssetError::invalid)?;
+            if scene.coverage_view() == self.renderer.preferences {
+                self.renderer.awaiting_zoom_anchor = false;
             }
-        } else {
-            (scene, steps)
-        };
-        let scene = classic_cursor(scene);
-        let raster =
-            self.renderer
-                .software
-                .paint_faded(&self.assets, &scene, texture_current, steps)?;
-        if let Some(raster) = raster {
-            frame.present(&self.texture, &raster);
-            if steps == 0 {
-                self.last_live = raster;
-            }
-        } else {
-            super::draw_screen(&self.texture, frame.left, frame.top, frame.scale);
-        }
-        #[cfg(not(test))]
-        {
-            self.renderer.view = None;
-            self.renderer.classic_fit = Some(frame);
+            self.renderer.view = view;
+            self.renderer.presented = Some(scene.clone());
             self.renderer.presented_steps = steps;
+            let sprites = scene.sprites();
+            let cursor_visible = if let Some(project) = view {
+                let cursor = if source == BattlefieldSource::Playing
+                    || sprites.relative_cursor.is_some()
+                    || sprites.placement_mode
+                {
+                    self.extended_cursor(frame, project)
+                } else {
+                    self.renderer.cursor
+                };
+                self.renderer.present_extended(&color, cursor);
+                cursor.is_some()
+            } else {
+                super::draw_live(&color, frame.left, frame.top, frame.scale);
+                self.renderer.classic_fit = Some(frame);
+                !hud_pointer(&scene)
+            };
+            self.last_palette = self.assets.battlefield.atlas.palette;
+            if source == BattlefieldSource::Playing {
+                self.gameplay_texture = super::gameplay::GameplayTexture::Battlefield;
+            }
+            return Ok(steps < 7
+                && cursor_visible
+                && super::pointer::snapshot_cursor_visible(&self.assets, sprites));
         }
-        self.last_palette = self.assets.battlefield.atlas.palette;
-        if source == BattlefieldSource::Playing {
-            self.gameplay_texture = super::gameplay::GameplayTexture::Battlefield;
+        #[cfg(test)]
+        {
+            let scene = classic_cursor(scene);
+            if !texture_current
+                || self
+                    .renderer
+                    .presented
+                    .as_ref()
+                    .is_none_or(|old| !old.same(&scene))
+                || steps != self.renderer.test_steps
+            {
+                let mut raster = scene.picture(&self.assets)?;
+                raster.fade = steps;
+                frame.present(&self.texture, &raster);
+                self.renderer.test_steps = steps;
+                if steps == 0 {
+                    self.last_live = raster;
+                }
+            } else {
+                super::draw_screen(&self.texture, frame.left, frame.top, frame.scale);
+            }
+            self.last_palette = self.assets.battlefield.atlas.palette;
+            if source == BattlefieldSource::Playing {
+                self.gameplay_texture = super::gameplay::GameplayTexture::Battlefield;
+            }
+            let cursor = steps < 7
+                && !hud_pointer(&scene)
+                && super::pointer::snapshot_cursor_visible(&self.assets, scene.sprites());
+            self.renderer.presented = Some(scene);
+            Ok(cursor)
         }
-        let cursor = steps < 7
-            && !hud_pointer(&scene)
-            && super::pointer::snapshot_cursor_visible(&self.assets, scene.sprites());
-        self.renderer.presented = Some(scene);
-        Ok(cursor)
     }
 }
 
