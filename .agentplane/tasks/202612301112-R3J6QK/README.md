@@ -4,7 +4,7 @@ title: "Evaluate simulation transactions and exploration sharing"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 5
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -17,11 +17,27 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-30T12:26:05.814Z"
+  updated_by: "CODER"
+  note: "Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-30T12:26:07.239Z"
+  updated_by: "EVALUATOR"
+  note: "Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts."
+  evaluated_sha: "88606b6cc3bbb196bc0dbec1cfc4d4c3acf495dc"
+  blueprint_digest: "2c3486ab0753fba9027ccbc231ed12fa6419921cf1b564fee85fbc63bf2d8849"
+  evidence_refs:
+    - ".agentplane/tasks/202612301112-R3J6QK/README.md"
+    - ".agentplane/tasks/202612301112-R3J6QK/quality/20261230-122607239-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612301112-R3J6QK/quality/20261230-122607239-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612301112-R3J6QK/quality/20261230-122607239-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612301112-R3J6QK/blueprint/resolved-snapshot.json"
+    - "docs/specs/performance-simulation.md"
+  findings:
+    - "E required reversed-order retests. D reduces memory traffic. Only H warrants a storage experiment."
 commit: null
 comments:
   -
@@ -35,8 +51,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Evaluate performance.md A, B, C, D and E sequentially with separate local commits, targeted regression tests and per-experiment evidence. Reprofile before selecting H, I or J."
+  -
+    type: "verify"
+    at: "2026-12-30T12:26:05.814Z"
+    author: "CODER"
+    state: "ok"
+    note: "Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts."
 doc_version: 3
-doc_updated_at: "2026-12-30T11:12:42.066Z"
+doc_updated_at: "2026-12-30T12:26:05.865Z"
 doc_updated_by: "CODER"
 description: "Evaluate performance.md A, B, C, D and E sequentially with separate local commits, targeted regression tests and per-experiment evidence. Reprofile before selecting H, I or J."
 sections:
@@ -54,11 +76,43 @@ sections:
     3. Verify snapshot counts, rollback semantics and targeted latency gains, reverting inconclusive or unsafe changes.
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-30T12:26:05.814Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T12:26:05.536Z, excerpt_hash=sha256:61f36d2abfb6bf2b4da21e5cede9d1edea09f21c2e093155dd825a62e1de1bbe
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301112-R3J6QK/blueprint/resolved-snapshot.json
+    - old_digest: 2c3486ab0753fba9027ccbc231ed12fa6419921cf1b564fee85fbc63bf2d8849
+    - current_digest: 2c3486ab0753fba9027ccbc231ed12fa6419921cf1b564fee85fbc63bf2d8849
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612301112-R3J6QK
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612301112-R3J6QK
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
     - Re-run required checks to confirm rollback safety.
-  Findings: ""
+  Findings: |-
+    Command: OPENBURSEG_SKIP_ASSET_TESTS=1 cargo test --locked -p openburseg --features graphical,test-support --lib with stage-specific filters for live, scheduler, combat, host, visibility and network tests. Run tools/performance/run.py on native and web as documented.
+    Result: pass. Evidence: A 43, B 57, C 38, D 87, E 40 targeted tests passed. Synthetic runs excluded local asset tests. Scope: scheduler and multiplayer transactions and post-change storage review.
 id_source: "generated"
 ---
 ## Summary
@@ -85,6 +139,36 @@ Evaluate performance.md A, B, C, D and E sequentially with separate local commit
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-30T12:26:05.814Z — VERIFY — ok
+
+By: CODER
+
+Note: Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T12:26:05.536Z, excerpt_hash=sha256:61f36d2abfb6bf2b4da21e5cede9d1edea09f21c2e093155dd825a62e1de1bbe
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301112-R3J6QK/blueprint/resolved-snapshot.json
+- old_digest: 2c3486ab0753fba9027ccbc231ed12fa6419921cf1b564fee85fbc63bf2d8849
+- current_digest: 2c3486ab0753fba9027ccbc231ed12fa6419921cf1b564fee85fbc63bf2d8849
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612301112-R3J6QK
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612301112-R3J6QK
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan
@@ -93,3 +177,6 @@ Evaluate performance.md A, B, C, D and E sequentially with separate local commit
 - Re-run required checks to confirm rollback safety.
 
 ## Findings
+
+Command: OPENBURSEG_SKIP_ASSET_TESTS=1 cargo test --locked -p openburseg --features graphical,test-support --lib with stage-specific filters for live, scheduler, combat, host, visibility and network tests. Run tools/performance/run.py on native and web as documented.
+Result: pass. Evidence: A 43, B 57, C 38, D 87, E 40 targeted tests passed. Synthetic runs excluded local asset tests. Scope: scheduler and multiplayer transactions and post-change storage review.

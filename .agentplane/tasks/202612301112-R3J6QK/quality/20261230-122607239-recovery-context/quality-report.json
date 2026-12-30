@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612301112-R3J6QK",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T12:26:07.239Z",
+  "verdict": "pass",
+  "summary": "Verified A through E against v0.5.0 on native and WASM, including targeted tests, timed samples and copy counts.",
+  "evaluated_sha": "88606b6cc3bbb196bc0dbec1cfc4d4c3acf495dc",
+  "blueprint_digest": "2c3486ab0753fba9027ccbc231ed12fa6419921cf1b564fee85fbc63bf2d8849",
+  "findings": [
+    "E required reversed-order retests. D reduces memory traffic. Only H warrants a storage experiment."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612301112-R3J6QK/README.md",
+    "docs/specs/performance-simulation.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
