@@ -218,14 +218,15 @@ const types = {
     assert.equal(await canvas.evaluate(menuCanceled), true, "game canvas allows the browser menu");
     assert.equal(await picker.evaluate(menuCanceled), false, "pack picker blocks the browser menu");
     await picker.dispatchEvent("cancel");
-    await ready("Selection canceled.");
+    await ready("Select a game ROM");
     await picker.setInputFiles(oversized);
     await ready("Unsupported ROM");
     assert.equal(await reads(), 0, "an oversized file was read");
-    await picker.setInputFiles({
-      name: "malformed.bin",
-      mimeType: "application/octet-stream",
-      buffer: Buffer.alloc(1 << 20),
+    await page.evaluate(() => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([new Uint8Array(1 << 20)], "malformed.bin"));
+      document.querySelector("#glcanvas").dispatchEvent(
+        new DragEvent("drop", {dataTransfer, bubbles: true, cancelable: true}));
     });
     await ready("Unsupported ROM");
     assert.equal(await reads(), 1, "the malformed file was not passed to the decoder");

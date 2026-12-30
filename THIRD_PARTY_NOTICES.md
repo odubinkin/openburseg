@@ -1,6 +1,6 @@
 # Third-party software, graphics and font notices
 
-Keep this file, the three text files in the [licenses directory](licenses/)
+Keep this file, the text files in the [licenses directory](licenses/)
 and the OpenBurseg [license](LICENSE) together when packaging the software.
 These notices grant no rights to the cartridge image or extracted game data.
 The user-created browser pack stays separate from the distribution.
@@ -171,3 +171,22 @@ The following dependency notices are grouped by license text in [Additional.txt]
 | zerocopy | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | [Additional continued](licenses/Additional-continued.txt) |
 | zerocopy-derive | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | [Additional continued](licenses/Additional-continued.txt) |
 | zeroize | 1.9.2 | Apache-2.0 OR MIT | [Additional continued](licenses/Additional-continued.txt) |
+
+## Additional packages for the desktop file dialog
+
+See [Additional-continued.txt](licenses/Additional-continued.txt) for the MIT notices.
+
+| Package | Version | License |
+| --- | --- | --- |
+| block2 | 0.6.2 | MIT |
+| dispatch2 | 0.3.1 | Zlib OR Apache-2.0 OR MIT |
+| objc2 | 0.6.5 | MIT |
+| objc2-app-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| objc2-encode | 4.1.0 | MIT |
+| objc2-foundation | 0.3.2 | MIT |
+| percent-encoding | 2.3.2 | MIT OR Apache-2.0 |
+| pollster | 0.4.0 | Apache-2.0/MIT |
+| raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib |
+| rfd | 0.17.2 | MIT |
+| tokio | 1.55.1 | MIT |
+| wasm-bindgen-futures | 0.4.80 | MIT OR Apache-2.0 |

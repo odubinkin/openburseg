@@ -58,17 +58,33 @@
         }
     }
 
-    input.addEventListener("cancel", () => {
-        retry("Selection canceled. Choose your ROM to continue.");
-    });
-    input.addEventListener("change", async () => {
+    input.addEventListener("change", () => {
         const file = input.files[0];
-        // Clear the selection so the same path can be retried.
         input.value = "";
-        if (!file) {
-            retry("Selection canceled. Choose your ROM to continue.");
+        return selectRom(file);
+    });
+
+    // Capture before miniquad reads the dropped files into WASM. The same
+    // size limit and single pending transfer apply to both entry points.
+    function handleDrop(event) {
+        if (panel.hidden || !event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (input.disabled || controls.hidden) return;
+        if (event.type === "dragover") {
+            event.dataTransfer.dropEffect = "copy";
             return;
         }
+        const files = event.dataTransfer.files;
+        if (files.length !== 1) return retry("Choose one ROM at a time.", true);
+        return selectRom(files[0]);
+    }
+
+    document.addEventListener("dragover", handleDrop, true);
+    document.addEventListener("drop", handleDrop, true);
+
+    async function selectRom(file) {
+        if (!file || input.disabled || panel.hidden) return;
         if (file.size !== 1048576 || file.size > limit) {
             retry(invalid, true);
             return;
@@ -76,15 +92,15 @@
         local = true;
         input.disabled = true;
         status.dataset.error = "false";
-        status.textContent = "Extracting game data…";
+        status.textContent = "Extracting game data...";
         try {
             const data = await file.arrayBuffer();
             if (data.byteLength !== file.size || data.byteLength > limit) throw new Error();
             pending = new Uint8Array(data);
         } catch {
-            retry("The selected file could not be read. Choose your ROM to retry.", true);
+            retry("Cannot read this file. Check its permissions.", true);
         }
-    });
+    }
 
     miniquad_add_plugin({
         name: "openburseg_pack",

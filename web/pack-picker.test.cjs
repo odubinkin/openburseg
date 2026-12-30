@@ -10,7 +10,7 @@ function setup(serverPack) {
     const elements = {"pack-picker": panel, "pack-status": status, "local-pack": input,
         "local-pack-controls": controls, glcanvas: {focus() {}}};
     vm.runInNewContext(fs.readFileSync(__dirname + "/pack-picker.js", "utf8"), {
-        Uint8Array, wasm_exports: {memory}, document: {getElementById: id => elements[id]},
+        Uint8Array, wasm_exports: {memory}, document: {addEventListener: input.addEventListener, getElementById: id => elements[id]},
         miniquad_add_plugin(plugin) { plugin.register_plugin({env}); },
         AbortController, setTimeout, clearTimeout, fetch: async () => new Response(Uint8Array.of(1,2,3)),
     });
@@ -55,4 +55,28 @@ test("hosted packs bypass ROM selection until rejected by the decoder", async ()
         assert.equal(!!panel.hidden, !!accepted);
         assert.equal(controls.hidden, !!accepted);
     }
+});
+
+test("drops use the picker limits and cannot replace an in-flight ROM", async () => {
+    const {handlers, env, status} = setup();
+    let reads = 0;
+    const rom = {size: 1 << 20, async arrayBuffer() { reads++; return new ArrayBuffer(this.size); }};
+    function drop(...files) {
+        let stopped = false, prevented = false;
+        const result = handlers.drop({
+            type: "drop", dataTransfer: {files, types: ["Files"]},
+            preventDefault() { prevented = true; },
+            stopImmediatePropagation() { stopped = true; },
+        });
+        assert.ok(stopped && prevented);
+        return result;
+    }
+    await drop(rom, rom);
+    assert.match(status.textContent, /one ROM/);
+    await drop({...rom, size: rom.size + 1});
+    assert.match(status.textContent, /Unsupported ROM/);
+    assert.equal(reads, 0);
+    await Promise.all([drop(rom), drop(rom)]);
+    assert.equal(reads, 1);
+    assert.equal(env.openburseg_pack_pending_bytes(), -rom.size);
 });

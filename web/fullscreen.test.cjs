@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const env = {};
-global.document = { getElementById: () => ({ addEventListener() {} }) };
+global.document = { addEventListener() {}, getElementById: () => ({ addEventListener() {} }) };
 global.miniquad_add_plugin = plugin => plugin.register_plugin({env});
 require("./pack-picker.js");
 

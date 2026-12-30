@@ -21,7 +21,7 @@ required-features = ["graphical"]
 
 [features]
 default = []
-graphical = ["dep:macroquad", "dep:gilrs", "dep:libc"]
+graphical = ["dep:macroquad", "dep:gilrs", "dep:libc", "dep:rfd"]
 test-support = []
 
 [dependencies]
@@ -47,6 +47,7 @@ macroquad = { version = "=0.4.16", default-features = false, optional = true }
 gilrs = { version = "0.11.2", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rfd = { version = "=0.17.2", default-features = false, features = ["xdg-portal"], optional = true }
 libc = { version = "0.2", optional = true }
 if-addrs = "0.14"
 socket2 = "0.6"

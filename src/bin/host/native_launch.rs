@@ -87,19 +87,37 @@ fn diagnostic(path: &Path) -> &'static str {
     }
 }
 
-/// Wait for a cartridge drop, keeping the instructions visible after errors.
+/// Open the platform file chooser on the window thread.
+/// Returns the selected path or None if the player cancels.
+fn pick_rom() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("Select a game ROM")
+        .add_filter("Mega Drive ROM", native_storage::ROM_EXTENSIONS)
+        .add_filter("All files", &["*"])
+        .pick_file()
+}
+
+/// Wait for a file selection or drop, keeping the instructions visible after errors.
 /// - `input` Optional path supplied at startup.
 /// Returns loaded resources or None when the player cancels.
 pub(super) async fn prompt(input: Option<&OsStr>) -> Option<GameAssets> {
     use macroquad::prelude::*;
     let mut error = input.map(Path::new).filter(|p| !p.is_dir()).map(diagnostic);
     loop {
-        draw_prompt(error);
+        let choose = draw_prompt(error, false);
         if is_key_pressed(KeyCode::Escape) {
             return None;
         }
-        if let Some(path) = get_dropped_files().into_iter().find_map(|file| file.path) {
-            draw_prompt(Some("Extracting game data..."));
+        let dropped = get_dropped_files().into_iter().find_map(|file| file.path);
+        let selected = dropped.or_else(|| {
+            if choose || is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
+                pick_rom()
+            } else {
+                None
+            }
+        });
+        if let Some(path) = selected {
+            draw_prompt(Some("Extracting game data..."), true);
             next_frame().await;
             match extract(&path).and_then(GameAssets::load) {
                 Ok(assets) => return Some(assets),
@@ -115,65 +133,87 @@ pub(super) async fn prompt(input: Option<&OsStr>) -> Option<GameAssets> {
 
 /// Draw the first-run screen using only the built-in font.
 /// - `message` Optional extraction status or diagnostic.
-fn draw_prompt(message: Option<&str>) {
+/// - `busy` Whether a selected ROM is being extracted.
+/// Returns true when the player clicks the file chooser.
+fn draw_prompt(message: Option<&str>, busy: bool) -> bool {
     use macroquad::prelude::*;
     let gold = Color::from_hex(0xffbd65);
     let muted = Color::from_hex(0xd0bcaa);
     let light = Color::from_hex(0xfff3df);
-    let scale = (screen_width() / 760.).min(screen_height() / 480.);
+    let panel = Color::from_hex(0x251e1b);
+    let scale = (screen_width() / 720.).min(screen_height() / 460.).min(1.);
     let x = (screen_width() - 680. * scale) / 2.;
-    let y = (screen_height() - 412. * scale) / 2.;
+    let y = (screen_height() - 420. * scale) / 2.;
     clear_background(Color::from_hex(0x120f10));
-    draw_rectangle(x, y, 680. * scale, 412. * scale, Color::from_hex(0x251e1b));
+    draw_rectangle(x, y, 680. * scale, 420. * scale, panel);
     draw_rectangle(x, y, 680. * scale, 4. * scale, gold);
     draw_rectangle(
         x + 34. * scale,
-        y + 277. * scale,
+        y + 278. * scale,
         612. * scale,
         scale,
         Color::from_hex(0x594535),
     );
+    let button = Rect::new(x + 34. * scale, y + 175. * scale, 156. * scale, 46. * scale);
+    let hovered = !busy && button.contains(mouse_position().into());
+    draw_rectangle(
+        button.x,
+        button.y,
+        button.w,
+        button.h,
+        if hovered {
+            Color::from_hex(0xffd899)
+        } else {
+            gold
+        },
+    );
+    let heading = if message.is_some() && !busy {
+        Color::from_hex(0xff917d)
+    } else {
+        light
+    };
     let lines = [
-        ("O P E N B U R S E G", 46., 18, gold),
-        ("Drop your ROM into this window", 100., 38, light),
-        ("Dune II: The Battle for Arrakis (Europe)", 150., 25, light),
+        ("O P E N B U R S E G", 34., 42., 17, gold),
+        (
+            message.unwrap_or("Select a game ROM"),
+            34.,
+            86.,
+            30,
+            heading,
+        ),
+        (
+            "Dune II: The Battle for Arrakis (Europe)",
+            34.,
+            124.,
+            22,
+            light,
+        ),
         (
             "Sega Mega Drive   /   Raw file   /   1,048,576 bytes",
-            181.,
-            20,
+            34.,
+            151.,
+            18,
             muted,
         ),
-        (
-            "The game will extract the data and start automatically.",
-            214.,
-            20,
-            muted,
-        ),
-        (
-            message.unwrap_or_default(),
-            254.,
-            22,
-            Color::from_hex(0xff917d),
-        ),
-        ("SHA-256", 308., 17, gold),
-        (openburseg::assets::ROM_SHA256, 330., 17, light),
-        ("SHA-1", 363., 17, gold),
-        ("133cc86b43afe133fc9c9142b448340c17fa668e", 385., 17, light),
+        ("Choose ROM", 63., 205., 22, panel),
+        ("or drop a ROM here", 210., 204., 19, muted),
+        ("Game data is extracted locally.", 34., 254., 18, muted),
+        ("SHA-256", 34., 307., 16, gold),
+        (openburseg::assets::ROM_SHA256, 34., 330., 18, light),
+        ("MD5", 34., 368., 16, gold),
+        ("a0797d35cfb48d68ebb8b977d057ba3e", 34., 391., 18, light),
     ];
     // Populate the glyph atlas before drawing. Growing it mid-frame can
     // invalidate texture coordinates of text already queued for display.
-    let lines = lines.map(|(text, top, size, color)| {
+    let lines = lines.map(|(text, left, top, size, color)| {
         let font_size = (size as f32 * scale).round().clamp(1., 96.) as u16;
         let width = measure_text(text, None, font_size, 1.).width;
-        (text, top, font_size, color, width)
+        (text, left, top, font_size, color, width)
     });
-    for (text, top, font_size, color, width) in lines {
-        if text.is_empty() {
-            continue;
-        }
+    for (text, left, top, font_size, color, width) in lines {
         draw_text_ex(
             text,
-            x + 34. * scale,
+            x + left * scale,
             y + top * scale,
             TextParams {
                 font_size,
@@ -183,4 +223,5 @@ fn draw_prompt(message: Option<&str>) {
             },
         );
     }
+    hovered && is_mouse_button_pressed(MouseButton::Left)
 }

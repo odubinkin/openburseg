@@ -45,12 +45,15 @@ stop and leave the security settings in place.
    ./bin/openburseg
    ```
 
+If **Choose ROM** does not open a dialog, drag the ROM into the game
+window or install the desktop portal for your Linux environment.
+
 ### First launch on any desktop
 
 1. Prepare your own unmodified European Mega Drive ROM of **Dune II: The Battle
    for Arrakis**. Use the raw file (1,048,576 bytes). Unzip it first if needed.
-2. Drag the ROM from your file manager into the game window. OpenBurseg
-   extracts the resources locally and starts the game. Next time, just
+2. Click **Choose ROM** and select the file, or drag it into the game window.
+   OpenBurseg extracts the resources locally and starts the game. Next time, just
    open the app.
 
 If the game says **Unsupported ROM**, check the region and file size, then
@@ -60,13 +63,13 @@ revision changes the hash. Try another dump in the same window.
 | Check | Expected value |
 | --- | --- |
 | SHA-256 | `31979d1d9a5d6fe5c9ae95f3cfc1dd6f9f51e9e075268bb8a9f9ca57da847547` |
-| SHA-1 | `133cc86b43afe133fc9c9142b448340c17fa668e` |
+| MD5 | `a0797d35cfb48d68ebb8b977d057ba3e` |
 
 ### Playing in a browser
 
 If the server supplies the game data, the game loads automatically.
-Otherwise, choose the same ROM when prompted. The browser extracts the
-resources in memory without uploading your file. You may need to select it
+Otherwise, click **Choose ROM** or drop the same ROM onto the page.
+The browser extracts the resources in memory without uploading your file. You may need to select it
 again after a reload. Click to enable sound when prompted.
 
 ## Why play OpenBurseg instead of using an emulator?

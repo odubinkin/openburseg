@@ -1,7 +1,7 @@
 // Exercise the WASM storage adapter without a browser or game resources.
 const assert = require("node:assert/strict");
 const storage = {};
-global.document = { getElementById: () => ({ addEventListener() {}, replaceChildren() {} }) };
+global.document = { addEventListener() {}, getElementById: () => ({ addEventListener() {}, replaceChildren() {} }) };
 global.localStorage = {
     getItem: key => storage[key],
     setItem(key, value) { storage[key] = value; this[key] = value; },
