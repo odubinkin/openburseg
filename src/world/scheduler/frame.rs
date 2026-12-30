@@ -323,7 +323,7 @@ impl MissionSimulation {
                         let elapsed = frame.report.elapsed_ticks as u16;
                         let moved = self
                             .transaction(|w, rng| {
-                                let r = w.field_unit_pass_elapsed(
+                                let r = w.scheduled_field_visit(
                                     assets, id, due, viewport, rng, elapsed,
                                 )?;
                                 if let Some(run) = r.script {

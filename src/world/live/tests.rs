@@ -997,3 +997,31 @@ fn field_reload_guidance_follows_the_reused_aircraft_admission_after_release() {
     );
     assert_eq!(world.unit(projectile).unwrap().combat.reload, reload - 2);
 }
+
+#[test]
+fn scheduled_field_visit_uses_only_the_outer_checkpoint() {
+    use crate::world::{scripts::Viewport, WORLD_CLONES};
+    let assets = crate::test_fixtures::assets();
+    let origin = Cell { x: 23, y: 26 };
+    let mut direct = World::from_assets(&assets, House::Atreides, 5).unwrap();
+    let id = direct.map.at(origin).unit.unwrap();
+    let mut scheduled = direct.clone();
+    let mut rng = GameRandom::new([17, 4, 29]);
+    let mut outer_rng = rng;
+    let due = FieldClock::default().advance(1);
+    let viewport = Viewport { origin };
+    let count = || WORLD_CLONES.with(|n| n.get());
+    let before = count();
+    let expected = direct
+        .field_unit_pass_elapsed(&assets, id, due, viewport, &mut rng, 1)
+        .unwrap();
+    let standalone = count() - before;
+    let before = count();
+    let actual = scheduled
+        .scheduled_field_visit(&assets, id, due, viewport, &mut outer_rng, 1)
+        .unwrap();
+    assert_eq!(standalone, count() - before + 1);
+    assert_eq!(actual, expected);
+    assert_eq!(outer_rng, rng);
+    assert_eq!(scheduled.unit(id), direct.unit(id));
+}

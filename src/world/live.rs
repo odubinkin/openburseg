@@ -499,6 +499,33 @@ impl World {
         random: &mut super::scripts::GameRandom,
         elapsed: u16,
     ) -> Result<FieldUnitReport, super::host::HostError> {
+        self.field_visit::<true>(assets, id, due, viewport, random, elapsed)
+    }
+
+    /// The scheduler rolls back the whole actor, including scripts and the tail.
+    /// Every error must propagate to the enclosing world and RNG transaction.
+    pub(super) fn scheduled_field_visit(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        due: FieldDue,
+        viewport: super::scripts::Viewport,
+        random: &mut super::scripts::GameRandom,
+        elapsed: u16,
+    ) -> Result<FieldUnitReport, super::host::HostError> {
+        self.field_visit::<false>(assets, id, due, viewport, random, elapsed)
+    }
+
+    /// Standalone callers roll back only the prefix preceding UNIT execution.
+    fn field_visit<const SAVE_PREFIX: bool>(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        due: FieldDue,
+        viewport: super::scripts::Viewport,
+        random: &mut super::scripts::GameRandom,
+        elapsed: u16,
+    ) -> Result<FieldUnitReport, super::host::HostError> {
         let actor = self.unit(id).ok_or(LiveError::MissingUnit)?.clone();
         let mut report = FieldUnitReport {
             motion: None,
@@ -508,8 +535,7 @@ impl World {
         if actor.position().is_none() || self.frigate_blocked(&actor) {
             return Ok(report);
         }
-        let before = self.clone();
-        let prior_random = *random;
+        let checkpoint = SAVE_PREFIX.then(|| (self.clone(), *random));
         let result = (|| {
             if actor.kind.id() == 26 && actor.transport.frigate_waiting {
                 self.unit_mut(id)?.transport.frigate_waiting = false;
@@ -593,8 +619,10 @@ impl World {
             Ok::<(), LiveError>(())
         })();
         if let Err(error) = result {
-            *self = before;
-            *random = prior_random;
+            if let Some((world, rng)) = checkpoint {
+                *self = world;
+                *random = rng;
+            }
             return Err(error.into());
         }
         if due.scripts && self.unit(id).is_some() {
