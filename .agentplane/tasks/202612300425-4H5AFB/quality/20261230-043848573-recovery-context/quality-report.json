@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300425-4H5AFB",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T04:38:48.573Z",
+  "verdict": "pass",
+  "summary": "Shared gameplay decisions passed campaign and multiplayer regression checks.",
+  "evaluated_sha": "86c96b9eac7cf792ec2af4d1c67db2a945347c3f",
+  "blueprint_digest": "967988e494af6ae331cfb378e4dc281cd5f6a2c537150708d86446c366de1261",
+  "findings": [
+    "No passive scouting or private target detection during overflight. Launch exploration follows campaign rules."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300425-4H5AFB/README.md",
+    "cargo test --offline",
+    "cargo test --offline --features graphical --bin openburseg",
+    "cargo test --offline --lib stock_ornithopter -- --ignored"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No interactive two-computer or speaker test."
+  ]
+}
