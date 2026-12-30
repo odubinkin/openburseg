@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300441-QM3M4V",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T04:46:28.559Z",
+  "verdict": "pass",
+  "summary": "Campaign acquisition retained and network observer eligibility updated.",
+  "evaluated_sha": "93cd609af68c454996857f0992a0cdaabe44494b",
+  "blueprint_digest": "2047cfa2926d6e92b1634f5a61784162bfc4eb27020ac5ea475f2dcf7fee97df",
+  "findings": [
+    "Published structures are targetable without granting manual orders or disclosing a hidden contact."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300441-QM3M4V/README.md",
+    "cargo test --offline --lib stock_ornithopter -- --ignored",
+    "cargo test --offline"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Reconstruction was tested by triggering its visibility callback, not by waiting for an AI rebuild."
+  ]
+}
