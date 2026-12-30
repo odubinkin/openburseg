@@ -1,10 +1,11 @@
 ---
 id: "202612301226-X9EHJN"
 title: "Evaluate shared mission definitions for world snapshots"
-status: "DOING"
+result_summary: "Verified shared mission detachment, legacy bytes, synthetic traces and reduced allocation counts on both targets."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T12:38:37.033Z"
+  updated_at: "2026-12-30T12:38:41.297Z"
   updated_by: "CODER"
   note: "Verified shared mission detachment, legacy bytes, synthetic traces and reduced allocation counts on both targets."
   attempts: 0
@@ -38,11 +39,16 @@ quality_review:
     - "docs/specs/performance-simulation.md"
   findings:
     - "Owned definitions require explicit inner cloning. Mutable conditions remain isolated."
-commit: null
+commit:
+  hash: "a51b463f37247589b1c591b3c4da4786753701ea"
+  message: "📊 X9EHJN code: record mission snapshot costs and save compatibility"
 comments:
   -
     author: "CODER"
     body: "Start: Implement performance.md H in isolation using a shared mission with independent mutable conditions, preserve canonical serialization and verify before retaining."
+  -
+    author: "CODER"
+    body: "Verified: Verified shared mission detachment, legacy bytes, synthetic traces and reduced allocation counts on both targets.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -57,8 +63,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Verified shared mission detachment, legacy bytes, synthetic traces and reduced allocation counts on both targets."
+  -
+    type: "verify"
+    at: "2026-12-30T12:38:41.297Z"
+    author: "CODER"
+    state: "ok"
+    note: "Verified shared mission detachment, legacy bytes, synthetic traces and reduced allocation counts on both targets."
+  -
+    type: "status"
+    at: "2026-12-30T12:38:41.390Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Verified shared mission detachment, legacy bytes, synthetic traces and reduced allocation counts on both targets.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T12:38:37.085Z"
+doc_updated_at: "2026-12-30T12:38:41.390Z"
 doc_updated_by: "CODER"
 description: "Implement performance.md H in isolation using a shared mission with independent mutable conditions, preserve canonical serialization and verify before retaining."
 sections:
@@ -104,6 +123,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-30T12:38:41.297Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Verified shared mission detachment, legacy bytes, synthetic traces and reduced allocation counts on both targets.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T12:38:37.085Z, excerpt_hash=sha256:23755cad35ea876b7fb528b2c578e7da29796782cffd53ebb908f1db2e8ceaa2
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301226-X9EHJN/blueprint/resolved-snapshot.json
+    - old_digest: a941611675ae471fd9cd03992edcd166bcca3fdd62eca5e82b83a445c901847c
+    - current_digest: a941611675ae471fd9cd03992edcd166bcca3fdd62eca5e82b83a445c901847c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612301226-X9EHJN
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612301226-X9EHJN --result verified-202612301226-X9EHJN --commit bb2a6d73437f02e3f38a63cab30481164bddedba
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -167,6 +216,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-30T12:38:41.297Z — VERIFY — ok
+
+By: CODER
+
+Note: Verified shared mission detachment, legacy bytes, synthetic traces and reduced allocation counts on both targets.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T12:38:37.085Z, excerpt_hash=sha256:23755cad35ea876b7fb528b2c578e7da29796782cffd53ebb908f1db2e8ceaa2
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301226-X9EHJN/blueprint/resolved-snapshot.json
+- old_digest: a941611675ae471fd9cd03992edcd166bcca3fdd62eca5e82b83a445c901847c
+- current_digest: a941611675ae471fd9cd03992edcd166bcca3fdd62eca5e82b83a445c901847c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612301226-X9EHJN
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612301226-X9EHJN --result verified-202612301226-X9EHJN --commit bb2a6d73437f02e3f38a63cab30481164bddedba
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
