@@ -4,7 +4,7 @@ title: "Remove software renderer and adopt Hardware Classic as reference"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 6
+revision: 8
 origin:
   system: "manual"
 depends_on:
@@ -18,11 +18,32 @@ plan_approval:
   updated_by: "ORCHESTRATOR"
   note: null
 verification:
-  state: "pending"
-  updated_at: null
-  updated_by: null
-  note: null
+  state: "ok"
+  updated_at: "2026-12-30T07:42:45.833Z"
+  updated_by: "CODER"
+  note: "All 946 normal and 100 local asset/audio tests passed. Desktop, local pack and Chromium WebGL audits passed with Classic as reference. Both production targets checked offline."
   attempts: 0
+quality_review:
+  state: "pass"
+  updated_at: "2026-12-30T07:42:46.327Z"
+  updated_by: "EVALUATOR"
+  note: "Classic now supplies the pixel reference for device comparisons after the approved parity gate."
+  evaluated_sha: "b98ed6ba2ca322f0f5ba75a66594393b81a65926"
+  blueprint_digest: "5806ba19e1bd2d76f84c3e7856930e7ed807b458ea3a1053b972b2712888d1ea"
+  evidence_refs:
+    - ".agentplane/tasks/202612300654-BBJ5QS/README.md"
+    - ".agentplane/tasks/202612300654-BBJ5QS/quality/20261230-074246327-recovery-context/quality-report.json"
+    - ".agentplane/tasks/202612300654-BBJ5QS/quality/20261230-074246327-recovery-context/evaluator-prompt.md"
+    - ".agentplane/tasks/202612300654-BBJ5QS/quality/20261230-074246327-recovery-context/evaluator-opinion.md"
+    - ".agentplane/tasks/202612300654-BBJ5QS/blueprint/resolved-snapshot.json"
+    - "examples/render_audit/reference.rs"
+    - "target/final-rust.log"
+    - "target/classic-assets.log"
+    - "target/desktop-recheck.log"
+    - "target/final-web.log"
+    - "target/classic-pack-final.log"
+  findings:
+    - "All 27 local missions and both synthetic region transitions passed. The final replay field records indexed commands. No software backend or CPU recovery remains."
 commit: null
 comments:
   -
@@ -36,8 +57,14 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "verify"
+    at: "2026-12-30T07:42:45.833Z"
+    author: "CODER"
+    state: "ok"
+    note: "All 946 normal and 100 local asset/audio tests passed. Desktop, local pack and Chromium WebGL audits passed with Classic as reference. Both production targets checked offline."
 doc_version: 3
-doc_updated_at: "2026-12-30T07:42:35.610Z"
+doc_updated_at: "2026-12-30T07:42:45.887Z"
 doc_updated_by: "CODER"
 description: "Only after successful exact pixel parity on all scenarios remove CPU renderer including fallback and test compositor, migrate audits to Classic and validate desktop and web."
 sections:
@@ -52,6 +79,36 @@ sections:
   Verify Steps: "Run locked offline Rust tests and desktop and Web render audits. Verify no software mode or CPU reference renderer remains and Extended matches Classic on shared content."
   Verification: |-
     <!-- BEGIN VERIFICATION RESULTS -->
+    ### 2026-12-30T07:42:45.833Z — VERIFY — ok
+
+    By: CODER
+
+    Note: All 946 normal and 100 local asset/audio tests passed. Desktop, local pack and Chromium WebGL audits passed with Classic as reference. Both production targets checked offline.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T07:42:35.610Z, excerpt_hash=sha256:3d96169f09c86d98c4c5543d8a725245836f45405c3702d42d5b88ebbded4028
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300654-BBJ5QS/blueprint/resolved-snapshot.json
+    - old_digest: 5806ba19e1bd2d76f84c3e7856930e7ed807b458ea3a1053b972b2712888d1ea
+    - current_digest: 5806ba19e1bd2d76f84c3e7856930e7ed807b458ea3a1053b972b2712888d1ea
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300654-BBJ5QS
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task verify-show 202612300654-BBJ5QS
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: false
+    - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -116,6 +173,36 @@ Run locked offline Rust tests and desktop and Web render audits. Verify no softw
 ## Verification
 
 <!-- BEGIN VERIFICATION RESULTS -->
+### 2026-12-30T07:42:45.833Z — VERIFY — ok
+
+By: CODER
+
+Note: All 946 normal and 100 local asset/audio tests passed. Desktop, local pack and Chromium WebGL audits passed with Classic as reference. Both production targets checked offline.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T07:42:35.610Z, excerpt_hash=sha256:3d96169f09c86d98c4c5543d8a725245836f45405c3702d42d5b88ebbded4028
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300654-BBJ5QS/blueprint/resolved-snapshot.json
+- old_digest: 5806ba19e1bd2d76f84c3e7856930e7ed807b458ea3a1053b972b2712888d1ea
+- current_digest: 5806ba19e1bd2d76f84c3e7856930e7ed807b458ea3a1053b972b2712888d1ea
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300654-BBJ5QS
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task verify-show 202612300654-BBJ5QS
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: false
+- repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
 <!-- END VERIFICATION RESULTS -->
 
 ## Rollback Plan

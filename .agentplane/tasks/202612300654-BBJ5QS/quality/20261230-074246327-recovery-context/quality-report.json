@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300654-BBJ5QS",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T07:42:46.327Z",
+  "verdict": "pass",
+  "summary": "Classic now supplies the pixel reference for device comparisons after the approved parity gate.",
+  "evaluated_sha": "b98ed6ba2ca322f0f5ba75a66594393b81a65926",
+  "blueprint_digest": "5806ba19e1bd2d76f84c3e7856930e7ed807b458ea3a1053b972b2712888d1ea",
+  "findings": [
+    "All 27 local missions and both synthetic region transitions passed. The final replay field records indexed commands. No software backend or CPU recovery remains."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300654-BBJ5QS/README.md",
+    "examples/render_audit/reference.rs",
+    "target/final-rust.log",
+    "target/classic-assets.log",
+    "target/desktop-recheck.log",
+    "target/final-web.log",
+    "target/classic-pack-final.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
