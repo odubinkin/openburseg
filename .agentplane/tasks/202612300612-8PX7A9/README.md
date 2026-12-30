@@ -1,10 +1,11 @@
 ---
 id: "202612300612-8PX7A9"
 title: "Restore source quality checks and manual CI runs"
-status: "DOING"
+result_summary: "Resolved 34 source violations and enabled manual Source quality runs."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -40,11 +41,16 @@ quality_review:
     - "cargo run --locked --target-dir target/source-check -p openburseg-source-check"
   findings:
     - "All 21 parity test bodies matched the original. Five moved tests passed including asset cases. Public coverage, browser checks and documentation passed."
-commit: null
+commit:
+  hash: "8ee659320569a92e82778601b1f9ab799745b9b1"
+  message: "🛠️ 8PX7A9 code: restore source quality checks and enable manual CI dispatch"
 comments:
   -
     author: "CODER"
     body: "Start: Repair the source validator failures confirmed by GitHub Actions and provide manual dispatch."
+  -
+    author: "CODER"
+    body: "Verified: Source quality passes locally with all browser, coverage, Rustdoc and aircraft checks."
 events:
   -
     type: "status"
@@ -71,8 +77,15 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612300612-8PX7A9"
+  -
+    type: "status"
+    at: "2026-12-30T06:18:36.988Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Source quality passes locally with all browser, coverage, Rustdoc and aircraft checks."
 doc_version: 3
-doc_updated_at: "2026-12-30T06:18:30.246Z"
+doc_updated_at: "2026-12-30T06:18:36.989Z"
 doc_updated_by: "CODER"
 description: "Resolve 34 source validator findings, diagnose Actions and enable manual quality checks."
 sections:
