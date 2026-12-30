@@ -22,11 +22,10 @@ type Layer = [Vec<(Region, (i32, i32))>; PAGES];
 pub(super) struct Ring {
     bounds: Capture,
     size: (i32, i32),
-    generation: u64,
 }
 
 impl Ring {
-    pub(super) fn new(view: View, size: (u32, u32), generation: u64) -> Option<Self> {
+    pub(super) fn new(view: View, size: (u32, u32)) -> Option<Self> {
         let bounds = view.capture();
         let (w, h) = (bounds.end.0 - bounds.start.0, bounds.end.1 - bounds.start.1);
         let size = (size.0 as i32, size.1 as i32);
@@ -44,11 +43,19 @@ impl Ring {
         {
             return None;
         }
-        Some(Self {
-            bounds,
-            size,
-            generation,
-        })
+        Some(Self { bounds, size })
+    }
+
+    /// Jumps and scale changes start a fresh pass even at equal target sizes.
+    fn overlaps(self, old: Self) -> bool {
+        let (a, b) = (self.bounds, old.bounds);
+        self.size == old.size
+            && a.end.0 - a.start.0 == b.end.0 - b.start.0
+            && a.end.1 - a.start.1 == b.end.1 - b.start.1
+            && a.start.0 < b.end.0
+            && b.start.0 < a.end.0
+            && a.start.1 < b.end.1
+            && b.start.1 < a.end.1
     }
 
     fn slot(self, x: i32, y: i32) -> (i32, i32) {
@@ -144,7 +151,10 @@ pub struct Land {
     pub surface: Surface,
     /// Content key independent of palette and host refresh count.
     last: Option<TerrainSnapshot>,
+    /// Addressing used by the last successful pass.
     ring: Option<Ring>,
+    /// Also key the fallback batch when a projection change clears Battle.last.
+    generation: Option<u64>,
     /// Resident handles retained until a new observation replaces them.
     tiles: [Layer; 2],
     /// Resolve the next publication before dropping the previous handles.
@@ -167,6 +177,7 @@ impl Land {
             surface: Surface::new(size)?,
             last: None,
             ring: None,
+            generation: None,
             tiles: Default::default(),
             pending: Default::default(),
             dirty: true,
@@ -174,6 +185,17 @@ impl Land {
             full_redraw: false,
         })
     }
+    /// No handles or indexed pixels survive replacement of the asset pack.
+    pub(super) fn select_generation(&mut self, generation: u64) {
+        if self.generation != Some(generation) {
+            self.generation = Some(generation);
+            self.last = None;
+            self.ring = None;
+            self.tiles.iter_mut().flatten().for_each(Vec::clear);
+            self.invalidate();
+        }
+    }
+
     /// Invalidate projected pixels while keeping the world tile handles.
     pub fn invalidate(&mut self) {
         self.dirty = true;
@@ -231,6 +253,7 @@ impl Land {
     /// - `assets` Loaded resources.
     /// - `snapshot` Retained terrain and animation banks.
     /// - `clip` Smaller visible bounds within the captured world batch, when present.
+    /// - `ring` Exact integer projection with enough storage for edge tiles.
     ///
     /// Returns the submitted quad count when the target changed, or a resource error.
     pub fn render(
@@ -250,7 +273,7 @@ impl Land {
             || (self.dirty && ring.is_some())
         {
             if let (Some(next), Some(old), Some(_)) = (ring, self.ring, &self.last) {
-                if next.generation == old.generation && next.size == old.size {
+                if next.overlaps(old) {
                     retained = Some(old);
                 }
             }
@@ -382,6 +405,42 @@ impl Land {
 mod tests {
     use super::*;
     use openburseg::battlefield::TileRef;
+
+    #[test]
+    fn ring_rejects_fractional_and_undersized_views_and_disjoint_reuse() {
+        let view = View {
+            region: openburseg::mission::Region::Full,
+            origin: (959., 671.),
+            size: (960., 672.),
+            offset: (0., 0.),
+            scale: 2.,
+            dpi: 1.,
+            ui: 1.,
+        };
+        let make = |v| Ring::new(v, (960, 672));
+        let ring = make(view).unwrap();
+        assert_eq!(ring.slot(960, 672), (0, 0));
+        assert_eq!(ring.slot(952, 664), (952, 664));
+        assert!(make(View {
+            origin: (959.5, 671.),
+            ..view
+        })
+        .is_none());
+        assert!(Ring::new(view, (480, 336)).is_none());
+        assert!(make(View {
+            origin: (960., 672.),
+            ..view
+        })
+        .unwrap()
+        .overlaps(ring));
+        assert!(!make(View {
+            origin: (1439., 671.),
+            ..view
+        })
+        .unwrap()
+        .overlaps(ring));
+        assert!(!make(View { scale: 3., ..view }).unwrap().overlaps(ring));
+    }
 
     #[test]
     fn terrain_layers_resolve_priority_before_culling() {

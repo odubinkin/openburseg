@@ -461,6 +461,7 @@ impl Battle {
                         v.origin.1 as f32 - camera.y as f32,
                     )
                 });
+            self.land.select_generation(scene.generation);
             self.land.surface.project(center, extent);
             self.sprites.project(center, extent);
             let projection_changed = self.last.as_ref().is_none_or(|last| {
@@ -498,8 +499,7 @@ impl Battle {
                     assets,
                     scene.terrain(),
                     clip,
-                    self.view
-                        .and_then(|v| Ring::new(v, self.size, scene.generation)),
+                    self.view.and_then(|v| Ring::new(v, self.size)),
                 )?
             } {
                 world_changed = true;

@@ -183,6 +183,7 @@ async fn main() {
     }
     #[cfg(not(target_arch = "wasm32"))]
     qualification::describe_device();
+    workloads::verify_scroll_recovery(&openburseg::authored_host_assets()).await;
     sampling();
     #[cfg(not(target_arch = "wasm32"))]
     classic::interactions();
