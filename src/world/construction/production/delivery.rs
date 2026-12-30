@@ -41,14 +41,13 @@ impl World {
         // The placement primitive can be used by AI retries as well as by
         // input. Only input owns the earlier detachment on rejection.
         w.buildings[yard.0].construction.production = None;
-        let selected = b.owner == w.mission.house;
+        let selected = w.manual_owner(b.owner);
         let tech = w.mission.stage.saturating_sub(1);
-        let defaults = selected.then(|| {
-            super::super::placed_defaults(k, b.owner, tech, snapshot.upgrade_level)
-        });
+        let defaults = selected
+            .then(|| super::super::placed_defaults(k, b.owner, tech, snapshot.upgrade_level));
         if selected {
             // The selected yard acknowledges before revealing any cells.
-            w.sound_cues.push(crate::audio::dispatch::Cue::Effect(20));
+            w.owner_effect(b.owner, 20);
         }
         let result = w.construct_with_defaults(assets, b.owner, k, c, defaults, Some(snapshot))?;
         if result != PlacementResult::Rejected {
@@ -100,7 +99,10 @@ impl World {
             p.unit
         };
         let Some(unit) = unit else { return Ok(None) };
-        let u = self.field_operand_record(unit).ok_or(LiveError::MissingUnit)?.clone();
+        let u = self
+            .field_operand_record(unit)
+            .ok_or(LiveError::MissingUnit)?
+            .clone();
         let unit = u.id;
         let vacant = !u.allocated();
         let air = assets.catalog.fields[u.kind.id()].movement_class == 4;
@@ -159,14 +161,15 @@ impl World {
         b.access.reserved_for = None;
         b.advance_cargo_head();
         let empty = b.access.occupant.is_none();
-        let voice = (b.owner == w.mission.house && b.kind.id() != 13 && !direct_air)
+        let owner = b.owner;
+        let voice = (b.kind.id() != 13 && !direct_air)
             .then_some(b.owner.id() as i16 + if u.kind.id() == 16 { 0x44 } else { 0x1e });
         if empty {
             b.construction.repair_saved_target = None;
             w.set_building_cargo_status(id, CargoStatus::Empty);
         }
-        if let Some(voice) = voice {
-            w.sound_cues.push(crate::audio::dispatch::Cue::Voice(voice));
+        if let Some(voice) = voice.filter(|_| w.manual_owner(owner)) {
+            w.owner_voice(owner, voice);
         }
         *self = w;
         *rng = random;
@@ -215,7 +218,11 @@ impl World {
         id: BuildingId,
     ) -> Result<Position, LiveError> {
         let u = self.unit(actor).ok_or(LiveError::MissingUnit)?;
-        let target = if u.kind.id() == 16 { u.attack_target } else { None };
+        let target = if u.kind.id() == 16 {
+            u.attack_target
+        } else {
+            None
+        };
         let stats = &assets.catalog.fields[u.kind.id()].stats;
         let duration = scale(
             stats.build_duration.wrapping_shl(6),

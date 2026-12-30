@@ -101,15 +101,15 @@ fn hover_title_labels_changes_selection_without_accepting() {
     let mut title = Title::new(&assets, false, Preferences::default(), 0);
     reach_phase(&mut title, &assets, Phase::Menu, 0);
 
-    title.point_at(&assets, (136, 171));
+    title.point_at(&assets, (136, 163));
     assert_eq!(title.option, 1);
     assert_eq!(title.choice, None);
-    title.point_at(&assets, (280, 180));
+    title.point_at(&assets, (280, 172));
     assert_eq!(title.option, 1);
     title.step(&assets, 2);
     assert_eq!(title.option, 2);
     title.step(&assets, 0);
-    title.point_at(&assets, (136, 161));
+    title.point_at(&assets, (136, 153));
     assert_eq!(title.option, 0);
     title.step(&assets, 64);
     assert_eq!(finish_choice(&mut title, &assets), Choice::Start);
@@ -155,7 +155,11 @@ fn warm_menu_requires_an_accept_edge_and_returns_each_selected_option() {
     for (direction, option, choice) in [
         (0, 0, Choice::Start),
         (2, 1, Choice::Options),
-        (1, 3, Choice::Exit),
+        (
+            1,
+            3 + u8::from(option_env!("BURSEG_DISABLE_NETWORK").is_none()),
+            Choice::Exit,
+        ),
     ] {
         let mut title = Title::new(&assets, false, Preferences::default(), ACCEPT);
         reach_phase(&mut title, &assets, Phase::Menu, ACCEPT);
@@ -184,7 +188,9 @@ fn skipping_the_end_of_the_title_scroll_opens_the_menu_without_the_choreography(
     let mut title = Title::new(&assets, true, Preferences::default(), 0);
     assert_eq!(title.scroll_position(), None);
     reach_phase(&mut title, &assets, Phase::ScrollEnd, 0);
-    assert!(title.scroll_position().is_some_and(|position| position > -704.0));
+    assert!(title
+        .scroll_position()
+        .is_some_and(|position| position > -704.0));
     assert_eq!(title.step(&assets, 64), None);
     assert_eq!(title.phase, Phase::MenuLoading);
     assert!(title.skipped);
@@ -255,8 +261,16 @@ fn cold_title_visits_every_choreography_position_before_opening_its_menu() {
         }
         assert_eq!(title.step(&assets, 0), None);
     }
-    let expected: Vec<_> = assets.title.scenes.iter().enumerate()
-        .flat_map(|(scene, data)| data.positions.iter().map(move |&position| (scene, position)))
+    let expected: Vec<_> = assets
+        .title
+        .scenes
+        .iter()
+        .enumerate()
+        .flat_map(|(scene, data)| {
+            data.positions
+                .iter()
+                .map(move |&position| (scene, position))
+        })
         .collect();
     assert_eq!(visited, expected);
     assert_eq!(title.phase, Phase::ChoreographyHold);
@@ -332,20 +346,30 @@ fn session_random_stream_continues_through_menu_direct_entry_and_reload() {
     assets.catalog.fields[kind].movement_class = 1;
     for stage in [2, 3] {
         let name = crate::assets::scenario_name('A', stage).unwrap();
-        assets.scenarios.get_mut(&name).unwrap().records.push(ScenarioRecord {
-            key: 0x0a07,
-            values: vec![owner.id() as u16, kind as u16, 3, 27 << 8],
-        });
+        assets
+            .scenarios
+            .get_mut(&name)
+            .unwrap()
+            .records
+            .push(ScenarioRecord {
+                key: 0x0a07,
+                values: vec![owner.id() as u16, kind as u16, 3, 27 << 8],
+            });
     }
 
     for music in [false, true] {
-        let preferences = Preferences { mode: Default::default(), music, effects: true };
+        let preferences = Preferences {
+            mode: Default::default(),
+            music,
+            effects: true,
+        };
         let mut expected = GameRandom::cold_start();
         let mut menu = new_session(&assets, owner, 2).unwrap();
         menu.enable_sound(preferences);
         assert_eq!(menu.random(), expected);
 
-        let mut direct = MissionSimulation::load_scenario(&assets, owner, 2, menu.random()).unwrap();
+        let mut direct =
+            MissionSimulation::load_scenario(&assets, owner, 2, menu.random()).unwrap();
         expected.next_byte(); // The authored ground reinforcement's birth trait.
         assert_eq!(direct.random(), expected);
         direct.enable_sound(preferences);
@@ -427,7 +451,11 @@ fn continue_precedes_start_only_with_a_save() {
         reach_phase(&mut title, &assets, Phase::Menu, 0);
         assert_eq!(title.option, 0);
         title.step(&assets, 64);
-        let choice = if available { Choice::Continue } else { Choice::Start };
+        let choice = if available {
+            Choice::Continue
+        } else {
+            Choice::Start
+        };
         assert_eq!(finish_choice(&mut title, &assets), choice);
     }
 }
@@ -436,11 +464,17 @@ fn continue_precedes_start_only_with_a_save() {
 fn title_pointer_selects_tutorial_and_exit_with_or_without_continue() {
     let assets = screens();
     for available in [false, true] {
-        for (row, expected) in [(2, Choice::Tutorial), (3, Choice::Exit)] {
+        let mut choices = vec![Choice::Tutorial];
+        if option_env!("BURSEG_DISABLE_NETWORK").is_none() {
+            choices.push(Choice::Multiplayer);
+        }
+        choices.push(Choice::Exit);
+        for (index, expected) in choices.into_iter().enumerate() {
+            let row = 2 + index as i32;
             let mut title = Title::new(&assets, false, Preferences::default(), 0);
             title.can_continue = available;
             reach_phase(&mut title, &assets, Phase::Menu, 0);
-            title.point_at(&assets, (136, 161 + (row + i32::from(available)) * 8));
+            title.point_at(&assets, (136, 153 + (row + i32::from(available)) * 8));
             title.step(&assets, 64);
             assert_eq!(finish_choice(&mut title, &assets), expected);
         }

@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "202612290902-QAGXWM",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T09:37:19.466Z",
+  "verdict": "pass",
+  "summary": "Pinned reference and candidate matched across native, Chromium, authority and replica comparisons with both speeds under budget.",
+  "evaluated_sha": "60ea7ddd279647be83ad7b0f4d67f7924164e4fe",
+  "blueprint_digest": "9de26881e2509a7e9d52354b478276d5d41665a152b502a464ee475005eec1b8",
+  "findings": [
+    "No runtime changes. All four injected differences detected. Authored roster identity is fixed for this fixture."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612290902-QAGXWM/README.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

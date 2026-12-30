@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231325-5344TE",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T13:27:53.019Z",
+  "verdict": "pass",
+  "summary": "Merge preserves network selection and integrates protected building entry.",
+  "evaluated_sha": "e5dd3d0e44eff81b3323c7992a83e57d6fae9388",
+  "blueprint_digest": "44a9cec3b0258560cb0cb0540e1517474c6953a5f6ed1d9e1156e99e1750cda5",
+  "findings": [
+    "Both parents confirmed and graphical tests passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231325-5344TE/README.md",
+    "cargo test --offline --locked --features graphical",
+    "git merge-base --is-ancestor main HEAD"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

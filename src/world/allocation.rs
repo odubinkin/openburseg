@@ -4,7 +4,10 @@
 //! not just the number of live actors. No ROM addresses or memory layout.
 mod admission;
 
-use std::{collections::BTreeMap, ops::{Index, IndexMut}};
+use std::{
+    collections::BTreeMap,
+    ops::{Index, IndexMut},
+};
 
 use super::{
     traversal::{BuildingAccess, Target},
@@ -58,7 +61,12 @@ impl BuildingPresence {
     /// - `kind` The entity, resource, or operation type.
     ///
     /// Returns whether the matches test or action succeeded.
-    fn matches(self, building: &Building, owner: Option<House>, kind: Option<BuildingKind>) -> bool {
+    fn matches(
+        self,
+        building: &Building,
+        owner: Option<House>,
+        kind: Option<BuildingKind>,
+    ) -> bool {
         (self == Self::Allocated || building.placed())
             && owner.is_none_or(|house| building.owner == house)
             && kind.is_none_or(|building_kind| building.kind == building_kind)
@@ -66,8 +74,7 @@ impl BuildingPresence {
 }
 
 /// The field availability used by the allocation module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct FieldAvailability {
     /// The most recent aircraft allocation found a nonterminal seat,
     /// or a seat has since been released.
@@ -90,8 +97,7 @@ impl Default for FieldAvailability {
 }
 
 /// The field allocations used by the allocation module.
-#[derive(Debug, Clone)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, save_derive::Save)]
 pub(super) struct FieldAllocations {
     /// The seats stored for this field allocations.
     seats: [Vec<FieldSeat>; 6],
@@ -107,8 +113,7 @@ pub(super) struct FieldAllocations {
 }
 
 /// The possible field seat values used by allocation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 enum FieldSeat {
     /// A reusable admission whose last issued actor is still addressable.
     Retired(UnitId),
@@ -141,7 +146,9 @@ impl FieldAllocations {
         let category = Category::for_kind(kind);
         let records = &self.seats[category as usize];
         records.len() < category.capacity()
-            || records.iter().any(|seat| matches!(seat, FieldSeat::Retired(_)))
+            || records
+                .iter()
+                .any(|seat| matches!(seat, FieldSeat::Retired(_)))
     }
     /// A null allocation still updates the two stock category signals.
     /// Callers rejecting before the allocation scan do not invoke this.
@@ -291,8 +298,7 @@ pub(super) const BUILD_ADMISSION_COUNT: usize = GENERAL_BUILD_ADMISSIONS + TERRA
 
 /// BUILD admission records stored only when the corresponding rank is used.
 /// Unissued ranks remain addressable to the scripts' logical rules.
-#[derive(Debug, Default, Clone)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Default, Clone, save_derive::Save)]
 pub(super) struct MapAdmissions {
     /// Issued or otherwise modified records, indexed by logical admission.
     records: BTreeMap<usize, Option<MapAdmission>>,
@@ -343,8 +349,7 @@ impl IndexMut<usize> for MapAdmissions {
 }
 
 /// The terrain admission used by the allocation module.
-#[derive(Debug, Clone, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Default, save_derive::Save)]
 pub(super) struct TerrainAdmission {
     /// The health value to set or compare.
     pub health: u16,
@@ -375,8 +380,7 @@ pub(super) fn terrain_admission(kind: BuildingKind) -> Option<usize> {
 /// The first-free order is observable when a house is activated: even
 /// retired or reserved admissions contribute to the stagger of BUILD waits.
 /// A placed identity remains stable after its admission is reused.
-#[derive(Debug, Clone, Copy)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, save_derive::Save)]
 pub(super) enum MapAdmission {
     /// The placed alternative for map admission.
     Placed(BuildingId),
@@ -384,7 +388,8 @@ pub(super) enum MapAdmission {
     /// It keeps its reset owner, type and ordinal until a constructor uses it.
     HitBeforeIssue {
         /// The health value to set or compare.
-        health: u16 },
+        health: u16,
+    },
     /// The retired alternative for map admission.
     Retired {
         /// The house that owns or controls the entity.
@@ -443,7 +448,8 @@ pub enum BuildVisit {
         /// The entity, resource, or operation type.
         kind: BuildingKind,
         /// The house that owns or controls the entity.
-        owner: House },
+        owner: House,
+    },
 }
 
 impl ActiveRosterCursor {
@@ -499,16 +505,24 @@ impl ActiveRosterCursor {
             self.advance();
             match world.map_admissions[rank] {
                 Some(MapAdmission::Placed(id) | MapAdmission::Reserved { id, .. })
-                    if world.allocated_building(id).is_some_and(|b| presence.matches(b, owner, kind)) =>
+                    if world
+                        .allocated_building(id)
+                        .is_some_and(|b| presence.matches(b, owner, kind)) =>
                 {
                     return Some(BuildVisit::Building(id));
                 }
-                Some(MapAdmission::Retired { owner: last_owner, kind: last_kind, .. })
-                    if last_kind.is_terrain()
-                        && owner.is_none_or(|owner| owner == last_owner)
-                        && kind.is_none_or(|kind| kind == last_kind) =>
+                Some(MapAdmission::Retired {
+                    owner: last_owner,
+                    kind: last_kind,
+                    ..
+                }) if last_kind.is_terrain()
+                    && owner.is_none_or(|owner| owner == last_owner)
+                    && kind.is_none_or(|kind| kind == last_kind) =>
                 {
-                    return Some(BuildVisit::RetainedTerrain { owner: last_owner, kind: last_kind });
+                    return Some(BuildVisit::RetainedTerrain {
+                        owner: last_owner,
+                        kind: last_kind,
+                    });
                 }
                 _ => {}
             }
@@ -537,7 +551,10 @@ impl ActiveRosterCursor {
     ) -> Option<UnitId> {
         while let Some(id) = self.field(world) {
             self.advance();
-            if world.unit(id).is_some_and(|u| presence.matches(u, owner, kind)) {
+            if world
+                .unit(id)
+                .is_some_and(|u| presence.matches(u, owner, kind))
+            {
                 return Some(id);
             }
         }
@@ -575,7 +592,9 @@ impl World {
     ///
     /// Returns an iterator over active fields.
     pub(super) fn active_fields(&self) -> impl Iterator<Item = &Unit> + '_ {
-        self.field_active_order().iter().filter_map(|&id| self.unit(id))
+        self.field_active_order()
+            .iter()
+            .filter_map(|&id| self.unit(id))
     }
 
     /// Obtain the matching fields for the mission world.
@@ -591,7 +610,8 @@ impl World {
         owner: Option<House>,
         kind: Option<FieldKind>,
     ) -> impl Iterator<Item = &Unit> + '_ {
-        self.active_fields().filter(move |u| presence.matches(u, owner, kind))
+        self.active_fields()
+            .filter(move |u| presence.matches(u, owner, kind))
     }
 
     /// The ordinary FIELD iterator excludes only detached objects.
@@ -605,7 +625,9 @@ impl World {
     ///
     /// Returns an iterator over allocated buildings.
     fn allocated_buildings(&self) -> impl Iterator<Item = &Building> + '_ {
-        self.buildings.iter().filter(|building| building.allocated())
+        self.buildings
+            .iter()
+            .filter(|building| building.allocated())
     }
 
     /// Iterate distinct allocated identities, independent of duplicate
@@ -681,7 +703,12 @@ impl World {
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `owner` The house that owns or controls the entity.
     /// - `kind` The entity, resource, or operation type.
-    pub(super) fn note_field_allocation(&mut self, assets: &GameAssets, owner: House, kind: FieldKind) {
+    pub(super) fn note_field_allocation(
+        &mut self,
+        assets: &GameAssets,
+        owner: House,
+        kind: FieldKind,
+    ) {
         let state = &mut self.houses[owner.id()];
         state.unit_count += 1;
         if Self::counts_for_quota(assets, kind) {
@@ -694,7 +721,12 @@ impl World {
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `owner` The house that owns or controls the entity.
     /// - `kind` The entity, resource, or operation type.
-    pub(super) fn note_field_release(&mut self, assets: &GameAssets, owner: House, kind: FieldKind) {
+    pub(super) fn note_field_release(
+        &mut self,
+        assets: &GameAssets,
+        owner: House,
+        kind: FieldKind,
+    ) {
         let state = &mut self.houses[owner.id()];
         state.unit_count = state.unit_count.saturating_sub(1);
         if Self::counts_for_quota(assets, kind) {
@@ -732,7 +764,9 @@ impl World {
     ///
     /// Returns the allocation budget.
     pub fn map_allocation_budget(&self) -> i16 {
-        let occupied = self.buildings.iter()
+        let occupied = self
+            .buildings
+            .iter()
             .filter(|b| b.allocated() && !b.kind.is_terrain())
             .count();
         70 - occupied as i16

@@ -16,6 +16,9 @@ pub mod bundle;
 mod digest;
 pub use digest::sha256_hex;
 
+/// Supported raw European cartridge image.
+pub const ROM_SHA256: &str = "31979d1d9a5d6fe5c9ae95f3cfc1dd6f9f51e9e075268bb8a9f9ca57da847547";
+
 /// Format used by assets.
 pub const FORMAT: &str = "DUNE2-ASSETS 8\n";
 /// Max asset bytes used by assets.

@@ -5,24 +5,34 @@ fn legacy_terrain_writes_are_consumed_without_reintroducing_paint() {
     let cell = Cell { x: 9, y: 11 };
     let legacy = vec![
         TerrainDisplayChange::EdgeImpact(EdgeImpactRedraw {
-            cell, previous: (23, 7), replacement: (46, 5),
+            cell,
+            previous: (23, 7),
+            replacement: (46, 5),
         }),
         TerrainDisplayChange::GroundRestored {
-            cell, previous: 42, restored: 31, overlay: 9,
+            cell,
+            previous: 42,
+            restored: 31,
+            overlay: 9,
         },
     ];
     let mut saved = Vec::new();
     legacy.write(&mut saved);
     let sentinel = 215u16;
     sentinel.write(&mut saved);
-    let mut remaining = saved.as_slice();
+    use crate::save::Input;
+    let mut remaining = Input::new(&saved);
     let restored = RetiredTerrainWrites::read(&mut remaining).unwrap();
     assert_eq!(u16::read(&mut remaining), Some(sentinel));
-    assert!(remaining.is_empty());
+    assert!(remaining.bytes.is_empty());
     let mut rewritten = Vec::new();
     restored.write(&mut rewritten);
-    assert!(Vec::<TerrainDisplayChange>::read(&mut rewritten.as_slice()).unwrap().is_empty());
-    assert!(RetiredTerrainWrites::read(&mut &saved[..saved.len() - 3]).is_none());
+    assert!(
+        Vec::<TerrainDisplayChange>::read(&mut Input::new(&rewritten))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(RetiredTerrainWrites::read(&mut Input::new(&saved[..saved.len() - 3])).is_none());
 }
 
 #[test]
@@ -45,11 +55,15 @@ fn cell_and_tile_distances_preserve_their_separate_rounding() {
 fn map_snapshots_share_layers_until_a_marker_spice_or_reveal_changes_them() {
     let assets = crate::test_fixtures::assets();
     let mission = crate::test_fixtures::mission(House::Atreides, 5, vec![]);
-    let mut base = WorldMap::from_template(&mission, &assets.battlefield, &assets.world_rules).unwrap();
-    let cell = (0..CELL_COUNT).map(|index| Cell {
-        x: (index % SIDE) as u8,
-        y: (index / SIDE) as u8,
-    }).find(|&cell| base.active(cell) && base.spice_class(&assets, cell) == 0).unwrap();
+    let mut base =
+        WorldMap::from_template(&mission, &assets.battlefield, &assets.world_rules).unwrap();
+    let cell = (0..CELL_COUNT)
+        .map(|index| Cell {
+            x: (index % SIDE) as u8,
+            y: (index / SIDE) as u8,
+        })
+        .find(|&cell| base.active(cell) && base.spice_class(&assets, cell) == 0)
+        .unwrap();
     let rank = 51;
     base.at_mut(cell).shared = Some(SharedRegistration::Both(rank));
     base.at_mut(cell).unit = Some(UnitId(82));
@@ -79,8 +93,19 @@ fn map_snapshots_share_layers_until_a_marker_spice_or_reveal_changes_them() {
     let mut revealed = base.clone();
     revealed.reveal(cell, 6, &assets.world_rules, None);
     assert!(!Arc::ptr_eq(&revealed.cells, &base.cells));
-    assert!(Arc::ptr_eq(&revealed.original_ground, &base.original_ground));
-    assert!(revealed.cells().iter().zip(base.cells()).filter(|(a, b)| a.revealed != b.revealed).count() > 1);
+    assert!(Arc::ptr_eq(
+        &revealed.original_ground,
+        &base.original_ground
+    ));
+    assert!(
+        revealed
+            .cells()
+            .iter()
+            .zip(base.cells())
+            .filter(|(a, b)| a.revealed != b.revealed)
+            .count()
+            > 1
+    );
 }
 
 #[test]
@@ -234,5 +259,72 @@ fn gameplay_distance_uses_rounded_half_of_short_axis() {
         (16, 16, 6),
     ] {
         assert_eq!(tile_distance(a, Cell { x, y }), d);
+    }
+}
+
+#[test]
+fn saves_with_active_effects_accept_both_animation_layouts() {
+    use crate::{
+        presentation::live::{navigation::Navigation, Camera},
+        save::Snapshot,
+        world::{
+            control::Control, geometry::Position, scheduler::MissionSimulation,
+            scripts::GameRandom, World,
+        },
+    };
+    use std::io::Write;
+
+    let assets = crate::test_fixtures::assets();
+    let mut world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+    let effect = SpriteAnimation {
+        id: 0x1234_5601,
+        publication: None,
+        effect: 0,
+        position: Position::default(),
+        owner: House::Atreides,
+        slot: 0,
+        remaining: 2,
+        frame_index: 0,
+        counts_for_terrain: true,
+    };
+    world.map.sprite_animations.push(effect);
+    let camera = Camera::new(&world);
+    let mut snap = Snapshot {
+        navigation: Navigation::new(camera.initial_cursor(&world)),
+        control: Control::for_mission(&world),
+        camera,
+        simulation: MissionSimulation::new(world, GameRandom::cold_start(), 0, u64::MAX),
+        tick: 12,
+        selection: 2,
+    };
+    assert!(snap.simulation.begin_pause(&assets));
+    let canonical = snap.encode(123).unwrap();
+    let restored = Snapshot::decode(&assets, &canonical).unwrap();
+    assert_eq!(
+        restored.simulation.world().map.sprite_animations(),
+        &[effect]
+    );
+
+    // Recreate the network build's prefix before the animation ID.
+    let mut raw = Vec::new();
+    snap.write(&mut raw);
+    let id = effect.id.to_le_bytes();
+    let offset = raw.windows(id.len()).position(|w| w == id).unwrap();
+    for victim in [None, Some(House::Ordos)] {
+        let mut encoder =
+            flate2::write::ZlibEncoder::new(canonical[..14].to_vec(), flate2::Compression::fast());
+        encoder.write_all(&raw[..offset]).unwrap();
+        let mut prefix = Vec::new();
+        victim.write(&mut prefix);
+        encoder.write_all(&prefix).unwrap();
+        encoder.write_all(&raw[offset..]).unwrap();
+        let mut bytes = encoder.finish().unwrap();
+        crc32fast::hash(&bytes).write(&mut bytes);
+        let restored = Snapshot::decode(&assets, &bytes).unwrap();
+        assert_eq!(
+            restored.simulation.world().map.sprite_animations(),
+            &[effect]
+        );
+        assert_eq!(restored.encode(123).unwrap(), canonical);
     }
 }

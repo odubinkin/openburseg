@@ -139,7 +139,10 @@ fn a_retired_terrain_queue_entry_blocks_and_retries_its_own_build_callback() {
     };
     assert!(!early.building_due.unwrap().scripts);
     assert_eq!(early.buildings, 1);
-    assert_eq!(before_deadline.world().retained_terrain_health(kind), Some((47, 47)));
+    assert_eq!(
+        before_deadline.world().retained_terrain_health(kind),
+        Some((47, 47))
+    );
 
     let first = simulation.advance(&assets, 1, viewport);
     let Progress::Blocked { report, at } = first else {
@@ -527,7 +530,8 @@ fn a_blocked_reinforcement_retries_the_same_delivery_without_aging_its_reserve()
     let mut continuous = stalled.clone();
     let expected = continuous.advance(&assets, 1, viewport);
     let Progress::Completed(report) = expected else {
-        panic!("the authored reinforcement should complete with its carrier program"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
+        panic!("the authored reinforcement should complete with its carrier program");
+        // coverage-exclude: This diagnostic runs only when the gameplay test fails.
     };
     assert_eq!(report.reinforcement.unwrap().loaded, 1);
 

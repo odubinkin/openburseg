@@ -50,6 +50,22 @@ impl World {
         id: UnitId,
         target: Option<Target>,
     ) -> Result<(), LiveError> {
+        self.assign_combat_operand(assets, id, target, true)
+    }
+
+    /// Assign a script operand or a target already classified by its observer.
+    /// - `assets` Actor capabilities.
+    /// - `id` Attacker.
+    /// - `target` Target supplied by the issuing rule.
+    /// - `lookup` Whether a cell may resolve to a map registration.
+    /// Returns success or a missing actor error.
+    pub(in crate::world) fn assign_combat_operand(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        target: Option<Target>,
+        lookup: bool,
+    ) -> Result<(), LiveError> {
         let p = self.unit(id).ok_or(LiveError::MissingUnit)?;
         if p.kind.id() == 16 || target == p.attack_target {
             return Ok(());
@@ -67,7 +83,7 @@ impl World {
                 return Ok(());
             }
         }
-        let mut resolved = match target.inline_cell() {
+        let mut resolved = match target.inline_cell().filter(|_| lookup) {
             Some(c) => self.inline_assignment_target(id, target, false, c),
             None => Some(target),
         };
@@ -86,6 +102,29 @@ impl World {
         }
         Ok(())
     }
+    /// Limit launch information to the local campaign or participating houses.
+    /// - `shot` Projectile with its authorized target.
+    /// Returns the firing and defending observers without a bystander.
+    fn launch_observers(&self, shot: Shot) -> [Option<House>; 2] {
+        if self.skirmish.is_none() {
+            return [Some(self.mission.house), None];
+        }
+        let observer = |house| {
+            if house == House::Fremen {
+                House::Atreides
+            } else {
+                house
+            }
+        };
+        let firing = observer(shot.owner);
+        let victim = match shot.target {
+            Target::Unit(id) => self.unit(id).map(|u| u.owner),
+            Target::Building(id) => self.building(id).map(|b| b.owner),
+            _ => None,
+        };
+        [Some(firing), victim.map(observer).filter(|&h| h != firing)]
+    }
+
     /// Spawn the projectile.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -147,12 +186,11 @@ impl World {
         {
             life = life.wrapping_mul(2);
         }
-        let command = if shot.owner == self.mission.house {
-            assets.world_rules.fields[k].player_order
-        } else {
-            assets.world_rules.fields[k].ai_order
-        };
-        let program = assets.programs.get(&Module::Unit).ok_or(LiveError::InvalidPosition)?;
+        let command = self.spawn_order(assets, shot.owner, shot.kind);
+        let program = assets
+            .programs
+            .get(&Module::Unit)
+            .ok_or(LiveError::InvalidPosition)?;
         let (order, script) = ScriptState::dynamic_field(program, k, Some(command), shot.owner)
             .map_err(|_| LiveError::InvalidPosition)?;
         let mut motion = MotionState::new(direction);
@@ -193,12 +231,20 @@ impl World {
             animation_frame: 0,
             animation_delay: 0,
             sprite: crate::battlefield::sprites::FieldSprite::initial(
-                &assets.battlefield, shot.kind, shot.owner, direction),
-            sprite_priority_class: assets.battlefield.sprites.constructor_class(&assets.battlefield, shot.kind),
+                &assets.battlefield,
+                shot.kind,
+                shot.owner,
+                direction,
+            ),
+            sprite_priority_class: assets
+                .battlefield
+                .sprites
+                .constructor_class(&assets.battlefield, shot.kind),
             sprite_rough_marker: assets.world_rules.field_sprite_markers[shot.kind.id()],
             air_frame_alternate: false,
         });
-        self.map.admit_field_sprites(&assets.battlefield, &self.units, &self.units[id.0], false);
+        self.map
+            .admit_field_sprites(&assets.battlefield, &self.units, &self.units[id.0], false);
         self.note_field_allocation(assets, shot.owner, shot.kind);
         self.scripts.units.insert(id, script);
         if k <= 22 {
@@ -210,9 +256,15 @@ impl World {
         // An offset air launch may start outside the physical map. The
         // source tests the additive packed cell for reveal independently
         // of the actual subcell coordinate retained for flight.
-        if k != 18 && !self.field_observers(id).contains(self.mission.house) {
+        if k != 18 {
             if let Some(cell) = pos.impact_cell() {
-                self.reveal_radius(assets, cell, 2)?;
+                let witnesses = self.launch_observers(shot);
+                let seen = self.field_observers(id);
+                for house in witnesses.into_iter().flatten() {
+                    if !seen.contains(house) {
+                        self.reveal_for_house(assets, house, cell, 2)?;
+                    }
+                }
             }
         }
         *random = rng;
@@ -332,7 +384,9 @@ impl World {
                 owner: p.owner,
                 strength,
                 target,
-                source: trial.script_target_exists(Target::Unit(id)).then_some(Target::Unit(id)),
+                source: trial
+                    .script_target_exists(Target::Unit(id))
+                    .then_some(Target::Unit(id)),
                 heavy_bullet: weapon == 23 && matches!(p.kind.id(), 9..=11),
             },
             &mut rng,
@@ -680,86 +734,7 @@ impl World {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{
-        mission::{Cell, HealthRatio, MissionDefinition, Order, Setup, UnitSpawn},
-        test_fixtures,
-    };
-
-    #[test]
-    fn sandworm_bite_spends_its_last_meal_without_allocating_a_projectile() {
-        let mut assets = test_fixtures::assets();
-        let kind = FieldKind::from_id(25).unwrap();
-        assets.catalog.fields[kind.id()].projectile = Some(25);
-        let house = House::Atreides;
-        let mut mission = MissionDefinition::from_assets(&assets, house, 1).unwrap();
-        let attacker = Cell { x: 22, y: 26 };
-        let defender = Cell { x: 23, y: 26 };
-        mission.setup.push(Setup::Unit(UnitSpawn {
-            owner: House::Ordos,
-            kind,
-            cell: attacker,
-            health: HealthRatio::from_raw(256),
-            heading: Heading::from_byte(0),
-            order: Order::Guard,
-        }));
-        let mut world = World::initialize(
-            mission,
-            &assets.catalog,
-            &assets.battlefield,
-            &assets.world_rules,
-            &assets.programs,
-        )
-        .unwrap();
-        let worm = world
-            .units()
-            .iter()
-            .find(|unit| unit.kind == kind)
-            .unwrap()
-            .id;
-        let victim = world.map.at(defender).unit.unwrap();
-        let initial_count = world.units().len();
-        let mut random = GameRandom::new([19, 141, 58]);
-        let before = random;
-        world.unit_mut(worm).unwrap().attack_target = Some(Target::Unit(worm));
-        assert_eq!(
-            world.fire_unit(&assets, worm, &mut random),
-            Err(LiveError::Pending(PendingEffect::Projectile))
-        );
-        assert_eq!(random, before);
-        assert_eq!(world.unit(worm).unwrap().combat.worm_meals_remaining, 3);
-
-        let mut miss = world.clone();
-        miss.unit_mut(worm).unwrap().attack_target = Some(Target::Cell(attacker));
-        let fire = miss.fire_unit(&assets, worm, &mut random).unwrap().unwrap();
-        assert_eq!(fire.action, FireAction::WormBite { victim: None });
-        assert_eq!(fire.script_delay(), Some(12));
-        assert_eq!(miss.unit(worm).unwrap().combat.worm_meals_remaining, 2);
-
-        let unit = world.unit_mut(worm).unwrap();
-        unit.attack_target = Some(Target::Unit(victim));
-        unit.combat.worm_meals_remaining = 1;
-        world.command_unit = Some(victim);
-        let fire = world
-            .fire_unit(&assets, worm, &mut random)
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            fire.action,
-            FireAction::WormBite {
-                victim: Some(victim)
-            }
-        );
-        assert_eq!(fire.projectile(), None);
-        assert_eq!(world.units().len(), initial_count);
-        assert!(world.unit(victim).is_none());
-        assert_eq!(world.command_unit, None);
-        assert_eq!(world.unit(worm).unwrap().combat.worm_meals_remaining, 0);
-        assert_eq!(world.unit(worm).unwrap().order, Order::Hunt);
-        assert_eq!(world.unit(worm).unwrap().cell(), Some(attacker));
-    }
-}
+mod tests;
 
 #[cfg(test)]
 mod flight_tests {

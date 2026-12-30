@@ -77,7 +77,8 @@ impl World {
         // without retiring this building. Status writes repaint the entire
         // live footprint; only actual retirement or deferred admission gates it.
         if building.placed() && !building.construction.footprint_retired {
-            self.map.paint_building_footprint(building, &self.field_allocations);
+            self.map
+                .paint_building_footprint(building, &self.field_allocations);
         }
     }
 
@@ -94,7 +95,10 @@ impl World {
         id: UnitId,
         building: BuildingId,
     ) -> Result<Position, LiveError> {
-        let b = self.buildings.get(building.0).ok_or(LiveError::InvalidPosition)?;
+        let b = self
+            .buildings
+            .get(building.0)
+            .ok_or(LiveError::InvalidPosition)?;
         let inner = Position {
             x: i32::from(b.origin.x) * 256 + 640,
             y: i32::from(b.origin.y) * 256 + 384,
@@ -154,22 +158,14 @@ impl World {
         let max = assets.catalog.buildings[b.kind.id()].stats.max_health;
         let rate = (3 * u32::from(HealthRatio::scaled_fraction(max, b.health)) + 80) / 256;
         let amount = rate.max(1).min(u32::from(u.spice.load)) as u8;
-        let selected = self.mission.house;
-        let factor = if u.owner == selected {
+        let factor = if self.manual_owner(u.owner) {
             7
         } else {
             6 + u16::from(random.next_byte() & 3)
         };
         let income = factor * u16::from(amount);
         let owner = b.owner;
-        let group = usize::from(!assets.world_rules.related(selected, owner, selected));
-        self.spice_income[group] = self.spice_income[group].wrapping_add(income).min(65000);
-        let floor = self.credit_floor;
-        let house = &mut self.houses[owner.id()];
-        let cap = house.storage.max(floor).min(i32::MAX as u32);
-        house.credits = (house.credits as u32)
-            .wrapping_add(u32::from(income))
-            .min(cap) as i32;
+        self.deposit_spice(owner, income, &assets.world_rules);
         let u = self.unit_mut(id)?;
         u.spice.load -= amount;
         if u.spice.load == 0 {
@@ -222,7 +218,9 @@ impl World {
         let Some(id) = b.access.occupant else {
             return Ok(None);
         };
-        let u = self.field_operand_record(id).ok_or(LiveError::MissingUnit)?;
+        let u = self
+            .field_operand_record(id)
+            .ok_or(LiveError::MissingUnit)?;
         let id = u.id;
         let movement_class = assets.catalog.fields[u.kind.id()].movement_class;
         let origin = b.origin;
@@ -320,7 +318,11 @@ impl World {
                 y: i32::from(origin.y) * 256,
             };
             let heading = Heading::from_byte(
-                assets.geometry.bearing(corner, Position::center(cell)).units() & 0xe0,
+                assets
+                    .geometry
+                    .bearing(corner, Position::center(cell))
+                    .units()
+                    & 0xe0,
             );
             self.merge_facility_visibility(id, building);
             if !self.deploy_payload(assets, id, cell, heading)? {
@@ -342,7 +344,7 @@ impl World {
         if b.access.occupant.is_none() {
             self.set_building_cargo_status(building, CargoStatus::Empty);
         }
-        let sound = (owner == self.mission.house && !direct_air)
+        let sound = (self.manual_owner(owner) && !direct_air)
             .then_some(owner.id() as u16 + if harvester { 0x44 } else { 0x1e });
         Ok(Some(RefineryExit {
             unit: id,

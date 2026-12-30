@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230923-QXEGX6",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T09:37:28.402Z",
+  "verdict": "pass",
+  "summary": "Campaign presentation and gesture handling consume filtered seats on both paths.",
+  "evaluated_sha": "d1264020e6c0e945f37fa89a22d7d125f47f2863",
+  "blueprint_digest": "9ef2a319696ca77405f8cc619aba799d2fbc30216e336ebf4d93529bb67a871f",
+  "findings": [
+    "Roster changes retain selection only for surviving handles. Production choices leave simulation mutations to the authority."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230923-QXEGX6/README.md",
+    "src/world/network_tests.rs",
+    "src/bin/host/seat.rs",
+    "d1264020e6c0"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Live two-window input timing and GPU appearance were not verified manually."
+  ]
+}

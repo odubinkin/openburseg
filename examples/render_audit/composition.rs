@@ -1,4 +1,5 @@
 //! Pixel checks on the final host draw, with independently authored HUD patterns.
+use super::reference::ClassicReadback;
 use super::{battle::Battle, device::Surface, effects, filter, parity};
 use macroquad::prelude::*;
 use openburseg::{
@@ -616,7 +617,7 @@ fn menu_filters(assets: &GameAssets) {
             Outcome::Active
         );
     };
-    select(&mut menu, &mut mission, 152);
+    select(&mut menu, &mut mission, crate::GRAPHICS_ROW);
     assert!(menu.graphics_menu && menu.graphics.extended);
 
     let prefs = ViewPreferences {

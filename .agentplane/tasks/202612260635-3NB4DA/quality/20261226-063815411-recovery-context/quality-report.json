@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612260635-3NB4DA",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-26T06:38:15.411Z",
+  "verdict": "pass",
+  "summary": "Both branch histories are preserved with validated network and campaign controls.",
+  "evaluated_sha": "2182224ee8952f0898a1e3e15c1468e5edc709e3",
+  "blueprint_digest": "91ad92dac63a2c9bf5dc14a10af04c73a2ccce8e60c7f49e5b83925dc48c741b",
+  "findings": [
+    "Seat quick-production returns an order for the selected yard and does not start local production."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612260635-3NB4DA/README.md",
+    "src/world/network_tests.rs",
+    "cargo test --offline --locked --lib --bins --features graphical"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

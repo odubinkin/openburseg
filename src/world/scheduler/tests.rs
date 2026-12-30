@@ -565,7 +565,7 @@ fn native_scheduler_blocked_actor_does_not_replay_completed_work() {
     assert_eq!(sim.phase(), Phase::Buildings);
 }
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_interactive_first_mission_commands() {
     use crate::mission::Cell;
     use crate::presentation::live::Camera;
@@ -667,7 +667,7 @@ fn native_interactive_first_mission_commands() {
     println!("60 initial and 60 repeated interactive orders; 72000 complete scheduler ticks");
 }
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_palette_panel_transitions_freeze_world_and_use_stock_pixels() {
     use crate::{
         mission::{
@@ -781,7 +781,16 @@ fn native_palette_panel_transitions_freeze_world_and_use_stock_pixels() {
             let result = fade.raster().unwrap();
             match direction {
                 FadeDirection::Black => {
-                    assert!(result.rgba.chunks_exact(4).all(|p| p == [0, 0, 0, 255]))
+                    assert!(
+                        result.fade == 7
+                            || result
+                                .picture
+                                .as_ref()
+                                .unwrap()
+                                .colors
+                                .iter()
+                                .all(|&c| c == 0)
+                    )
                 }
                 FadeDirection::Reveal => assert_eq!(&result, frame),
             }
@@ -894,7 +903,7 @@ fn native_product_panel_integrates_rng_render_and_commands() {
         None,
     )
     .unwrap();
-    assert_ne!(initial.rgba, changed.rgba);
+    assert_ne!(initial, changed);
     assert_eq!(
         sim.advance_product_panel(&assets, &mut control, &mut modal, 64, None, viewport),
         Ok(InputResult::Changed)

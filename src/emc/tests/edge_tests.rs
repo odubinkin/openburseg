@@ -6,11 +6,17 @@ pub(crate) const ZERO_OPERAND_PROGRAM: &[u16] = &[0x413d, 0x0100, 0x0200, 0x0800
 
 pub(crate) const INVALID_STACK_PROGRAMS: &[(&[u16], usize, &str)] = &[
     (&[0x0800, 0x4801], 0, "EMC operand underflow"),
-    (&[0x4d01, 0x4602, 0x4801], 1, "EMC local outside active frame"),
+    (
+        &[0x4d01, 0x4602, 0x4801],
+        1,
+        "EMC local outside active frame",
+    ),
     (&[0x443d, 0x4801], 1, "invalid EMC return frame"),
     (
         // provenance: Authored nested call and return sequence targets invalid stack frames.
-        &[0x4201, 0x8003, 0x4801, 0x4201, 0x8006, 0x4801, 0x4701, 0x4801],
+        &[
+            0x4201, 0x8003, 0x4801, 0x4201, 0x8006, 0x4801, 0x4701, 0x4801,
+        ],
         4,
         "EMC operand is not a scalar",
     ),
@@ -48,7 +54,10 @@ fn invalid_stack_access_and_corrupt_nested_return_leave_the_machine_unchanged() 
         }
         if expected == "invalid EMC return markers" {
             assert_eq!(vm.frame_base(), 2);
-            assert_eq!(vm.stack(), [StackValue::ReturnAddress(2), StackValue::Word(90)]);
+            assert_eq!(
+                vm.stack(),
+                [StackValue::ReturnAddress(2), StackValue::Word(90)]
+            );
         }
         let before = vm.clone();
         assert_eq!(vm.step(&p), Err(Error(expected)));

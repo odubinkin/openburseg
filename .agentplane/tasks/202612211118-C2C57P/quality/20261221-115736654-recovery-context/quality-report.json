@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "task_id": "202612211118-C2C57P",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-21T11:57:36.654Z",
+  "verdict": "pass",
+  "summary": "The network branch delivers the requested implementation specification. Close the documentation task.",
+  "evaluated_sha": "86f3384abde6ac6078a33b117a9e4f47a68842df",
+  "blueprint_digest": "32b02971768cf95d8d3c39651021e0f78b53eae23b52f3aa00603da4963444ce",
+  "findings": [
+    "Sections 1–3 specify the host-only bot choice, three distinct houses and unchanged single-player 17/49 limits. Sections 4–7 define host authority, per-seat events, snapshot handoff, LAN and Internet relay. Section 8 covers regression and recovery tests.",
+    "Reviewed 86f3384 on network against the verified scope. All 62 references, snapshot cutover examples, roster constraints, routing, whitespace and doctor checks passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612211118-C2C57P/README.md",
+    "docs/specs/network.md",
+    "git diff --check b598568 HEAD -- docs/specs/network.md",
+    "node .agentplane/policy/check-routing.mjs",
+    "ap doctor"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Simulation parity and performance targets must be demonstrated during implementation."
+  ]
+}

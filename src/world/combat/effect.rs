@@ -22,8 +22,7 @@ pub enum EffectTick {
 }
 
 /// The pulse used by the effect module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 struct Pulse {
     /// The period stored for this pulse.
     period: u8,
@@ -38,11 +37,10 @@ struct Pulse {
 /// One shared pulse/duration, with independent source action and target
 /// latches. Starting either purpose replaces the shared timer but does
 /// not discard the other latch.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct FieldEffect {
     /// Whether special applies to this field effect.
-    special: bool,
+    pub(in crate::world) special: bool,
     /// Whether targeted applies to this field effect.
     targeted: bool,
     /// The remaining stored for this field effect.
@@ -218,16 +216,50 @@ impl World {
         Ok(())
     }
 
+    /// Apply feedback for the selected target.
+    /// - `id` Local actor identifier.
+    /// - `issuer` House issuing the command.
+    /// Returns success or a target resolution error.
+    pub(in crate::world) fn acknowledge_target(
+        &mut self,
+        issuer: crate::mission::House,
+        id: UnitId,
+    ) -> Result<(), LiveError> {
+        let purpose = EffectPurpose::TargetFeedback;
+        let (duration, period, sound) = (24, 6, 36);
+        if let Some(net) = self.skirmish.as_mut() {
+            let cue = net.targets[issuer.id()]
+                .entry(id)
+                .or_default()
+                .start(purpose, duration, period, sound);
+            self.sound_cues.push(cue);
+            Ok(())
+        } else {
+            self.start_field_effect(id, purpose, duration, period, sound)
+        }
+    }
+
     /// Advance the field effect display.
     ///
     /// - `elapsed` The number of elapsed ticks since the last observation.
     pub(crate) fn advance_field_effect_display(&mut self, elapsed: u64) {
+        if let Some(net) = self.skirmish.as_mut() {
+            for pulse in net
+                .targets
+                .iter_mut()
+                .flat_map(|entries| entries.values_mut())
+            {
+                pulse.advance_display(elapsed);
+            }
+        }
         let map = &self.map;
         for u in self.units.matching_mut(|u| {
             u.position().is_some()
                 && !u.combat.body_hidden
                 && u.combat.effect.has_display_pulse()
-                && map.sprite_publication(crate::world::map::MissionSprite::Body(u.id)).is_some()
+                && map
+                    .sprite_publication(crate::world::map::MissionSprite::Body(u.id))
+                    .is_some()
         }) {
             u.combat.effect.advance_display(elapsed);
         }
@@ -242,17 +274,34 @@ impl World {
         }
     }
 
+    /// Advance one pulse at its actor visit before choosing a delivery channel.
+    /// - `pulse` Issuer-local or campaign effect.
+    /// - `elapsed` FIELD elapsed time.
+    /// Returns the next logical sound, if any.
+    fn target_cue(pulse: &mut FieldEffect, elapsed: u16) -> Option<Cue> {
+        match pulse.service(EffectPurpose::TargetFeedback, elapsed) {
+            EffectTick::Running(cue) => cue,
+            EffectTick::Expired => None,
+        }
+    }
+
     /// Target feedback is serviced in the reached actor prefix, before motion.
     ///
     /// - `id` The identity of the field unit involved in the operation.
     /// - `elapsed` The number of elapsed ticks since the last observation.
     pub(crate) fn tick_target_effect(&mut self, id: UnitId, elapsed: u16) {
+        if let Some(net) = self.skirmish.as_mut() {
+            for (house, targets) in net.targets.iter_mut().enumerate() {
+                if let Some(pulse) = targets.get_mut(&id) {
+                    if let Some(Cue::Effect(sound)) = Self::target_cue(pulse, elapsed) {
+                        net.feedback
+                            .push((1 << house, crate::network::Cue::Effect(sound)));
+                    }
+                }
+            }
+        }
         if let Some(u) = self.units.get_mut(id.0).filter(|u| u.allocated()) {
-            if let EffectTick::Running(Some(cue)) = u
-                .combat
-                .effect
-                .service(EffectPurpose::TargetFeedback, elapsed)
-            {
+            if let Some(cue) = Self::target_cue(&mut u.combat.effect, elapsed) {
                 self.sound_cues.push(cue);
             }
         }
@@ -285,7 +334,13 @@ impl World {
             .effect
             .service(EffectPurpose::SpecialAction, elapsed)
         {
-            EffectTick::Running(Some(cue)) if allocated => self.sound_cues.push(cue),
+            EffectTick::Running(Some(cue)) if allocated => {
+                let owner = u.owner;
+                match cue {
+                    Cue::Effect(sound) => self.owner_effect(owner, sound),
+                    _ => self.sound_cues.push(cue),
+                }
+            }
             EffectTick::Running(_) => (),
             EffectTick::Expired => match kind {
                 17 => {
@@ -357,7 +412,9 @@ mod tests {
         assert!(!world.unit(actor).unwrap().combat.effect.armed());
         assert_eq!(world.sound_cues, [Cue::Effect(71)]);
 
-        world.start_field_effect(actor, EffectPurpose::SpecialAction, 2, 3, 71).unwrap();
+        world
+            .start_field_effect(actor, EffectPurpose::SpecialAction, 2, 3, 71)
+            .unwrap();
         world.release_unit_slot(&assets, actor).unwrap();
         let cues = world.sound_cues.clone();
         world.tick_target_effect(actor, 1);

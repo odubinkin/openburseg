@@ -3,8 +3,7 @@
 use super::*;
 
 /// The relative cursor maintained across observations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct RelativeCursor {
     /// The position at which to perform the operation.
     pub(super) position: [i32; 2],

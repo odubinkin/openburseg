@@ -142,7 +142,7 @@ pub(super) fn choice_button_at(pieces: &[MentatPiece], point: (i32, i32)) -> Opt
         let top = i32::from(placed.y);
         ((left..left + i32::from(placed.columns) * 8).contains(&x)
             && (top..top + i32::from(placed.rows) * 8).contains(&y))
-            .then_some(u8::from(center(piece) > split))
+        .then_some(u8::from(center(piece) > split))
     })
 }
 

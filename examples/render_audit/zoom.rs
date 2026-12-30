@@ -119,13 +119,21 @@ impl Wheel {
         };
         let navigation = Navigation::new((40, 90));
         let mut graphics = Graphics {
-            native: true,
             extended: true,
             zoom: starting_zoom,
             ..Default::default()
         };
         let mut input = WheelInput::default();
-        let prefs = projection(&mut graphics, &mut input, ZoomDelta::Wheel(0.), WINDOW, DPI, region, None).unwrap();
+        let prefs = projection(
+            &mut graphics,
+            &mut input,
+            ZoomDelta::Wheel(0.),
+            WINDOW,
+            DPI,
+            region,
+            None,
+        )
+        .unwrap();
         let coverage = coverage(prefs, graphics, region, lookahead);
         let mut frames = MissionFrames::default();
         frames.request_view(Some(coverage));

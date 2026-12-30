@@ -108,6 +108,7 @@ impl Output {
     /// Open the output.
     ///
     /// Returns the output on success, or the error that prevented it from being created.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     pub(super) fn open() -> Result<Self, AssetError> {
         let mut pcm = ptr::null_mut();
         // SAFETY: ALSA writes its handle to a local out parameter. The
@@ -134,43 +135,35 @@ impl Device for Output {
     /// - `running` Flag cleared when the worker should stop waiting for output.
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn write(&mut self, samples: &[i16; SAMPLES], running: &AtomicBool) -> Result<(), AssetError> {
-        let mut offset = 0;
-        while offset < SAMPLES && running.load(Ordering::Acquire) {
-            // SAFETY: writei copies only the remaining interleaved frames
-            // during the call; it does not retain the slice between calls.
-            let written = unsafe {
+        // SAFETY: the worker owns the live PCM for this call. ALSA copies
+        // the supplied whole stereo frames synchronously and retains no slice.
+        let result = playback::submit(
+            samples,
+            running,
+            |remaining| unsafe {
                 snd_pcm_writei(
                     self.pcm,
-                    samples[offset..].as_ptr().cast(),
-                    ((SAMPLES - offset) / 2) as c_ulong,
-                )
-            };
-            if written > 0 {
-                offset += written as usize * 2;
-                continue;
-            }
-            let status = if matches!(written, 0 | -11) {
-                // SAFETY: the handle is still exclusively owned by this thread.
-                unsafe { snd_pcm_wait(self.pcm, 40) }
-            } else {
-                written as c_int
-            };
-            match status {
-                // Interrupted or still waiting for room in the device.
-                -4 | -11 => {}
-                // Underrun or suspend: prepare the stream again without an
-                // unbounded resume wait inside snd_pcm_recover.
-                -32 | -86 => check(unsafe { snd_pcm_prepare(self.pcm) }, "recover")?,
-                result => check(result, "write")?,
-            }
+                    remaining.as_ptr().cast(),
+                    (remaining.len() / 2) as c_ulong,
+                ) as i64
+            },
+            // SAFETY: exclusive worker ownership also covers bounded waits.
+            || unsafe { snd_pcm_wait(self.pcm, 40) },
+            // SAFETY: prepare uses the same open stream after underrun or suspend.
+            || unsafe { snd_pcm_prepare(self.pcm) },
+        );
+        match result {
+            Ok(()) => Ok(()),
+            Err((operation, status)) => check(status, operation),
         }
-        Ok(())
     }
 
     /// Obtain the stop for the output.
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn stop(&mut self) -> Result<(), AssetError> {
         let pcm = std::mem::replace(&mut self.pcm, ptr::null_mut());
         if pcm.is_null() {

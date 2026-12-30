@@ -6,7 +6,7 @@ use syn::{parse_macro_input, parse_quote, Data, DeriveInput, Fields};
 /// Generate positional encoding for a struct or enum.
 /// - `input` Declaration annotated with the derive.
 /// Returns the generated trait implementation.
-#[proc_macro_derive(Save, attributes(transient))]
+#[proc_macro_derive(Save, attributes(transient, read_with))]
 pub fn derive_save(input: TokenStream) -> TokenStream {
     let mut input = parse_macro_input!(input as DeriveInput);
     let name = &input.ident;
@@ -43,11 +43,20 @@ pub fn derive_save(input: TokenStream) -> TokenStream {
             if field.attrs.iter().any(|a| a.path().is_ident("transient")) {
                 pattern.push(quote!(#key _));
                 values.push(quote!(#key Default::default()));
-            } else {
-                pattern.push(quote!(#key #binding));
-                writes.push(quote!(crate::save::Save::write(#binding, out);));
-                values.push(quote!(#key crate::save::Save::read(input)?));
+                continue;
             }
+            pattern.push(quote!(#key #binding));
+            writes.push(quote!(crate::save::Save::write(#binding, out);));
+            let reader =
+                if let Some(attr) = field.attrs.iter().find(|a| a.path().is_ident("read_with")) {
+                    match attr.parse_args::<syn::Path>() {
+                        Ok(path) => quote!(#path),
+                        Err(error) => return error.into_compile_error().into(),
+                    }
+                } else {
+                    quote!(crate::save::Save::read)
+                };
+            values.push(quote!(#key #reader(input)?));
         }
         let wrap = |items: Vec<_>| match fields {
             Fields::Named(_) => quote!(#path {#(#items),*}),
@@ -67,7 +76,7 @@ pub fn derive_save(input: TokenStream) -> TokenStream {
     quote! {
         impl #generics crate::save::Save for #name #args #bounds {
             fn write(&self, out: &mut Vec<u8>) { match self { #(#writers),* } }
-            fn read(input: &mut &[u8]) -> Option<Self> {
+            fn read(input: &mut crate::save::Input<'_>) -> Option<Self> {
                 match #tag { #(#readers,)* _ => None }
             }
         }

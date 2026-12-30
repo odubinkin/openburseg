@@ -46,19 +46,23 @@ pub enum Phase {
         /// The phase stored for this fade.
         phase: Fade,
         /// The waits left stored for this fade.
-        waits_left: u16 },
+        waits_left: u16,
+    },
     /// The scene loading stage of the sequence.
     SceneLoading {
         /// The remaining stored for this scene loading.
-        remaining: usize },
+        remaining: usize,
+    },
     /// The scene hold stage of the sequence.
     SceneHold {
         /// The remaining stored for this scene hold.
-        remaining: u16 },
+        remaining: u16,
+    },
     /// The house hold stage of the sequence.
     HouseHold {
         /// The remaining stored for this house hold.
-        remaining: u16 },
+        remaining: u16,
+    },
     /// The credits stage of the sequence.
     Credits,
     /// The reset requested stage of the sequence.
@@ -285,7 +289,8 @@ impl Finale {
     ///
     /// - `phase` Current stage of the state machine.
     fn pass(&mut self, phase: Fade) {
-        self.equal_before = crate::presentation::palette::palette_pass(&mut self.palette, &self.target);
+        self.equal_before =
+            crate::presentation::palette::palette_pass(&mut self.palette, &self.target);
         self.phase = Phase::Fade {
             phase,
             waits_left: self.delay,
@@ -309,7 +314,9 @@ impl Finale {
     ///
     /// Returns the palette.
     pub fn display_palette(&self) -> &[u16; 64] {
-        self.displayed_fade_palette.as_ref().unwrap_or(&self.palette)
+        self.displayed_fade_palette
+            .as_ref()
+            .unwrap_or(&self.palette)
     }
 
     /// Advance one logical display observation. The first complete credits
@@ -359,11 +366,17 @@ impl Finale {
             }
             Phase::SceneLoading { remaining } => {
                 if remaining > 1 {
-                    self.phase = Phase::SceneLoading { remaining: remaining - 1 };
+                    self.phase = Phase::SceneLoading {
+                        remaining: remaining - 1,
+                    };
                 } else {
-                    let palette = assets.palettes.get(&7)
+                    let palette = assets
+                        .palettes
+                        .get(&7)
                         .ok_or_else(|| AssetError::invalid("finale palette"))?;
-                    self.palette = palette.as_slice().try_into()
+                    self.palette = palette
+                        .as_slice()
+                        .try_into()
                         .map_err(|_| AssetError::invalid("finale palette size"))?;
                     self.scene_visible = true;
                     self.fade(Fade::Scene, self.palette);
@@ -423,7 +436,10 @@ mod tests {
             (vec![0], "credits repeat has no line"),
         ] {
             assets.credits = stream;
-            assert!(Credits::begin(&assets).unwrap_err().to_string().contains(message));
+            assert!(Credits::begin(&assets)
+                .unwrap_err()
+                .to_string()
+                .contains(message));
         }
     }
 

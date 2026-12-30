@@ -238,7 +238,9 @@ fn live_emc_route_pass_and_pending_host_boundary() {
     assert_eq!(world.unit(id).unwrap().owner, House::Atreides);
     assert!(world.map.active(goal));
     assert!(world.map.object_at(goal).is_none());
-    let actor = world.traversal_actor(&assets, id, Some(Target::Cell(goal))).unwrap();
+    let actor = world
+        .traversal_actor(&assets, id, Some(Target::Cell(goal)))
+        .unwrap();
     let cell = world.traversal_at(&assets, goal).unwrap();
     assert!(cell_cost(&assets.world_rules, House::Atreides, actor, cell, false).score() < 256);
     let operand = target_word(Target::Cell(goal)).unwrap();
@@ -412,7 +414,9 @@ fn reissuing_a_destination_keeps_the_route_but_a_retired_map_marker_clears_it() 
     world.release_unit(&assets, victim).unwrap();
     assert_eq!(world.map.at(alias).unit, Some(victim));
     let waypoint = Target::Cell(Cell { x: 29, y: 31 });
-    world.request_unit_destination(&assets, actor, Some(waypoint)).unwrap();
+    world
+        .request_unit_destination(&assets, actor, Some(waypoint))
+        .unwrap();
     let route = Route {
         steps: vec![Direction::East, Direction::South],
         cost: 27,
@@ -420,13 +424,20 @@ fn reissuing_a_destination_keeps_the_route_but_a_retired_map_marker_clears_it() 
     };
     world.unit_mut(actor).unwrap().motion.route.install(&route);
     for target in [Some(waypoint), Some(Target::Unit(victim)), None] {
-        world.request_unit_destination(&assets, actor, target).unwrap();
+        world
+            .request_unit_destination(&assets, actor, target)
+            .unwrap();
         let unit = world.unit(actor).unwrap();
         assert_eq!(unit.movement_target, Some(waypoint));
-        assert_eq!(unit.motion.route.directions().collect::<Vec<_>>(), route.steps);
+        assert_eq!(
+            unit.motion.route.directions().collect::<Vec<_>>(),
+            route.steps
+        );
     }
 
-    world.request_unit_destination(&assets, actor, Some(Target::Cell(alias))).unwrap();
+    world
+        .request_unit_destination(&assets, actor, Some(Target::Cell(alias)))
+        .unwrap();
     let unit = world.unit(actor).unwrap();
     assert_eq!(unit.movement_target, None);
     assert_eq!(unit.motion.route.next(), None);
@@ -744,7 +755,10 @@ fn facility_callbacks_resolve_direct_and_classless_operands_then_release_the_lin
             .unit_callback(
                 &assets,
                 actor,
-                CallbackRequest { module: Module::Unit, slot },
+                CallbackRequest {
+                    module: Module::Unit,
+                    slot,
+                },
                 &vm_with_argument(Module::Unit, argument),
                 &mut random,
             )
@@ -760,7 +774,10 @@ fn facility_callbacks_resolve_direct_and_classless_operands_then_release_the_lin
 
     world.unit_mut(actor).unwrap().combat.queued_order = Some(Order::Retreat);
     assert_eq!(unit(&mut world, 1, 5), Some(0));
-    assert_eq!(world.unit(actor).unwrap().combat.queued_order, Some(Order::Retreat));
+    assert_eq!(
+        world.unit(actor).unwrap().combat.queued_order,
+        Some(Order::Retreat)
+    );
     assert_eq!(unit(&mut world, 29, 0), Some(0));
     assert_eq!(unit(&mut world, 59, refinery_word), Some(0));
     let missing = target_word(Target::Building(BuildingId(325))).unwrap();
@@ -773,7 +790,10 @@ fn facility_callbacks_resolve_direct_and_classless_operands_then_release_the_lin
             .building_callback_with_words(
                 &assets,
                 refinery,
-                CallbackRequest { module: Module::Build, slot },
+                CallbackRequest {
+                    module: Module::Build,
+                    slot,
+                },
                 &vm_with_argument(Module::Build, argument),
                 &mut random,
                 OperandWords::Entity,
@@ -806,10 +826,19 @@ fn building_vm_publishes_turret_and_reservation_registers_before_pending_callbac
         Module::Build,
         &EmcScript {
             order: vec![0],
-            bytecode: [0x2300, aim, 0x4902, 0x2300, reservation, 0x4904, 0x4e15, 0x4801]
-                .into_iter()
-                .flat_map(u16::to_be_bytes)
-                .collect(),
+            bytecode: [
+                0x2300,
+                aim,
+                0x4902,
+                0x2300,
+                reservation,
+                0x4904,
+                0x4e15,
+                0x4801,
+            ]
+            .into_iter()
+            .flat_map(u16::to_be_bytes)
+            .collect(),
         },
     )
     .unwrap();
@@ -819,138 +848,56 @@ fn building_vm_publishes_turret_and_reservation_registers_before_pending_callbac
 
     assert_eq!(
         world.run_building_script(&assets, turret, &mut random, None),
-        Ok(ScriptRun::Finished { executed: 3, reason: PassEnd::Budget })
+        Ok(ScriptRun::Finished {
+            executed: 3,
+            reason: PassEnd::Budget
+        })
     );
     let state = world.building(turret).unwrap();
     assert_eq!(state.construction.turret_target, Some(aircraft_target));
     assert_eq!(state.access.reserved_for, None);
 
-    let pending = world.run_building_script(&assets, turret, &mut random, None).unwrap();
-    let ScriptRun::Pending { request, pass, effect } = pending.clone() else {
-        panic!("turret executed a refinery-only callback"); // coverage-exclude: The diagnostic runs only when the test fails.
-    };
-    assert_eq!(request.slot, 21);
-    assert_eq!(effect, None);
-    assert_eq!(world.building(turret).unwrap().access.reserved_for, Some(unit));
-    assert_eq!(world.run_building_script(&assets, turret, &mut random, Some(pass)), Ok(pending));
-
-    let program = Program::decode(Module::Build, &EmcScript {
-        order: vec![0],
-        bytecode: [0x2300, aim, 0x4904, 0x4801].into_iter().flat_map(u16::to_be_bytes).collect(),
-    }).unwrap();
-    world.scripts.buildings.get_mut(&turret).unwrap().vm = Vm::new(&program, 0).unwrap();
-    assets.programs.insert(Module::Build, program);
-    assert!(world.run_building_script(&assets, turret, &mut random, None).is_ok());
-    assert_eq!(world.building(turret).unwrap().access.reserved_for, None);
-}
-
-#[test]
-fn field_vm_store_publishes_its_transport_operand_without_dispatching_a_callback() {
-    let mut assets = crate::test_fixtures::assets();
-    let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
-    let unit = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
-    let refinery = world.map.at(Cell { x: 37, y: 30 }).building.unwrap();
-    let destination = Target::Building(refinery);
-    let reservation = world.script_target_word(destination).unwrap();
-    let program = program(&[0x2300, reservation, 0x4904, 0x4801]);
-    world.scripts.units.get_mut(&unit).unwrap().vm = Vm::new(&program, 0).unwrap();
-    assets.programs.insert(Module::Unit, program);
-    let mut random = GameRandom::new([73, 87, 191]);
-    let viewport = Viewport { origin: Cell { x: 20, y: 22 } };
-
-    assert!(matches!(
-        world.run_unit_script(&assets, unit, viewport, &mut random, None),
-        Ok(ScriptRun::Finished { .. })
-    ));
-    assert_eq!(world.unit(unit).unwrap().transport.link, Some(destination));
-    assert_eq!(world.building(refinery).unwrap().access.reserved_for, None);
-}
-
-#[test]
-fn a_blocked_building_callback_resumes_before_the_structure_retires() {
-    let mut assets = crate::test_fixtures::assets();
-    let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
-    let origin = Cell { x: 27, y: 24 };
-    let id = world.map.at(origin).building.unwrap();
-    let kind = world.building(id).unwrap().kind;
-    let shape = usize::from(assets.catalog.buildings[kind.id()].footprint_id);
-    let correct_waves = assets.world_rules.demolition_waves[shape].clone();
-    assets.world_rules.demolition_waves[shape][0] = vec![i16::MAX];
-    let script = EmcScript {
-        order: vec![0],
-        bytecode: [0x4e16_u16, 0x4e17, 0x8002]
-            .into_iter()
-            .flat_map(u16::to_be_bytes)
-            .collect(),
-    };
-    let program = Program::decode(Module::Build, &script).unwrap();
-    world.scripts.buildings.get_mut(&id).unwrap().vm = Vm::new(&program, 0).unwrap();
-    assets.programs.insert(Module::Build, program);
-    let seed = GameRandom::new([27, 69, 239]);
-    let mut random = seed;
-    let ScriptRun::Pending {
-        request,
-        pass,
-        effect,
-    } = world
-        .run_building_script(&assets, id, &mut random, None)
-        .unwrap()
-    else {
-        panic!("out-of-range explosion executed"); // coverage-exclude: The diagnostic runs only when the test fails.
-    };
-    assert_eq!(request.slot, 22);
-    assert_eq!(
-        effect,
-        Some(crate::world::live::PendingEffect::Construction)
-    );
-    assert_eq!(world.map.at(origin).building, Some(id));
-    assert_eq!(random, seed);
-
-    assets.world_rules.demolition_waves[shape] = correct_waves;
-    assert_eq!(
-        world.run_building_script(&assets, id, &mut random, Some(pass)),
-        Ok(ScriptRun::Finished {
-            executed: 2,
-            reason: PassEnd::Halted,
-        })
-    );
-    assert_eq!(world.map.at(origin).building, None);
-    assert!(world.building(id).is_none());
-    assert!(!world.scripts.buildings.contains_key(&id));
-    assert_ne!(random, seed);
-}
-
-#[test]
-fn unit_script_reports_transport_pending_and_preserves_the_original_callback() {
-    let mut assets = crate::test_fixtures::assets();
-    let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
-    let origin = Cell { x: 23, y: 26 };
-    let id = world.map.at(origin).unit.unwrap();
-    let program = program(&[0x4e14, 0x4801]);
-    world.scripts.units.get_mut(&id).unwrap().vm = Vm::new(&program, 0).unwrap();
-    assets.programs.insert(Module::Unit, program);
-    let viewport = Viewport { origin };
-    let seed = GameRandom::new([31, 163, 47]);
-    let mut random = seed;
-    let result = world
-        .run_unit_script(&assets, id, viewport, &mut random, None)
+    let pending = world
+        .run_building_script(&assets, turret, &mut random, None)
         .unwrap();
     let ScriptRun::Pending {
         request,
         pass,
         effect,
-    } = result.clone()
+    } = pending.clone()
     else {
-        panic!("a ground vehicle cannot unload carrier cargo"); // coverage-exclude: The diagnostic runs only when the test fails.
+        panic!("turret executed a refinery-only callback"); // coverage-exclude: The diagnostic runs only when the test fails.
     };
-    assert_eq!(request.slot, 20);
-    assert_eq!(effect, Some(crate::world::live::PendingEffect::Transport));
+    assert_eq!(request.slot, 21);
+    assert_eq!(effect, None);
     assert_eq!(
-        world.run_unit_script(&assets, id, viewport, &mut random, Some(pass)),
-        Ok(result)
+        world.building(turret).unwrap().access.reserved_for,
+        Some(unit)
     );
-    assert_eq!(world.map.at(origin).unit, Some(id));
-    assert_eq!(random, seed);
+    assert_eq!(
+        world.run_building_script(&assets, turret, &mut random, Some(pass)),
+        Ok(pending)
+    );
+
+    let program = Program::decode(
+        Module::Build,
+        &EmcScript {
+            order: vec![0],
+            bytecode: [0x2300, aim, 0x4904, 0x4801]
+                .into_iter()
+                .flat_map(u16::to_be_bytes)
+                .collect(),
+        },
+    )
+    .unwrap();
+    world.scripts.buildings.get_mut(&turret).unwrap().vm = Vm::new(&program, 0).unwrap();
+    assets.programs.insert(Module::Build, program);
+    assert!(world
+        .run_building_script(&assets, turret, &mut random, None)
+        .is_ok());
+    assert_eq!(world.building(turret).unwrap().access.reserved_for, None);
 }
 
 mod dispatch_tests;
+
+mod transport_callbacks;

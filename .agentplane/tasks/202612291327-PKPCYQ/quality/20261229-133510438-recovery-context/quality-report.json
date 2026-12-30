@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291327-PKPCYQ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T13:35:10.438Z",
+  "verdict": "pass",
+  "summary": "Offline acceptance checks passed for lobby, settings and results.",
+  "evaluated_sha": "518ec3a44b399cddcf2e3da57b0334ad2fbe18ce",
+  "blueprint_digest": "28b4269d006a5a8336274d94616d7e009bce861cec361231a374dfa5ad287f96",
+  "findings": [
+    "Both network loops pump before the local settings frame. Terminal results supersede Options."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291327-PKPCYQ/README.md",
+    "cargo test --offline",
+    "cargo build --offline --features graphical"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No interactive clipboard or external relay test."
+  ]
+}

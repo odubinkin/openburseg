@@ -2,9 +2,9 @@
 use super::*;
 use crate::mission::{MissionDefinition, Setup};
 
-mod construction;
-mod refinery;
+mod automation;
 mod campaign;
 mod combat;
-mod automation;
+mod construction;
+mod refinery;
 mod resumption;

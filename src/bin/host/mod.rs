@@ -34,22 +34,42 @@ mod renderer;
 mod surface;
 #[cfg(not(test))]
 pub(super) use surface::ScreenTexture;
-/// The mock host keeps its inspectable software texture.
+/// The mock host records the submitted commands.
 #[cfg(test)]
-pub(super) type ScreenTexture=Texture2D;
-pub(super) mod saves;
-pub(super) mod settings;
-mod gameplay;
+pub(super) type ScreenTexture = Texture2D;
 mod gamepad;
+
+/// Sample controller edges before drawing menus or a multiplayer seat.
+/// Returns the sampled menu button mask.
+#[cfg(not(test))]
+pub(super) fn menu_pad() -> u8 {
+    gamepad::poll();
+    gamepad::buttons(true)
+}
+mod gameplay;
 mod mouse;
+pub(super) mod saves;
+#[cfg(not(test))]
+pub(super) mod seat;
+pub(super) mod settings;
 use gameplay::GameplayTexture;
-#[cfg(all(target_os = "macos", not(test)))]
+#[cfg(target_os = "macos")]
 mod macos_pointer;
 mod panel_transition;
 mod pointer;
 /// Logical center of the visible battlefield at mission entry.
 const FIELD_CENTER: (i32, i32) = (WIDTH as i32 / 2, HEIGHT as i32 / 2);
 pub(super) use pointer::MenuPointer;
+
+/// Draw the same software pointer over multiplayer menus as in the campaign.
+/// - `arrow` Whether the current screen needs a menu arrow.
+#[cfg(all(target_os = "macos", not(test)))]
+pub(super) fn multiplayer_pointer(arrow: bool) {
+    let (x, y) = macos_pointer::position(screen_height());
+    if arrow && x >= 0. && y >= 0. {
+        pointer::draw_arrow(vec2(x, y));
+    }
+}
 mod results;
 mod screens;
 
@@ -183,6 +203,12 @@ impl FrameView {
     /// Returns the view before restoring any retained mouse position.
     pub(super) fn sample() -> Self {
         gamepad::poll();
+        Self::from_sampled_pad()
+    }
+
+    /// Multiplayer menus and the seat share one controller sample per frame.
+    /// Returns a frame using the current controller sample.
+    pub(super) fn from_sampled_pad() -> Self {
         let width = screen_width();
         let height = screen_height();
         #[cfg(all(target_os = "macos", not(test)))]
@@ -258,7 +284,7 @@ enum FrameFlow {
 ///
 /// Returns the initialized frame state, or no state if startup failed.
 async fn start(
-    assets: GameAssets,
+    mut assets: GameAssets,
     mut simulation: MissionSimulation,
     mut audio: HostAudio,
     direct: bool,
@@ -307,7 +333,10 @@ async fn start(
     let renderer = {
         let mut renderer = renderer;
         renderer.configure(settings.graphics(renderer.graphics()));
-        renderer.refit(simulation.world().map.region, renderer::zoom::ZoomDelta::Wheel(0.));
+        renderer.refit(
+            simulation.world().map.region,
+            renderer::zoom::ZoomDelta::Wheel(0.),
+        );
         sprite_frames.request_view(renderer.preferences);
         renderer
     };
@@ -330,11 +359,21 @@ async fn start(
     #[cfg(not(test))]
     let texture = renderer.screen_texture();
     #[cfg(test)]
-    let texture=Texture2D::from_rgba8(initial.width,initial.height,&initial.rgba);
+    let texture = {
+        let t = Texture2D::default();
+        t.publish(&initial);
+        t
+    };
     #[cfg(test)]
     let last_live = initial;
     #[cfg(not(test))]
-    let last_live = Raster { width: WIDTH as u16, height: HEIGHT as u16, rgba: Vec::new(), picture: None, fade: 0 };
+    let last_live = Raster {
+        width: WIDTH as u16,
+        height: HEIGHT as u16,
+        rgba: Vec::new(),
+        picture: Some(Default::default()),
+        fade: 0,
+    };
     let last_palette = assets.battlefield.atlas.palette;
     let cold_entry = true;
     let mission_entry = direct.then(|| MissionEntry::new(last_palette, true));
@@ -345,30 +384,48 @@ async fn start(
     let fade_clock = FrameClock::default();
     let mut restore = None;
     if !direct {
-        match startup_host::run(&assets, &mut simulation, &mut audio, &texture, &mut settings).await {
+        match startup_host::run(
+            &mut assets,
+            &mut simulation,
+            &mut audio,
+            &texture,
+            &mut settings,
+        )
+        .await
+        {
             Ok(openburseg::startup::Destination::Exit) => {
                 exit_game();
                 return None;
             }
-            Ok(openburseg::startup::Destination::Load(id)) => restore = Some(saves::load(&assets, id)?),
-            Ok(destination) => match openburseg::startup::route_destination(&assets, &mut simulation, destination) {
-                Ok((chooser, flow)) => {
-                    house_chooser = chooser;
-                    briefing_flow = flow;
+            Ok(openburseg::startup::Destination::Load(id)) => {
+                restore = Some(saves::load(&assets, id)?)
+            }
+            Ok(destination) => {
+                match openburseg::startup::route_destination(&assets, &mut simulation, destination)
+                {
+                    Ok((chooser, flow)) => {
+                        house_chooser = chooser;
+                        briefing_flow = flow;
+                    }
+                    // coverage-exclude-start: Startup returns a chooser or a validated password destination with complete loaded briefing records.
+                    Err(e) => {
+                        eprintln!("OpenBurseg startup campaign: {e}");
+                        return None;
+                    } // coverage-exclude-end
                 }
-                // coverage-exclude-start: Startup returns a chooser or a validated password destination with complete loaded briefing records.
-                Err(e) => {
-                    eprintln!("OpenBurseg startup campaign: {e}");
-                    return None;
-                }
-                // coverage-exclude-end
-            },
+            }
             Err(e) => {
                 eprintln!("OpenBurseg startup: {e}");
                 return None;
             }
         }
     }
+    #[cfg(not(test))]
+    let renderer = {
+        let mut renderer = renderer;
+        renderer.configure(settings.graphics(renderer.graphics()));
+        renderer
+    };
     let mut host = Host {
         assets,
         simulation,
@@ -424,7 +481,9 @@ async fn start(
         fade_clock,
     };
     if let Some(snapshot) = restore {
-        if !host.restore(snapshot) { return None; }
+        if !host.restore(snapshot) {
+            return None;
+        }
     }
     Some(host)
 }
@@ -482,8 +541,6 @@ impl Host {
             self.audio
                 .advance(Duration::from_secs_f32(frame_time.max(0.0)));
         }
-        #[cfg(not(test))]
-        self.renderer.synchronize();
         let mut view = FrameView::sample();
         self.last_mouse = view.mouse.or(self.last_mouse);
         view.mouse = self.last_mouse;
@@ -513,18 +570,24 @@ mod tests;
 /// - `left` The left used by this operation.
 /// - `top` The top used by this operation.
 /// - `scale` Output coordinate or value multiplier.
-fn present_live(texture: &ScreenTexture, raster: &Raster, left: f32, top: f32, scale: f32) {
-    update_screen(texture,raster);
-    draw_screen(texture,left,top,scale);
+pub(super) fn present_live(
+    texture: &ScreenTexture,
+    raster: &Raster,
+    left: f32,
+    top: f32,
+    scale: f32,
+) {
+    update_screen(texture, raster);
+    draw_screen(texture, left, top, scale);
 }
 
 /// Publish a fixed-aspect picture through the selected backend.
 ///
 /// - `texture` Current session's destination.
-/// - `raster` Software pixels or immutable source description.
-fn update_screen(texture:&ScreenTexture,raster:&Raster){
+/// - `raster` Immutable screen description.
+fn update_screen(texture: &ScreenTexture, raster: &Raster) {
     #[cfg(test)]
-    texture.update_from_bytes(raster.width.into(),raster.height.into(),&raster.rgba);
+    texture.publish(raster);
     #[cfg(not(test))]
     texture.update(raster);
 }
@@ -535,11 +598,11 @@ fn update_screen(texture:&ScreenTexture,raster:&Raster){
 /// - `left` Horizontal fit.
 /// - `top` Vertical fit.
 /// - `scale` Logical scale.
-fn draw_screen(texture:&ScreenTexture,left:f32,top:f32,scale:f32){
+fn draw_screen(texture: &ScreenTexture, left: f32, top: f32, scale: f32) {
     #[cfg(test)]
-    draw_live(texture,left,top,scale);
+    draw_live(texture, left, top, scale);
     #[cfg(not(test))]
-    texture.draw(left,top,scale);
+    texture.draw(left, top, scale);
 }
 
 /// Draw the picture already uploaded to the texture.
@@ -631,7 +694,8 @@ fn finish_input_pass(
         }
         Progress::RestartRequested => return true,
         Progress::Waiting => {
-            if resumed { // coverage-exclude-start: Only a successful restore calls this tail in resumed mode, and that restore guarantees the saved pass consumed by resume_panel_pass.
+            if resumed {
+                // coverage-exclude-start: Only a successful restore calls this tail in resumed mode, and that restore guarantees the saved pass consumed by resume_panel_pass.
                 eprintln!("OpenBurseg: missing saved panel input pass");
             } // coverage-exclude-end
             resumed
@@ -667,7 +731,9 @@ pub(super) fn modal_buttons(pressed: bool, mouse_inside: bool) -> u8 {
 /// - `screen` Active settings screen, if any.
 /// Returns the button mask for the menu controller.
 pub(super) fn menu_buttons(
-    pressed: bool, mouse_inside: bool, screen: Option<openburseg::pause::Screen>,
+    pressed: bool,
+    mouse_inside: bool,
+    screen: Option<openburseg::pause::Screen>,
 ) -> u8 {
     let password = screen == Some(openburseg::pause::Screen::Password);
     // The original menus accept all three face buttons. Only settings has
@@ -682,11 +748,12 @@ pub(super) fn menu_buttons(
         }
     };
     let mouse = |b| {
-        mouse_inside && if pressed {
-            is_mouse_button_pressed(b)
-        } else {
-            is_mouse_button_down(b)
-        }
+        mouse_inside
+            && if pressed {
+                is_mouse_button_pressed(b)
+            } else {
+                is_mouse_button_down(b)
+            }
     };
     (pad & !16)
         | u8::from(key(KeyCode::Up))
@@ -694,8 +761,14 @@ pub(super) fn menu_buttons(
         | u8::from(key(KeyCode::Left)) << 2
         | u8::from(key(KeyCode::Right)) << 3
         | u8::from(mouse(MouseButton::Right)) << 4
-        | if password && key(KeyCode::Enter) { openburseg::pause::PASSWORD_ENTER } else { 0 }
-        | u8::from((!password && key(KeyCode::Enter)) || key(KeyCode::Space) || mouse(MouseButton::Left)) << 6
+        | if password && key(KeyCode::Enter) {
+            openburseg::pause::PASSWORD_ENTER
+        } else {
+            0
+        }
+        | u8::from(
+            (!password && key(KeyCode::Enter)) || key(KeyCode::Space) || mouse(MouseButton::Left),
+        ) << 6
         | u8::from(back || key(KeyCode::Escape) || (!password && key(KeyCode::P))) << 7
 }
 
@@ -704,9 +777,16 @@ pub(super) fn menu_buttons(
 /// - `assets` Loaded resources for the editing sound.
 /// - `simulation` Paused mission receiving the editing sound.
 /// - `menu` The settings menu that owns the password editor.
-pub(super) fn password_text(assets: &GameAssets, simulation: &mut MissionSimulation, menu: &mut PauseMenu) {
+pub(super) fn password_text(
+    assets: &GameAssets,
+    simulation: &mut MissionSimulation,
+    menu: &mut PauseMenu,
+) {
     menu.type_password(
-        assets, simulation, std::iter::from_fn(get_char_pressed), is_key_pressed(KeyCode::Backspace),
+        assets,
+        simulation,
+        std::iter::from_fn(get_char_pressed),
+        is_key_pressed(KeyCode::Backspace),
     );
 }
 
@@ -739,7 +819,13 @@ fn gameplay_actions(pressed: bool) -> u8 {
 /// Returns keyboard actions when Modern gestures handle the gamepad separately.
 /// - `pressed` Select new presses instead of held keys.
 fn keyboard_actions(pressed: bool) -> u8 {
-    let key = |k| if pressed { is_key_pressed(k) } else { is_key_down(k) };
+    let key = |k| {
+        if pressed {
+            is_key_pressed(k)
+        } else {
+            is_key_down(k)
+        }
+    };
     (u8::from(key(KeyCode::Enter) || key(KeyCode::Space)) << 6)
         | (u8::from(key(KeyCode::Backspace)) << 4)
 }
@@ -750,11 +836,12 @@ fn exit_game() {
     #[cfg(target_arch = "wasm32")]
     {
         #[link(wasm_import_module = "env")]
-        extern "C" {
+        #[allow(unsafe_code, reason = "Browser env ABI")]
+        // SAFETY: the bundled plugin exchanges only scalar values and takes no pointers.
+        unsafe extern "C" {
             /// Hide the game canvas and offer a page restart.
-            fn obs_exit();
+            safe fn obs_exit();
         }
-        // The bundled browser plugin accepts no arguments and reads no WASM memory.
-        unsafe { obs_exit() }
+        obs_exit()
     }
 }

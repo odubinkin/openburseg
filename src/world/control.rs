@@ -1,10 +1,18 @@
 //! Logical gameplay input: ordinary source A/B selection and confirmation.
 //! Modern mouse selection shares the same unit command resolver.
+mod click;
+mod commit;
+pub(in crate::world) use commit::{DirectOrder, ResolvedOrder};
+mod facility;
+pub(in crate::world) use facility::FacilityAction;
 mod group;
 pub(crate) use group::Hover;
 pub use group::MouseGroup;
-mod selection;
 mod input;
+pub(crate) mod read;
+mod seat;
+mod selection;
+pub use seat::SeatScene;
 
 pub mod product;
 use super::{
@@ -23,9 +31,36 @@ use crate::{
     mission::{BuildingKind, Cell, FieldKind, House},
 };
 
+/// Campaign feedback for a denied player action, also used after server rollback.
+pub(in crate::world) const REJECTED_EFFECT: u16 = 47;
+
+impl World {
+    /// Acknowledge an accepted local selection or panel dismissal.
+    fn confirm_input(&mut self) {
+        self.sound_cues
+            .push(crate::audio::dispatch::Cue::Effect(38));
+    }
+
+    /// Reject a local command while leaving its panel or placement active.
+    fn reject_input(&mut self) {
+        self.sound_cues
+            .push(crate::audio::dispatch::Cue::Effect(REJECTED_EFFECT));
+    }
+
+    /// Report the result of starting a retained or newly selected product.
+    /// - `started` Whether production began successfully.
+    fn production_feedback(&mut self, started: bool) {
+        if started {
+            self.sound_cues
+                .push(crate::audio::dispatch::Cue::Effect(13));
+        } else {
+            self.reject_input();
+        }
+    }
+}
+
 /// The possible selection values used by control.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum Selection {
     /// The unit alternative for selection.
     Unit(UnitId),
@@ -34,8 +69,7 @@ pub enum Selection {
 }
 
 /// Operating modes for control.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub enum ControlMode {
     /// Use the inactive operating mode.
     Inactive,
@@ -51,8 +85,7 @@ pub enum ControlMode {
 }
 
 /// The control cells used by the control module.
-#[derive(Debug, Clone, Copy)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, save_derive::Save)]
 pub(super) struct ControlCells {
     /// The clicked stored for this control cells.
     clicked: Cell,
@@ -81,8 +114,7 @@ impl ControlCells {
 }
 
 /// The control used by the control module.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct Control {
     /// The selection associated with this control, when present.
     pub selection: Option<Selection>,
@@ -105,8 +137,7 @@ pub struct Control {
 }
 
 /// The possible input values used by control.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum Input {
     /// The a alternative for input.
     A(Cell),
@@ -196,6 +227,23 @@ fn nearest_position(assets: &GameAssets, world: &World, c: Cell) -> Position {
     {
         return Position::center(c);
     }
+    scan_marker(assets, c, |q| world.field_marker_position(q)).unwrap_or(Position::center(c))
+}
+
+/// Decide whether confirmation searches nearby markers.
+/// - `command` Script order.
+/// - `class` Terrain classification.
+/// Returns whether snapping is enabled.
+fn snap_command(command: u16, class: i8) -> bool {
+    !matches!(command, 1 | 5) && class < 11
+}
+
+/// Search only the marker source provided by the observer.
+/// - `assets` Ordered packed offsets.
+/// - `c` Click position.
+/// - `marker` Authorized marker lookup.
+/// Returns the first match.
+fn scan_marker<T>(assets: &GameAssets, c: Cell, marker: impl Fn(Cell) -> Option<T>) -> Option<T> {
     // Preserve the pack's priority order and packed row stride at map edges.
     for delta in assets.geometry.selection.neighbors {
         let index = c.index() as i32 + i32::from(delta);
@@ -206,11 +254,11 @@ fn nearest_position(assets: &GameAssets, world: &World, c: Cell) -> Position {
             x: (index % 64) as u8,
             y: (index / 64) as u8,
         };
-        if let Some(position) = world.field_marker_position(q) {
-            return position;
+        if let Some(position) = marker(q) {
+            return Some(position);
         }
     }
-    Position::center(c)
+    None
 }
 
 /// Obtain the product for the control.
@@ -255,7 +303,6 @@ pub fn panel_kind(kind: usize) -> Option<PanelKind> {
     }
 }
 impl World {
-
     /// The selected HUD publishes progress until the status pass clears the
     /// active order flag. Replaying a raster cannot advance this flag.
     ///
@@ -263,9 +310,12 @@ impl World {
     ///
     /// Returns the selected active production if it is available.
     pub(crate) fn selected_active_production(
-        &self, control: &Control,
+        &self,
+        control: &Control,
     ) -> Option<(&Building, ProductionOrder)> {
-        let Some(Selection::Building(id)) = control.selection else { return None; };
+        let Some(Selection::Building(id)) = control.selection else {
+            return None;
+        };
         let building = self.building(id)?;
         let order = building.construction.production?;
         (building.owner == self.mission.house
@@ -290,10 +340,12 @@ impl World {
             return None;
         }
         match building.kind.id() {
-            8 => self.structure_child(building.id)
+            8 => self
+                .structure_child(building.id)
                 .and_then(|id| self.allocated_building(id))
                 .map(|child| child.kind.id() as u16),
-            3..=5 | 7 | 10 => self.field_chain_link(Target::Building(building.id))
+            3..=5 | 7 | 10 => self
+                .field_chain_link(Target::Building(building.id))
                 .and_then(|id| self.unit(id))
                 .map(|child| child.kind.id() as u16),
             _ => None,
@@ -306,18 +358,30 @@ impl World {
     /// - `control` The player's selection and input state.
     pub fn observe_selected_production_status(&mut self, control: &Control) {
         if let Some(Selection::Building(id)) = control.selection {
-            if let Some(choice) = self.building(id)
+            if let Some(choice) = self
+                .building(id)
                 .filter(|b| !b.destroying && b.health != 0)
                 .and_then(|b| self.captured_product_kind(b))
             {
                 self.buildings[id.0].construction.choice = choice;
             }
         }
-        let Some((selected, _)) = self.selected_active_production(control) else { return; };
-        let Some(id) = self.building_marker_target(selected.origin) else { return; };
-        let Some(b) = self.buildings.get_mut(id.0) else { return; };
+        let Some((selected, _)) = self.selected_active_production(control) else {
+            return;
+        };
+        let Some(id) = self.building_marker_target(selected.origin) else {
+            return;
+        };
+        let Some(b) = self.buildings.get_mut(id.0) else {
+            return;
+        };
         if b.construction.upgrade.is_none() && !b.construction.credit_blocked {
-            if let Some(order) = b.construction.production.as_mut().filter(|order| order.remaining == 0) {
+            if let Some(order) = b
+                .construction
+                .production
+                .as_mut()
+                .filter(|order| order.remaining == 0)
+            {
                 order.completion_observed = true;
             }
         }
@@ -332,55 +396,10 @@ impl World {
     ///
     /// Returns the collection of ordinary product grid.
     pub fn ordinary_product_grid(&self, assets: &GameAssets, id: BuildingId) -> Vec<i16> {
-        let Some(b) = self.building(id) else {
-            return vec![];
-        };
-        let Some(kind) = panel_kind(b.kind.id()) else {
-            return vec![];
-        };
-        if kind == PanelKind::Starport {
+        if self.building(id).is_some_and(|b| b.kind.id() == 11) {
             return vec![];
         }
-        let producer = matches!(kind, PanelKind::Yard | PanelKind::Factory);
-        let mut grid = vec![
-            -1,
-            if b.health < assets.catalog.buildings[b.kind.id()].stats.max_health {
-                -2
-            } else {
-                -4
-            },
-            if b.construction.repairing
-                || (producer
-                    && (b.construction.production.is_some_and(|order| {
-                        kind == PanelKind::Yard || !order.completion_observed
-                    }) || b.construction.upgrade.is_some()))
-            {
-                -3
-            } else {
-                -5
-            },
-        ];
-        if producer {
-            let (family, count) = if kind == PanelKind::Yard {
-                (Family::Building, 19)
-            } else {
-                (Family::Field, 27)
-            };
-            let mask = self.production_mask(assets, id).unwrap_or(0);
-            let mut products: Vec<_> = (0..count).filter(|&i| mask & (1 << i) != 0).collect();
-            products.sort_by_key(|&i| {
-                assets
-                    .production
-                    .metadata(family, i as u16)
-                    .expect("validated metadata")
-                    .sort
-            });
-            if self.panel_upgrade_product(assets, id).is_some() {
-                products.push(count);
-            }
-            grid.extend(products.into_iter().take(15).map(|v| v as i16));
-        }
-        grid
+        self.published_cards(assets, id)
     }
 
     /// Obtain the product detail for the mission world.
@@ -432,15 +451,21 @@ impl World {
         let Some(b) = self.building(id) else {
             return false;
         };
-        b.owner == self.mission.house && !matches!(choice, -4 | -5)
-            && self.ordinary_product_grid(assets,id).contains(&choice)
-            // The source menu tests the last aircraft allocation signal,
-            // not actual capacity; constructor admission is separate.
-            && !(b.kind.id()==5 && matches!(choice,0|1)
-                && !self.field_availability().aircraft_open)
+        self.manual_owner(b.owner)
+            && self.ordinary_product_grid(assets, id).contains(&choice)
+            && FacilityAction::enabled(b.kind.id(), choice, self.field_availability().aircraft_open)
     }
 }
 impl Control {
+    /// Whether battlefield gestures may act on the current selection.
+    /// - `world` Campaign or disclosed local world.
+    /// Returns false while a modal interaction owns the pointer.
+    pub fn allows_gestures(&self, world: &World) -> bool {
+        self.ready_placement(world).is_none()
+            && world.palace.targeting.is_none()
+            && self.panel.is_none()
+    }
+
     /// Obtain the for mission for the control.
     ///
     /// - `world` The mission world with the current entity and terrain state.
@@ -483,7 +508,8 @@ impl Control {
     ///
     /// - `world` The mission world with the current entity and terrain state.
     pub fn reconcile(&mut self, world: &World) {
-        self.reselected_destroying_building = self.reselected_destroying_building
+        self.reselected_destroying_building = self
+            .reselected_destroying_building
             .filter(|&id| world.building(id).is_some());
         let reselected = self.reselected_destroying_building;
         let retain_selection = |id| {
@@ -499,7 +525,9 @@ impl Control {
         // Outside command targeting, an owned dying FIELD can stay selected.
         // Capture does not clear the previously saved BUILD identity.
         self.retained_building = self.retained_building.filter(|&id| retain_selection(id));
-        self.previous_building = self.previous_building.filter(|&id| world.building(id).is_some());
+        self.previous_building = self
+            .previous_building
+            .filter(|&id| world.building(id).is_some());
         if self.selection.is_some_and(|s| match s {
             Selection::Unit(id) => !Self::unit_selection_is_live(world, id),
             Selection::Building(id) => !retain_selection(id),
@@ -507,9 +535,9 @@ impl Control {
             self.selection = None;
         }
         if self.panel.is_some_and(|id| {
-            world.building(id).is_none_or(|b| {
-                b.owner != world.mission.house || b.destroying || b.health == 0
-            })
+            world
+                .building(id)
+                .is_none_or(|b| b.owner != world.mission.house || b.destroying || b.health == 0)
         }) {
             self.panel = None;
         }
@@ -540,13 +568,16 @@ impl Control {
     /// - `world` The mission world with the current entity and terrain state.
     pub fn refresh_production_gate(&mut self, assets: &GameAssets, world: &World) {
         let selected = match self.selection {
-            Some(Selection::Building(id)) => world.building_status(assets, id, true)
+            Some(Selection::Building(id)) => world
+                .building_status(assets, id, true)
                 .map(|status| (id, status.hud_restricted)),
             _ => None,
         };
         if let Some((id, true)) = selected {
-            if world.building(id).is_some_and(|b| b.owner == world.mission.house
-                && b.construction.upgrade.is_some()) {
+            if world
+                .building(id)
+                .is_some_and(|b| b.owner == world.mission.house && b.construction.upgrade.is_some())
+            {
                 self.production_gate = Some(self.production_gate.unwrap_or(false));
                 return;
             }
@@ -568,14 +599,24 @@ impl Control {
     /// - `id` The identity of the structure involved in the operation.
     ///
     /// Returns whether the quick production blocked test or action succeeded.
-    pub fn quick_production_blocked(&self, assets: &GameAssets, world: &World, id: BuildingId) -> bool {
-        let Some(b) = world.building(id) else { return false; };
+    pub fn quick_production_blocked(
+        &self,
+        assets: &GameAssets,
+        world: &World,
+        id: BuildingId,
+    ) -> bool {
+        let Some(b) = world.building(id) else {
+            return false;
+        };
         // The source tests these exceptions before reading the retained gate.
         if b.kind.id() == 8 && matches!(b.construction.choice, 1 | 14) {
             return false;
         }
-        self.production_gate.unwrap_or_else(|| world.building_status(assets, id, true)
-            .is_some_and(|s| s.hud_restricted))
+        self.production_gate.unwrap_or_else(|| {
+            world
+                .building_status(assets, id, true)
+                .is_some_and(|s| s.hud_restricted)
+        })
     }
 
     /// Neutral 27B4C hover activates the retained map object without
@@ -632,7 +673,9 @@ impl Control {
         // Restoring a saved building selection uses the same destruction flag
         // as clicking the building while it is still registered after a lethal hit.
         self.reselected_destroying_building = self.retained_building.filter(|&id| {
-            world.building(id).is_some_and(|b| b.owner == world.mission.house && b.destroying)
+            world
+                .building(id)
+                .is_some_and(|b| b.owner == world.mission.house && b.destroying)
         });
     }
 
@@ -653,9 +696,8 @@ impl Control {
         let target = hit.and_then(|hit| {
             world.map.at(hit).unit.filter(|&id| {
                 world.unit(id).is_some_and(|u| {
-                    u.cell().is_some_and(|at| {
-                        selectable(assets, world, if inspect { hit } else { at })
-                    })
+                    u.cell()
+                        .is_some_and(|at| selectable(assets, world, if inspect { hit } else { at }))
                 })
             })
         });
@@ -665,24 +707,12 @@ impl Control {
         if let Some(id) = target {
             world.command_death_selection = None;
             self.selection = Some(Selection::Unit(id));
-            world
-                .sound_cues
-                .push(crate::audio::dispatch::Cue::Effect(38));
+            world.confirm_input();
             if !inspect {
                 // Even an already installed secondary key leaves this
                 // latched until a later secondary image is accepted.
                 world.selection_marker_motion_held = true;
-                let u = world.unit(id).unwrap();
-                if u.owner == world.mission.house && u.kind.id() != 6 {
-                    let cue = if assets.catalog.fields[u.kind.id()].movement_class == 0 {
-                        17
-                    } else {
-                        15
-                    };
-                    world
-                        .sound_cues
-                        .push(crate::audio::dispatch::Cue::Effect(cue));
-                }
+                Self::unit_selection_voice(assets, world, id);
             }
         } else {
             // For an initial empty click on a suppressed map object
@@ -690,6 +720,24 @@ impl Control {
             if inspect || world.map.at(c).building.is_none() {
                 self.restore(world);
             }
+        }
+    }
+
+    /// Play selection feedback for the active unit.
+    /// - `assets` Loaded game assets.
+    /// - `id` Local actor identifier.
+    /// - `world` Current battlefield state.
+    fn unit_selection_voice(assets: &GameAssets, world: &mut World, id: UnitId) {
+        let u = world.unit(id).unwrap();
+        if u.owner == world.mission.house && u.kind.id() != 6 {
+            let cue = if assets.catalog.fields[u.kind.id()].movement_class == 0 {
+                17
+            } else {
+                15
+            };
+            world
+                .sound_cues
+                .push(crate::audio::dispatch::Cue::Effect(cue));
         }
     }
 
@@ -719,10 +767,12 @@ impl Control {
         let kind = building.kind.id();
         if self.retained_building == Some(id) {
             if self.selection == Some(Selection::Building(id)) {
-                if world.palace.targeting.is_none() && world.usable_palace_charge(id).is_some()
-                {
+                if world.palace.targeting.is_none() && world.usable_palace_charge(id).is_some() {
                     world.palace.targeting = Some(id);
-                    world.clear_building_indicator_mode(id, super::construction::status::IndicatorMode::Ready);
+                    world.clear_building_indicator_mode(
+                        id,
+                        super::construction::status::IndicatorMode::Ready,
+                    );
                     return Ok(InputResult::Changed);
                 }
                 if owner != world.mission.house {
@@ -769,9 +819,7 @@ impl Control {
             }
         }
         self.selection = Some(Selection::Building(id));
-        world
-            .sound_cues
-            .push(crate::audio::dispatch::Cue::Effect(38));
+        world.confirm_input();
         Ok(InputResult::Changed)
     }
 
@@ -794,18 +842,8 @@ impl Control {
     ///
     /// Returns the ready yard product if it is available.
     fn ready_yard_product(world: &World, id: BuildingId) -> Option<BuildingKind> {
-        let b = world.building(id)?;
-        let p = b.construction.production?;
-        if b.owner == world.mission.house && b.kind.id() == 8 && p.remaining == 0 {
-            if let Product::Structure(kind) = p.product {
-                return Some(kind);
-            // coverage-exclude-start: request_production is the sole order constructor and rejects field products for a construction yard.
-            }
-            // coverage-exclude-end
-        }
-        None
+        world.building(id)?.ready_structure(world.mission.house)
     }
-
 }
 
 #[cfg(test)]

@@ -275,7 +275,10 @@ fn a_camera_shake_moves_the_hidden_projection_without_consuming_controller_edges
             completed = true;
             break;
         }
-        assert_eq!(simulation.world().camera_effects.remaining(), Some(before - 1));
+        assert_eq!(
+            simulation.world().camera_effects.remaining(),
+            Some(before - 1)
+        );
         observed += 1;
         assert_eq!(camera, expected);
         assert_eq!(simulation.random(), prediction.random());

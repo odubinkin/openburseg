@@ -1,4 +1,9 @@
 //! Macroquad entry point for startup, campaign selection, and direct mission launch.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 
 use macroquad::prelude::*;
 use openburseg::{
@@ -15,23 +20,42 @@ use openburseg::presentation::live::{HEIGHT, WIDTH};
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "host/app_icon.rs"]
 mod app_icon;
-#[cfg(not(target_arch = "wasm32"))]
-#[path = "host/native_launch.rs"]
-mod native_launch;
 mod audio_output;
 mod frame_clock;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "host/test_graphics.rs"]
 mod graphics;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "host/native_launch.rs"]
+mod native_launch;
 /// Graphics and input for the host's frame loop.
 #[cfg(not(all(test, not(target_arch = "wasm32"))))]
 mod graphics {
     pub(super) use macroquad::prelude::*;
 }
 mod host;
+#[cfg(not(test))]
+mod multiplayer;
+#[path = "multiplayer/input.rs"]
+mod multiplayer_input;
 mod startup_host;
 #[cfg(target_arch = "wasm32")]
 mod web_pack;
+// The extractor depends on the engine library. Share its modules in this
+// binary without creating a circular Cargo dependency.
+#[cfg(target_arch = "wasm32")]
+#[path = "../../extractor/src/lib.rs"]
+#[allow(
+    dead_code,
+    reason = "Browser extraction skips the offline filesystem writer"
+)]
+mod extractor;
+// The shared decoders use crate-relative paths.
+#[cfg(target_arch = "wasm32")]
+use extractor::*;
+#[cfg(any(test, target_arch = "wasm32"))]
+#[path = "web_pack/transfer.rs"]
+mod web_transfer;
 
 use audio_output::HostAudio;
 use host::settings::Settings;
@@ -120,19 +144,40 @@ async fn main() {
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
 
-    let mission = mission_args(std::env::args_os().skip(1)).and_then(|(path, house, stage, direct)| {
-        let assets = native_launch::load_assets(path.as_deref())?;
-        Ok((assets, house, stage, direct))
-    });
-    if let Err(error) = &mission {
-        eprintln!("OpenBurseg: {error}");
+    let Ok((path, house, stage, direct)) =
+        mission_args(std::env::args_os().skip(1)).inspect_err(|e| eprintln!("OpenBurseg: {e}"))
+    else {
         return ExitCode::FAILURE;
+    };
+    let assets = native_launch::load_assets(path.as_deref());
+    if let Err(error) = &assets {
+        eprintln!("OpenBurseg: {error}");
+        if direct
+            && !path
+                .as_deref()
+                .is_some_and(|p| std::path::Path::new(p).is_file())
+        {
+            return ExitCode::FAILURE;
+        }
     }
     let settings = Settings::load();
-    macroquad::Window::from_config(
-        window_config(&settings),
-        launch(mission, settings, HostAudio::load),
-    );
+    macroquad::Window::from_config(window_config(&settings), async move {
+        let assets = match assets {
+            Ok(assets) => assets,
+            Err(_) => {
+                let Some(assets) = native_launch::prompt(path.as_deref()).await else {
+                    return;
+                };
+                assets
+            }
+        };
+        launch(
+            Ok((assets, house, stage, direct)),
+            settings,
+            HostAudio::load,
+        )
+        .await;
+    });
     ExitCode::SUCCESS
 }
 
@@ -196,7 +241,9 @@ mod tests {
 
     #[test]
     fn native_window_uses_the_sand_horizon_icon() {
-        let icon = window_config(&Settings::default()).icon.expect("OpenBurseg has an application icon");
+        let icon = window_config(&Settings::default())
+            .icon
+            .expect("OpenBurseg has an application icon");
         for (pixels, side) in [
             (&icon.small[..], 16),
             (&icon.medium[..], 32),
@@ -227,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted mission assets"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn launch_checks_the_selected_mission_before_creating_the_host() {
         use std::{pin::pin, task::Poll};
 
@@ -248,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a locally extracted mission to reach audio initialization"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn launch_reports_audio_startup_failure_without_starting_the_frame_loop() {
         use std::{cell::Cell, pin::pin, task::Poll};
 
@@ -278,7 +325,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn direct_launch_draws_the_mission_and_exits_after_a_blocked_script() {
         use openburseg::{
             catalog::FIELD_COUNT,
@@ -290,7 +337,10 @@ mod tests {
         let mut assets = GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap();
         let scripted_boundary = EmcScript {
             order: vec![0; FIELD_COUNT],
-            bytecode: [0x4e02u16, 0x4801].into_iter().flat_map(u16::to_be_bytes).collect(),
+            bytecode: [0x4e02u16, 0x4801]
+                .into_iter()
+                .flat_map(u16::to_be_bytes)
+                .collect(),
         };
         assets.programs.insert(
             Module::Unit,
@@ -306,7 +356,11 @@ mod tests {
         for frame in 0..96 {
             let input = graphics::Frame {
                 elapsed: 0.080,
-                keys: if frame > 45 && frame % 2 == 0 { &[KeyCode::Escape] } else { &[] },
+                keys: if frame > 45 && frame % 2 == 0 {
+                    &[KeyCode::Escape]
+                } else {
+                    &[]
+                },
                 ..Default::default()
             };
             let (flow, draw) = graphics::step(task.as_mut(), input);
@@ -327,7 +381,12 @@ mod tests {
         );
         assert_eq!(
             mission_args(["custom assets"].into_iter().map(OsString::from)).unwrap(),
-            (Some(OsString::from("custom assets")), House::Atreides, 1, false)
+            (
+                Some(OsString::from("custom assets")),
+                House::Atreides,
+                1,
+                false
+            )
         );
 
         for (selector, house) in [
@@ -363,7 +422,6 @@ mod tests {
 
     pub(super) fn stock_graphics_with_silent_audio() -> (GameAssets, HostAudio) {
         use openburseg::audio::AudioBank;
-        use std::{pin::pin, task::Poll};
 
         let mut assets = GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap();
         let silent = AudioBank {
@@ -374,27 +432,26 @@ mod tests {
         };
         assets.audio.title = silent.clone();
         assets.audio.game = silent;
-        let audio = {
-            let mut task = pin!(HostAudio::load(&assets.audio.game, &assets.audio.tuning));
-            let Poll::Ready(audio) = graphics::step(task.as_mut(), graphics::Frame::default()).0
-            else {
-        panic!("native audio did not initialize synchronously"); // coverage-exclude: This diagnostic runs only when the test fails.
-            };
-            audio.unwrap()
-        };
+        let audio = HostAudio::without_device(&assets.audio.game, &assets.audio.tuning);
         (assets, audio)
     }
 
     #[test]
-    #[ignore = "requires locally extracted graphics and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn native_title_advances_from_boot_to_house_selection() {
         use std::{pin::pin, task::Poll};
 
-        let (assets, mut audio) = stock_graphics_with_silent_audio();
+        let (mut assets, mut audio) = stock_graphics_with_silent_audio();
         let mut sim = startup::new_session(&assets, House::Atreides, 1).unwrap();
-        let texture = graphics::Texture2D::from_rgba8(1, 1, &[0; 4]);
+        let texture = graphics::Texture2D::default();
         let mut settings = host::settings::Settings::default();
-        let mut task = pin!(startup_host::run(&assets, &mut sim, &mut audio, &texture, &mut settings));
+        let mut task = pin!(startup_host::run(
+            &mut assets,
+            &mut sim,
+            &mut audio,
+            &texture,
+            &mut settings
+        ));
         let mut seen_color = false;
         for tick in 0..1600 {
             let frame = graphics::Frame {
@@ -407,12 +464,7 @@ mod tests {
                 ..Default::default()
             };
             let (result, draw) = graphics::step(task.as_mut(), frame);
-            seen_color |= draw.is_some_and(|frame| {
-                frame
-                    .pixels
-                    .chunks_exact(4)
-                    .any(|pixel| pixel[..3] != [0; 3])
-            });
+            seen_color |= draw.is_some_and(|frame| frame.has_content());
             if let Poll::Ready(result) = result {
                 let startup::Destination::ChooseHouse { outgoing, .. } = result.unwrap() else {
                     panic!("the title confirmed an unexpected destination"); // coverage-exclude: Diagnostic for a failing title navigation test.
@@ -429,7 +481,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn native_direct_entry_draws_a_letterboxed_battlefield_and_moves_the_cursor() {
         use std::{pin::pin, task::Poll};
 
@@ -447,7 +499,7 @@ mod tests {
                 window: (1000.0, 720.0),
                 ..Default::default()
             };
-            let mut last = Vec::new();
+            let mut last = None;
             for tick in 0..35 {
                 let input = graphics::Frame {
                     keys: if tick > 10 { keys } else { &[] },
@@ -461,7 +513,7 @@ mod tests {
                 let draw = draw.expect("the battlefield was not drawn");
                 assert_eq!(draw.position, (0.0, 10.0));
                 assert_eq!(draw.size, (1000.0, 700.0));
-                last = draw.pixels;
+                last = draw.publication;
             }
             last
         };
@@ -548,7 +600,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires locally extracted campaign artwork and a native audio device"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn native_result_screen_accepts_escape_and_stops_the_frame_loop() {
         use std::{pin::pin, task::Poll};
 

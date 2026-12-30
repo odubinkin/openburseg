@@ -18,7 +18,7 @@ mod tests {
 
     #[test]
     fn a_shrouded_world_pixel_keeps_its_color_and_priority_across_every_classic_edge() {
-        use crate::presentation::live::{render::terrain_snapshot_crop, view::Capture};
+        use crate::presentation::live::view::Capture;
         let mut assets = crate::test_fixtures::assets();
         let fog = assets.world_rules.fog;
         let cell = Cell { x: 31, y: 31 };
@@ -61,9 +61,7 @@ mod tests {
                 let capture =
                     |camera| TerrainSnapshot::capture_view(&assets, &world, camera, Some(crop));
                 let baseline = capture(outside[0]);
-                let paint = |snapshot: &TerrainSnapshot| {
-                    terrain_snapshot_crop(&assets, snapshot, crop, Vec::new()).unwrap()
-                };
+                let paint = |snapshot: &TerrainSnapshot| snapshot.raster(&assets).unwrap();
                 let reference = paint(&baseline);
                 for camera in outside.into_iter().chain([inside]).rev().chain([inside]) {
                     let snapshot = capture(camera);
@@ -73,12 +71,8 @@ mod tests {
                     );
                     let actual = paint(&snapshot);
                     assert!(
-                        reference.raster.rgba == actual.raster.rgba,
+                        reference == actual,
                         "shroud color changed at the Classic edge"
-                    );
-                    assert!(
-                        reference.priority == actual.priority,
-                        "shroud priority changed at the Classic edge"
                     );
                 }
             }
@@ -121,8 +115,11 @@ mod tests {
 
         let mut assets = crate::test_fixtures::mission_return_assets();
         let owner = House::Atreides;
-        assets.live.relocate_synthetic_radar(OWNER_MARKER_RADAR_TILE - 15);
-        assets.world_rules.building_marker_tiles[owner.id()][3] = TileRef(0x8000 | OWNER_MARKER_RADAR_TILE);
+        assets
+            .live
+            .relocate_synthetic_radar(OWNER_MARKER_RADAR_TILE - 15);
+        assets.world_rules.building_marker_tiles[owner.id()][3] =
+            TileRef(0x8000 | OWNER_MARKER_RADAR_TILE);
         let radar_ink: [u8; 32] = std::array::from_fn(|i| {
             let row = assets.radar.initial_row(owner, 24 + i / 4);
             let x = 24 + i % 4 * 2;
@@ -152,7 +149,10 @@ mod tests {
             let terrain = TerrainSnapshot::capture_view(&assets, world, camera, Some(crop));
             let pattern = terrain.pattern(marker).unwrap();
             assert_eq!(pattern.marker, Some(owner));
-            assert!(terrain.marker_radar() == Some(&radar_ink), "missing lower-right marker source");
+            assert!(
+                terrain.marker_radar() == Some(&radar_ink),
+                "missing lower-right marker source"
+            );
             for (slot, tile) in [8, 9, 12, 13].into_iter().enumerate() {
                 assert_eq!(
                     pattern.overlay_tile(&assets, tile, TileRef(0)),
@@ -234,7 +234,7 @@ mod tests {
                 previous = Some(phase);
             }
             if tick == 1 {
-                let bytes = scene.terrain().raster(&assets).unwrap().rgba;
+                let bytes = scene.terrain().raster(&assets).unwrap().picture;
                 pinned = Some((scene, bytes));
             }
         }
@@ -244,7 +244,7 @@ mod tests {
         );
         let (pinned, bytes) = pinned.unwrap();
         for _ in 0..2 {
-            assert!(pinned.terrain().raster(&assets).unwrap().rgba == bytes);
+            assert!(pinned.terrain().raster(&assets).unwrap().picture == bytes);
         }
     }
 }
@@ -423,7 +423,12 @@ impl TerrainSnapshot {
                 .iter()
                 .any(|tile| tile.id() == OWNER_MARKER_RADAR_TILE)
         };
-        if self.cells.iter().filter_map(|cell| cell.marker).any(uses_radar) {
+        if self
+            .cells
+            .iter()
+            .filter_map(|cell| cell.marker)
+            .any(uses_radar)
+        {
             self.marker_radar = super::descriptors::radar_graphic(assets, world)
                 .tile(OWNER_MARKER_RADAR_TILE)
                 .copied();
@@ -531,6 +536,28 @@ impl TerrainSnapshot {
     ///
     /// Returns the rendered logical pixel buffer, or an error if the operation cannot complete.
     pub fn raster(&self, assets: &GameAssets) -> Result<Raster> {
-        Ok(super::terrain_snapshot_projection(assets, self)?.raster)
+        use crate::presentation::retained::Stamp;
+        let mut out = Raster::new(320, 224);
+        let list = out.record(&assets.battlefield.atlas.palette);
+        list.backdrop = false;
+        let shift = self.expanded.map_or((0, 0), |r| {
+            (self.camera.x - r.start.0, self.camera.y - r.start.1)
+        });
+        self.ground(assets, |tile| {
+            let at = (tile.position.0 + shift.0, tile.position.1 + shift.1);
+            list.covered.push(at);
+            for source in [Some(tile.base), tile.overlay].into_iter().flatten() {
+                list.planes.push(Stamp {
+                    at,
+                    tile: source.attributes,
+                    pixels: *source.pixels,
+                });
+            }
+        })?;
+        if let Some(r) = self.expanded {
+            out.width = (r.end.0 - r.start.0) as u16;
+            out.height = (r.end.1 - r.start.1) as u16;
+        }
+        Ok(out)
     }
 }

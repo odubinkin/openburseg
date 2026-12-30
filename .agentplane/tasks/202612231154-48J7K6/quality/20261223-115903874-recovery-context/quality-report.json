@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231154-48J7K6",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T11:59:03.874Z",
+  "verdict": "pass",
+  "summary": "Shared refinery dispatch and persistent per-house exploration verified.",
+  "evaluated_sha": "94e52f52fbbe9019415e80e2caf1e9b5e7eec215",
+  "blueprint_digest": "6ec9d9a84957670da68b450341f4398cfdda6730b1196e4b13202848ef570650",
+  "findings": [
+    "Both seats receive the second harvester. Scout loss preserves live enemies until they leave explored territory."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231154-48J7K6/README.md",
+    "src/world/network_tests/parity.rs",
+    "src/world/skirmish.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Synthetic arrival and no live two-window game."
+  ]
+}

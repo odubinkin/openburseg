@@ -4,10 +4,14 @@
     const controls = document.getElementById("local-pack-controls");
     const input = document.getElementById("local-pack");
     const status = document.getElementById("pack-status");
+    const choose = "Select a game ROM";
+    const invalid = "Unsupported ROM. Try another file.";
+    let local = false;
     let limit = 0;
     let pending = null;
 
-    function retry(message) {
+    function retry(message, error = false) {
+        status.dataset.error = String(error);
         pending = null;
         status.textContent = message;
         controls.hidden = false;
@@ -47,40 +51,56 @@
             status.textContent = "Checking the server asset pack…";
             pending = bytes;
         } catch {
-            retry("Choose a local asset pack to continue.");
+            retry(choose);
         } finally {
             clearTimeout(timeout);
             controller.abort();
         }
     }
 
-    input.addEventListener("cancel", () => {
-        retry("Selection canceled. Choose a local asset pack to continue.");
-    });
-    input.addEventListener("change", async () => {
+    input.addEventListener("change", () => {
         const file = input.files[0];
-        // Clear the selection so the same path can be retried.
         input.value = "";
-        if (!file) {
-            retry("Selection canceled. Choose a local asset pack to continue.");
-            return;
-        }
-        if (file.size > limit) {
-            retry("The selected file exceeds the asset pack size limit.");
-            return;
-        }
-        if (file.size === 0) {
-            retry("The selected asset pack is empty.");
-            return;
-        }
-        input.disabled = true;
-        status.textContent = "Checking the selected asset pack…";
-        try {
-            pending = new Uint8Array(await file.arrayBuffer());
-        } catch {
-            retry("The selected file could not be read. Choose a local asset pack to retry.");
-        }
+        return selectRom(file);
     });
+
+    // Capture before miniquad reads the dropped files into WASM. The same
+    // size limit and single pending transfer apply to both entry points.
+    function handleDrop(event) {
+        if (panel.hidden || !event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (input.disabled || controls.hidden) return;
+        if (event.type === "dragover") {
+            event.dataTransfer.dropEffect = "copy";
+            return;
+        }
+        const files = event.dataTransfer.files;
+        if (files.length !== 1) return retry("Choose one ROM at a time.", true);
+        return selectRom(files[0]);
+    }
+
+    document.addEventListener("dragover", handleDrop, true);
+    document.addEventListener("drop", handleDrop, true);
+
+    async function selectRom(file) {
+        if (!file || input.disabled || panel.hidden) return;
+        if (file.size !== 1048576 || file.size > limit) {
+            retry(invalid, true);
+            return;
+        }
+        local = true;
+        input.disabled = true;
+        status.dataset.error = "false";
+        status.textContent = "Extracting game data...";
+        try {
+            const data = await file.arrayBuffer();
+            if (data.byteLength !== file.size || data.byteLength > limit) throw new Error();
+            pending = new Uint8Array(data);
+        } catch {
+            retry("Cannot read this file. Check its permissions.", true);
+        }
+    }
 
     miniquad_add_plugin({
         name: "openburseg_pack",
@@ -114,19 +134,27 @@
                 restart.focus();
             };
             const prefix = "openburseg.save.";
+            const saveLimit = 8 * 1024 * 1024; // openburseg::save::MAX_BYTES
             imports.env.obs_now = () => Date.now();
+            imports.env.obs_local_time = millis => {
+                const date = new Date(millis);
+                return date.getDate() * 1e8 + (date.getMonth() + 1) * 1e6
+                    + (date.getFullYear() % 100) * 1e4 + date.getHours() * 100 + date.getMinutes();
+            };
             imports.env.obs_read = (id, ptr, len) => {
                 try {
                     let bytes;
                     if (id === 0) {
                         const ids = Object.keys(localStorage).filter(k => k.startsWith(prefix))
                             .map(k => Number(k.slice(prefix.length))).filter(Number.isSafeInteger);
+                        if (ids.length > saveLimit / 8) return 0;
                         bytes = new Uint8Array(new BigUint64Array(ids.map(BigInt)).buffer);
                     } else {
                         const value = localStorage.getItem(prefix + id);
-                        if (!value) return 0;
+                        if (!value || value.length > 4 * Math.ceil(saveLimit / 3)) return 0;
                         bytes = Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
                     }
+                    if (bytes.length > saveLimit) return 0;
                     if (!len) return bytes.length;
                     if (len !== bytes.length) return 0;
                     new Uint8Array(wasm_exports.memory.buffer, ptr, len).set(bytes);
@@ -135,6 +163,7 @@
             };
             imports.env.obs_write = (id, ptr, len) => {
                 try {
+                    if (len <= 0 || len > saveLimit || localStorage.getItem(prefix + id) != null) return 0;
                     const bytes = new Uint8Array(wasm_exports.memory.buffer, ptr, len);
                     let value = "";
                     for (let i = 0; i < len; i += 8192) {
@@ -149,13 +178,14 @@
                 if (panel.dataset.serverPack) {
                     void loadServerPack(panel.dataset.serverPack);
                 } else {
-                    retry("Choose a local asset pack to continue.");
+                    retry(choose);
                 }
             };
-            imports.env.openburseg_pack_pending_bytes = () => pending?.byteLength ?? 0;
+            imports.env.openburseg_pack_pending_bytes = () => pending ? (local ? -pending.length : pending.length) : 0;
             imports.env.openburseg_pack_copy = (destination, length) => {
-                if (pending?.byteLength !== length || length > limit) return 0;
-                new Uint8Array(wasm_exports.memory.buffer, destination, length).set(pending);
+                if (length <= 0 || pending?.byteLength !== length || length > limit ||
+                    (destination >>> 0) + length > wasm_exports.memory.buffer.byteLength) return 0;
+                new Uint8Array(wasm_exports.memory.buffer, destination >>> 0, length).set(pending);
                 pending = null;
                 return 1;
             };
@@ -164,7 +194,7 @@
                     panel.hidden = true;
                     document.getElementById("glcanvas").focus();
                 } else {
-                    retry("This file is not a valid OpenBurseg asset pack. Choose a file to retry.");
+                    retry(local ? invalid : choose, local);
                 }
             };
         },

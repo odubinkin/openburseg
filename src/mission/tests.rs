@@ -26,7 +26,9 @@ fn repeated_fraction(divisor: u16, value: u16) -> u16 {
         value = (value + 1) / 2;
         divisor = (divisor + 1) / 2;
     }
-    value.checked_div(divisor).map_or(u16::MAX, |quotient| quotient as u16)
+    value
+        .checked_div(divisor)
+        .map_or(u16::MAX, |quotient| quotient as u16)
 }
 
 fn record(key: u16, values: &[u16]) -> ScenarioRecord {
@@ -294,7 +296,7 @@ fn injected_asset_sources_enforce_named_resource_boundaries() {
 /// Stock extracted assets are deliberately not checked in. Run this test
 /// explicitly on a local verified asset pack; it never reads the cartridge.
 #[test]
-#[ignore = "requires locally extracted assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn stock_assets_memory_parity() {
     struct Capture<'a> {
         files: FileAssets<'a>,

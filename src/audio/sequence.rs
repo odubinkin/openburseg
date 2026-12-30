@@ -13,7 +13,8 @@ pub enum Token {
         /// High bits selecting the timing digit's group.
         group: u8,
         /// Low six bits of the encoded timing digit.
-        digit: u8 },
+        digit: u8,
+    },
     /// Terminate the track.
     End,
     /// Select the instrument table entry for subsequent notes.
@@ -33,7 +34,8 @@ pub enum Token {
         /// Operands copied from the stream with unused bytes zero-filled.
         args: [u8; 4],
         /// Number of meaningful operands in the operand buffer.
-        len: u8 },
+        len: u8,
+    },
 }
 
 /// An encoded score track and its validated token sequence.

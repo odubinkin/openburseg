@@ -67,7 +67,10 @@ thread_local! {
 #[cfg(feature = "test-support")]
 fn track_bytes(delta: isize) {
     METRICS.with_borrow_mut(|stats| {
-        stats.bytes = stats.bytes.checked_add_signed(delta).expect("balanced backing memory");
+        stats.bytes = stats
+            .bytes
+            .checked_add_signed(delta)
+            .expect("balanced backing memory");
         stats.peak = stats.peak.max(stats.bytes);
     });
 }
@@ -117,23 +120,48 @@ pub(super) fn audit_texture_limit(limit: Option<u32>) -> Option<u32> {
 
 /// Returns the device side limit capped at the renderer's supported extent.
 pub(super) fn texture_limit() -> u32 {
-    TEXTURE_LIMIT.with(|cached| {
-        if let Some(limit) = cached.get() {
-            return limit;
+    cached_limit(device_limit)
+}
+
+/// Query the current draw thread after context initialization.
+/// Returns the GL limit or the established non-GL fallback.
+#[allow(unsafe_code, reason = "Reviewed platform boundary")]
+fn device_limit() -> i32 {
+    use macroquad::miniquad::{gl, Backend};
+    let mut maximum = 4096;
+    // SAFETY: this synchronous draw-thread query holds the current context.
+    // GL_MAX_TEXTURE_SIZE writes exactly one integer to the local variable.
+    unsafe {
+        if get_internal_gl().quad_context.info().backend == Backend::OpenGl {
+            gl::glGetIntegerv(gl::GL_MAX_TEXTURE_SIZE, &mut maximum);
         }
-        use macroquad::miniquad::{gl, Backend};
-        let mut maximum = 4096;
-        // The renderer calls this on the draw thread after Macroquad opens the context.
-        // The GL query writes a single integer and leaves draw state unchanged.
-        unsafe {
-            if get_internal_gl().quad_context.info().backend == Backend::OpenGl {
-                gl::glGetIntegerv(gl::GL_MAX_TEXTURE_SIZE, &mut maximum);
-            }
-        }
-        let limit = maximum.clamp(0, 4096) as u32;
-        cached.set(Some(limit));
-        limit
-    })
+    }
+    maximum
+}
+
+/// Resolve and cap the texture limit once per render thread.
+/// - `query` Capability lookup for the active context.
+/// Returns the cached maximum texture side.
+fn cached_limit(query: impl FnOnce() -> i32) -> u32 {
+    if let Some(limit) = TEXTURE_LIMIT.get() {
+        return limit;
+    }
+    let limit = query().clamp(0, 4096) as u32;
+    TEXTURE_LIMIT.set(Some(limit));
+    limit
+}
+
+#[test]
+fn texture_limit_is_cached_even_for_unsupported_extents() {
+    for (reported, expected) in [(-1, 0), (0, 0), (512, 512), (4096, 4096), (8192, 4096)] {
+        TEXTURE_LIMIT.set(None);
+        assert_eq!(cached_limit(|| reported), expected);
+        assert_eq!(cached_limit(|| panic!()), expected);
+        assert!(Backing::reserve((expected + 1, 1)).is_err());
+        assert_eq!(Backing::reserve((expected, 1)).is_ok(), expected != 0);
+        assert_eq!(remaining_backing(), BUDGET);
+    }
+    TEXTURE_LIMIT.set(None);
 }
 
 /// Returns bytes that can still be reserved by native textures on this thread.
@@ -174,7 +202,10 @@ fn texture_budget_counts_replacement_overlap_and_releases_capacity() {
     TEXTURE_LIMIT.set(Some(4096));
     let old = Backing::reserve((4096, 4096)).unwrap();
     let replacement = Backing::reserve((4096, 4096)).unwrap();
-    assert_eq!(Backing::reserve((1, 1)).err(), Some("live texture budget exceeded"));
+    assert_eq!(
+        Backing::reserve((1, 1)).err(),
+        Some("live texture budget exceeded")
+    );
     drop(old);
     let extra = Backing::reserve((4096, 4096)).unwrap();
     drop((replacement, extra));
@@ -236,7 +267,11 @@ impl Surface {
             render_target: Some(target.clone()),
             ..Default::default()
         };
-        let surface = Self { target, camera, _backing: backing };
+        let surface = Self {
+            target,
+            camera,
+            _backing: backing,
+        };
         surface.pass(None, || {});
         Ok(surface)
     }
@@ -244,7 +279,10 @@ impl Surface {
     ///
     /// Returns the render target width and height in pixels.
     pub fn size(&self) -> (u32, u32) {
-        (self.target.texture.width() as u32, self.target.texture.height() as u32)
+        (
+            self.target.texture.width() as u32,
+            self.target.texture.height() as u32,
+        )
     }
 
     /// Apply the same projection to indexed world layers.
@@ -303,7 +341,11 @@ pub fn shader(fragment: &str, textures: &[&str]) -> Result<Material, &'static st
 /// - `textures` Additional sampler names.
 /// - `uniforms` Per-draw values supplied by the effect.
 /// Returns a material or an initialization failure.
-pub(super) fn shader_with_uniforms(fragment: &str, textures: &[&str], uniforms: Vec<macroquad::miniquad::UniformDesc>) -> Result<Material, &'static str> {
+pub(super) fn shader_with_uniforms(
+    fragment: &str,
+    textures: &[&str],
+    uniforms: Vec<macroquad::miniquad::UniformDesc>,
+) -> Result<Material, &'static str> {
     shader_with_pipeline(fragment, textures, uniforms, Default::default())
 }
 
@@ -374,10 +416,14 @@ void main(){gl_FragColor=texture2D(Texture,uv);}
 /// Returns the world sampling material or an error if shader creation fails.
 pub(super) fn world_color() -> Result<Material, &'static str> {
     use macroquad::miniquad::{UniformDesc, UniformType};
-    shader_with_uniforms(WORLD_COLOR, &[], vec![
-        UniformDesc::new("SourceSize", UniformType::Float2),
-        UniformDesc::new("Nearest", UniformType::Float1),
-    ])
+    shader_with_uniforms(
+        WORLD_COLOR,
+        &[],
+        vec![
+            UniformDesc::new("SourceSize", UniformType::Float2),
+            UniformDesc::new("Nearest", UniformType::Float1),
+        ],
+    )
 }
 
 /// Bind world sampling uniforms and activate the color material.
@@ -632,7 +678,12 @@ impl Atlas {
     pub fn scaled(&self, region: &Region, at: Vec2, scale: f32, backdrop: bool) {
         let tile = region.attributes;
         let reflection = u8::from(tile.flip_x()) + 2 * u8::from(tile.flip_y());
-        let flags = Color::from_rgba(tile.palette(), tile.priority() as u8, backdrop as u8, reflection);
+        let flags = Color::from_rgba(
+            tile.palette(),
+            tile.priority() as u8,
+            backdrop as u8,
+            reflection,
+        );
         draw_texture_ex(
             &self.pages[region.page()].0,
             at.x,
@@ -669,7 +720,6 @@ impl Atlas {
     }
 }
 
-
 /// Resolve individual HUD glyphs after the world has been presented.
 pub const HUD: &str = r#"#version 100
 precision highp float;
@@ -699,8 +749,11 @@ pub fn draw_outline(
 ) {
     for r in outline.spans() {
         draw_rectangle(
-            r.x as f32 * scale, r.y as f32 * scale,
-            r.width as f32 * scale, r.height as f32 * scale, color,
+            r.x as f32 * scale,
+            r.y as f32 * scale,
+            r.width as f32 * scale,
+            r.height as f32 * scale,
+            color,
         );
     }
 }

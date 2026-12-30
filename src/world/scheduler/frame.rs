@@ -9,6 +9,9 @@ impl MissionSimulation {
     ///
     /// Returns the outcome if it is available.
     pub(super) fn poll_outcome(&mut self, now: u64) -> Option<MissionOutcome> {
+        if self.schedule == Schedule::Match {
+            return None;
+        }
         let selected = self.world.mission.house;
         let result = self.ending.poll(
             now,
@@ -50,10 +53,18 @@ impl MissionSimulation {
     /// - `ceremony` Whether ceremony applies to this operation.
     ///
     /// Returns the frame.
-    pub(super) fn start_frame(&mut self, now: u64, viewport: Viewport, elapsed: u64, ceremony: bool) -> Frame {
+    pub(super) fn start_frame(
+        &mut self,
+        now: u64,
+        viewport: Viewport,
+        elapsed: u64,
+        ceremony: bool,
+    ) -> Frame {
         // Cues describe this pass; the map owns persistent animation state.
         self.world.impact_cues.clear();
-        if !ceremony { self.credit_elapsed = elapsed as u16; }
+        if !ceremony {
+            self.credit_elapsed = elapsed as u16;
+        }
         // Headless callers can run a mission pass without the display
         // adapter. Account for only the observations not already supplied
         // by sound_tick. The stopped ceremony does not run the ordinary
@@ -71,7 +82,8 @@ impl MissionSimulation {
                     GameplayCallback::Pending => clock.callback = GameplayCallback::Active,
                     GameplayCallback::Deferred => clock.callback = GameplayCallback::Pending,
                     GameplayCallback::Active => clock.observe_gameplay(
-                        missing, self.world.control_mode() != super::super::control::ControlMode::Inactive,
+                        missing,
+                        self.world.control_mode() != super::super::control::ControlMode::Inactive,
                     ),
                 }
             }
@@ -85,7 +97,9 @@ impl MissionSimulation {
         // A live observed prefix already aged the market before input.
         // A headless pass supplies its missing elapsed interval here.
         let market_observed = std::mem::take(&mut self.market_elapsed_since_pass);
-        self.world.starport.elapse(elapsed.saturating_sub(market_observed) as u16);
+        self.world
+            .starport
+            .elapse(elapsed.saturating_sub(market_observed) as u16);
         Frame {
             viewport,
             schedule_tick,
@@ -146,6 +160,7 @@ impl MissionSimulation {
                     if let Some(stock) = &mut self.world.starport_stock[kind] {
                         if *stock < 10 {
                             *stock += 1;
+                            self.world.invalidate_market_quotes();
                             frame.report.replenished = Some(kind);
                         }
                     }
@@ -165,7 +180,7 @@ impl MissionSimulation {
     /// - `f` The actor operation applied to the trial world and RNG.
     ///
     /// Returns the computed value, or an error if the operation cannot complete.
-    pub(super) fn transaction<T>(
+    pub(in crate::world) fn transaction<T>(
         &mut self,
         f: impl FnOnce(&mut World, &mut GameRandom) -> Result<T, BlockReason>,
     ) -> Result<T, BlockReason> {
@@ -183,9 +198,13 @@ impl MissionSimulation {
     /// - `index` The zero-based index into the relevant sequence.
     ///
     /// Returns whether the requested condition held or the state transition completed, or an error if the operation cannot complete.
-    pub(super) fn team_pass(&mut self, assets: &GameAssets, index: usize) -> Result<bool, BlockReason> {
+    pub(super) fn team_pass(
+        &mut self,
+        assets: &GameAssets,
+        index: usize,
+    ) -> Result<bool, BlockReason> {
         let owner = self.world.teams()[index].owner;
-        if !self.world.house_automation[owner.id()] {
+        if self.schedule == Schedule::Match || !self.world.house_automation[owner.id()] {
             return Ok(false);
         }
         self.transaction(|w, rng| {
@@ -247,7 +266,10 @@ impl MissionSimulation {
             .frame
             .take()
             .unwrap_or_else(|| self.start_frame(now, viewport, now - self.last_tick, false));
-        let result = self.run_frame(assets, &mut frame, false, &mut input_pending);
+        let local = self.schedule == Schedule::Campaign;
+        let result = self.run_frame(assets, &mut frame, false, &mut |at| {
+            local && input_pending(at)
+        });
         self.collect_sound(assets);
         match result {
             Err(at) => {
@@ -279,6 +301,7 @@ impl MissionSimulation {
         ceremony: bool,
         input_pending: &mut impl FnMut(PassBoundary) -> bool,
     ) -> Result<(), Blocked> {
+        let automate = self.schedule == Schedule::Campaign;
         loop {
             match &mut frame.work {
                 Work::Fields { cursor } => {
@@ -290,10 +313,7 @@ impl MissionSimulation {
                     // cargo/reserve actors. A waiting frigate is skipped before
                     // the actor prefix, including effects and owner latching.
                     if let Some(unit) = self.world.unit(id).filter(|u| u.position().is_some()) {
-                        if unit.kind.id() == 26
-                            && unit.transport.frigate_waiting
-                            && self.world.starport.outstanding != 0
-                        {
+                        if self.world.frigate_blocked(unit) {
                             frame.report.skipped_frigates += 1;
                             cursor.advance();
                             continue;
@@ -303,7 +323,9 @@ impl MissionSimulation {
                         let elapsed = frame.report.elapsed_ticks as u16;
                         let moved = self
                             .transaction(|w, rng| {
-                                let r = w.field_unit_pass_elapsed(assets, id, due, viewport, rng, elapsed)?;
+                                let r = w.field_unit_pass_elapsed(
+                                    assets, id, due, viewport, rng, elapsed,
+                                )?;
                                 if let Some(run) = r.script {
                                     script_result(run)?;
                                 }
@@ -316,7 +338,8 @@ impl MissionSimulation {
                         self.current_owner = owner;
                         frame.report.units += 1;
                         frame.report.moved += usize::from(moved);
-                        frame.report.interrupted |= input_pending(PassBoundary::Actor(Actor::Unit(id)));
+                        frame.report.interrupted |=
+                            input_pending(PassBoundary::Actor(Actor::Unit(id)));
                         if frame.report.interrupted {
                             // Return normally, preserving the due clocks and
                             // committed work. Do not begin a secondary phase.
@@ -330,7 +353,10 @@ impl MissionSimulation {
                     // The final ordered contact drain is its own retry boundary;
                     // an interrupted actor is never replayed if it blocks.
                     self.transaction(|w, _| Ok(w.publish_map_contacts(assets)?))
-                        .map_err(|reason| Blocked { actor: Actor::Visibility, reason })?;
+                        .map_err(|reason| Blocked {
+                            actor: Actor::Visibility,
+                            reason,
+                        })?;
                     if !frame.report.interrupted {
                         frame.report.interrupted = input_pending(PassBoundary::FieldsFinished);
                     }
@@ -358,7 +384,7 @@ impl MissionSimulation {
                             // structure; the reveal callback still uses its live footprint.
                             let sight_at_visit = assets.world_rules.buildings[b.kind.id()].sight;
                             let other = owner != self.world.mission.house || b.health == 0;
-                            let group = (!matches!(b.kind.id(), 15 | 16)).then_some(usize::from(other));
+                            let group = b.kind.counts_for_defeat().then_some(usize::from(other));
                             let result = self.transaction(|w, rng| {
                                 w.tick_building_state(
                                     assets,
@@ -386,16 +412,18 @@ impl MissionSimulation {
                                     w.economy_inner(assets, id, rng)?;
                                     // The visual update can reveal a hostile FIELD and
                                     // enable this owner's economy within the same visit.
-                                    if idle && w.house_automation[owner.id()] {
+                                    if automate && idle && w.house_automation[owner.id()] {
                                         w.ai_start_production(assets, id, rng)?;
                                     }
                                 }
                                 if due.scripts {
-                                    return script_result(
-                                        w.run_building_script_for_visit(
-                                            assets, id, rng, None, Some(sight_at_visit),
-                                        )?,
-                                    );
+                                    return script_result(w.run_building_script_for_visit(
+                                        assets,
+                                        id,
+                                        rng,
+                                        None,
+                                        Some(sight_at_visit),
+                                    )?);
                                 }
                                 Ok(false)
                             });
@@ -404,7 +432,9 @@ impl MissionSimulation {
                         BuildVisit::RetainedTerrain { kind, owner } => {
                             let result = if due.scripts {
                                 self.transaction(|w, rng| {
-                                    script_result(w.run_retained_terrain_script(assets, kind, owner, rng)?)
+                                    script_result(
+                                        w.run_retained_terrain_script(assets, kind, owner, rng)?,
+                                    )
                                 })
                             } else {
                                 Ok(false)
@@ -428,7 +458,11 @@ impl MissionSimulation {
                     if frame.report.interrupted {
                         for group in 0..2 {
                             if self.building_counts[group] == 0
-                                && self.world.related_buildings(&assets.world_rules, group == 0).next().is_some()
+                                && self
+                                    .world
+                                    .related_buildings(&assets.world_rules, group == 0)
+                                    .next()
+                                    .is_some()
                             {
                                 self.building_counts[group] = 1;
                             }
@@ -451,7 +485,8 @@ impl MissionSimulation {
                     frame.report.teams += 1;
                     *cursor += 1;
                     if !halted {
-                        frame.report.interrupted |= input_pending(PassBoundary::Actor(Actor::Team(index)));
+                        frame.report.interrupted |=
+                            input_pending(PassBoundary::Actor(Actor::Team(index)));
                     }
                     if halted || frame.report.interrupted {
                         frame.work = Work::Tail;
@@ -484,7 +519,7 @@ impl MissionSimulation {
                         *reinforcement_done = true;
                     }
                     if !*cap_done {
-                        self.world.cap_house_credits(self.current_owner);
+                        self.schedule.cap(&mut self.world, self.current_owner);
                         *cap_done = true;
                     }
                     // Use the same compact roster as visibility cleanup and
@@ -530,7 +565,8 @@ impl MissionSimulation {
                     self.current_owner = owner;
                     frame.report.houses += 1;
                     *cursor += 1;
-                    frame.report.interrupted |= input_pending(PassBoundary::Actor(Actor::House(owner)));
+                    frame.report.interrupted |=
+                        input_pending(PassBoundary::Actor(Actor::House(owner)));
                     if frame.report.interrupted {
                         // HOUSE still executes its selected-credit floor tail.
                         if self.world.houses[self.world.mission.house.id()].credits < 1000 {
@@ -541,12 +577,16 @@ impl MissionSimulation {
                 }
                 Work::Tail => {
                     if ceremony {
-                        self.world.advance_visual_animations(assets, frame.report.elapsed_ticks as u16);
+                        self.world
+                            .advance_visual_animations(assets, frame.report.elapsed_ticks as u16);
                         return Ok(());
                     }
                     // Radar and credit display observe the map before the
                     // sprite and terrain animation phases of this pass.
-                    if self.world.advance_radar(&assets.radar, frame.report.elapsed_ticks as u16) {
+                    if self
+                        .world
+                        .advance_radar(&assets.radar, frame.report.elapsed_ticks as u16)
+                    {
                         self.restart_requested = true;
                         return Ok(());
                     }
@@ -554,11 +594,17 @@ impl MissionSimulation {
                     let h = self.world.houses[selected.id()];
                     let now = frame.schedule_tick;
                     let credit_now = self.runtime_clock.map_or(now, |clock| clock.credit_now);
-                    frame.report.credit = self.credit.advance_with_warning(credit_now, h.credits.max(0) as u32,
-                        frame.report.elapsed_ticks as u16, &mut self.world.credit_warning);
+                    frame.report.credit = self.credit.advance_with_warning(
+                        credit_now,
+                        h.credits.max(0) as u32,
+                        frame.report.elapsed_ticks as u16,
+                        &mut self.world.credit_warning,
+                    );
                     if frame.report.credit.is_some() {
                         self.world.map.stage_mission_image(
-                            crate::battlefield::sprites::SpriteImageUpdate::Credits(self.credit.glyphs()),
+                            crate::battlefield::sprites::SpriteImageUpdate::Credits(
+                                self.credit.glyphs(),
+                            ),
                         );
                     }
                     if let Some(sound) = frame.report.credit.and_then(|c| c.sound) {
@@ -566,7 +612,8 @@ impl MissionSimulation {
                             .sound_cues
                             .push(crate::audio::dispatch::Cue::Effect(sound));
                     }
-                    self.world.advance_visual_animations(assets, frame.report.elapsed_ticks as u16);
+                    self.world
+                        .advance_visual_animations(assets, frame.report.elapsed_ticks as u16);
                     frame.report.outcome = self.poll_outcome(now);
                     return Ok(());
                 }

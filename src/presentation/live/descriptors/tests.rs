@@ -403,7 +403,7 @@ fn native_visual_radar_quadrants_are_actual_sprite_pixels() {
             let mut p = Painter {
                 assets: &assets,
                 raster: Raster::new(320, 224),
-                priority: vec![false; 320 * 224],
+
                 phases: [None; 2],
             };
             let mut descriptors = Vec::new();
@@ -431,10 +431,27 @@ fn native_visual_radar_quadrants_are_actual_sprite_pixels() {
                                 [usize::from(bank) * 16 + usize::from(n)],
                         )
                     };
-                    let at = ((144 + y) * 320 + 240 + x) * 4;
+                    let tile = p
+                        .raster
+                        .picture
+                        .as_ref()
+                        .unwrap()
+                        .sprites
+                        .iter()
+                        .find(|t| t.at == ((240 + x / 8 * 8) as i32, (144 + y / 8 * 8) as i32))
+                        .unwrap();
+                    let entry = crate::presentation::sample(
+                        &tile.pixels,
+                        crate::battlefield::TileRef(tile.tile.0 & !0x7ff),
+                        x % 8,
+                        y % 8,
+                    )
+                    .unwrap();
+                    let actual = entry.map_or([0, 0, 0], |(_, i)| {
+                        color_rgb(assets.battlefield.atlas.palette[i])
+                    });
                     assert_eq!(
-                        &p.raster.rgba[at..at + 3],
-                        &rgb,
+                        &actual, &rgb,
                         "house {house:?}, animated={animated}, {x}/{y}" // coverage-exclude: This diagnostic runs only when the test fails.
                     );
                 }

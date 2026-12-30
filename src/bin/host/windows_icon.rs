@@ -29,15 +29,18 @@ extern "system" {
     fn SizeofResource(module: *mut c_void, resource: *mut c_void) -> u32;
 }
 
-/// Borrow the icon PNG embedded in this executable by the resource compiler.
-/// Returns the PNG bytes if the executable contains the resource.
-pub(super) fn png() -> Option<&'static [u8]> {
+/// Decode the current executable's resource while its mapping is live.
+/// Returns an owned icon or none for a missing or malformed resource.
+#[allow(unsafe_code, reason = "Reviewed platform boundary")]
+pub(super) fn icon() -> Option<super::Icon> {
     /// Identifier assigned to the PNG by the build script.
     const PNG_ID: *const u16 = 2usize as *const u16;
     /// Win32 raw resource type identifier.
     const RCDATA: *const u16 = 10usize as *const u16;
 
-    // Windows keeps resources of the current executable mapped for its lifetime.
+    // SAFETY: null selects this executable, which cannot unload during decoding.
+    // LockResource and SizeofResource refer to the same immutable RCDATA.
+    // The checked range never escapes this call.
     unsafe {
         let module = ptr::null_mut();
         let resource = FindResourceW(module, PNG_ID, RCDATA);
@@ -53,6 +56,6 @@ pub(super) fn png() -> Option<&'static [u8]> {
         if data.is_null() || size == 0 || size > isize::MAX as usize {
             return None;
         }
-        Some(slice::from_raw_parts(data, size))
+        super::decode_png(slice::from_raw_parts(data, size))
     }
 }

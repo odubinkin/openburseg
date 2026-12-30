@@ -52,10 +52,45 @@ impl Digest {
     }
 }
 
-fn picture_hash(bytes: &[u8]) -> u64 {
-    let mut digest = Digest::default();
-    digest.bytes(bytes);
-    digest.0
+// Stable little-endian encoding of the commands sent to Classic.
+// Pixel output is checked separately by the device audit.
+fn picture_hash(frame: &crate::presentation::Raster) -> u64 {
+    let p = frame.picture.as_ref().expect("published game screen");
+    let mut d = Digest::default();
+    d.words([
+        frame.width as u64,
+        frame.height as u64,
+        frame.fade as u64,
+        p.backdrop as u64,
+    ]);
+    for color in p.colors {
+        d.bytes(&color.to_le_bytes());
+    }
+    for stamps in [&p.planes, &p.sprites] {
+        d.words([stamps.len() as u64]);
+        for stamp in stamps {
+            d.bytes(&stamp.at.0.to_le_bytes());
+            d.bytes(&stamp.at.1.to_le_bytes());
+            d.bytes(&stamp.tile.0.to_le_bytes());
+            d.bytes(&stamp.pixels);
+        }
+    }
+    d.words([p.covered.len() as u64]);
+    for &(x, y) in &p.covered {
+        d.words([x as u64, y as u64]);
+    }
+    d.words([p.patches.len() as u64]);
+    for &(x, y, rgb) in &p.patches {
+        d.words([x as u64, y as u64]);
+        d.bytes(&rgb);
+    }
+    if let Some((index, outline)) = p.radar {
+        d.words([index as u64]);
+        for r in outline.spans() {
+            d.words([r.x as u64, r.y as u64, r.width as u64, r.height as u64]);
+        }
+    }
+    d.0
 }
 
 struct Observation<'a> {
@@ -79,10 +114,20 @@ fn run_replay(
     let mut timing = Measurements::default();
     for tick in 1..=120 {
         let mut actor_order = Digest::default();
-        let (report, input) = scenario.step(&assets, tick, extra_draw == Some(tick),
-            omit_input == Some(tick), &mut timing.actor,
-            |boundary| actor_order.words(actor_key(boundary)));
-        let scenario::Scenario { ref mut simulation, camera, ref frames, .. } = scenario;
+        let (report, input) = scenario.step(
+            &assets,
+            tick,
+            extra_draw == Some(tick),
+            omit_input == Some(tick),
+            &mut timing.actor,
+            |boundary| actor_order.words(actor_key(boundary)),
+        );
+        let scenario::Scenario {
+            ref mut simulation,
+            camera,
+            ref frames,
+            ..
+        } = scenario;
         let picture = (direct_entry || tick % 10 == 0).then(|| {
             let start = (!direct_entry).then(Instant::now);
             let raster = frames.raster(&assets).unwrap();
@@ -90,7 +135,7 @@ fn run_replay(
                 timing.paint += start.elapsed();
             }
             timing.paints += 1;
-            picture_hash(black_box(&raster.rgba))
+            picture_hash(black_box(&raster))
         });
         let sound = simulation.take_sound_commands();
         observe(Observation {
@@ -319,6 +364,7 @@ fn native_replay_matches_authored_reference_and_detects_a_changed_stream() {
         observed[interval] = rolling.map(|digest| digest.0);
     }
     // provenance: Digests from the authored fixture under random stream version 1.
+    // Only the display column changed when Classic became the reference.
     let expected = [
         [
             12439246731440156521,
@@ -326,7 +372,7 @@ fn native_replay_matches_authored_reference_and_detects_a_changed_stream() {
             17131323803844131287,
             14995759275540679913,
             9003814389122893039,
-            3547291371580861014,
+            13890194622819962491,
         ],
         [
             13123245717297792677,
@@ -334,7 +380,7 @@ fn native_replay_matches_authored_reference_and_detects_a_changed_stream() {
             12372534926534001450,
             11427023768792377685,
             18242793507865052238,
-            772264835536393198,
+            505622496668992506,
         ],
     ];
     for (interval, (observed, expected)) in observed.into_iter().zip(expected).enumerate() {
@@ -360,21 +406,25 @@ fn dropped_command_diverges_at_first_input() {
     };
     let baseline = record(None);
     let altered = record(Some(2));
-    assert_eq!(baseline.iter().zip(&altered).position(|(a,b)| a != b).map(|i| i+1), Some(2));
+    assert_eq!(
+        baseline
+            .iter()
+            .zip(&altered)
+            .position(|(a, b)| a != b)
+            .map(|i| i + 1),
+        Some(2)
+    );
 }
 
 #[test]
 fn retained_frame_survives_modal_and_save_boundaries() {
     let assets = crate::test_fixtures::mission_return_assets();
     let mut scenario = scenario::Scenario::new(&assets, true);
-    let mut paint = crate::presentation::live::BattlefieldPaint::default();
     let frames = scenario.observe(&assets, 1);
-    let reference = paint.update(&assets, frames, false).unwrap().unwrap();
-    assert!(paint.update(&assets, frames, true).unwrap().is_none());
+    let reference = frames.raster(&assets).unwrap();
     assert_eq!(scenario.panel(&assets).width, reference.width);
     assert_eq!(scenario.pause_restore(&assets, 1).width, reference.width);
-    let restored = paint.update(&assets, &scenario.frames, false).unwrap().unwrap();
-    assert!(reference.rgba == restored.rgba);
+    assert!(reference == scenario.frames.raster(&assets).unwrap());
 }
 
 #[test]
@@ -386,24 +436,23 @@ fn retained_scene_never_observes_future_banks() {
     assert!(scene.same(&frames.scene(7).unwrap()));
     assert!(!scene.same(&frames.scene(8).unwrap()));
     let expected = frames.raster(&assets).unwrap();
-    let mut paint = crate::presentation::live::BattlefieldPaint::default();
     for tick in 2..=120 {
         let frames = scenario.observe(&assets, tick);
         let next = frames.scene(7).unwrap();
         let mut tiles = 0;
         next.terrain().ground(&assets, |_| tiles += 1).unwrap();
         assert!(tiles > 0);
-        let actual = paint.paint(&assets, &next, false).unwrap().unwrap();
-        assert!(actual.rgba == frames.raster(&assets).unwrap().rgba);
-        assert!(paint.paint(&assets, &next, true).unwrap().is_none());
+        assert!(next.picture(&assets).unwrap() == frames.raster(&assets).unwrap());
     }
-    let final_frame = paint.paint(&assets, &scene, true).unwrap().unwrap();
-    assert!(expected.rgba == final_frame.rgba);
+    assert!(expected == scene.picture(&assets).unwrap());
 }
 
 #[test]
 fn resized_views_keep_semantic_replay_and_script_budgets() {
-    use crate::{presentation::live::view::{Mode, View}, world::scripts::PassPolicy};
+    use crate::{
+        presentation::live::view::{Mode, View},
+        world::scripts::PassPolicy,
+    };
     let assets = crate::test_fixtures::mission_return_assets();
     let sample = |resize: bool| {
         let mut samples = Vec::new();
@@ -412,22 +461,46 @@ fn resized_views_keep_semantic_replay_and_script_budgets() {
             let logical = step.camera.viewport();
             let n = samples.len();
             let (window, mode) = if resize {
-                ([(1280.,720.), (480.,900.), (1920.,1080.)][n%3],
-                    Mode::Extended(1. + (n%6) as f64))
+                (
+                    [(1280., 720.), (480., 900.), (1920., 1080.)][n % 3],
+                    Mode::Extended(1. + (n % 6) as f64),
+                )
             } else {
-                ((960.,672.), Mode::Classic)
+                ((960., 672.), Mode::Classic)
             };
-            let view = View::new(window, 1.25, step.camera, world.map.region, mode, true, 2.).unwrap();
+            let view =
+                View::new(window, 1.25, step.camera, world.map.region, mode, true, 2.).unwrap();
             let center = (step.camera.x as f64 + 160., step.camera.y as f64 + 112.);
-            assert_eq!(view.cell(view.project(center)), step.camera.cell(160,112));
+            assert_eq!(view.cell(view.project(center)), step.camera.cell(160, 112));
             let origin = logical.origin;
-            assert!(logical.contains(Cell { x: origin.x+10, y: origin.y+7 }));
-            assert!(!logical.contains(Cell { x: origin.x+11, y: origin.y }));
-            assert!(!logical.contains(Cell { x: origin.x, y: origin.y+8 }));
-            let budgets: Vec<_> = world.units().iter().map(|u|
-                PassPolicy::unit(u, &assets.catalog, House::Atreides, logical).budget()).collect();
-            samples.push((step.report, step.input, step.simulation.random(), step.actor_order,
-                step.sound, step.camera, budgets, world.units().to_vec(), world.buildings().to_vec()));
+            assert!(logical.contains(Cell {
+                x: origin.x + 10,
+                y: origin.y + 7
+            }));
+            assert!(!logical.contains(Cell {
+                x: origin.x + 11,
+                y: origin.y
+            }));
+            assert!(!logical.contains(Cell {
+                x: origin.x,
+                y: origin.y + 8
+            }));
+            let budgets: Vec<_> = world
+                .units()
+                .iter()
+                .map(|u| PassPolicy::unit(u, &assets.catalog, House::Atreides, logical).budget())
+                .collect();
+            samples.push((
+                step.report,
+                step.input,
+                step.simulation.random(),
+                step.actor_order,
+                step.sound,
+                step.camera,
+                budgets,
+                world.units().to_vec(),
+                world.buildings().to_vec(),
+            ));
         });
         samples
     };
@@ -442,26 +515,52 @@ fn extended_coverage_preserves_classic_history_and_extra_clicks() {
     let mut wide = scenario::Scenario::new(&assets, true);
     for tick in 1..=24 {
         let camera = wide.camera;
-        let view = View::new((1920.,1080.),1.,camera,wide.simulation.world().map.region,
-            Mode::Extended(3.),true,2.).unwrap();
+        let view = View::new(
+            (1920., 1080.),
+            1.,
+            camera,
+            wide.simulation.world().map.region,
+            Mode::Extended(3.),
+            true,
+            2.,
+        )
+        .unwrap();
         wide.request_view(view);
-        let a = normal.observe(&assets,tick);
-        let b = wide.observe(&assets,tick);
-        assert!(a.raster(&assets).unwrap().rgba == b.raster(&assets).unwrap().rgba);
-        let mut count=0;
-        b.published_terrain().unwrap().ground(&assets, |_| count+=1).unwrap();
-        assert!(count > 40*28);
+        let a = normal.observe(&assets, tick);
+        let b = wide.observe(&assets, tick);
+        assert!(a.raster(&assets).unwrap() == b.raster(&assets).unwrap());
+        let mut count = 0;
+        b.published_terrain()
+            .unwrap()
+            .ground(&assets, |_| count += 1)
+            .unwrap();
+        assert!(count > 40 * 28);
         assert_eq!(wide.simulation.random(), normal.simulation.random());
-        assert_eq!(wide.camera,normal.camera);
+        assert_eq!(wide.camera, normal.camera);
     }
-    let camera = Camera{x:800,y:800};
-    for region in [crate::mission::Region::Full,crate::mission::Region::Centered] {
-        let view = View::new((1920.,1080.),1.,camera,region,Mode::Extended(3.),true,2.).unwrap();
-        for (x,y) in [(-15,110),(351,110),(150,-25),(150,265)] {
-            let point = ((camera.x+x) as f64, (camera.y+y) as f64);
+    let camera = Camera { x: 800, y: 800 };
+    for region in [
+        crate::mission::Region::Full,
+        crate::mission::Region::Centered,
+    ] {
+        let view = View::new(
+            (1920., 1080.),
+            1.,
+            camera,
+            region,
+            Mode::Extended(3.),
+            true,
+            2.,
+        )
+        .unwrap();
+        for (x, y) in [(-15, 110), (351, 110), (150, -25), (150, 265)] {
+            let point = ((camera.x + x) as f64, (camera.y + y) as f64);
             let picked = view.cell(view.project(point)).unwrap();
-            assert_eq!((picked.x,picked.y),(((camera.x+x)/32) as u8,((camera.y+y)/32) as u8));
-            assert!(camera.cell(x,y).is_none());
+            assert_eq!(
+                (picked.x, picked.y),
+                (((camera.x + x) / 32) as u8, ((camera.y + y) / 32) as u8)
+            );
+            assert!(camera.cell(x, y).is_none());
         }
     }
 }

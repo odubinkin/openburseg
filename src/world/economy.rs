@@ -7,8 +7,7 @@ use crate::{
 
 /// Low-credit notice has an independent rest/show cadence. Only an
 /// eligible credit-counter observation advances it; repainting never does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct CreditWarning {
     /// Whether armed applies to this credit warning.
     armed: bool,
@@ -27,7 +26,13 @@ impl Default for CreditWarning {
     ///
     /// Returns the constructed credit warning.
     fn default() -> Self {
-        Self { armed: false, detached: false, rest: -1, show: -1, visible: false }
+        Self {
+            armed: false,
+            detached: false,
+            rest: -1,
+            show: -1,
+            visible: false,
+        }
     }
 }
 
@@ -35,7 +40,9 @@ impl CreditWarning {
     /// Check the visible condition for the credit warning.
     ///
     /// Returns whether the visible test or action succeeded.
-    pub fn visible(self) -> bool { self.visible }
+    pub fn visible(self) -> bool {
+        self.visible
+    }
 
     /// Extended credit text replaces the update handle, leaving the
     /// resident notice at its current visibility until scenario entry.
@@ -56,7 +63,12 @@ impl CreditWarning {
             return;
         }
         if displayed >= 50 {
-            *self = Self { armed: true, rest: 0, show: 90, ..Self::default() };
+            *self = Self {
+                armed: true,
+                rest: 0,
+                show: 90,
+                ..Self::default()
+            };
         } else if displayed == balance && self.armed {
             if self.rest >= 0 {
                 self.rest = self.rest.wrapping_sub(elapsed as i16);
@@ -75,8 +87,7 @@ impl CreditWarning {
 }
 
 /// The house state maintained across observations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, save_derive::Save)]
 pub struct HouseState {
     /// Whether active applies to this house state.
     pub active: bool,
@@ -160,24 +171,72 @@ impl super::World {
     ///
     /// Returns an iterator over active houses.
     pub fn active_houses(&self) -> impl Iterator<Item = House> + '_ {
-        OWNER_ORDER.into_iter().filter(|&h| self.active_house(h).is_some())
+        OWNER_ORDER
+            .into_iter()
+            .filter(|&h| self.active_house(h).is_some())
     }
 
-    /// HOUSE caps its previously latched owner, not every house in the loop.
-    /// Selected-house identity determines the cap, not the scenario UI flag.
-    ///
-    /// - `owner` The house that owns or controls the entity.
+    /// Apply the HOUSE limit after updating this owner's floor.
+    /// - `owner` House visited at the cap boundary.
     pub fn cap_house_credits(&mut self, owner: House) {
-        let floor = if owner == self.mission.house {
-            self.credit_floor
-        } else {
-            0
-        };
+        let cap = self.credit_limit(owner, CreditVisit::House);
         let house = &mut self.houses[owner.id()];
-        house.credits = house
-            .credits
-            .min(house.storage.max(floor).min(i32::MAX as u32) as i32);
+        house.credits = house.credits.min(cap as i32);
     }
+
+    /// Record a deposit without refreshing the HOUSE floor.
+    /// - `owner` Refinery owner.
+    /// - `income` Income for the current batch.
+    /// - `rules` Live relation table for campaign totals.
+    pub(super) fn deposit_spice(&mut self, owner: House, income: u16, rules: &WorldRules) {
+        if let Some(net) = self.skirmish.as_mut() {
+            net.income[owner.id()] += u64::from(income);
+        } else {
+            let selected = self.mission.house;
+            let group = usize::from(!rules.related(selected, owner, selected));
+            self.spice_income[group] = self.spice_income[group].wrapping_add(income).min(65000);
+        }
+        let cap = self.credit_limit(owner, CreditVisit::Deposit);
+        let house = &mut self.houses[owner.id()];
+        house.credits = (house.credits as u32)
+            .wrapping_add(u32::from(income))
+            .min(cap) as i32;
+    }
+
+    /// Read the current balance and storage at the owning boundary.
+    /// - `owner` House receiving the cap.
+    /// - `visit` Deposit or HOUSE scheduler visit.
+    /// Returns the effective storage limit.
+    fn credit_limit(&mut self, owner: House, visit: CreditVisit) -> u32 {
+        let house = &self.houses[owner.id()];
+        let floor = match &mut self.skirmish {
+            Some(net) => {
+                let floor = &mut net.floors[owner.id()];
+                if matches!(visit, CreditVisit::House) {
+                    if house.credits < 1000 {
+                        *floor = 1000;
+                    }
+                    if house.storage > *floor {
+                        *floor = 0;
+                    }
+                }
+                *floor
+            }
+            None if matches!(visit, CreditVisit::Deposit) || owner == self.mission.house => {
+                self.credit_floor
+            }
+            None => 0,
+        };
+        house.storage.max(floor).min(i32::MAX as u32)
+    }
+}
+
+/// Distinct update times for storage and income.
+enum CreditVisit {
+    /// Read the retained floor for a refinery batch.
+    Deposit,
+    /// Refresh the floor before capping the balance.
+    House,
 }
 
 /// Initialize the houses.
@@ -286,8 +345,7 @@ pub(super) fn initialize_houses<'a>(
 }
 
 /// The possible mission outcome values used by economy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum MissionOutcome {
     /// The running alternative for mission outcome.
     Running,
@@ -454,9 +512,15 @@ mod tests {
         input.elapsed_ticks = 100;
         assert_eq!(outcome(conditions, input), MissionOutcome::Defeat);
 
-        let untimed = MissionConditions { victory_flags: 4, ..conditions };
+        let untimed = MissionConditions {
+            victory_flags: 4,
+            ..conditions
+        };
         assert_eq!(outcome(untimed, input), MissionOutcome::Victory);
-        let no_credit_ending = MissionConditions { ending_flags: 0, ..untimed };
+        let no_credit_ending = MissionConditions {
+            ending_flags: 0,
+            ..untimed
+        };
         assert_eq!(outcome(no_credit_ending, input), MissionOutcome::Running);
     }
 

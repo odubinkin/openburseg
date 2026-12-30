@@ -113,8 +113,18 @@ fn pause_persists_preferences_across_loads_without_writing_for_actions() {
     }
     let reloaded = settings::Settings::read(Some(path.clone())).graphics(Graphics::default());
     assert!(reloaded.extended);
-    assert_eq!((reloaded.pixel_filter, reloaded.display_effect, reloaded.effect), (2, 2, 1));
-    assert_eq!((reloaded.ui, reloaded.linear, reloaded.zoom), (105, true, 100));
+    assert_eq!(
+        (
+            reloaded.pixel_filter,
+            reloaded.display_effect,
+            reloaded.effect
+        ),
+        (2, 2, 1)
+    );
+    assert_eq!(
+        (reloaded.ui, reloaded.linear, reloaded.zoom),
+        (105, true, 100)
+    );
 
     for (fullscreen, keys, mode) in [
         (true, &[KeyCode::Enter], "fullscreen"),
@@ -122,9 +132,63 @@ fn pause_persists_preferences_across_loads_without_writing_for_actions() {
     ] {
         press(&mut host, 8, keys);
         assert_eq!(host.settings.window_mode(), Some(fullscreen));
-        assert!(fs::read_to_string(&path).unwrap().contains(&format!("window_mode={mode}\n")));
+        assert!(fs::read_to_string(&path)
+            .unwrap()
+            .contains(&format!("window_mode={mode}\n")));
         let restarted = settings::Settings::read(Some(path.clone()));
         assert_eq!(crate::window_config(&restarted).fullscreen, fullscreen);
         assert_eq!(restarted.graphics(Graphics::default()), reloaded);
     }
+}
+
+#[test]
+fn relay_settings_survive_restart_and_other_menu_changes() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!("relay-settings-{}.ini", std::process::id()));
+    let load = || settings::Settings::read(Some(path.clone()));
+    let mut session = load();
+    let default = session.relay_url().to_owned();
+    match option_env!("BURSEG_RELAY") {
+        None | Some("") => assert_eq!(default, "wss://ob-relay.dubinkin.me"),
+        Some(url) => assert_eq!(default, url),
+    }
+    std::fs::write(&path, "relay_url=wss://manual.example.com\n").unwrap();
+    assert_eq!(load().relay_url(), "wss://manual.example.com");
+    let custom = if default == "wss://other.example.org:8443/game" {
+        "wss://second.example.org"
+    } else {
+        "wss://other.example.org:8443/game"
+    };
+    session.save_relay(custom);
+    let mut restarted = load();
+    assert_eq!(restarted.relay_url(), custom);
+    restarted.request_window_mode(Some(true));
+    restarted.save_relay("wss://example.org\nmusic=false");
+    restarted.save_relay("wss://user:password@example.org");
+    assert_eq!(load().relay_url(), custom);
+    let ini = std::fs::read_to_string(&path).unwrap();
+    assert!(ini.contains(&format!("relay_url={custom}\n")));
+    assert!(ini.contains("window_mode=fullscreen"));
+    restarted.save_relay("");
+    assert_eq!(load().relay_url(), default);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn multiplayer_music_toggle_persists_across_restarts() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!("music-settings-{}.ini", std::process::id()));
+    let mut host = authored_mission();
+    assert!(host.simulation.sound_preferences().music);
+    for enabled in [false, true] {
+        let mut settings = settings::Settings::read(Some(path.clone()));
+        settings.toggle_music(&mut host.simulation);
+        assert_eq!(host.simulation.sound_preferences().music, enabled);
+        let mut fresh = authored_mission();
+        settings::Settings::read(Some(path.clone())).apply_mission(&mut fresh.simulation);
+        assert_eq!(fresh.simulation.sound_preferences().music, enabled);
+    }
+    std::fs::remove_file(path).unwrap();
 }

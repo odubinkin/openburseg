@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231033-61RF9R",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T10:50:37.252Z",
+  "verdict": "pass",
+  "summary": "Campaign and multiplayer share command and product decisions. Seat-specific events and contextual inputs are covered by synthetic and integrated checks.",
+  "evaluated_sha": "bbd91c48ebc88df6c18063b63e75622d491a39dd",
+  "blueprint_digest": "3672ce45884e2fca6151979951269d46c75070f46058b403bf5ddbcdfde655ac",
+  "findings": [
+    "Scoped target pulses preserve enemy special timers. Existing campaign replays pass. Schema 3 and rules 2 require compatible multiplayer clients."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231033-61RF9R/README.md",
+    "docs/specs/multiplayer-parity.md",
+    "src/world/network_tests/parity.rs",
+    "src/network/integration.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No manual two-window graphical session or subjective audio review."
+  ]
+}

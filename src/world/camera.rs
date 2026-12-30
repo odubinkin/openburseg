@@ -3,8 +3,7 @@
 use super::scripts::GameRandom;
 
 /// The grid pan state maintained across observations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct GridPanState {
     /// The previous direction stored for this grid pan state.
     pub previous_direction: u8,
@@ -22,8 +21,7 @@ impl super::World {
 }
 
 /// The shake used by the camera module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 struct Shake {
     /// The anchor stored for this shake.
     anchor: (i32, i32),
@@ -32,8 +30,7 @@ struct Shake {
 }
 
 /// The camera effects used by the camera module.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct CameraEffects {
     /// The pending associated with this camera effects, when present.
     pending: Option<u16>,
@@ -54,7 +51,10 @@ impl CameraEffects {
     pub fn request_shake(&mut self, duration: u16) {
         if !self.manual_pan {
             if let Some(anchor) = self.observed_origin {
-                self.shake = Some(Shake { anchor, remaining: duration });
+                self.shake = Some(Shake {
+                    anchor,
+                    remaining: duration,
+                });
                 self.pending = None;
             } else {
                 self.pending = Some(duration);
@@ -90,7 +90,10 @@ impl CameraEffects {
     ///
     /// - `ground` The ground used by this operation.
     pub(super) fn repaint_shake_countdown(&mut self, ground: u16) {
-        let remaining = self.pending.as_mut().or(self.shake.as_mut().map(|shake| &mut shake.remaining));
+        let remaining = self
+            .pending
+            .as_mut()
+            .or(self.shake.as_mut().map(|shake| &mut shake.remaining));
         if let Some(remaining) = remaining {
             *remaining = (*remaining & 0xfe00) | ground;
         }
@@ -118,11 +121,18 @@ impl CameraEffects {
     ///
     /// Returns the gameplay if it is available.
     pub(super) fn step_gameplay(
-        &mut self, origin: (i32, i32), pan_request: bool, random: &mut GameRandom,
+        &mut self,
+        origin: (i32, i32),
+        pan_request: bool,
+        random: &mut GameRandom,
     ) -> Option<(i32, i32)> {
         // 005E26 reads the last controller sample. An active shake
         // returns before the ordinary and grid callbacks can poll again.
-        let manual_pan = if self.remaining().is_some() { self.manual_pan } else { pan_request };
+        let manual_pan = if self.remaining().is_some() {
+            self.manual_pan
+        } else {
+            pan_request
+        };
         self.step(origin, manual_pan, random)
     }
 

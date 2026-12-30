@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291715-AH86GQ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T17:20:43.555Z",
+  "verdict": "pass",
+  "summary": "Both rosters support every full-size terrain with validated separation and consistent host-driven previews.",
+  "evaluated_sha": "ff57447e9095bb527cc164a4a737e2712c0eaa7f",
+  "blueprint_digest": "c8084ef16e7cad7a8a29fcc5da9a3bc6ed2a876d7ea4ffbe312453510cd58c80",
+  "findings": [
+    "The stock check exercised every eligible ordered lineup. Guest synchronization and deterministic parity passed. The lobby draws only terrain classes."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291715-AH86GQ/README.md",
+    "src/world/skirmish/maps.rs",
+    "src/network/integration.rs",
+    "cargo test --offline"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No manual graphical or competitive balance playtest."
+  ]
+}

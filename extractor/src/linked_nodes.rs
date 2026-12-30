@@ -73,8 +73,7 @@ fn verify_relation(rom: &Cartridge) -> Result<(), LinkedNodesError> {
         0x23720,
         58,
         "c9b83c1df3ccaf2891a2373fceec57012335dccfcfaeca84ddf1c5ea89854a25",
-    )?
-    {
+    )? {
         return Err(LinkedNodesError::Invalid(
             "relationship classifier or table differs",
         ));

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231231-9DMEWR",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T12:40:28.557Z",
+  "verdict": "pass",
+  "summary": "Title drawing and input share the 152px origin. Room layouts borrow campaign terrain and multiplayer placement bypasses stage bonuses. All mandatory checks passed.",
+  "evaluated_sha": "7fc78dca8858f9b3aaead4de73f4443661d6a5d9",
+  "blueprint_digest": "cfa4bd00d33fd80100c472975ec723a8183ee0ae85fe68dd25f78848f08c7e2e",
+  "findings": [
+    "Synthetic roster and panel tests cover three houses, factory and barracks conversions, MCV deployment and host validation. Local campaign checks passed. No game asset files in the diff."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231231-9DMEWR/README.md",
+    "cargo test --offline",
+    "git diff --check 7a06d9a..HEAD",
+    "src/world/network_tests/parity.rs",
+    "ap doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

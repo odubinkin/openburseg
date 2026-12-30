@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn retained_radar_depends_on_camera_and_survives_every_fade_step() {
-    use crate::presentation::{palette::blacken, retained};
+    use crate::presentation::palette::blacken;
     let assets = crate::test_fixtures::mission_return_assets();
     for region in [
         crate::mission::Region::Full,
@@ -46,18 +46,13 @@ fn retained_radar_depends_on_camera_and_survives_every_fade_step() {
             panned.published().unwrap().radar_outline()
         );
 
-        let cpu = b.raster(&assets).unwrap();
-        let old = retained::select(true);
-        let picture = b.scene(0).unwrap().picture(&assets).unwrap();
-        retained::select(old);
-        assert!(picture.picture.as_ref().unwrap().radar.is_some());
+        let picture = b.raster(&assets).unwrap();
+        let radar = picture.picture.as_ref().unwrap().radar.unwrap();
+        assert_eq!(Some(radar.1), a_frame.radar_outline());
         for step in 0..=7 {
-            let recovered = blacken(picture.clone(), step).recover();
-            let expected = blacken(cpu.clone(), step);
-            assert!(
-                recovered.rgba == expected.rgba,
-                "radar recovery at fade {step}"
-            );
+            let faded = blacken(picture.clone(), step);
+            assert_eq!(faded.fade, step as u8);
+            assert_eq!(faded.picture.unwrap().radar, Some(radar));
         }
         world.set_radar_enabled(false);
         assert!(seed(&world, camera, (53, 99))

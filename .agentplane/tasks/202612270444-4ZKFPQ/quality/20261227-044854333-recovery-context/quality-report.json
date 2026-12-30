@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612270444-4ZKFPQ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-27T04:48:54.333Z",
+  "verdict": "pass",
+  "summary": "Compatible loading verified for campaign and temporary network layouts.",
+  "evaluated_sha": "f79460b4e8a64c61b70920dae0676c75628d836d",
+  "blueprint_digest": "384d9d8b437d29d515ec2b9a467af4eda7d9cc26216dc71815414e983f66af2a",
+  "findings": [
+    "Both reads use the same checksum, size, complete payload and mission checks. The field remains available for multiplayer visibility."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612270444-4ZKFPQ/README.md",
+    "cargo test --offline --lib save",
+    "src/world/map/tests.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No device installation or graphical host run."
+  ]
+}

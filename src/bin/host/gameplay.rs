@@ -3,7 +3,7 @@
 use super::*;
 use live::projection::{DescriptorId, UiRole};
 use panel_transition::{PanelFade, PanelFadePhase, PanelFrameState};
-use renderer::BattlefieldSource;
+mod presentation;
 use std::ops::ControlFlow;
 
 /// The last logical picture available for reuse in the shared host texture.
@@ -34,7 +34,9 @@ impl Host {
     ) -> FrameFlow {
         let (primary, secondary) = self.action_buttons();
         self.sprite_frames.modern_mouse = self.modern_field();
-        self.sprite_frames.adaptive_cursor = self.settings.adaptive_cursor()
+        self.sprite_frames.adaptive_cursor = self
+            .settings
+            .adaptive_cursor()
             .then(|| self.settings.attack_own_base());
         let (view, selection_view) = if self.control.panel.is_none()
             && self.panel_fade.is_none()
@@ -47,12 +49,8 @@ impl Host {
                 if let Some(center) = self.renderer.layout(&mut view, region, self.camera) {
                     self.camera_mouse.center = Some(center);
                 }
-                let coverage = if gamepad::zoom() < 0. {
-                    self.renderer.preferences.map(renderer::zoom::outward_coverage)
-                } else {
-                    self.renderer.preferences
-                };
-                self.sprite_frames.request_view(coverage);
+                self.sprite_frames
+                    .request_view(self.renderer.battlefield_coverage());
                 view
             };
             self.battlefield_pointer(view, primary)
@@ -79,9 +77,14 @@ impl Host {
             if let Some(id) = self.control.panel {
                 self.poll_product_panel(id, frame_time, view, left_click, right_click, &mut texture)
             } else {
-                if let Err(flow) =
-                    self.advance_gameplay(frame_time, view, selection_view, held, left_click, right_click)
-                {
+                if let Err(flow) = self.advance_gameplay(
+                    frame_time,
+                    view,
+                    selection_view,
+                    held,
+                    left_click,
+                    right_click,
+                ) {
                     return flow;
                 }
                 false
@@ -103,8 +106,16 @@ impl Host {
     /// - `view` Window fit and pointer projected into the battlefield.
     /// - `primary` Physical button selected by the handedness setting.
     /// Returns the filtered navigation sample and the sample for Modern selection.
-    fn battlefield_pointer(&mut self, mut view: FrameView, primary: MouseButton) -> (FrameView, FrameView) {
-        let frame = self.renderer.presented.as_ref().map(|scene| scene.sprites())
+    fn battlefield_pointer(
+        &mut self,
+        mut view: FrameView,
+        primary: MouseButton,
+    ) -> (FrameView, FrameView) {
+        let frame = self
+            .renderer
+            .presented
+            .as_ref()
+            .map(|scene| scene.sprites())
             .or_else(|| self.sprite_frames.published());
         let extended = self.renderer.view;
         let mut hud = false;
@@ -112,11 +123,7 @@ impl Host {
         let mut radar = None;
         if let Some(frame) = frame {
             #[cfg(not(test))]
-            let picking = if let (None, Some(fit)) = (extended, self.renderer.classic_fit) {
-                view.with_displayed_fit(fit)
-            } else {
-                view
-            };
+            let picking = self.renderer.displayed_pointer(view);
             #[cfg(test)]
             let picking = view;
             view.mouse = picking.mouse;
@@ -124,31 +131,18 @@ impl Host {
             let projection = picking.radar_projection(extended, frame);
             radar = projection.filter(|_| frame.radar_visible());
             if let Some((v, point)) = projection {
-                for item in frame.pieces() {
-                    let DescriptorId::Ui(role) = item.id else { continue };
-                    if matches!(role, UiRole::Cursor | UiRole::Selection | UiRole::Radar) {
-                        continue;
-                    }
-                    let shortcut = matches!(role, UiRole::Primary | UiRole::Secondary);
-                    if extended.is_none() && !shortcut {
-                        continue;
-                    }
-                    let (x, y) = v.hud().place(role, item.position);
-                    if (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
-                        && (y..y + item.piece.rows() as f64 * 8. * v.ui).contains(&point.1)
-                    {
-                        hud = true;
-                        if shortcut {
-                            portrait = frame.hud_selection.map(|focus| (focus, role));
-                            break;
-                        }
-                    }
+                let role = hud_hit(frame, v, point, extended.is_some());
+                hud = role.is_some();
+                if let Some(role @ (UiRole::Primary | UiRole::Secondary)) = role {
+                    portrait = frame.hud_selection.map(|focus| (focus, role));
                 }
             }
         }
         let selecting = self.mouse.selecting() && self.modern_field();
         let pressed = !selecting && is_mouse_button_pressed(primary);
-        let radar = self.camera_mouse.radar(radar, pressed, is_mouse_button_down(primary));
+        let radar = self
+            .camera_mouse
+            .radar(radar, pressed, is_mouse_button_down(primary));
         self.camera_mouse.over_portrait = portrait.is_some() && !selecting && !radar;
         if pressed && self.camera_mouse.over_portrait && !self.halted {
             self.mouse.active = true;
@@ -158,17 +152,9 @@ impl Host {
         if radar && pressed {
             self.pending_mouse = None;
         }
-        let unmasked = view;
-        if hud || radar {
-            view.mouse_inside = false;
-            view.mouse = None;
-        }
-        self.sprite_frames.request_pointer(extended.and_then(|v| view.extended_cell(v)));
-        let selection = if selecting && radar {
-            FrameView { mouse_inside: unmasked.window_mouse.is_some(), ..unmasked }
-        } else {
-            view
-        };
+        let (view, selection) = view.battlefield_input(hud, radar, selecting);
+        self.sprite_frames
+            .request_pointer(extended.and_then(|v| view.extended_cell(v)));
         (view, selection)
     }
 
@@ -286,37 +272,20 @@ impl Host {
             }
             let hit = mouse
                 .and_then(|(x, y)| self.assets.live.panel_hit_kind(x, y, grid.len(), starport));
-            // The native absolute pointer is an explicit adapter, not a
-            // manufactured controller direction. A stationary pointer
-            // must not undo keyboard navigation.
-            if gamepad::any_pressed() {
-                self.ordinary_pointer = None;
-            } else if !modal.moving() && (view.window_mouse != self.ordinary_mouse || left_click) {
-                self.ordinary_pointer = hit;
-            }
-            self.ordinary_mouse = view.window_mouse;
+            mouse::panel_pointer(
+                &mut self.ordinary_mouse,
+                &mut self.ordinary_pointer,
+                view.window_mouse,
+                hit,
+                left_click,
+                modal.moving(),
+                gamepad::any_pressed(),
+            );
             if right_click || gamepad::buttons(true) & 16 != 0 || is_key_pressed(KeyCode::Escape) {
                 modal.request_exit();
             }
-            let buttons = |pressed: bool| {
-                let key = |k| {
-                    if pressed {
-                        is_key_pressed(k)
-                    } else {
-                        is_key_down(k)
-                    }
-                };
-                let left = if pressed {
-                    left_click
-                } else {
-                    inside && is_mouse_button_down(primary)
-                };
-                (modal_buttons(pressed, inside) & 0x8f)
-                    | (u8::from(
-                        gamepad::buttons(pressed) & 64 != 0 || key(KeyCode::Enter)
-                            || key(KeyCode::Space) || (left && hit.is_some()),
-                    ) << 6)
-            };
+            let buttons =
+                |pressed| mouse::panel_buttons(pressed, inside, primary, left_click, hit.is_some());
             self.ordinary_edges |= buttons(true);
             self.panel_clock.add_frame(frame_time);
             while !self.halted && self.control.panel.is_some() && self.panel_clock.take_tick() {
@@ -437,8 +406,13 @@ impl Host {
         let inside = view.mouse_inside;
         if !self.halted && self.control.panel.is_none() {
             #[cfg(not(test))]
-            let clicked_camera = self.renderer.presented.as_ref().map(|scene| scene.sprites().camera)
-                .or_else(|| self.sprite_frames.published().map(|frame| frame.camera)).unwrap_or(self.camera);
+            let clicked_camera = self
+                .renderer
+                .presented
+                .as_ref()
+                .map(|scene| scene.sprites().camera)
+                .or_else(|| self.sprite_frames.published().map(|frame| frame.camera))
+                .unwrap_or(self.camera);
             #[cfg(test)]
             let clicked_camera = self.camera;
             if self.modern_field() {
@@ -480,7 +454,8 @@ impl Host {
             }
             self.camera_mouse.recall |= is_key_pressed(KeyCode::R) || gamepad::recall_selection();
             if is_key_pressed(KeyCode::H) || gamepad::return_to_base() {
-                self.camera_mouse.base_pan = mouse::BasePan::new(self.simulation.world(), self.camera);
+                self.camera_mouse.base_pan =
+                    mouse::BasePan::new(self.simulation.world(), self.camera);
             }
             self.gameplay_edges |= self.field_actions(true) | (modal_buttons(true, inside) & 128);
             self.clock.add_frame(frame_time);
@@ -519,7 +494,11 @@ impl Host {
         );
         let pan = gamepad::pan()
             | gameplay_directions([KeyCode::Up, KeyCode::Down, KeyCode::Left, KeyCode::Right]);
-        let relative = if self.pending_mouse.is_some() { 0 } else { cursor_directions() };
+        let relative = if self.pending_mouse.is_some() {
+            0
+        } else {
+            cursor_directions()
+        };
         if pan != 0 || relative != 0 || self.camera_mouse.center.is_some() {
             self.camera_mouse.base_pan = None;
         } else if let Some(movement) = &mut self.camera_mouse.base_pan {
@@ -590,10 +569,11 @@ impl Host {
                         let action = observation.action;
                         // Absolute confirmation must latch the same target as a click.
                         #[cfg(not(test))]
-                        let (action, mouse_input) = if action == Some(Button::A)
-                            && self.renderer.view.is_some()
-                            && !self.navigation.relative()
-                        {
+                        let (action, mouse_input) = if mouse::absolute_confirm(
+                            action,
+                            self.navigation.relative(),
+                            self.renderer.view.is_some(),
+                        ) {
                             (
                                 None,
                                 mouse_input
@@ -658,11 +638,16 @@ impl Host {
         }
         // Dispatch the latched button before FIELD.
         if !self.halted {
-            self.mouse.group.remember(self.simulation.world(), &self.control);
+            self.mouse
+                .group
+                .remember(self.simulation.world(), &self.control);
             if let Some(Input::A(cell)) = observed_input {
                 if !self.settings.attack_own_base() {
-                    self.mouse.group.prepare_own_building_click(
-                        &self.assets, self.simulation.world(), &mut self.control, cell,
+                    self.mouse.group.prepare_single_building_click(
+                        &self.assets,
+                        self.simulation.world(),
+                        &mut self.control,
+                        cell,
                     );
                 }
             }
@@ -741,7 +726,9 @@ impl Host {
                     &self.navigation,
                 );
             }
-            self.mouse.group.remember(self.simulation.world(), &self.control);
+            self.mouse
+                .group
+                .remember(self.simulation.world(), &self.control);
             // coverage-exclude-start: Each iteration starts with halted false, and any failure before input dispatch exits the loop or frame.
         }
         // coverage-exclude-end
@@ -757,249 +744,41 @@ impl Host {
         );
         Ok(ControlFlow::Continue(()))
     }
+}
 
-    /// Publish the outgoing picture or the new gameplay view after simulation.
-    ///
-    /// - `view` The projection from logical pixels to the current host window.
-    /// - `transition` The panel transition gate observed at frame entry.
-    /// - `texture` The outgoing reusable texture, if it still matches the surface.
-    /// - `display_tick` The mission display clock before input and simulation.
-    /// - `published_panel_entry` Whether the initial panel observation was prepared.
-    ///
-    /// Returns the instruction for the next frame.
-    async fn present_gameplay(
-        &mut self,
-        view: FrameView,
-        transition: PanelFrameState,
-        texture: GameplayTexture,
-        display_tick: u32,
-        published_panel_entry: bool,
-    ) -> FrameFlow {
-        let FrameView {
-            left,
-            top,
-            scale,
-            mouse_inside: inside,
-            ..
-        } = view;
-        let switch_ready = transition == PanelFrameState::SwitchReady;
-        if self.simulation.restart_requested() {
-            return FrameFlow::Next;
-        }
-        if let Some((fade, _, _)) = &self.settings_fade {
-            for command in self.simulation.take_sound_commands() {
-                self.audio.accept(command);
-            }
-            let steps = fade.blackening_steps();
-            let cursor = match self.present_battlefield(view, BattlefieldSource::Retained, steps, texture == GameplayTexture::Battlefield) {
-                Ok(cursor) => cursor,
-                Err(e) => {
-                    eprintln!("OpenBurseg settings fade: {e}");
-                    return FrameFlow::Stop;
-                }
-            };
-            view.finish_frame(cursor).await;
-            return FrameFlow::Next;
-        }
-        if self.simulation.outcome() != openburseg::world::economy::MissionOutcome::Running {
-            self.autosave_victory();
-            match CampaignEnding::begin_at_with_control(
-                &self.assets,
-                &mut self.simulation,
-                self.camera.viewport(),
-                &mut self.control,
-            ) {
-                Ok(result) => {
-                    self.ending = Some(result);
-                    self.result_clock.clear();
-                    self.result_edges = 0;
-                }
-                Err(e) => {
-                    eprintln!("OpenBurseg campaign: {e}");
-                    return FrameFlow::Stop;
-                }
-            }
-        }
-        // Commit logical game commands to the independent audio player.
-        for command in self.simulation.take_sound_commands() {
-            self.audio.accept(command);
-        }
-        self.control.reconcile(self.simulation.world());
-        if self.shown_panel != self.control.panel && !switch_ready {
-            let phase = if let Some(id) = self.control.panel {
-                let window = self.panel_window(id);
-                let waits =
-                    window.panel_loading_observations(&self.assets, self.simulation.world(), id);
-                self.ordinary_panel = Some(self.create_panel_modal(window, inside));
-                self.selection = 0;
-                PanelFadePhase::Opening { waits }
-            } else {
-                PanelFadePhase::Closing
-            };
-            let (fade, game_cursor) = if phase == PanelFadePhase::Closing {
-                let fade = RasterFade::with_delay(
-                    self.last_live.clone(), self.last_palette, FadeDirection::Black, 1,
-                );
-                if let Some(raster) = fade.raster() {
-                    view.present(&self.texture, &raster);
-                }
-                (fade, false)
-            } else {
-                let fade = RasterFade::battlefield(
-                    self.last_palette, FadeDirection::Black, openburseg::presentation::palette::MISSION_FADE_DELAY,
-                );
-                let cursor = match self.present_battlefield(
-                    view, BattlefieldSource::Retained, 0, texture == GameplayTexture::Battlefield,
-                ) {
-                    Ok(cursor) => cursor,
-                    Err(e) => {
-                        eprintln!("OpenBurseg panel fade: {e}");
-                        return FrameFlow::Stop;
-                    }
-                };
-                (fade, cursor)
-            };
-            self.panel_fade = Some(PanelFade { phase, fade });
-            self.fade_clock.clear();
-            self.clock.clear();
-            self.panel_clock.clear();
-            view.finish_frame(game_cursor).await;
-            return FrameFlow::Next;
-        }
-        if published_panel_entry {
-            // This wait publishes the initialized panel; the first poll
-            // prepares geometry for the following display observation.
-            present_live(&self.texture, &self.last_live, left, top, scale);
-            view.finish_frame(false).await;
-            return FrameFlow::Next;
-        }
-        let frame = if let Some(id) = self.control.panel {
-            if switch_ready {
-                if let Some(modal) = self.ordinary_panel.as_mut() {
-                    modal.clock = self.simulation.session_display_tick();
-                }
-            }
-            if self
-                .modal_projection
-                .as_ref()
-                .is_none_or(|p| p.producer() != id)
-            {
-                match live::ModalProjection::from_mission_frame(
-                    &self.assets,
-                    self.simulation.world(),
-                    id,
-                    &self.sprite_frames,
-                ) {
-                    Ok(state) => self.modal_projection = Some(state),
-                    Err(e) => {
-                        eprintln!("OpenBurseg modal projection: {e}");
-                        return FrameFlow::Stop;
-                    }
-                }
-            }
-            if texture == GameplayTexture::Panel
-                && transition == PanelFrameState::Gameplay
-                && self.shown_panel == Some(id)
-                && self.simulation.display_tick() == display_tick
-                && !self.halted
-            {
-                Ok((None, self.last_palette))
-            } else {
-                live::production_panel_frame_observed(
-                    &self.assets,
-                    self.simulation.world(),
-                    id,
-                    self.selection,
-                    self.simulation.credit().glyphs(),
-                    None,
-                    self.ordinary_panel.as_ref(),
-                    self.modal_projection
-                        .as_mut()
-                        .map(|state| (state, self.simulation.display_tick())),
-                )
-                .map(|(raster, palette)| (Some(raster), palette))
-            }
-        } else {
-            if self.modal_projection.take().is_some() {
-                if self
-                    .simulation
-                    .prepare_loaded_panel_reveal(&self.assets, &mut self.control)
-                {
-                    self.sprite_frames.hide_panel_restriction();
-                }
-                if self
-                    .shown_panel
-                    .is_some_and(|id| self.panel_window(id) == ModalWindow::Starport)
-                // coverage-exclude-start: A shown Starport with a cleared control panel starts the closing fade before presentation. Return loading clears the projection before presenting the mission.
-                {
-                    self.sprite_frames.refresh_cursor(
-                        &self.assets,
-                        self.simulation.world(),
-                        self.camera,
-                        &self.control,
-                        &self.navigation,
-                    );
-                } // coverage-exclude-end
-                self.sprite_frames.resume_after_panel();
-            }
-            self.ordinary_panel = None;
-            self.sprite_frames.seed_battlefield(
-                &self.assets,
-                self.simulation.world(),
-                self.camera,
-                &self.control,
-                &self.navigation,
-                self.simulation.credit().glyphs(),
-                self.simulation.display_tick(),
-            );
-            let source = if switch_ready { BattlefieldSource::Published } else { BattlefieldSource::Playing };
-            let game_cursor = match self.present_battlefield(view, source, 0, texture == GameplayTexture::Battlefield) {
-                Ok(cursor) => cursor,
-                Err(e) => {
-                    eprintln!("OpenBurseg battlefield presentation: {e}");
-                    return FrameFlow::Stop;
-                }
-            };
-            self.shown_panel = None;
-            self.panel_palette_pending = false;
-            if switch_ready {
-                let fade = RasterFade::battlefield(self.last_palette, FadeDirection::Reveal, 1);
-                self.panel_fade = Some(PanelFade { phase: PanelFadePhase::Revealing, fade });
-                self.fade_clock.clear();
-            }
-            let arrow = self.draw_mouse_selection(view)
-                .or_else(|| view.window_mouse.filter(|_| !game_cursor && self.mouse.active));
-            view.finish_with_arrow(arrow).await;
-            return FrameFlow::Next;
+/// Filter displayed HUD pieces before either field accepts a pointer order.
+/// - `extended` Whether the expanded view is active.
+/// - `frame` Current display and input sample.
+/// - `point` Pointer location.
+/// - `v` Current frame view.
+/// Returns the interface role under the pointer, if any.
+pub(super) fn hud_hit(
+    frame: &live::SpriteFrameSnapshot,
+    v: live::view::View,
+    point: live::view::Pair,
+    extended: bool,
+) -> Option<UiRole> {
+    let mut hit = None;
+    for item in frame.pieces() {
+        let DescriptorId::Ui(role) = item.id else {
+            continue;
         };
-        let (raster, palette) = match frame {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("OpenBurseg presentation: {e}");
-                return FrameFlow::Stop;
-            }
-        };
-        self.shown_panel = self.control.panel;
-        self.last_palette = palette;
-        let repaint = raster.is_some();
-        if let Some(raster) = raster {
-            self.last_live = raster;
+        if matches!(role, UiRole::Cursor | UiRole::Selection | UiRole::Radar) {
+            continue;
         }
-        // The loaded panel queues its full palette after the final
-        // hidden wait. The first modal observation publishes those colors.
-        self.panel_palette_pending =
-            self.shown_panel.is_some() && (switch_ready || self.panel_palette_pending);
-        if self.panel_palette_pending {
-            clear_background(BLACK);
-        } else {
-            if repaint {
-                present_live(&self.texture, &self.last_live, left, top, scale);
-            } else {
-                draw_screen(&self.texture, left, top, scale);
-            }
-            self.gameplay_texture = GameplayTexture::Panel;
+        let portrait = matches!(role, UiRole::Primary | UiRole::Secondary);
+        if !extended && !portrait {
+            continue;
         }
-        view.finish_frame(false).await;
-        FrameFlow::Next
+        let (x, y) = v.hud().place(role, item.position);
+        if (x..x + item.piece.columns() as f64 * 8. * v.ui).contains(&point.0)
+            && (y..y + item.piece.rows() as f64 * 8. * v.ui).contains(&point.1)
+        {
+            if portrait {
+                return Some(role);
+            }
+            hit = Some(role);
+        }
     }
+    hit
 }

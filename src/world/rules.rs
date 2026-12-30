@@ -125,7 +125,7 @@ pub struct WorldRules {
     /// The fremen counts stored for this world rules.
     pub fremen_counts: [u8; 16],
     /// The relations stored for this world rules.
-    relations: [[[bool; 6]; 6]; 6],
+    pub(super) relations: [[[bool; 6]; 6]; 6],
 }
 
 /// Obtain the invalid for the rules.
@@ -209,7 +209,8 @@ impl WorldRules {
     pub fn load(root: &dyn AssetSource) -> Result<Self> {
         let marker_bytes: [u8; FIELD_COUNT] = read(root, "gameplay/field-marker-types.bin")?
             .as_ref()
-            .try_into().map_err(|_| invalid("field sprite marker types"))?;
+            .try_into()
+            .map_err(|_| invalid("field sprite marker types"))?;
         let field_sprite_markers = marker_bytes.map(|v| v != 0);
         let flags = read(root, "gameplay/field-list-types.bin")?;
         if flags.len() != FIELD_COUNT || flags.iter().any(|&f| f > 1) {

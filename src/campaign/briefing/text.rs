@@ -164,7 +164,7 @@ impl Portrait {
                 House::Atreides => u32::from(rng.range(1, 3)) * 60,
                 House::Ordos if self.oscillation != 0 => 6,
                 House::Ordos => u32::from(rng.range(10, 25)) * 60,
-            _ => unreachable!("validated campaign house"), // coverage-exclude: The briefing asset lookup rejects houses outside the three campaign factions.
+                _ => unreachable!("validated campaign house"), // coverage-exclude: The briefing asset lookup rejects houses outside the three campaign factions.
             };
             self.oscillation_deadline = now.wrapping_add(delay);
         }
@@ -338,7 +338,8 @@ impl MentatText {
                 } else if self.speech == Speech::Speaking && now > self.speech_deadline {
                     self.speech = Speech::Reading;
                     if !last {
-                        self.speech_deadline = self.speech_deadline
+                        self.speech_deadline = self
+                            .speech_deadline
                             .wrapping_add(self.speech_duration + self.speech_duration / 2);
                     }
                 }

@@ -3,27 +3,27 @@
 
 use std::path::Path;
 
-mod asset_export;
-mod cartridge;
-mod emc;
-mod emc_loader;
-mod family7_pool;
-mod family9;
-mod field_unit_pool;
-mod linked_nodes;
-mod map_lookup;
-mod map_object_pool;
-mod mission_dispatch;
-mod mission_intro;
-mod missions;
-mod queue_pool;
-mod ram;
-mod resources;
-mod rom_cpu;
-mod terrain_map;
-mod unit_creation;
-mod unit_metadata;
-mod unit_predicate;
+pub(crate) mod asset_export;
+pub(crate) mod cartridge;
+pub(crate) mod emc;
+pub(crate) mod emc_loader;
+pub(crate) mod family7_pool;
+pub(crate) mod family9;
+pub(crate) mod field_unit_pool;
+pub(crate) mod linked_nodes;
+pub(crate) mod map_lookup;
+pub(crate) mod map_object_pool;
+pub(crate) mod mission_dispatch;
+pub(crate) mod mission_intro;
+pub(crate) mod missions;
+pub(crate) mod queue_pool;
+pub(crate) mod ram;
+pub(crate) mod resources;
+pub(crate) mod rom_cpu;
+pub(crate) mod terrain_map;
+pub(crate) mod unit_creation;
+pub(crate) mod unit_metadata;
+pub(crate) mod unit_predicate;
 
 pub use asset_export::ExportReport;
 

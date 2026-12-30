@@ -307,7 +307,10 @@ pub(crate) mod tests {
             )
             .unwrap();
         }
-        [("gameplay/field.tsv", fields), ("gameplay/building.tsv", buildings)]
+        [
+            ("gameplay/field.tsv", fields),
+            ("gameplay/building.tsv", buildings),
+        ]
     }
 
     #[test]
@@ -322,7 +325,10 @@ pub(crate) mod tests {
         assert_eq!(catalog.buildings[7].power_consumption, -93);
         assert_eq!(catalog.buildings[7].products[..3], [Some(2), None, Some(5)]);
         assert_eq!(catalog.stats(Family::Field, 8).unwrap().max_health, 159);
-        assert_eq!(catalog.stats(Family::Building, 8).unwrap().name, "Sample depot 8");
+        assert_eq!(
+            catalog.stats(Family::Building, 8).unwrap().name,
+            "Sample depot 8"
+        );
         assert!(catalog.stats(Family::Field, u16::MAX).is_none());
     }
 
@@ -345,9 +351,15 @@ pub(crate) mod tests {
             let header = rows.next().unwrap();
             let mut cells: Vec<_> = rows.next().unwrap().split('\t').collect();
             cells[column] = value;
-            let invalid = format!("{header}\n{}\n{}\n", cells.join("\t"), rows.collect::<Vec<_>>().join("\n"));
+            let invalid = format!(
+                "{header}\n{}\n{}\n",
+                cells.join("\t"),
+                rows.collect::<Vec<_>>().join("\n")
+            );
             assert_eq!(
-                TypeCatalog::decode(&invalid, &buildings).unwrap_err().to_string(),
+                TypeCatalog::decode(&invalid, &buildings)
+                    .unwrap_err()
+                    .to_string(),
                 "invalid gameplay type catalog row"
             );
         }

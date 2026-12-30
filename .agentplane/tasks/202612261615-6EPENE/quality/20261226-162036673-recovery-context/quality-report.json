@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612261615-6EPENE",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-26T16:20:36.673Z",
+  "verdict": "pass",
+  "summary": "Controller focus follows visible controls and all three text fields use a shared keyboard request.",
+  "evaluated_sha": "438a0f88f6c6a7908eba9758baeac7e4f649fb19",
+  "blueprint_digest": "3949c2f3f39dae05f8b96cad35f910bac59aa5fd0b606bed5b5c6ccbd4dcd8a3",
+  "findings": [
+    "Removed controls cannot confirm a replacement. The keyboard launcher is exercised via simulated commands."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612261615-6EPENE/README.md",
+    "cargo test --offline --features graphical --bin openburseg",
+    "src/bin/multiplayer/input.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "SteamOS overlay display and physical controls need device validation."
+  ]
+}

@@ -9,7 +9,9 @@ use super::*;
 /// - `normal` The normal used by this operation.
 ///
 /// Returns the decoded sprite frame, or an error if the operation cannot complete.
-pub(in crate::presentation::live) fn radar_animation_frame(normal: &SpriteFrame) -> Result<SpriteFrame> {
+pub(in crate::presentation::live) fn radar_animation_frame(
+    normal: &SpriteFrame,
+) -> Result<SpriteFrame> {
     if normal.pieces.len() != 4
         || normal.pieces[0].tile.id() > 2048 - 64
         || normal.pieces.iter().enumerate().any(|(i, p)| {
@@ -58,8 +60,11 @@ pub(in crate::presentation::live) fn radar_graphic(
                     for x in (0..8).step_by(2) {
                         let wx = p.x as usize + tx * 8 + x;
                         let wy = p.y as usize + ty * 8 + y;
-                        let sample =
-                            |x| world.radar.bank_color(&assets.radar, world.mission.house, x, wy);
+                        let sample = |x| {
+                            world
+                                .radar
+                                .bank_color(&assets.radar, world.mission.house, x, wy)
+                        };
                         bytes[at + y * 4 + x / 2] = (sample(wx) << 4) | sample(wx + 1);
                     }
                 }
@@ -88,8 +93,7 @@ pub(in crate::presentation::live) fn radar_descriptors<'a>(
     out.push(WorldDescriptor::ui(
         UiRole::Radar,
         frame,
-        (pixels && world.radar_enabled)
-            .then(|| Cow::Owned(radar_graphic(assets, world))),
+        (pixels && world.radar_enabled).then(|| Cow::Owned(radar_graphic(assets, world))),
         (240, 144),
         palette,
         world.radar_enabled,

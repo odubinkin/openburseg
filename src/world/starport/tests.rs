@@ -322,7 +322,10 @@ fn starport_repair_commands_close_the_menu_but_disabled_choices_do_not() {
             Ok(InputResult::Panel)
         );
         for input in [Input::Product(31), Input::Product(32), Input::A(cell)] {
-            assert_eq!(sim.apply_input(&assets, &mut control, input, viewport), Ok(InputResult::Rejected));
+            assert_eq!(
+                sim.apply_input(&assets, &mut control, input, viewport),
+                Ok(InputResult::Rejected)
+            );
             assert_eq!(control.panel, Some(producer));
         }
         assert_eq!(
@@ -330,7 +333,14 @@ fn starport_repair_commands_close_the_menu_but_disabled_choices_do_not() {
             Ok(InputResult::Changed)
         );
         assert!(control.panel.is_none());
-        assert_eq!(sim.world().building(producer).unwrap().construction.repairing, repairing);
+        assert_eq!(
+            sim.world()
+                .building(producer)
+                .unwrap()
+                .construction
+                .repairing,
+            repairing
+        );
     }
 }
 
@@ -398,7 +408,7 @@ fn native_modal_starport_scheduler_and_raster_replay() {
             Some((&mut projection, tick)),
         )
         .unwrap();
-        assert_eq!(first.rgba, replay.rgba);
+        assert_eq!(first, replay);
         assert_eq!(projection, saved);
     }
     assert_eq!(modal.selection, 1);
@@ -452,7 +462,7 @@ fn native_starport_market_and_chain_lifecycle() {
     for i in 0..6 {
         let (image, _) =
             production_panel_frame_observed(&a, &w, id, i, 10000, None, None, None).unwrap();
-        assert_eq!(image.rgba.len(), 320 * 224 * 4);
+        assert!(!image.picture.unwrap().planes.is_empty());
     }
     for _ in 0..220 {
         w.starport.animation.idle(&mut rng);
@@ -707,9 +717,11 @@ fn native_starport_lethal_damage_releases_chain_and_waiting_frigate() {
 }
 
 #[test]
-#[ignore = "requires extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_starport_stock_emc_delivery() {
-    let (a, mut w, id, viewport) = fixture(crate::assets::GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap());
+    let (a, mut w, id, viewport) = fixture(
+        crate::assets::GameAssets::load(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")).unwrap(),
+    );
     let h = House::Atreides;
     let mut rng = GameRandom::new([147, 91, 130]);
     w.open_starport(&a, id, &mut rng).unwrap();
@@ -740,8 +752,7 @@ fn native_starport_stock_emc_delivery() {
         "delivery timeout: {:?}, ship {:?}, port {:?}",
         w.starport,
         w.starport.frigate.and_then(|q| w.unit(q)),
-        w.building(id)
-    // coverage-exclude-end
+        w.building(id) // coverage-exclude-end
     );
 }
 #[test]
@@ -914,6 +925,55 @@ fn market_cursor_keeps_the_leftward_equality_wait_and_respects_grid_edges() {
         if wait_on_equality {
             assert!(!direction.cursor_step(&mut pos, target));
             assert_eq!(pos, target);
+        }
+    }
+}
+
+#[test]
+fn purchase_checks_build_then_row_then_active_flight() {
+    use crate::{audio::dispatch::Cue, world::construction::status::Restriction};
+    let (assets, mut base, port, _) = fixture(crate::test_fixtures::assets());
+    let mut seed = GameRandom::new([88, 214, 35]);
+    base.open_starport(&assets, port, &mut seed).unwrap();
+    let kind = FieldKind::from_id(9).unwrap();
+    let price = i32::from(base.starport.row(9).unwrap().price);
+    for mask in 0..8 {
+        let (restricted, present, flight) = (mask & 4 != 0, mask & 2 != 0, mask & 1 != 0);
+        let mut world = base.clone();
+        let mut rng = seed;
+        world.buildings[port.0].construction.restriction =
+            restricted.then_some(Restriction::OwnerQuota);
+        world.starport.frigate = flight.then_some(UnitId(0));
+        if !present {
+            world.starport.rows.retain(|row| row.kind != kind);
+        }
+        world.sound_cues.clear();
+        let before = world.clone();
+        let owner = House::Atreides.id();
+        let accepted = world
+            .starport_purchase(&assets, port, kind, &mut rng)
+            .unwrap();
+        assert_eq!(accepted, mask == 2);
+        assert_eq!(
+            world.sound_cues,
+            if restricted || (present && flight) {
+                vec![Cue::Effect(47)]
+            } else {
+                vec![]
+            },
+            "case {mask}"
+        );
+        if accepted {
+            assert_eq!(
+                world.houses[owner].credits,
+                before.houses[owner].credits - price
+            );
+            assert_eq!(world.starport.pending[owner].len(), 1);
+        } else {
+            assert_eq!(world.starport, before.starport);
+            assert_eq!(world.starport_stock, before.starport_stock);
+            assert_eq!(world.houses, before.houses);
+            assert_eq!(rng, seed);
         }
     }
 }

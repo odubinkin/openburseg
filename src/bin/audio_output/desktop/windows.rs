@@ -1,6 +1,6 @@
 //! A small ring of waveOut buffers, paced by the device completion event.
 use super::*;
-use std::{cell::UnsafeCell, ffi::c_void, mem::size_of, ptr};
+use std::{cell::Cell, ffi::c_void, mem::size_of, ptr};
 
 /// Type alias for the handle used by windows.
 type Handle = *mut c_void;
@@ -47,6 +47,7 @@ struct WaveHeader {
 
 #[cfg(all(test, not(target_os = "windows")))]
 #[path = "waveout_test.rs"]
+#[allow(unsafe_code, reason = "WinMM ABI test double")]
 mod simulated;
 #[cfg(all(test, not(target_os = "windows")))]
 use simulated::*;
@@ -186,9 +187,11 @@ fn check(status: u32, operation: &str) -> Result<(), AssetError> {
 /// The slot used by the windows module.
 struct Slot {
     /// The header stored for this slot.
-    header: UnsafeCell<WaveHeader>,
+    header: Cell<WaveHeader>,
     /// The samples stored for this slot.
-    samples: UnsafeCell<[i16; SAMPLES]>,
+    samples: Cell<[i16; SAMPLES]>,
+    /// Set from successful preparation until the driver returns this header.
+    prepared: Cell<bool>,
 }
 
 impl Slot {
@@ -197,7 +200,7 @@ impl Slot {
     /// Returns the constructed slot.
     fn new() -> Self {
         Self {
-            header: UnsafeCell::new(WaveHeader {
+            header: Cell::new(WaveHeader {
                 data: ptr::null_mut(),
                 length: (SAMPLES * size_of::<i16>()) as u32,
                 recorded: 0,
@@ -207,7 +210,8 @@ impl Slot {
                 next: ptr::null_mut(),
                 reserved: 0,
             }),
-            samples: UnsafeCell::new([0; SAMPLES]),
+            samples: Cell::new([0; SAMPLES]),
+            prepared: Cell::new(false),
         }
     }
 }
@@ -220,8 +224,6 @@ pub(super) struct Output {
     event: Handle,
     /// The slots associated with this output, when present.
     slots: Option<Box<[Slot; BUFFERS]>>,
-    /// The prepared stored for this output.
-    prepared: [bool; BUFFERS],
     /// The next stored for this output.
     next: usize,
 }
@@ -230,6 +232,7 @@ impl Output {
     /// Open the output.
     ///
     /// Returns the output on success, or the error that prevented it from being created.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     pub(super) fn open() -> Result<Self, AssetError> {
         // SAFETY: The event has no inherited handle, name, or security
         // attributes. waveOut signals it when buffer ownership changes.
@@ -241,7 +244,6 @@ impl Output {
             device: ptr::null_mut(),
             event,
             slots: Some(Box::new(std::array::from_fn(|_| Slot::new()))),
-            prepared: [false; BUFFERS],
             next: 0,
         };
         let format = WaveFormat {
@@ -280,17 +282,18 @@ impl Device for Output {
     /// - `running` Flag cleared when the worker should stop waiting for output.
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn write(&mut self, samples: &[i16; SAMPLES], running: &AtomicBool) -> Result<(), AssetError> {
         // Prepared slots stay marked until their next write, so only the
         // first pass through the ring can finish priming.
-        let start = self.next == BUFFERS - 1 && !self.prepared[self.next];
         let slot = &self.slots.as_ref().unwrap()[self.next];
-        let header = slot.header.get();
+        let start = self.next == BUFFERS - 1 && !slot.prepared.get();
+        let header = slot.header.as_ptr();
         // SAFETY: The boxed slots remain valid until their headers are
         // unprepared. The driver may access both cells until unprepare
         // succeeds; Rust does not take exclusive references to either cell.
         unsafe {
-            while self.prepared[self.next] {
+            while slot.prepared.get() {
                 if !running.load(Ordering::Acquire) {
                     return Ok(());
                 }
@@ -306,15 +309,15 @@ impl Device for Output {
                     }
                 }
                 check(result, "unprepare")?;
-                self.prepared[self.next] = false;
+                slot.prepared.set(false);
             }
-            ptr::copy_nonoverlapping(samples.as_ptr(), slot.samples.get().cast(), SAMPLES);
-            (*header).data = slot.samples.get().cast();
+            slot.samples.set(*samples);
+            (*header).data = slot.samples.as_ptr().cast();
             check(
                 waveOutPrepareHeader(self.device, header, HEADER_SIZE),
                 "prepare",
             )?;
-            self.prepared[self.next] = true;
+            slot.prepared.set(true);
             check(waveOutWrite(self.device, header, HEADER_SIZE), "write")?;
             if start {
                 check(waveOutRestart(self.device), "restart")?;
@@ -327,6 +330,7 @@ impl Device for Output {
     /// Obtain the stop for the output.
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn stop(&mut self) -> Result<(), AssetError> {
         if self.device.is_null() {
             return Ok(());
@@ -335,13 +339,13 @@ impl Device for Output {
         // buffers to this thread before they are unprepared and freed.
         unsafe {
             check(waveOutReset(self.device), "stop")?;
-            for (slot, prepared) in self.slots.as_ref().unwrap().iter().zip(&mut self.prepared) {
-                if *prepared {
+            for slot in self.slots.as_ref().unwrap().iter() {
+                if slot.prepared.get() {
                     check(
-                        waveOutUnprepareHeader(self.device, slot.header.get(), HEADER_SIZE),
+                        waveOutUnprepareHeader(self.device, slot.header.as_ptr(), HEADER_SIZE),
                         "unprepare",
                     )?;
-                    *prepared = false;
+                    slot.prepared.set(false);
                 }
             }
             check(waveOutClose(self.device), "close")?;
@@ -353,6 +357,7 @@ impl Device for Output {
 
 impl Drop for Output {
     /// Release the owned resources when the value is dropped.
+    #[allow(unsafe_code, reason = "Reviewed platform boundary")]
     fn drop(&mut self) {
         if self.stop().is_err() {
             // The driver may still hold the headers and event. Retain

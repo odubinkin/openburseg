@@ -7,8 +7,7 @@ use super::{
 use crate::mission::{Heading, HealthRatio};
 
 /// The orientation used by the motion module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct Orientation {
     /// The current stored for this orientation.
     pub current: Heading,
@@ -78,7 +77,9 @@ impl Orientation {
         let old = self.current;
         let current = old.units();
         let desired = self.desired.units();
-        let distance = current.wrapping_sub(desired).min(desired.wrapping_sub(current));
+        let distance = current
+            .wrapping_sub(desired)
+            .min(desired.wrapping_sub(current));
         if u16::from(distance) <= self.step.unsigned_abs() {
             self.current = self.desired;
             self.step = 0;
@@ -106,8 +107,7 @@ pub struct TurnUpdate {
 
 /// Speed tuning separates a cadence (fractional step probability), a
 /// logical travel stride, and the residual progress of previous passes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, save_derive::Save)]
 pub struct Speed {
     /// The throttle stored for this speed.
     pub throttle: u8,
@@ -160,8 +160,7 @@ impl Speed {
 }
 
 /// The motion state maintained across observations.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
 pub struct MotionState {
     /// The primary stored for this motion state.
     pub primary: Orientation,
@@ -337,12 +336,16 @@ mod tests {
                     } else {
                         (current.wrapping_add(step as u8), step)
                     };
-                    assert_eq!((orientation.current.units(), orientation.step), (next, next_step));
+                    assert_eq!(
+                        (orientation.current.units(), orientation.step),
+                        (next, next_step)
+                    );
                     assert_eq!(update.changed, next != current);
                     assert_eq!(
                         update.sector_changed,
                         sector(current) != sector(next)
-                            || Heading::from_byte(current).octant() != Heading::from_byte(next).octant()
+                            || Heading::from_byte(current).octant()
+                                != Heading::from_byte(next).octant()
                     );
                 }
             }

@@ -140,9 +140,15 @@ impl Driver {
     /// Returns the immutable scene, complete projection and palette step.
     fn observe(&mut self, assets: &GameAssets, work: Work, frame: usize) -> (Scene, View, u8) {
         if let Some(wheel) = &mut self.wheel {
-            let Work::Zoom { starting, .. } = work else { unreachable!() };
+            let Work::Zoom { starting, .. } = work else {
+                unreachable!()
+            };
             let direction = if starting == 100 { -1. } else { 1. };
-            let delta = if (1..=22).contains(&frame) { direction } else { 0. };
+            let delta = if (1..=22).contains(&frame) {
+                direction
+            } else {
+                0.
+            };
             let ticks = (frame * 50 / 60).saturating_sub(frame.saturating_sub(1) * 50 / 60);
             let (scene, view) = wheel.step(assets, delta, ticks as u32, (frame * 1000 / 60) as u32);
             return (scene, view, 0);
@@ -226,7 +232,11 @@ fn options(work: Work, frame: usize) -> ViewPreferences {
     } else {
         (960., 672.)
     };
-    let zoom = if matches!(work, Work::Fit | Work::FitKernel { .. }) { 0. } else { 2. };
+    let zoom = if matches!(work, Work::Fit | Work::FitKernel { .. }) {
+        0.
+    } else {
+        2.
+    };
     ViewPreferences {
         window,
         dpi: 1.,
@@ -248,26 +258,55 @@ pub(super) async fn run(assets: &GameAssets) {
         Work::Fade,
         Work::Fit,
         Work::Resize,
-    ].into_iter().chain([100, 12].into_iter().flat_map(|starting| {
-        [(false, 0, false), (true, 0, false), (false, 3, false),
-         (false, 1, false), (false, 1, true), (false, 2, false), (false, 2, true)]
-            .map(|(linear, mode, direct)| Work::Zoom { starting, linear, mode, direct })
-    })).chain([1, 2].into_iter().flat_map(|mode| [false, true].map(|direct| Work::FitKernel { mode, direct }))) {
+    ]
+    .into_iter()
+    .chain([100, 12].into_iter().flat_map(|starting| {
+        [
+            (false, 0, false),
+            (true, 0, false),
+            (false, 3, false),
+            (false, 1, false),
+            (false, 1, true),
+            (false, 2, false),
+            (false, 2, true),
+        ]
+        .map(|(linear, mode, direct)| Work::Zoom {
+            starting,
+            linear,
+            mode,
+            direct,
+        })
+    }))
+    .chain(
+        [1, 2]
+            .into_iter()
+            .flat_map(|mode| [false, true].map(|direct| Work::FitKernel { mode, direct })),
+    ) {
         let mut battle = Battle::new(assets).unwrap();
         let mut filter = filter::Chain::default();
         let (linear, mode, direct) = match work {
             Work::Resize => (false, 3, false),
-            Work::Zoom { linear, mode, direct, .. } => (linear, mode, direct),
+            Work::Zoom {
+                linear,
+                mode,
+                direct,
+                ..
+            } => (linear, mode, direct),
             Work::FitKernel { mode, direct } => (false, mode, direct),
             _ => (false, 0, false),
         };
-        let settings = filter::Settings { linear, pixel_filter: mode, ..Default::default() };
+        let settings = filter::Settings {
+            linear,
+            pixel_filter: mode,
+            ..Default::default()
+        };
         filter::SETTINGS.set(settings);
         for run in 0..=3 {
             let mut driver = Driver::new(assets, work);
             let before = battle.atlas.transfers;
             let mut intervals = [0.; FRAMES];
-            let (mut prep, mut configure, mut layers, mut filtering, mut submit) = (0., 0., 0., 0., 0.);
+            let (mut prep, mut configure, mut layers, mut filtering, mut submit) =
+                (0., 0., 0., 0., 0.);
             let allocated = allocations::count();
             let requested = allocations::bytes();
             audit::take();
@@ -294,7 +333,12 @@ pub(super) async fn run(assets: &GameAssets) {
                     filter.apply_world(source, changed)
                 };
                 let filtered = get_time();
-                battle.compose(&color, Some(vec2(80., 120.)), vec2(screen_width(), screen_height()), screen_dpi_scale());
+                battle.compose(
+                    &color,
+                    Some(vec2(80., 120.)),
+                    vec2(screen_width(), screen_height()),
+                    screen_dpi_scale(),
+                );
                 set_default_camera();
                 prep += prepared - start;
                 configure += configured - prepared;
@@ -349,8 +393,15 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
         let mut cached = Battle::new(assets).unwrap();
         let mut forced = Battle::new(assets).unwrap();
         let mut driver = Driver::new(assets, work);
-        let mode = if matches!(work, Work::Hud | Work::Radar | Work::Resize) { 3 } else { 0 };
-        let settings = filter::Settings { pixel_filter: mode, ..Default::default() };
+        let mode = if matches!(work, Work::Hud | Work::Radar | Work::Resize) {
+            3
+        } else {
+            0
+        };
+        let settings = filter::Settings {
+            pixel_filter: mode,
+            ..Default::default()
+        };
         let mut final_target = None;
         let mut first = None;
         for n in 0..OBSERVATIONS {
@@ -388,11 +439,17 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
                 );
             }
             if matches!(work, Work::Hud | Work::Radar) {
-                let destination = final_target.get_or_insert_with(|| super::device::Surface::new(view.extent()).unwrap());
+                let destination = final_target
+                    .get_or_insert_with(|| super::device::Surface::new(view.extent()).unwrap());
                 let cached = super::parity::draw(&mut cached, destination, vec2(80., 120.));
                 let forced = super::parity::draw(&mut forced, destination, vec2(80., 120.));
-                super::parity::hud_pixels(n as u64, &cached.bytes, &forced.bytes, usize::from(cached.width))
-                    .expect("first filtered HUD rebuild difference");
+                super::parity::hud_pixels(
+                    n as u64,
+                    &cached.bytes,
+                    &forced.bytes,
+                    usize::from(cached.width),
+                )
+                .expect("first filtered HUD rebuild difference");
             }
             if n == 0 {
                 first = Some((scene, view, cached.color.target.texture.get_texture_data()));
@@ -403,17 +460,15 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
             }
         }
         let (pinned, view, pixels) = first.unwrap();
-        cached
-            .configure_display(
-                Some(view),
-                settings,
-            )
-            .unwrap();
+        cached.configure_display(Some(view), settings).unwrap();
         cached.render(assets, &pinned).unwrap();
         assert!(
             cached.color.target.texture.get_texture_data().bytes == pixels.bytes,
             "{work:?} older publication changed while pinned"
         );
     }
-    info!("audit forced index and color rebuilds={} older_publications=7", comparisons);
+    info!(
+        "audit forced index and color rebuilds={} older_publications=7",
+        comparisons
+    );
 }

@@ -63,7 +63,7 @@ fn victory_creates_one_checkpoint_that_reopens_the_next_briefing() {
 }
 
 #[test]
-#[ignore = "requires locally extracted briefing and battlefield artwork"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn loading_a_checkpoint_deploys_the_next_mission() {
     let (assets, _) = stock_graphics_with_silent_audio();
     let mut host = complete_mission(assets, 1, true);

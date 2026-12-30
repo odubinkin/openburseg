@@ -1,6 +1,6 @@
 //! Portable named-resource archive for local browser loading and offline validation.
 //! The format contains individual extracted resources, not an address space.
-use super::{AssetError, AssetSource, MemoryAssets, Result, validate_path};
+use super::{validate_path, AssetError, AssetSource, MemoryAssets, Result};
 use std::{borrow::Cow, collections::BTreeMap};
 
 /// Validated asset names and payloads borrowed from a single pack.
@@ -165,20 +165,16 @@ mod tests {
         ));
         assert_eq!(bundle.resource(name).unwrap(), b"training record");
         assert!(bundle.resource_bytes("authored/empty").unwrap().is_empty());
-        assert!(
-            bundle
-                .resource_bytes("../example.tab")
-                .unwrap_err()
-                .to_string()
-                .contains("invalid resource path")
-        );
-        assert!(
-            bundle
-                .resource_bytes("authored/missing")
-                .unwrap_err()
-                .to_string()
-                .contains("authored/missing")
-        );
+        assert!(bundle
+            .resource_bytes("../example.tab")
+            .unwrap_err()
+            .to_string()
+            .contains("invalid resource path"));
+        assert!(bundle
+            .resource_bytes("authored/missing")
+            .unwrap_err()
+            .to_string()
+            .contains("authored/missing"));
     }
 
     #[test]
@@ -208,13 +204,21 @@ mod tests {
         wrong_signature[0] ^= 1;
         let oversized_bundle = vec![0; MAX_BUNDLE_BYTES + 1];
         for bytes in [&wrong_signature, &oversized_bundle] {
-            assert!(decode(bytes).err().unwrap().to_string().contains("size or signature"));
+            assert!(decode(bytes)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("size or signature"));
         }
 
         for count in [0, MAX_FILES + 1] {
             let mut bytes = MAGIC.to_vec();
             bytes.extend(count.to_le_bytes());
-            assert!(decode(&bytes).err().unwrap().to_string().contains("file count"));
+            assert!(decode(&bytes)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("file count"));
         }
 
         for (name_len, payload_len) in [
@@ -226,7 +230,11 @@ mod tests {
             bytes.extend(1u32.to_le_bytes());
             bytes.extend(name_len.to_le_bytes());
             bytes.extend(payload_len.to_le_bytes());
-            assert!(decode(&bytes).err().unwrap().to_string().contains("entry size"));
+            assert!(decode(&bytes)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("entry size"));
         }
     }
 
@@ -239,6 +247,10 @@ mod tests {
 
         let mut invalid = bundle(&[("a", b"")]);
         *invalid.last_mut().unwrap() = 0xff;
-        assert!(decode(&invalid).err().unwrap().to_string().contains("entry name"));
+        assert!(decode(&invalid)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("entry name"));
     }
 }

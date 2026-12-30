@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230822-A00MV2",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T08:25:46.840Z",
+  "verdict": "pass",
+  "summary": "The merge preserves both branch tips and passes merge-specific coverage.",
+  "evaluated_sha": "f84182af1b78768152d05004338fd06ee7eb3439",
+  "blueprint_digest": "a1663e189f0bcc129c51326bd2735f466f59710a1b8cdc0a2ab4e67bf1ca386c",
+  "findings": [
+    "Confirmed that multiplayer remains in both web packages and the Docker workspace includes relay. The full workspace inventory test reports exactly the same 1,383 existing diagnostics before and after the merge."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230822-A00MV2/README.md",
+    "git show --remerge-diff f84182a",
+    "agentplane doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "The inherited source-check failure remains. A full Docker image build was not run in the offline scope."
+  ]
+}

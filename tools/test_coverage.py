@@ -192,6 +192,8 @@ def run_rust(mode, offline, force):
     if offline:
         flags.append("--offline")
     env = os.environ.copy()
+    if mode == "public":
+        env["OPENBURSEG_SKIP_ASSET_TESTS"] = "1"
     encoded = env.get("CARGO_ENCODED_RUSTFLAGS")
     if encoded is None:
         encoded = "\x1f".join(env.get("RUSTFLAGS", "").split())
@@ -222,7 +224,8 @@ def run_rust(mode, offline, force):
 def verify_web_inventory(directory):
     expected = {
         "LICENSE", "THIRD_PARTY_NOTICES.md", "audio-worklet.js", "index.html",
-        "licenses/Additional.txt", "licenses/MIT.txt", "licenses/Math.txt",
+        "licenses/Additional.txt", "licenses/Additional-continued.txt", "licenses/MIT.txt",
+        "licenses/Math.txt",
         "mq_js_bundle.js", "openburseg-icon.png", "openburseg.wasm", "pack-picker.js",
     }
     inventory = {path.relative_to(directory).as_posix()
@@ -261,10 +264,8 @@ def run_browser(mode):
             file.truncate((32 << 20) + 1)
         smoke = ["node", "tools/smoke_web.cjs", str(dist), str(oversized)]
         if mode == "full":
-            local_pack = work / "assets.pack"
-            subprocess.run([sys.executable, "tools/pack_local.py", "--output", str(local_pack),
-                            "--web-root", str(dist)], check=True)
-            smoke.append(str(local_pack))
+            smoke.append(os.environ.get("OPENBURSEG_TEST_ROM",
+                                        "rom/Dune II - The Battle for Arrakis (Europe).md"))
         subprocess.run(smoke, env=env, check=True)
 
 

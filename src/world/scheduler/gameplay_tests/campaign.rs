@@ -62,7 +62,7 @@ fn ceremony_releases_only_eligible_offscreen_aircraft() {
 /// battlefield or a preloaded harvester. Only victory is suppressed so
 /// that a complete cargo cycle can be observed.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_atreides_first_mission_return() {
     use crate::mission::{BuildingKind, Cell};
     use crate::presentation::live::Camera;
@@ -169,8 +169,7 @@ fn native_gameplay_chain_atreides_first_mission_return() {
             carried |= matches!(u.location, UnitLocation::InCarrier(_));
             if !entered {
                 if let Some(cell) = u.cell() {
-                    ground_steps +=
-                        usize::from(last_full_cell.is_some_and(|old| old != cell));
+                    ground_steps += usize::from(last_full_cell.is_some_and(|old| old != cell));
                     last_full_cell = Some(cell);
                 }
             }
@@ -201,10 +200,14 @@ fn native_gameplay_chain_atreides_first_mission_return() {
             }
         }
         // Exercise a real user order once after first deployment.
-        let harvest_order = u.cell()
-            .filter(|&c| !commanded && u.spice.load < 100
-                && crate::world::control::selectable(&assets, w, c)
-                && w.map.at(c).unit == Some(u.id))
+        let harvest_order = u
+            .cell()
+            .filter(|&c| {
+                !commanded
+                    && u.spice.load < 100
+                    && crate::world::control::selectable(&assets, w, c)
+                    && w.map.at(c).unit == Some(u.id)
+            })
             .and_then(|c| w.map.find_spice(&assets, c, 32).map(|patch| (c, patch)));
         if let Some((c, patch)) = harvest_order {
             control.selection = None;
@@ -220,7 +223,8 @@ fn native_gameplay_chain_atreides_first_mission_return() {
             eprintln!("harvest order {c:?} -> {patch:?} at {tick}");
         }
     }
-    panic!("stock cycle incomplete: full={full:?}, carried={carried}, entered={entered}, unloaded={unloaded}"); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
+    panic!("stock cycle incomplete: full={full:?}, carried={carried}, entered={entered}, unloaded={unloaded}");
+    // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }
 
 fn verify_campaign_continuation(
@@ -333,7 +337,7 @@ fn verify_campaign_continuation(
         ending.banner_transition(),
         Some(BannerTransition::BattlefieldFade { .. })
     ));
-    assert_ne!(ceremony_rasters[0].rgba, ceremony_rasters[1].rgba);
+    assert_ne!(ceremony_rasters[0], ceremony_rasters[1]);
     let banner = raster::result(assets, &ending).unwrap();
     for _ in 0..200 {
         let blanking = matches!(
@@ -371,7 +375,7 @@ fn verify_campaign_continuation(
     }
     assert!(ending.banner_transition().is_none());
     let banner_end = raster::result(assets, &ending).unwrap();
-    assert_ne!(banner.rgba, banner_end.rgba);
+    assert_ne!(banner, banner_end);
     ending
         .step_inner(assets, sim, true, |_, _, _, _| false)
         .unwrap();
@@ -399,10 +403,7 @@ fn verify_campaign_continuation(
             .unwrap();
     }
     assert!(matches!(&ending.phase, ResultPhase::Message(m) if m.awaiting_ack));
-    assert_ne!(
-        initial_message.rgba,
-        raster::result(assets, &ending).unwrap().rgba
-    );
+    assert_ne!(initial_message, raster::result(assets, &ending).unwrap());
     ending
         .step_inner(assets, sim, false, |_, _, _, _| false)
         .unwrap();
@@ -428,7 +429,7 @@ fn verify_campaign_continuation(
             {
                 if !seen_stats {
                     let image = raster::result(assets, &ending).unwrap();
-                    assert_ne!(stats_initial.rgba, image.rgba);
+                    assert_ne!(stats_initial, image);
                     assert_eq!(s.displayed_counts, ending.report.counts.map(Some));
                     seen_stats = true;
                     false
@@ -439,7 +440,13 @@ fn verify_campaign_continuation(
             ResultPhase::Statistics(s) if s.progress == StatisticsProgress::Password => {
                 if !seen_password {
                     let image = raster::result(assets, &ending).unwrap();
-                    assert!(image.rgba.chunks_exact(4).any(|c| c[..3] != [0, 0, 0]));
+                    assert!(image
+                        .picture
+                        .as_ref()
+                        .unwrap()
+                        .colors
+                        .iter()
+                        .any(|&c| c != 0));
                     seen_password = true;
                     false
                 } else {
@@ -589,7 +596,7 @@ fn native_campaign_defeat_repeats_original_scenario() {
 /// Remove combat from the fixture so harvesting can reach the ending gate;
 /// neither the credits displayed by the HUD nor the outcome are injected.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_campaign_harvest_victory_and_reload() {
     use crate::mission::{
         BuildingKind, Cell, FieldKind, Heading, HealthRatio, Order, StructureMode, StructureSpawn,

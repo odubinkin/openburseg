@@ -38,7 +38,10 @@ impl MenuPointer {
     /// - `position` Current pointer inside the window, if present.
     pub(super) fn sample(position: Option<Vec2>) {
         ARROW.with_borrow_mut(|arrow| {
-            let moved = arrow.position.replace(position).is_some_and(|old| old != position);
+            let moved = arrow
+                .position
+                .replace(position)
+                .is_some_and(|old| old != position);
             if super::gamepad::any_pressed() {
                 arrow.visible_until = 0.;
             } else if moved && position.is_some() {
@@ -57,7 +60,10 @@ impl MenuPointer {
     /// - `view` The frame projection, which may retain an out-of-bounds battlefield position.
     pub(crate) fn observe(&mut self, view: FrameView) {
         let point = view.mouse.filter(|_| view.mouse_inside);
-        let moved = self.position.replace(view.window_mouse).is_some_and(|old| old != view.window_mouse);
+        let moved = self
+            .position
+            .replace(view.window_mouse)
+            .is_some_and(|old| old != view.window_mouse);
         if is_mouse_button_pressed(MouseButton::Left) {
             self.pending = point;
         } else if !Self::visible() {
@@ -110,24 +116,40 @@ impl Host {
     /// Returns `None` when the HUD should leave room for the window pointer.
     pub(super) fn extended_cursor(&self, view: FrameView, project: View) -> Option<Vec2> {
         #[cfg(not(test))]
-        let frame = self.renderer.presented.as_ref().map(|scene| scene.sprites());
+        let frame = self
+            .renderer
+            .presented
+            .as_ref()
+            .map(|scene| scene.sprites());
         #[cfg(test)]
         let frame = self.sprite_frames.published();
         let frame = frame?;
-        if self.mouse_rectangle(view).is_some() || self.mouse.pad_rectangle(frame).is_some()
-            || (self.mouse.active && (self.camera_mouse.over_portrait || view.radar_target(project, frame).is_some()))
+        if self.mouse_rectangle(view).is_some()
+            || self.mouse.pad_rectangle(frame).is_some()
+            || (self.mouse.active
+                && (self.camera_mouse.over_portrait || view.radar_target(project, frame).is_some()))
         {
             return None;
         }
+        view.scene_cursor(frame, project)
+    }
+}
+
+impl FrameView {
+    /// Project the scene cursor for display.
+    /// - `frame` Current display and input sample.
+    /// - `project` Coordinate projection.
+    /// Returns the visible cursor position, if any.
+    pub(super) fn scene_cursor(self, frame: &SpriteFrameSnapshot, project: View) -> Option<Vec2> {
         if let Some((x, y)) = frame.relative_cursor {
             let (x, y) = project.project((f64::from(x), f64::from(y)));
             Some(vec2(x as f32, y as f32))
         } else if frame.placement_mode {
-            let cell = frame.placement.filter(|_| view.mouse_inside)?;
+            let cell = frame.placement.filter(|_| self.mouse_inside)?;
             let (x, y) = project.project((cell.x as f64 * 32., cell.y as f64 * 32.));
             Some(vec2(x as f32, y as f32))
         } else {
-            view.window_mouse
+            self.window_mouse
         }
     }
 }
@@ -212,13 +234,16 @@ impl FrameView {
     /// Present the pointer over the completed frame and wait for the next frame.
     /// - `game_cursor` Whether the picture already contains a battlefield cursor.
     pub(crate) async fn finish_frame(self, game_cursor: bool) {
-        let arrow = self.window_mouse.filter(|_| !game_cursor && MenuPointer::visible());
+        let arrow = self
+            .window_mouse
+            .filter(|_| !game_cursor && MenuPointer::visible());
         self.finish_with_arrow(arrow).await;
     }
 
     /// Draw the chosen hotspot, which can belong to either input device.
     /// - `arrow` Window position of the arrow tip, or none to hide it.
     pub(super) async fn finish_with_arrow(self, arrow: Option<Vec2>) {
+        #[cfg(any(test, not(target_os = "macos")))]
         show_mouse(self.window_mouse.is_none());
         if let Some(point) = arrow {
             draw_arrow(point);
@@ -229,7 +254,7 @@ impl FrameView {
 
 /// Draw a white desktop-style arrow with a black outline at a window position.
 /// - `point` The arrow tip and mouse hotspot in window coordinates.
-fn draw_arrow(point: Vec2) {
+pub(super) fn draw_arrow(point: Vec2) {
     let at = |x, y| point + vec2(x, y) * 1.5;
     // The outline and fill each join a head and a stem.
     draw_triangle(point, at(0.0, 18.0), at(7.0, 11.0), BLACK);

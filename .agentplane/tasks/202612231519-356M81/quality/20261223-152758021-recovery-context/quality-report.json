@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231519-356M81",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T15:27:58.021Z",
+  "verdict": "pass",
+  "summary": "Shared sight and purchase paths meet the approved multiplayer regression criteria.",
+  "evaluated_sha": "efeb8f32549b94ce31bd37c3be19aaba155bac6f",
+  "blueprint_digest": "b42a11d036541ee6cd0f43744b45ea475115316ebd6c0dab04382c1fbe1ce797",
+  "findings": [
+    "Guest footprint and movement tests isolate discoveries. Stock delivery tests cover landing, a rejected purchase without debit, unloading and departure. A separate test covers pending orders from another house."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231519-356M81/README.md",
+    "src/world/network_tests/parity.rs",
+    "cargo test --offline -p openburseg --lib",
+    "agentplane doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No live multi-client session."
+  ]
+}

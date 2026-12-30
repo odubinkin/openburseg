@@ -47,7 +47,7 @@ impl FixtureStream {
 }
 
 #[test]
-#[ignore = "requires the locally extracted stock asset manifest to audit fixture bytes"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn authored_resource_bytes_do_not_match_stock_files() {
     use crate::assets::sha256_hex;
     use std::{fs, path::Path};

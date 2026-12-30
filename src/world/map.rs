@@ -1,12 +1,12 @@
 //! Native stock scenario terrain initialization and local visibility updates.
 //! Cells are logical coordinates, and occupant references are typed entity IDs.
-mod shroud;
 mod construction;
 mod registration;
+mod shroud;
 
 use super::{
-    allocation::FieldAllocations, geometry::Direction, rules::WorldRules, Building, BuildingId, Unit,
-    UnitId,
+    allocation::FieldAllocations, geometry::Direction, rules::WorldRules, Building, BuildingId,
+    Unit, UnitId,
 };
 use crate::{
     assets::{AssetError, Result},
@@ -19,8 +19,8 @@ use std::{collections::BTreeMap, sync::Arc};
 
 mod effects;
 mod spice;
-pub use effects::{MissionSprite, SpriteAnimation};
 use effects::SpriteResidency;
+pub use effects::{MissionSprite, SpriteAnimation};
 pub(super) use spice::packed_neighbor;
 
 /// Side used by map.
@@ -35,8 +35,7 @@ const TERRAIN_ANIMATION_LIMIT: usize = 163;
 /// The two registration classes share a logical admission when both are
 /// present. Clearing one class can leave the other without a target.
 /// Ordinary single-class registrations continue to use stable typed IDs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 enum SharedRegistration {
     /// The both alternative for shared registration.
     Both(usize),
@@ -54,8 +53,7 @@ enum SharedRegistration {
 
 /// A logical FIELD registration can refer to a previously issued identity or
 /// an admission that has never been occupied. Neither implies a live actor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, save_derive::Save)]
 pub(super) enum FieldMarker {
     /// The issued alternative for field marker.
     Issued(UnitId),
@@ -64,8 +62,7 @@ pub(super) enum FieldMarker {
 }
 
 /// The terrain cell used by the map module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct TerrainCell {
     /// The ground stored for this terrain cell.
     pub ground: u16,
@@ -93,31 +90,58 @@ impl TerrainCell {
     ///
     /// Returns the constructed terrain cell.
     pub fn unoccupied(ground: u16, overlay: u8, revealed: bool) -> Self {
-        Self { ground, overlay, revealed, owner: None, building: None, unit: None, shared: None }
+        Self {
+            ground,
+            overlay,
+            revealed,
+            owner: None,
+            building: None,
+            unit: None,
+            shared: None,
+        }
     }
 
     /// Check whether the terrain cell has field registration.
     ///
     /// Returns true when the terrain cell has field registration.
     pub fn has_field_registration(&self) -> bool {
-        self.unit.is_some() || matches!(self.shared, Some(SharedRegistration::Both(_) | SharedRegistration::BothWithoutTarget | SharedRegistration::FieldWithoutTarget))
+        self.unit.is_some()
+            || matches!(
+                self.shared,
+                Some(
+                    SharedRegistration::Both(_)
+                        | SharedRegistration::BothWithoutTarget
+                        | SharedRegistration::FieldWithoutTarget
+                )
+            )
     }
 
     /// Check whether the terrain cell has building registration.
     ///
     /// Returns true when the terrain cell has building registration.
     pub fn has_building_registration(&self) -> bool {
-        self.building.is_some() || matches!(self.shared, Some(SharedRegistration::Both(_) | SharedRegistration::BothWithoutTarget | SharedRegistration::BuildingAtAdmission(_) | SharedRegistration::BuildingWithoutTarget))
+        self.building.is_some()
+            || matches!(
+                self.shared,
+                Some(
+                    SharedRegistration::Both(_)
+                        | SharedRegistration::BothWithoutTarget
+                        | SharedRegistration::BuildingAtAdmission(_)
+                        | SharedRegistration::BuildingWithoutTarget
+                )
+            )
     }
 
     /// Obtain the field marker for the terrain cell.
     ///
     /// Returns the field marker if it is available.
     pub(super) fn field_marker(&self) -> Option<FieldMarker> {
-        self.unit.map(FieldMarker::Issued).or_else(|| match self.shared {
-            Some(SharedRegistration::Both(rank)) => Some(FieldMarker::Unissued(rank)),
-            _ => None,
-        })
+        self.unit
+            .map(FieldMarker::Issued)
+            .or_else(|| match self.shared {
+                Some(SharedRegistration::Both(rank)) => Some(FieldMarker::Unissued(rank)),
+                _ => None,
+            })
     }
 
     /// Obtain the shared admission for the terrain cell.
@@ -125,7 +149,9 @@ impl TerrainCell {
     /// Returns the shared admission if it is available.
     pub(super) fn shared_admission(&self) -> Option<usize> {
         match self.shared {
-            Some(SharedRegistration::Both(rank) | SharedRegistration::BuildingAtAdmission(rank)) => Some(rank),
+            Some(
+                SharedRegistration::Both(rank) | SharedRegistration::BuildingAtAdmission(rank),
+            ) => Some(rank),
             _ => None,
         }
     }
@@ -142,17 +168,24 @@ impl TerrainCell {
     /// Returns true when the terrain cell has building object.
     pub fn has_building_object(&self) -> bool {
         // General construction admissions plus the three terrain products.
-        self.building.is_some() || matches!(self.shared, Some(SharedRegistration::Both(rank) | SharedRegistration::BuildingAtAdmission(rank)) if rank < super::allocation::BUILD_ADMISSION_COUNT)
+        self.building.is_some()
+            || matches!(self.shared, Some(SharedRegistration::Both(rank) | SharedRegistration::BuildingAtAdmission(rank)) if rank < super::allocation::BUILD_ADMISSION_COUNT)
     }
 
     /// Resource searches test the index independently of the class flags.
     ///
     /// Returns true when the terrain cell has registration target.
     pub fn has_registration_target(&self) -> bool {
-        self.unit.is_some() || self.building.is_some() || matches!(
-            self.shared,
-            Some(SharedRegistration::Both(_) | SharedRegistration::BuildingAtAdmission(_) | SharedRegistration::IndexWithoutClass(_))
-        )
+        self.unit.is_some()
+            || self.building.is_some()
+            || matches!(
+                self.shared,
+                Some(
+                    SharedRegistration::Both(_)
+                        | SharedRegistration::BuildingAtAdmission(_)
+                        | SharedRegistration::IndexWithoutClass(_)
+                )
+            )
     }
 
     /// Obtain the registration index without class for the terrain cell.
@@ -170,12 +203,19 @@ impl TerrainCell {
     ///
     /// Returns true when the terrain cell has registered object.
     pub fn has_registered_object(&self) -> bool {
-        if self.has_field_registration() { self.has_field_object() } else { self.has_building_object() }
+        if self.has_field_registration() {
+            self.has_field_object()
+        } else {
+            self.has_building_object()
+        }
     }
 
     /// Clear the shared target.
     pub(super) fn clear_shared_target(&mut self) {
-        self.shared = match (self.has_field_registration(), self.has_building_registration()) {
+        self.shared = match (
+            self.has_field_registration(),
+            self.has_building_registration(),
+        ) {
             (true, true) => Some(SharedRegistration::BothWithoutTarget),
             (true, false) => Some(SharedRegistration::FieldWithoutTarget),
             (false, true) => Some(SharedRegistration::BuildingWithoutTarget),
@@ -187,14 +227,18 @@ impl TerrainCell {
 
     /// Clear the field registration.
     fn clear_field_registration(&mut self) {
-        self.shared = self.has_building_registration().then_some(SharedRegistration::BuildingWithoutTarget);
+        self.shared = self
+            .has_building_registration()
+            .then_some(SharedRegistration::BuildingWithoutTarget);
         self.unit = None;
         self.building = None;
     }
 
     /// Clear the building registration.
     fn clear_building_registration(&mut self) {
-        self.shared = self.has_field_registration().then_some(SharedRegistration::FieldWithoutTarget);
+        self.shared = self
+            .has_field_registration()
+            .then_some(SharedRegistration::FieldWithoutTarget);
         self.unit = None;
         self.building = None;
     }
@@ -212,8 +256,7 @@ impl TerrainCell {
 
 /// Ordered observations emitted by source tile mutation and edge refresh.
 /// Capture typed occupant identities at the time of the map operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub(super) enum MapContact {
     /// The field alternative for map contact.
     Field(FieldMarker),
@@ -224,8 +267,7 @@ pub(super) enum MapContact {
 }
 
 /// The world map used by the map module.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
 pub struct WorldMap {
     /// The region stored for this world map.
     pub region: Region,
@@ -261,8 +303,7 @@ pub struct WorldMap {
 }
 
 /// Saved layout of an old display-only edge redraw.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 struct EdgeImpactRedraw {
     /// The map cell to inspect or update.
     pub cell: Cell,
@@ -273,8 +314,7 @@ struct EdgeImpactRedraw {
 }
 
 /// Saved variants of the old queue of display-only terrain writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 enum TerrainDisplayChange {
     /// The edge impact alternative for terrain display change.
     EdgeImpact(EdgeImpactRedraw),
@@ -306,9 +346,9 @@ impl Save for RetiredTerrainWrites {
     /// - `input` Unread snapshot bytes.
     ///
     /// Returns the marker for a valid legacy slot.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut crate::save::Input<'_>) -> Option<Self> {
         let len = usize::read(input)?;
-        if len > input.len() {
+        if len > input.bytes.len() {
             return None;
         }
         for _ in 0..len {
@@ -319,8 +359,7 @@ impl Save for RetiredTerrainWrites {
 }
 
 /// A marker admitted by the building clock. A replaced overlay ends its lifetime.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub(crate) struct OwnerMarkerStamp {
     /// The house that owns or controls the entity.
     pub owner: House,
@@ -332,8 +371,7 @@ pub(crate) struct OwnerMarkerStamp {
 
 /// Independent B028/AFCA image-bank clocks. The initial image is the
 /// static atlas until the first observed source timer expiration.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 struct PeriodicTiles {
     /// The remaining stored for this periodic tiles.
     remaining: i16,
@@ -341,6 +379,25 @@ struct PeriodicTiles {
     phase: Option<usize>,
 }
 impl PeriodicTiles {
+    /// Number of ticks between animation changes.
+    const INTERVAL: i16 = 10;
+
+    /// Seek the campaign bank at one observation per match tick, including
+    /// after snapshot installation or a backwards replay seek.
+    /// - `tick` Logical simulation tick.
+    /// Returns the animation bank at the given tick.
+    fn at_tick(tick: u64) -> Self {
+        let mut bank = Self::default();
+        if tick != 0 {
+            let elapsed = (tick - 1) % (3 * Self::INTERVAL as u64);
+            bank.advance(1);
+            for _ in 0..elapsed {
+                bank.advance(1);
+            }
+        }
+        bank
+    }
+
     /// Advance the periodic tiles.
     ///
     /// - `elapsed` The number of elapsed ticks since the last observation.
@@ -348,7 +405,7 @@ impl PeriodicTiles {
         let old = self.remaining;
         self.remaining = old.wrapping_sub(elapsed as i16);
         if old <= elapsed as i16 {
-            self.remaining = 10;
+            self.remaining = Self::INTERVAL;
             self.phase = Some(match self.phase {
                 Some(1) => 0,
                 Some(2) => 1,
@@ -359,8 +416,7 @@ impl PeriodicTiles {
 }
 
 /// The construction animation used by the map module.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
 struct ConstructionAnimation {
     /// The origin relative to which coordinates are interpreted.
     origin: Cell,
@@ -426,6 +482,17 @@ pub fn tile_distance(a: Cell, b: Cell) -> u16 {
     dx.max(dy) + dx.min(dy).div_ceil(2)
 }
 impl WorldMap {
+    /// Restore visual clocks independently of rendering frequency. Construction
+    /// tiles themselves come from the authority and must not be repainted here.
+    /// - `tick` Logical simulation tick.
+    pub(super) fn seek_seat_display(&mut self, tick: u64) {
+        self.periodic_tiles = [PeriodicTiles::at_tick(tick); 2];
+        self.marker_display_ticks = tick;
+        self.marker_base_image = false;
+        self.owner_marker_stamps.clear();
+        self.owner_marker_revision = 0;
+    }
+
     /// Obtain the cells for the world map.
     ///
     /// Returns the cells.
@@ -561,7 +628,6 @@ impl WorldMap {
         c.x >= margin && c.y >= margin && c.x < limit && c.y < limit
     }
 
-
     /// Restore the shadow cell.
     ///
     /// - `cell` The map cell to inspect or update.
@@ -639,6 +705,26 @@ impl WorldMap {
         let template = battlefield
             .map(usize::from(mission.map_id))
             .ok_or_else(|| invalid("missing map template"))?;
+        Self::from_cells(mission, rules, template)
+    }
+
+    /// Build a world map from explicitly supplied terrain cells.
+    ///
+    /// - `mission` mission that supplies the active region.
+    /// - `rules` rules used to initialize terrain metadata.
+    /// - `template` original cell layout to apply.
+    ///
+    /// Returns the prepared map or an error if the template dimensions are invalid.
+    pub(super) fn from_cells(
+        mission: &MissionDefinition,
+        rules: &WorldRules,
+        template: &crate::battlefield::MapTemplate,
+    ) -> Result<Self> {
+        if !matches!(template.side, 32 | 64)
+            || template.cells.len() != template.side * template.side
+        {
+            return Err(invalid("map template bounds"));
+        }
         let mut ground = [0u8; CELL_COUNT];
         template.apply(&mut ground);
         Ok(Self {
@@ -657,25 +743,27 @@ impl WorldMap {
             replay_contacts: None,
             retired_terrain_writes: RetiredTerrainWrites,
             original_ground: Arc::new(ground.to_vec()),
-            cells: Arc::new(ground
-                .into_iter()
-                .enumerate()
-                .map(|(i, v)| {
-                    let margin = usize::from(mission.region.margin());
-                    let end = SIDE - margin;
-                    let in_template =
-                        (margin..end).contains(&(i % SIDE)) && (margin..end).contains(&(i / SIDE));
-                    TerrainCell {
-                        ground: u16::from(v),
-                        overlay: if in_template { rules.fog[15] } else { 0 },
-                        revealed: false,
-                        owner: None,
-                        building: None,
-                        unit: None,
-                        shared: None,
-                    }
-                })
-                .collect()),
+            cells: Arc::new(
+                ground
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, v)| {
+                        let margin = usize::from(mission.region.margin());
+                        let end = SIDE - margin;
+                        let in_template = (margin..end).contains(&(i % SIDE))
+                            && (margin..end).contains(&(i / SIDE));
+                        TerrainCell {
+                            ground: u16::from(v),
+                            overlay: if in_template { rules.fog[15] } else { 0 },
+                            revealed: false,
+                            owner: None,
+                            building: None,
+                            unit: None,
+                            shared: None,
+                        }
+                    })
+                    .collect(),
+            ),
         })
     }
 

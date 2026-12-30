@@ -219,13 +219,13 @@ fn refinery_releases_its_airborne_payload_at_the_origin_and_preserves_speed() {
 /// Run the UNIT and BUILD scripts from the local asset pack on a controlled
 /// map to test movement and production independently of combat.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_refinery_delivery_and_harvest() {
     refinery_delivery_and_harvest(false);
 }
 
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_refinery_blocked_exit_airlift() {
     refinery_delivery_and_harvest(true);
 }
@@ -400,14 +400,15 @@ fn refinery_delivery_and_harvest(blocked: bool) {
         }
     }
     assert!(gathered && entered && paid && released && resumed,
-        "gathered={gathered}, entered={entered}, paid={paid}, released={released}, resumed={resumed}; {:?}",sim.world().unit(harvester)); // coverage-exclude: This diagnostic runs only when the gameplay test fails.
+        "gathered={gathered}, entered={entered}, paid={paid}, released={released}, resumed={resumed}; {:?}",sim.world().unit(harvester));
+    // coverage-exclude: This diagnostic runs only when the gameplay test fails.
 }
 
 /// Real EMC contention: three full harvesters, two carriers, and one
 /// or two refinery slots. No fabricated host callback results or
 /// direct delivery calls after the scenario starts.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_contending_harvesters() {
     use crate::mission::{
         BuildingKind, Cell, FieldKind, Heading, HealthRatio, Order, StructureMode, StructureSpawn,
@@ -616,8 +617,7 @@ fn native_gameplay_chain_contending_harvesters() {
                     u.transport.link,
                     u.movement_target
                 ))
-                .collect::<Vec<_>>()
-            // coverage-exclude-end
+                .collect::<Vec<_>>() // coverage-exclude-end
         );
     }
 }

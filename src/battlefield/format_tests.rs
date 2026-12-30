@@ -10,7 +10,12 @@ fn authored_periodic_layout() -> [(u16, u16); 4] {
     let dust_count = DUST_TILES.len() as u16;
     let terrain_count = (TERRAIN_ANIMATION_TILES.len() / 3) as u16;
     // Independent starts for a deliberately invalid bank, with valid file sizes.
-    [(1440, dust_count), (982, terrain_count), (1041, terrain_count), (1097, terrain_count)]
+    [
+        (1440, dust_count),
+        (982, terrain_count),
+        (1041, terrain_count),
+        (1097, terrain_count),
+    ]
 }
 
 pub(crate) fn authored_atlas_resources() -> BTreeMap<String, Vec<u8>> {
@@ -132,7 +137,7 @@ fn store(resources: BTreeMap<String, Vec<u8>>) -> MemoryAssets {
 }
 
 #[test]
-#[ignore = "requires the locally extracted periodic tile index whose valid byte layout is fixed"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn generated_atlas_selects_the_two_animation_banks_independently() {
     let extracted = FileAssets(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")));
     let index = extracted.resource(PERIODIC_INDEX).unwrap();
@@ -196,7 +201,7 @@ fn generated_atlas_rejects_overlapping_or_incompatible_tile_banks() {
 }
 
 #[test]
-#[ignore = "requires the local periodic index, whose valid byte layout is fixed"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn battlefield_loading_rejects_an_out_of_range_metatile_or_terrain_class() {
     let extracted = FileAssets(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/assets")));
     let mut files = authored_atlas_resources();

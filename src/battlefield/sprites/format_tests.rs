@@ -43,7 +43,13 @@ fn piece_scratch_preserves_column_order_reflection_and_transparency() {
                     assert_eq!(decoded[at + 3], if shade == 0 { 0 } else { 255 });
                 }
             }
-            assert!(piece.rgba_into(&mut scratch, |id| if id == 3 { None } else { lookup(id) }, color).is_none());
+            assert!(piece
+                .rgba_into(
+                    &mut scratch,
+                    |id| if id == 3 { None } else { lookup(id) },
+                    color
+                )
+                .is_none());
             assert!(piece.rgba_into(&mut scratch[..63], lookup, color).is_none());
         }
     }

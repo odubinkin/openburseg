@@ -27,8 +27,7 @@ pub(crate) fn original_initial_border_pattern(
         ORIGINAL_ROWS_PC,
         118,
         "8ae5e5632dea338763329e52bb147698be489e24ddf18dcd91f5737c333d2323",
-    )?
-    {
+    )? {
         return Err(MissionIntroError::Invalid(
             "source-ROM 64-row uploader instructions changed",
         ));

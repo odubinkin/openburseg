@@ -72,7 +72,11 @@ impl WorldMap {
     ///
     /// - `unit` The field unit to inspect or update.
     /// - `assets` The loaded game assets and tables used for this operation.
-    pub(in crate::world) fn unregister_live(&mut self, unit: &Unit, assets: &crate::assets::GameAssets) {
+    pub(in crate::world) fn unregister_live(
+        &mut self,
+        unit: &Unit,
+        assets: &crate::assets::GameAssets,
+    ) {
         self.unregister_field(unit, assets, unit.motion.destination.and_then(|p| p.cell()));
     }
 
@@ -109,7 +113,11 @@ impl WorldMap {
         let width = u16::from(assets.world_rules.fields[unit.kind.id()].width)
             .saturating_add(3)
             .min(32);
-        let trail = if unit.kind.id() == 25 { unit.motion.history } else { [None; 2] };
+        let trail = if unit.kind.id() == 25 {
+            unit.motion.history
+        } else {
+            [None; 2]
+        };
         for p in std::iter::once(pos).chain(trail.into_iter().flatten()) {
             for c in assets.geometry.field_region_cells(p, width) {
                 self.clear_unit_cell(c, unit.id, retain);
@@ -130,7 +138,13 @@ impl WorldMap {
     /// - `rank` The rank used by this operation.
     /// - `unit` The identity of the field unit to inspect or update.
     /// - `building` The identity of the structure to inspect or update.
-    pub(in crate::world) fn restore_registration_target(&mut self, c: Cell, rank: usize, unit: UnitId, building: Option<BuildingId>) {
+    pub(in crate::world) fn restore_registration_target(
+        &mut self,
+        c: Cell,
+        rank: usize,
+        unit: UnitId,
+        building: Option<BuildingId>,
+    ) {
         let t = self.at_mut(c);
         match (t.has_field_registration(), t.has_building_registration()) {
             (true, true) => {
@@ -138,8 +152,14 @@ impl WorldMap {
                 t.unit = Some(unit);
                 t.building = building;
             }
-            (true, false) => { t.shared = None; t.unit = Some(unit); }
-            (false, true) => { t.shared = Some(SharedRegistration::BuildingAtAdmission(rank)); t.building = building; }
+            (true, false) => {
+                t.shared = None;
+                t.unit = Some(unit);
+            }
+            (false, true) => {
+                t.shared = Some(SharedRegistration::BuildingAtAdmission(rank));
+                t.building = building;
+            }
             (false, false) => t.shared = Some(SharedRegistration::IndexWithoutClass(rank)),
         }
     }
@@ -165,7 +185,12 @@ impl WorldMap {
     /// - `previous` The previous, if supplied.
     /// - `rank` The rank used by this operation.
     /// - `current` The current used by this operation.
-    pub(in crate::world) fn rebind_field_markers(&mut self, previous: Option<UnitId>, rank: usize, current: UnitId) {
+    pub(in crate::world) fn rebind_field_markers(
+        &mut self,
+        previous: Option<UnitId>,
+        rank: usize,
+        current: UnitId,
+    ) {
         let matches = |tile: &TerrainCell| {
             tile.unit != Some(current)
                 && (tile.shared == Some(SharedRegistration::Both(rank))
@@ -185,7 +210,11 @@ impl WorldMap {
     ///
     /// - `rank` The rank used by this operation.
     /// - `current` The current, if supplied.
-    pub(in crate::world) fn rebind_structure_markers(&mut self, rank: usize, current: Option<BuildingId>) {
+    pub(in crate::world) fn rebind_structure_markers(
+        &mut self,
+        rank: usize,
+        current: Option<BuildingId>,
+    ) {
         let matches = |tile: &TerrainCell| {
             tile.building != current
                 && matches!(tile.shared, Some(SharedRegistration::Both(r) | SharedRegistration::BuildingAtAdmission(r)) if r == rank)
@@ -205,7 +234,12 @@ impl WorldMap {
     /// - `c` The relevant map cell.
     /// - `id` The identity of the field unit involved in the operation.
     /// - `admission` The admission, if supplied.
-    pub(in crate::world) fn place_field_marker(&mut self, c: Cell, id: UnitId, admission: Option<(usize, Option<BuildingId>)>) {
+    pub(in crate::world) fn place_field_marker(
+        &mut self,
+        c: Cell,
+        id: UnitId,
+        admission: Option<(usize, Option<BuildingId>)>,
+    ) {
         if self.at(c).has_registered_object() {
             return;
         }

@@ -153,9 +153,17 @@ fn differential_stream_preserves_64_word_stride() {
     ] {
         assert!(Stream::decode(bad).is_err());
     }
-    assert_eq!(Stream::decode(&[0, 0]).unwrap_err().to_string(), "invalid frame size");
-    let run = [0, 9, 0x80, 255, 0x80, 255, 0x80, 255, 0x80, 255, 127, 255, 255];
-    assert_eq!(Stream::decode(&run).unwrap_err().to_string(), "frame run outside plane");
+    assert_eq!(
+        Stream::decode(&[0, 0]).unwrap_err().to_string(),
+        "invalid frame size"
+    );
+    let run = [
+        0, 9, 0x80, 255, 0x80, 255, 0x80, 255, 0x80, 255, 127, 255, 255,
+    ];
+    assert_eq!(
+        Stream::decode(&run).unwrap_err().to_string(),
+        "frame run outside plane"
+    );
 }
 
 #[test]

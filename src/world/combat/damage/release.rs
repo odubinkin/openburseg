@@ -61,7 +61,8 @@ impl World {
             }
         }
         for b in self.buildings.matching_mut(|b| {
-            b.allocated() && (presence == FieldPresence::Allocated || b.placed())
+            b.allocated()
+                && (presence == FieldPresence::Allocated || b.placed())
                 && matches!(b.kind.id(), 15 | 16)
                 && b.construction.turret_target == Some(Target::Unit(id))
         }) {
@@ -83,20 +84,23 @@ impl World {
         assets: &GameAssets,
         cell: crate::mission::Cell,
     ) -> Result<(), LiveError> {
-        let Some(marker) = self.map.at(cell).field_marker() else { return Ok(()); };
+        let Some(marker) = self.map.at(cell).field_marker() else {
+            return Ok(());
+        };
         if let FieldMarker::Issued(id) = marker {
             if self.unit(id).is_some() {
                 return self.remove_registered_unit(assets, id, true);
             }
         }
-        let Some((owner, kind)) = self.field_marker_metadata(marker) else { return Ok(()); };
+        let Some((owner, kind)) = self.field_marker_metadata(marker) else {
+            return Ok(());
+        };
         self.forget_marker_visibility(&assets.world_rules, marker);
         if matches!(marker, FieldMarker::Unissued(_)) {
             // The reset admission's default target ordinal can select the
             // first allocated FIELD for incoming-reference cleanup, but
             // never for retirement of that distinct identity.
-            if let Some(first) = self.unissued_field_target()
-            {
+            if let Some(first) = self.unissued_field_target() {
                 self.clear_incoming_field_references(assets, first, FieldPresence::Deployed);
             }
         }
@@ -123,7 +127,9 @@ impl World {
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
     pub(in crate::world) fn release_after_impact(
-        &mut self, assets: &GameAssets, id: UnitId,
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
     ) -> Result<(), LiveError> {
         if self.unit(id).is_some() {
             return self.release_unit(assets, id);
@@ -327,6 +333,11 @@ impl World {
             u.owner
         };
         let sound = if u.combat.crushed { 35 } else { 30 };
+        self.feedback(
+            Some(u.owner),
+            pos.cell(),
+            crate::network::Cue::Effect(sound),
+        );
         self.push_impact(
             assets,
             ImpactCue {
@@ -361,7 +372,10 @@ impl World {
         w.unit_mut(id)?.combat.body_hidden = true;
         if assets.catalog.fields[u.kind.id()].movement_class != 4 {
             let score = (assets.catalog.fields[u.kind.id()].stats.cost / 100).max(1);
-            if u.owner == w.mission.house {
+            if let Some(net) = w.skirmish.as_mut() {
+                let losses = &mut net.unit_losses[u.owner.id()];
+                *losses = losses.saturating_add(1);
+            } else if u.owner == w.mission.house {
                 w.combat_statistics.unit_losses = w.combat_statistics.unit_losses.wrapping_add(1);
                 w.combat_statistics.deduct_loss(score);
             } else {

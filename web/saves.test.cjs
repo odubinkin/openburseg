@@ -1,7 +1,7 @@
 // Exercise the WASM storage adapter without a browser or game resources.
 const assert = require("node:assert/strict");
 const storage = {};
-global.document = { getElementById: () => ({ addEventListener() {}, replaceChildren() {} }) };
+global.document = { addEventListener() {}, getElementById: () => ({ addEventListener() {}, replaceChildren() {} }) };
 global.localStorage = {
     getItem: key => storage[key],
     setItem(key, value) { storage[key] = value; this[key] = value; },
@@ -40,3 +40,16 @@ env.obs_exit();
 assert.equal(canvas.style.display, "none");
 clicked();
 assert.equal(reloaded, true);
+
+// A second writer and a changed length must not replace a record or touch guards.
+localStorage.setItem = (key, value) => { storage[key] = value; };
+assert.equal(env.obs_write(123, 100, 2), 0);
+assert.equal(env.obs_read(123, 0, 0), payload.length);
+storage["openburseg.save.123"] = btoa("xyz");
+memory.grow(1);
+const grown = new Uint8Array(memory.buffer);
+grown.fill(55, 65535, 65540);
+assert.equal(env.obs_read(123, 65536, payload.length), 0);
+assert.equal(env.obs_read(123, 65536, 3), 3);
+assert.deepEqual([...grown.slice(65535, 65540)], [55, 120, 121, 122, 55]);
+assert.equal(env.obs_write(124, 100, (8 << 20) + 1), 0);

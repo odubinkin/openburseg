@@ -20,30 +20,44 @@ const SIDE: usize = 64;
 /// Returns the platform icon sizes when an asset can be loaded.
 pub(crate) fn load() -> Option<Icon> {
     #[cfg(target_os = "windows")]
-    if let Some(icon) = windows_icon::png().and_then(decode_png) {
-        return Some(icon);
-    }
+    let embedded = windows_icon::icon();
+    #[cfg(not(target_os = "windows"))]
+    let embedded = None;
+    choose(embedded, packaged, || {
+        let branding = Path::new(env!("CARGO_MANIFEST_DIR")).join("branding");
+        load_png(&branding.join(FILE_NAME))
+    })
+}
 
-    std::env::current_exe()
-        .ok()
-        .and_then(|executable| {
-            load_png(&executable.with_file_name(FILE_NAME)).or_else(|| {
-                let prefix = executable.parent()?.parent()?;
-                #[cfg(target_os = "macos")]
-                return load_png(&prefix.join("Resources").join(FILE_NAME));
-                #[cfg(target_os = "linux")]
-                return load_png(&prefix.join("share/icons/hicolor/64x64/apps/openburseg.png"));
-                #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-                {
-                    let _ = prefix;
-                    None
-                }
-            })
+/// Select the first decodable icon, reading fallback files lazily.
+/// - `embedded` Executable resource, if available.
+/// - `package` Installed icon lookup.
+/// - `source` Checkout icon lookup.
+/// Returns the first usable icon.
+fn choose(
+    embedded: Option<Icon>,
+    package: impl FnOnce() -> Option<Icon>,
+    source: impl FnOnce() -> Option<Icon>,
+) -> Option<Icon> {
+    embedded.or_else(package).or_else(source)
+}
+
+/// Returns the sidecar or platform package icon when available.
+fn packaged() -> Option<Icon> {
+    std::env::current_exe().ok().and_then(|executable| {
+        load_png(&executable.with_file_name(FILE_NAME)).or_else(|| {
+            let prefix = executable.parent()?.parent()?;
+            #[cfg(target_os = "macos")]
+            return load_png(&prefix.join("Resources").join(FILE_NAME));
+            #[cfg(target_os = "linux")]
+            return load_png(&prefix.join("share/icons/hicolor/64x64/apps/openburseg.png"));
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            {
+                let _ = prefix;
+                None
+            }
         })
-        .or_else(|| {
-            let branding = Path::new(env!("CARGO_MANIFEST_DIR")).join("branding");
-            load_png(&branding.join(FILE_NAME))
-        })
+    })
 }
 
 /// Decode the square PNG and sample it at the three native icon sizes.
@@ -94,5 +108,66 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         assert!(load_png(&root.join("branding/missing-openburseg-icon.png")).is_none());
         assert!(load_png(&root.join("Cargo.toml")).is_none());
+    }
+
+    // Authored gradient. Coordinates identify every sampled source pixel.
+    fn gradient(tag: u8) -> Vec<u8> {
+        use flate2::{write::ZlibEncoder, Compression};
+        use std::io::Write;
+
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        let mut chunk = |kind: &[u8; 4], data: &[u8]| {
+            png.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            let start = png.len();
+            png.extend_from_slice(kind);
+            png.extend_from_slice(data);
+            let crc = crc32fast::hash(&png[start..]);
+            png.extend_from_slice(&crc.to_be_bytes());
+        };
+        chunk(b"IHDR", &[0, 0, 0, 64, 0, 0, 0, 64, 8, 6, 0, 0, 0]);
+        let mut encoded = ZlibEncoder::new(Vec::new(), Compression::fast());
+        for y in 0..64 {
+            encoded.write_all(&[0]).unwrap();
+            for x in 0..64 {
+                encoded.write_all(&[x, y, tag, 255]).unwrap();
+            }
+        }
+        chunk(b"IDAT", &encoded.finish().unwrap());
+        chunk(b"IEND", &[]);
+        png
+    }
+
+    #[test]
+    fn gradient_centers_at_all_icon_sizes() {
+        let bytes = gradient(37);
+        assert!(decode_png(&[]).is_none());
+        assert!(decode_png(&bytes[..20]).is_none());
+        let icon = decode_png(&bytes).unwrap();
+        for (side, pixels) in [
+            (16, &icon.small[..]),
+            (32, &icon.medium[..]),
+            (64, &icon.big[..]),
+        ] {
+            for (i, pixel) in pixels.chunks_exact(4).enumerate() {
+                let center = |v: usize| ((2 * v + 1) * 32 / side) as u8;
+                assert_eq!(pixel, [center(i % side), center(i / side), 37, 255]);
+            }
+        }
+    }
+
+    #[test]
+    fn decoded_resource_precedes_package_then_checkout() {
+        let package = || decode_png(&gradient(2));
+        let source = || decode_png(&gradient(3));
+        let icon = choose(decode_png(&gradient(1)), || panic!(), || panic!()).unwrap();
+        assert_eq!(icon.big[2], 1);
+        assert_eq!(
+            choose(decode_png(&[]), package, source).unwrap().small[2],
+            2
+        );
+        assert_eq!(
+            choose(None, || decode_png(b"bad"), source).unwrap().medium[2],
+            3
+        );
     }
 }

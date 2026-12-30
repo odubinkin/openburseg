@@ -26,7 +26,8 @@ impl World {
     /// - `selection` The selection, if supplied.
     pub fn observe_selection_marker(&mut self, selection: Option<Selection>) {
         if let Some(marker) = selection.and_then(|selection| {
-            self.selection_marker_origin(selection).map(|position| (selection, position))
+            self.selection_marker_origin(selection)
+                .map(|position| (selection, position))
         }) {
             self.selection_marker = Some(marker);
         }
@@ -36,7 +37,10 @@ impl World {
     /// Observe the selection marker motion.
     ///
     /// - `selection` The selection, if supplied.
-    pub(in crate::world) fn observe_selection_marker_motion(&mut self, selection: Option<Selection>) {
+    pub(in crate::world) fn observe_selection_marker_motion(
+        &mut self,
+        selection: Option<Selection>,
+    ) {
         self.selection_marker_motion = match selection {
             Some(Selection::Unit(id)) => Some(id),
             _ => None,
@@ -62,8 +66,11 @@ impl World {
     /// Returns the selection marker position if it is available.
     pub fn selection_marker_position(&self, selection: Selection) -> Option<Position> {
         let origin = self.selection_marker_origin(selection)?;
-        Some(self.selection_marker.filter(|(current, _)| *current == selection)
-            .map_or(origin, |(_, position)| position))
+        Some(
+            self.selection_marker
+                .filter(|(current, _)| *current == selection)
+                .map_or(origin, |(_, position)| position),
+        )
     }
 
     /// The interaction phase is independent of the hovered or selected entity.
@@ -150,7 +157,10 @@ impl World {
     ///
     /// Returns whether the control placement test or action succeeded.
     pub(super) fn check_control_placement(
-        &mut self, assets: &GameAssets, kind: BuildingKind, cell: Cell,
+        &mut self,
+        assets: &GameAssets,
+        kind: BuildingKind,
+        cell: Cell,
     ) -> bool {
         let result = self.placement(assets, self.mission.house, kind, cell);
         self.control_cells.placement = Some((kind, result));
@@ -211,7 +221,9 @@ impl World {
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
     pub(in crate::world) fn cancel_dead_unit_command(
-        &mut self, assets: &GameAssets, id: UnitId,
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
     ) -> Result<(), LiveError> {
         if self.command_unit == Some(id) {
             self.change_control_mode(assets, ControlMode::Normal, Some(id))?;

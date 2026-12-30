@@ -4,6 +4,7 @@ mod damage;
 pub mod effect;
 mod projectile;
 mod targeting;
+pub(super) use targeting::Scan;
 pub use projectile::Shot;
 
 use super::{geometry::Position, traversal::Target, UnitId};
@@ -21,8 +22,7 @@ pub enum BloomMode {
 }
 
 /// The combat state maintained across observations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, save_derive::Save)]
 pub struct CombatState {
     /// Shared source reload/lifetime byte, decremented on the motion cadence.
     pub reload: u8,
@@ -72,8 +72,7 @@ impl CombatState {
     }
 }
 /// The combat statistics used by the combat module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, save_derive::Save)]
 pub struct CombatStatistics {
     /// The score stored for this combat statistics.
     pub score: u16,
@@ -98,8 +97,7 @@ impl CombatStatistics {
 }
 
 /// The impact cue used by the combat module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct ImpactCue {
     /// The effect stored for this impact cue.
     pub effect: u16,
@@ -126,7 +124,8 @@ pub enum FireAction {
     /// The worm bite alternative for fire action.
     WormBite {
         /// The victim associated with this worm bite, when present.
-        victim: Option<UnitId> },
+        victim: Option<UnitId>,
+    },
 }
 impl FireResult {
     /// Obtain the projectile for the fire result.

@@ -13,9 +13,11 @@ use crate::{
     mission::{FieldKind, Heading, House},
 };
 
+mod admission;
+pub(super) use admission::{checkout, Offer};
+
 /// The market row used by the starport module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct MarketRow {
     /// The entity, resource, or operation type.
     pub kind: FieldKind,
@@ -28,8 +30,7 @@ pub struct MarketRow {
     pub ordered: u8,
 }
 /// Source 0088D6 idle timers; retained map frame and sprite selectors.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct MarketAnimation {
     /// The clock stored for this market animation.
     pub clock: u32,
@@ -254,8 +255,7 @@ pub fn detail_text(assets: &GameAssets, row: Option<&MarketRow>, selection: i16)
 }
 
 /// The starport state maintained across observations.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, save_derive::Save)]
 pub struct StarportState {
     /// The rows stored for this starport state.
     pub rows: Vec<MarketRow>,
@@ -267,6 +267,9 @@ pub struct StarportState {
     cached_prices: [u16; 10],
     /// The pending stored for this starport state.
     pub pending: [Vec<UnitId>; 6],
+    /// A filtered seat receives the queue size without local cargo IDs.
+    #[transient]
+    pub(crate) projected_pending: bool,
     /// The delivery timer stored for this starport state.
     pub delivery_timer: [u16; 6],
     /// The preferred associated with this starport state, when present.
@@ -324,6 +327,20 @@ impl World {
         if b.kind.id() != 11 || b.owner != self.mission.house || b.destroying {
             return Err(LiveError::InvalidPosition);
         }
+        self.refresh_market_rows(assets, rng)?;
+        self.starport.animation.open();
+        Ok(())
+    }
+
+    /// Read live stock and reuse campaign prices until the shared price clock expires.
+    /// - `assets` Loaded game assets.
+    /// - `rng` Simulation random stream.
+    /// Returns success or a market data error.
+    pub(super) fn refresh_market_rows(
+        &mut self,
+        assets: &GameAssets,
+        rng: &mut GameRandom,
+    ) -> Result<(), LiveError> {
         let refresh = self.starport.price_timer as i16 <= 0;
         let mut rows = Vec::new();
         for (k, qty) in self.starport_stock.iter().enumerate() {
@@ -350,7 +367,6 @@ impl World {
             self.starport.cached_prices[rows.len()] = u16::MAX;
         }
         self.starport.rows = rows;
-        self.starport.animation.open();
         if refresh {
             self.starport.price_timer = 0x4650;
         }
@@ -363,30 +379,49 @@ impl World {
     ///
     /// Returns the collection of starport grid.
     pub fn starport_grid(&self, assets: &GameAssets, id: BuildingId) -> Vec<i16> {
-        let Some(b) = self.building(id) else {
-            return vec![];
-        };
-        if b.kind.id() != 11 {
-            return vec![];
+        if self.building(id).is_some_and(|b| b.kind.id() == 11) {
+            self.published_cards(assets,id)
+        } else {
+            vec![]
         }
-        let mut out = vec![
-            28,
-            if b.health < assets.catalog.buildings[11].stats.max_health {
-                29
-            } else {
-                31
-            },
-            if b.construction.repairing { 30 } else { 32 },
-        ];
-        out.extend(
-            self.starport
-                .rows
-                .iter()
-                .take(9)
-                .map(|r| r.kind.id() as i16),
-        );
-        out
     }
+    /// The campaign owns one flight. A match can have one per trading house.
+    /// - `owner` Acting or observing house.
+    /// Returns the active delivery unit, if any.
+    pub(super) fn market_frigate(&self, owner: House) -> Option<UnitId> {
+        match &self.skirmish {
+            None => self.starport.frigate,
+            Some(net) => net.deliveries[owner.id()]
+                .map(|(ship, _)| ship)
+                .filter(|&ship| self.unit(ship).is_some()),
+        }
+    }
+
+    /// Check the last BUILD result and the owner's flight before accepting payment.
+    /// - `port` Starport receiving the order.
+    /// Returns whether the port can accept another purchase.
+    pub(crate) fn starport_accepts_orders(&self, port: &super::Building) -> bool {
+        port.construction.restriction.is_none() && self.market_frigate(port.owner).is_none()
+    }
+
+    /// Both the scheduler and direct FIELD passes must resume the ship on the same tick.
+    /// - `ship` Frigate being evaluated.
+    /// Returns whether the delivery must wait.
+    pub(super) fn frigate_blocked(&self, ship: &super::Unit) -> bool {
+        if ship.kind.id() != 26 || !ship.transport.frigate_waiting {
+            return false;
+        }
+        match &self.skirmish {
+            None => self.starport.outstanding != 0,
+            Some(net) => net.deliveries[ship.owner.id()].is_some_and(|(id, port)| {
+                id == ship.id
+                    && self
+                        .building(port)
+                        .is_some_and(|b| b.access.occupant.is_some())
+            }),
+        }
+    }
+
     /// 028AD6/FA84: one visible purchase debits the cached price, calls
     /// the owner order loop and closes the menu even when allocation fails
     /// (the constructor failure refunds the source amount).
@@ -421,10 +456,12 @@ impl World {
         let Some(row) = w.starport.row(kind.id()).copied() else {
             return Ok(false);
         };
-        if w.starport.frigate.is_some()
-            || row.stock as i8 <= 0
-            || (w.houses[b.owner.id()].credits as u32) < (row.price as i16 as i32 as u32)
-            || (kind.id() == 1 && !w.field_availability().aircraft_open)
+        let offer = Offer::campaign(row);
+        if w.market_frigate(b.owner).is_some()
+            || !offer.admits_single(
+                w.houses[b.owner.id()].credits,
+                w.field_availability().aircraft_open,
+            )
         {
             w.sound_cues.push(crate::audio::dispatch::Cue::Effect(47));
             *self = w;
@@ -432,7 +469,7 @@ impl World {
         }
         w.houses[b.owner.id()].credits = w.houses[b.owner.id()]
             .credits
-            .wrapping_sub(i32::from(row.price as i16));
+            .wrapping_sub(offer.single_debit());
         let record = w.starport.rows.iter_mut().find(|r| r.kind == kind).unwrap();
         record.stock = record.stock.wrapping_sub(1);
         record.ordered = record.ordered.wrapping_add(1);
@@ -474,10 +511,18 @@ impl World {
     ///
     /// Returns the computed index or count, or a live-world error if the action cannot be resolved.
     pub(in crate::world) fn submit_market_orders(
-        &mut self, assets: &GameAssets, id: BuildingId, rng: &mut GameRandom,
+        &mut self,
+        assets: &GameAssets,
+        id: BuildingId,
+        rng: &mut GameRandom,
     ) -> Result<usize, LiveError> {
-        let mut orders: Vec<_> = self.starport.rows.iter().take(9)
-            .map(|row| (row.kind, row.ordered, row.price)).collect();
+        let mut orders: Vec<_> = self
+            .starport
+            .rows
+            .iter()
+            .take(9)
+            .map(|row| (row.kind, row.ordered, row.price))
+            .collect();
         let admitted = self.starport_order_batch_inner(assets, id, &mut orders, rng)?;
         for (row, (_, remaining, _)) in self.starport.rows.iter_mut().zip(orders) {
             row.ordered = remaining;
@@ -530,7 +575,11 @@ impl World {
                 };
                 self.unit_mut(q)?.transport.ordered = true;
                 self.buildings[id.0].cargo_status = CargoStatus::Reserved;
-                self.starport.preferred = Some(id);
+                if let Some(net) = &mut self.skirmish {
+                    net.preferred_ports[h.id()] = Some(id);
+                } else {
+                    self.starport.preferred = Some(id);
+                }
                 if self.starport.delivery_timer[h.id()] == 0 {
                     self.starport.delivery_timer[h.id()] =
                         assets.world_rules.starport_delay[h.id()];
@@ -574,9 +623,11 @@ impl World {
         w.starport.delivery_timer[h] = if timer as i16 > 0 { timer } else { 0 };
         let mut delivered = false;
         if w.starport.delivery_timer[h] == 0 {
-            let target = w
-                .starport
-                .preferred
+            let preferred = w
+                .skirmish
+                .as_ref()
+                .map_or(w.starport.preferred, |net| net.preferred_ports[h]);
+            let target = preferred
                 .and_then(|id| w.remembered_structure_record(id))
                 .filter(|(owner, kind, _)| *owner == house && kind.id() == 11)
                 .map(|(_, _, destination)| destination)
@@ -611,6 +662,9 @@ impl World {
                         }
                     }
                     w.unit_mut(ship)?.transport.cargo = chain;
+                    if let (Some(net), Some(port)) = (&mut w.skirmish, destination) {
+                        net.deliveries[h] = Some((ship, port));
+                    }
                     w.starport.frigate = Some(ship);
                     w.starport.delivery_timer[h] = assets.world_rules.starport_delay[h];
                     delivered = true;
@@ -647,7 +701,8 @@ impl World {
         // retained status. The old chain survives outside the delivery.
         if let Some(old_head) = b.access.occupant {
             let old_chain: Vec<_> = std::iter::once(old_head)
-                .chain(b.construction.cargo_tail.iter().copied()).collect();
+                .chain(b.construction.cargo_tail.iter().copied())
+                .collect();
             w.detach_cargo_chain(&old_chain);
         }
         for &q in &p.transport.cargo {
@@ -665,11 +720,12 @@ impl World {
         b.access.occupant = Some(head);
         b.construction.cargo_tail = tail.to_vec();
         w.set_building_cargo_status(id, CargoStatus::Ready);
+        let frigate = w.market_frigate(p.owner);
         let p = w.unit_mut(ship)?;
         p.transport.cargo.clear();
         p.transport.frigate_waiting = true;
         p.movement_target = None;
-        if let Some(frigate) = w.starport.frigate {
+        if let Some(frigate) = frigate {
             w.refresh_unit_sprite(assets, frigate)?;
         }
         *self = w;
@@ -692,15 +748,24 @@ impl World {
             let mut cargo = vec![head];
             cargo.extend(b.construction.cargo_tail);
             for q in cargo {
+                if self.skirmish.is_some() && self.unit(q).is_some_and(|u| u.transport.ordered) {
+                    self.starport.outstanding = self.starport.outstanding.saturating_sub(1);
+                }
                 if self.unit(q).is_some() {
                     self.release_unit(assets, q)?;
                 }
             }
-            self.starport.outstanding = 0;
+            if self.skirmish.is_none() {
+                self.starport.outstanding = 0;
+            }
         }
         if let Some(ship) = self
-            .starport
-            .frigate
+            .market_frigate(b.owner)
+            .filter(|&ship| {
+                self.skirmish
+                    .as_ref()
+                    .is_none_or(|net| net.deliveries[b.owner.id()] == Some((ship, id)))
+            })
             .filter(|&q| self.unit(q).is_some_and(|u| u.transport.frigate_waiting))
         {
             self.release_unit(assets, ship)?;

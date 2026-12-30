@@ -1,7 +1,7 @@
 //! In-memory graphics and input for driving the native host one frame at a time.
 
 pub(super) use macroquad::prelude::{
-    vec2, Color, DrawTextureParams, FilterMode, KeyCode, MouseButton, Vec2, BLACK, WHITE,
+    vec2, Color, DrawTextureParams, KeyCode, MouseButton, Vec2, BLACK, WHITE,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -37,7 +37,7 @@ impl Default for Frame {
 
 #[derive(Debug)]
 pub(super) struct Draw {
-    pub pixels: Vec<u8>,
+    pub publication: Option<openburseg::presentation::Raster>,
     pub position: (f32, f32),
     pub size: (f32, f32),
 }
@@ -69,35 +69,33 @@ pub(super) fn step<F: Future>(task: Pin<&mut F>, frame: Frame) -> (Poll<F::Outpu
     (result, draw)
 }
 
+impl Draw {
+    /// A submitted picture has tile content and at least one active palette channel.
+    pub(super) fn has_content(&self) -> bool {
+        self.publication.as_ref().is_some_and(|frame| {
+            frame.fade < 7
+                && frame.picture.as_ref().is_some_and(|list| {
+                    (!list.planes.is_empty() || !list.sprites.is_empty())
+                        && list.colors.iter().any(|&c| c != 0)
+                })
+        })
+    }
+}
+
+#[derive(Default)]
 pub(super) struct Texture2D {
-    pixels: RefCell<Vec<u8>>,
+    publication: RefCell<Option<openburseg::presentation::Raster>>,
     uploads: Cell<usize>,
 }
 
 impl Texture2D {
-    pub fn from_rgba8(width: u16, height: u16, bytes: &[u8]) -> Self {
-        let texture = Self {
-            pixels: RefCell::new(Vec::new()),
-            uploads: Cell::new(0),
-        };
-        texture.update_from_bytes(u32::from(width), u32::from(height), bytes);
-        texture
-    }
-
-    pub fn update_from_bytes(&self, width: u32, height: u32, bytes: &[u8]) {
-        assert_eq!(bytes.len(), width as usize * height as usize * 4);
-        self.uploads.set(self.uploads.get() + 1);
-        let mut pixels = self.pixels.borrow_mut();
-        pixels.clear();
-        pixels.extend_from_slice(bytes);
-    }
-
     pub(super) fn upload_count(&self) -> usize {
         self.uploads.get()
     }
 
-    pub fn set_filter(&self, mode: FilterMode) {
-        assert!(matches!(mode, FilterMode::Nearest));
+    pub fn publish(&self, frame: &openburseg::presentation::Raster) {
+        self.uploads.set(self.uploads.get() + 1);
+        self.publication.replace(Some(frame.clone()));
     }
 }
 
@@ -111,7 +109,7 @@ pub(super) fn draw_texture_ex(
     let size = params.dest_size.unwrap();
     STATE.with_borrow_mut(|state| {
         state.draw = Some(Draw {
-            pixels: texture.pixels.borrow().clone(),
+            publication: texture.publication.borrow().clone(),
             position: (x, y),
             size: (size.x, size.y),
         });

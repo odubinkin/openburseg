@@ -28,8 +28,14 @@ impl World {
             x: i32::from(b.origin.x) * 256,
             y: i32::from(b.origin.y) * 256,
         };
+        let opponent = self.opponents(assets, b.owner, crate::world::combat::Scan::Defense);
         if let Some(Target::Unit(q)) = old {
-            if let Some(u) = self.unit(q).filter(|u| !u.combat.target_disabled) {
+            if let Some(u) = self.unit(q).filter(|u| {
+                !u.combat.target_disabled
+                    && (self.skirmish.is_none()
+                        || (opponent(u.owner)
+                            && (u.kind.id() == 1 || self.combat_visible(b.owner, Target::Unit(q)))))
+            }) {
                 if let Some(p) = self.script_target_position(assets, Target::Unit(q)) {
                     let range = i32::from(limit)
                         * if assets.catalog.fields[u.kind.id()].movement_class == 4 {
@@ -40,21 +46,24 @@ impl World {
                     if i32::from(origin.source_word_distance(p) as i16) < range {
                         return Ok(old);
                     }
-                // coverage-exclude-start: The preceding unit lookup succeeded, and script_target_position always returns that live unit's script coordinate.
+                    // coverage-exclude-start: The preceding unit lookup succeeded, and script_target_position always returns that live unit's script coordinate.
                 }
                 // coverage-exclude-end
             }
         }
         let mut best = None;
         let mut best_distance = 0x7d00i32;
-        let group = assets
-            .world_rules
-            .related(self.mission.house, b.owner, self.mission.house);
         for u in self
-            .related_fields(&assets.world_rules, !group)
+            .field_relation_order
+            .iter()
+            .rev()
+            .filter_map(|&id| self.unit(id))
+            .filter(|u| opponent(u.owner))
             .filter(|u| !u.combat.target_disabled)
         {
-            let Some(p) = self.script_target_position(assets, Target::Unit(u.id)) else { continue };
+            let Some(p) = self.script_target_position(assets, Target::Unit(u.id)) else {
+                continue;
+            };
             if !p.cell().is_some_and(|c| self.map.active(c)) {
                 continue;
             }
@@ -102,7 +111,9 @@ impl World {
         target: Option<Target>,
     ) -> Result<bool, LiveError> {
         let b = self.building(id).ok_or(LiveError::InvalidPosition)?.clone();
-        let Some(target) = target else { return Ok(false) };
+        let Some(target) = target else {
+            return Ok(false);
+        };
         // CB92 starts the idle countdown for every nonzero operand,
         // even before inspecting the tile and resolving its coordinate.
         self.buildings[id.0].construction.turret_idle = 30;
@@ -112,7 +123,9 @@ impl World {
             return Ok(true);
         }
         let cell = match target {
-            Target::Unit(unit) => self.unit(unit).map(|u| u.script_position().wrapped_script_cell()),
+            Target::Unit(unit) => self
+                .unit(unit)
+                .map(|u| u.script_position().wrapped_script_cell()),
             _ => self.script_target_cell(target),
         };
         let Some(c) = cell else { return Ok(false) };
@@ -189,7 +202,10 @@ impl World {
         let Some(t) = target else {
             return Ok((0, None));
         };
-        if !self.script_target_cell(t).is_some_and(|c| self.map.active(c)) {
+        if !self
+            .script_target_cell(t)
+            .is_some_and(|c| self.map.active(c))
+        {
             return Ok((0, None));
         }
         let origin = Position {
@@ -240,7 +256,8 @@ impl World {
                 .and_then(|v| v.first())
                 .ok_or(LiveError::InvalidPosition)?;
             let shape = usize::from(assets.catalog.buildings[b.kind.id()].footprint_id);
-            let count = usize::from(assets.battlefield.animations.footprints[shape].animation_count);
+            let count =
+                usize::from(assets.battlefield.animations.footprints[shape].animation_count);
             self.map.start_tile_animation(
                 &assets.battlefield,
                 b.origin,
@@ -468,7 +485,10 @@ mod tests {
             Ok(target)
         );
         assert!(!world.building(turret).unwrap().construction.turret_engaged);
-        assert_eq!(world.defensive_target(&assets, turret, target, 400), Ok(None));
+        assert_eq!(
+            world.defensive_target(&assets, turret, target, 400),
+            Ok(None)
+        );
         assert!(world.turret_turn(&assets, turret, target).is_ok());
 
         let (delay, shot) = world

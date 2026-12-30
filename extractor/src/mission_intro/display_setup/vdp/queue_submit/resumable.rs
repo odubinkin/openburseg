@@ -69,8 +69,7 @@ fn guard_entry(rom: &Cartridge) -> Result<(), MissionIntroError> {
         ORIGINAL_QUEUE_TICK_WAIT_PC,
         16,
         "e1aedce284a50e47c097ea2c62f206c9d1fa6b9d66abb694e609bf342b8c66c8",
-    )?
-    {
+    )? {
         return Err(MissionIntroError::Invalid(
             "original 038E/FD4 source changed",
         ));

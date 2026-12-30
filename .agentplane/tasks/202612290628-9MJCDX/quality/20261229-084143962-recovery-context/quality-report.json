@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "task_id": "202612290628-9MJCDX",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T08:41:43.962Z",
+  "verdict": "pass",
+  "summary": "Reviewed 149ccbd against refactoring-06 and recorded Verify Steps. The stage history preserves the pinned campaign baseline, isolates the approved inventory repair and covers the specified rule families. Recommend local closure.",
+  "evaluated_sha": "149ccbd17df4c8c80f5b8634fb86ee513629a755",
+  "blueprint_digest": "24474fd2dc250d300f63c8929b06e18582647928ed231d9bc61d3d832f01033a",
+  "findings": [
+    "The only reproduced pre-fix campaign difference was Starport cue-1. Post-fix files match, including two resumes around an intervening host match. All default gates, stock seat tests and release qualification passed. Three seats each completed all 660 commands in the full-quota workload."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612290628-9MJCDX/README.md",
+    "docs/specs/refactoring-06-results.md",
+    "git diff --check 0fa5868..149ccbd",
+    "python3 -B tools/campaign_parity/run.py --stock --host --browser --wire",
+    "cargo test --locked --workspace"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Single-tick timing spikes exceeded 16 ms on both revisions. The browser scenario probes cover mission openings and authored replay, while graphical transitions use native host tests. Production relay deployments were not exercised."
+  ]
+}

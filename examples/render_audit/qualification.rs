@@ -1,4 +1,5 @@
 //! Qualification of window layouts, context limits and retained recovery.
+use super::reference::{self, ClassicReadback};
 use super::{
     battle::Battle,
     device::{self, Atlas, Surface},
@@ -14,7 +15,7 @@ use openburseg::{
         navigation::Navigation,
         scene::Tile,
         view::{Capture, Mode, Pair, View, ViewPreferences},
-        BattlefieldPaint, Camera, MissionFrames,
+        Camera, MissionFrames,
     },
     world::{control::Control, World},
 };
@@ -38,10 +39,11 @@ const GL_RENDERER_NAME: u32 = 0x1f01;
 const GL_SUBPIXEL_BITS: u32 = 0x0d50;
 
 /// Returns the guaranteed raster precision of the current GL backend.
+#[allow(unsafe_code, reason = "Reviewed platform boundary")]
 fn subpixel_bits() -> u32 {
     use macroquad::miniquad::gl;
     let mut bits = 0;
-    // Macroquad owns the current context, and the query writes one integer.
+    // SAFETY: Macroquad owns the current context, and the query writes one integer.
     unsafe { gl::glGetIntegerv(GL_SUBPIXEL_BITS, &mut bits) };
     assert!((4..=24).contains(&bits));
     bits as u32
@@ -49,15 +51,18 @@ fn subpixel_bits() -> u32 {
 
 /// The renderer name reported by the current desktop GL context.
 #[cfg(not(target_arch = "wasm32"))]
+#[allow(unsafe_code, reason = "Reviewed platform boundary")]
 pub(super) fn describe_device() {
     use macroquad::miniquad::{gl, Backend};
     use std::ffi::CStr;
-    // Macroquad has opened the context on this thread. GL owns the returned
+    // SAFETY: Macroquad has opened the context on this thread. GL owns the returned
     // string throughout the call and we read it before leaving this context.
     let context = unsafe { get_internal_gl().quad_context.info() };
     if context.backend == Backend::OpenGl {
+        // SAFETY: GL_RENDERER is available in this current GL context.
         let renderer = unsafe { gl::glGetString(GL_RENDERER_NAME) };
         if !renderer.is_null() {
+            // SAFETY: GL owns this non-null, NUL-terminated string until context teardown.
             let name = unsafe { CStr::from_ptr(renderer.cast()) }.to_string_lossy();
             info!(
                 "audit device renderer={} gl={} side_limit={} drawable={:.0}x{:.0}",
@@ -198,7 +203,10 @@ pub(super) async fn windows(assets: &GameAssets) {
             };
             assert!((view.scale - expected_scale).abs() < 1e-9);
             assert!((view.ui - classic.scale * ui).abs() < 1e-9);
-            let radar = view.hud().place(openburseg::presentation::live::projection::UiRole::Radar, (240, 144));
+            let radar = view.hud().place(
+                openburseg::presentation::live::projection::UiRole::Radar,
+                (240, 144),
+            );
             if window.1 < 208. * view.ui {
                 assert!((radar.0 - 16. * view.ui).abs() < 1e-8);
                 radar_left += 1;
@@ -243,12 +251,9 @@ pub(super) async fn windows(assets: &GameAssets) {
     gpu.render_faded(assets, &scene, 4).unwrap();
     let classic = gpu.color.target.texture.get_texture_data();
     drop(gpu);
-    let software = BattlefieldPaint::default()
-        .paint_faded(assets, &scene, false, 4)
-        .unwrap()
-        .unwrap();
+    let rebuilt = reference::picture(assets, &scene, 4);
     assert!(
-        software.rgba == classic.bytes,
+        rebuilt.rgba == classic.bytes,
         "retained recovery after releasing native targets"
     );
     assert!(scene.same(&frames.scene(1).unwrap()));
@@ -260,6 +265,7 @@ pub(super) async fn windows(assets: &GameAssets) {
 ///
 /// - `assets` Mission and graphics resources for the recovery trials.
 pub(super) fn recover_during_zoom(assets: &GameAssets) {
+    reference::release();
     let original_budget = device::remaining_backing();
     let mut checks = 0;
     for region in [Region::Full, Region::Centered] {
@@ -269,14 +275,23 @@ pub(super) fn recover_during_zoom(assets: &GameAssets) {
         assert!(!scene.same(&initial) && view.scale < first_view.scale);
         let fade = 3;
         let plain = filter::Settings::default();
-        let sharp = filter::Settings { pixel_filter: 3, ..plain };
-        let display = filter::Settings { display_effect: 2, ..plain };
+        let sharp = filter::Settings {
+            pixel_filter: 3,
+            ..plain
+        };
+        let display = filter::Settings {
+            display_effect: 2,
+            ..plain
+        };
         let mut native = Battle::new(assets).unwrap();
         native.configure_display(Some(first_view), sharp).unwrap();
         native.render_faded(assets, &initial, fade - 1).unwrap();
 
         device::FAIL.set(Some("allocation failed"));
-        assert!(matches!(native.configure_display(Some(view), sharp), Err("allocation failed")));
+        assert!(matches!(
+            native.configure_display(Some(view), sharp),
+            Err("allocation failed")
+        ));
         native.configure_display(Some(view), sharp).unwrap();
         native.render_faded(assets, &scene, fade).unwrap();
         checks += 1;
@@ -287,7 +302,11 @@ pub(super) fn recover_during_zoom(assets: &GameAssets) {
         device::FAIL.set(Some("shader unavailable"));
         assert_eq!(chain.apply_world_for(world, true, view), *world);
         assert!(filter::SETTINGS.get().warning.is_some());
-        assert_eq!(chain.apply_world_for(world, true, view), *world, "failed filter retried without a change");
+        assert_eq!(
+            chain.apply_world_for(world, true, view),
+            *world,
+            "failed filter retried without a change"
+        );
         checks += 1;
 
         let target = Surface::new(view.extent()).unwrap();
@@ -312,15 +331,29 @@ pub(super) fn recover_during_zoom(assets: &GameAssets) {
         native.render_faded(assets, &scene, fade).unwrap();
         let classic = native.color.target.texture.get_texture_data();
         device::FAIL.set(Some("context lost"));
-        assert!(matches!(native.render_faded(assets, &scene, fade), Err("context lost")));
+        assert!(matches!(
+            native.render_faded(assets, &scene, fade),
+            Err("context lost")
+        ));
         drop(native);
-        let recovered = BattlefieldPaint::default().paint_faded(assets, &scene, false, fade).unwrap().unwrap();
-        assert!(recovered.rgba == classic.bytes, "same scene and palette step after native recovery");
+        let recovered = reference::picture(assets, &scene, fade);
+        assert!(
+            recovered.rgba == classic.bytes,
+            "same scene and palette step after native recovery"
+        );
         checks += 1;
     }
     filter::SETTINGS.set(Default::default());
-    assert_eq!(device::remaining_backing(), original_budget, "recovery released all temporary targets");
-    info!("audit zoom and fade recovery regions=2 checked_faults={}", checks);
+    reference::release();
+    assert_eq!(
+        device::remaining_backing(),
+        original_budget,
+        "recovery released all temporary targets"
+    );
+    info!(
+        "audit zoom and fade recovery regions=2 checked_faults={}",
+        checks
+    );
 }
 
 /// Fill the fixed atlas past capacity while one live handle stays referenced.

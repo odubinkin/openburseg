@@ -19,7 +19,7 @@ from cargo_guard import GIB, CargoGuard, GuardError, Policy
 
 MIB = GIB // 1024
 NOTICES = ("LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/MIT.txt",
-           "licenses/Additional.txt", "licenses/Math.txt")
+           "licenses/Additional.txt", "licenses/Additional-continued.txt", "licenses/Math.txt")
 
 
 def require_empty(output):
@@ -54,21 +54,23 @@ def main():
     if args.disk_reserve_mib < 0:
         p.error("--disk-reserve-mib must be non-negative")
     profile = "debug" if args.debug else "release"
+    target = "wasm32-unknown-unknown"
     build = ["build", "--locked", "--offline", "-p", "openburseg", "--features", "graphical",
-             "--bin", "openburseg", "--target", "wasm32-unknown-unknown"]
+             "--bin", "openburseg", "--target", target]
     if not args.debug:
         build.append("--release")
 
     def package(cache, env):
         metadata = json.loads(subprocess.check_output(
-            ["cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--all-features"],
+            ["cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--all-features",
+             "--filter-platform", target],
             cwd=ROOT, env=env, text=True))
         if Path(metadata["target_directory"]).resolve() != cache:
             raise GuardError("WASM build target directory differs from guarded cache")
         packages = {p["name"]: Path(p["manifest_path"]).parent for p in metadata["packages"]}
         # Use the exact loader of the resolved miniquad dependency.
         gl = (packages["miniquad"] / "js" / "gl.js").read_bytes()
-        binary = cache / "wasm32-unknown-unknown" / profile / "openburseg.wasm"
+        binary = cache / target / profile / "openburseg.wasm"
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(prefix=".web-build-", dir=args.output.parent) as directory:
             staging = Path(directory) / "distribution"
@@ -81,7 +83,9 @@ def main():
             audio = (web / "audio.js").read_bytes().replace(b'"audio-worklet.js"',
                                                            f'"{worklet}"'.encode())
             gamepad = (web / "gamepad.js").read_bytes()
-            loader = write_web_file(staging, "mq_js_bundle.js", b"\n;\n".join([gl, audio, gamepad]),
+            network = (web / "network.js").read_bytes()
+            loader = write_web_file(staging, "mq_js_bundle.js",
+                                    b"\n;\n".join([gl, audio, gamepad, network]),
                                     args.fingerprint)
             picker = write_web_file(staging, "pack-picker.js", (web / "pack-picker.js").read_bytes(),
                                     args.fingerprint)

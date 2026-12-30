@@ -71,7 +71,8 @@ fn check_files(root: &Path, paths: &[PathBuf]) -> io::Result<bool> {
         }
         let bytes = fs::read(&absolute)?;
         let lines = line_count(&bytes);
-        if lines > LINE_LIMIT {
+        // Cargo generates the root lockfile and requires a single workspace file.
+        if lines > LINE_LIMIT && path != Path::new("Cargo.lock") {
             eprintln!("{}: {lines} lines (limit {LINE_LIMIT})", path.display());
             violations += 1;
         }
@@ -267,6 +268,18 @@ mod tests {
             let files = [PathBuf::from(filename)];
             assert!(!check_files(&scratch.0, &files).unwrap(), "{filename}");
         }
+    }
+
+    #[test]
+    fn exempts_only_the_root_cargo_lock_from_the_line_limit() {
+        let scratch = Scratch::new("lockfile");
+        let oversized = b"x\n".repeat(LINE_LIMIT + 1);
+        fs::write(scratch.0.join("Cargo.lock"), &oversized).unwrap();
+        assert!(check_files(&scratch.0, &[PathBuf::from("Cargo.lock")]).unwrap());
+
+        fs::create_dir(scratch.0.join("nested")).unwrap();
+        fs::write(scratch.0.join("nested/Cargo.lock"), oversized).unwrap();
+        assert!(!check_files(&scratch.0, &[PathBuf::from("nested/Cargo.lock")]).unwrap());
     }
 
     #[test]

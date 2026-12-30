@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612231530-MFVF24",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T15:35:22.559Z",
+  "verdict": "pass",
+  "summary": "Independent relay and client configuration verified offline.",
+  "evaluated_sha": "d0349a692eb0b5e04b6fea38817ea7c73672ca93",
+  "blueprint_digest": "0f2c89287e1ea2e045ff4515f8d4c9bc2ce1f73ebf55a1afb5added16c70588f",
+  "findings": [
+    "No public hostname embedded. Browser origins explicitly configured."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612231530-MFVF24/README.md",
+    "d0349a692eb0",
+    "cargo test --offline --locked --features graphical --bin openburseg settings"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

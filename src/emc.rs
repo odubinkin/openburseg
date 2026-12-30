@@ -6,8 +6,7 @@ use crate::resources::EmcScript;
 use std::{collections::BTreeMap, fmt};
 
 /// The possible module values used by EMC.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, save_derive::Save)]
 pub enum Module {
     /// The unit alternative for module.
     Unit,
@@ -414,8 +413,7 @@ impl Program {
 }
 
 /// Frame markers are typed, not aliases into object storage.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum StackValue {
     /// The word alternative for stack value.
     Word(i16),
@@ -425,8 +423,7 @@ pub enum StackValue {
     SavedFrame(usize),
 }
 /// The callback request used by the EMC module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub struct CallbackRequest {
     /// The module stored for this callback request.
     pub module: Module,
@@ -444,8 +441,7 @@ pub enum Step {
     Halted,
 }
 /// The vm used by the EMC module.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
 pub struct Vm {
     /// The module stored for this vm.
     module: Module,
@@ -789,7 +785,7 @@ impl Vm {
                     crate::emc::Unary::LogicalNot => i16::from(value == 0),
                     crate::emc::Unary::Negate => value.wrapping_neg(),
                     crate::emc::Unary::Complement => !value,
-                // coverage-exclude-start: Popping the unary operand has already freed the one stack slot that push_word needs.
+                    // coverage-exclude-start: Popping the unary operand has already freed the one stack slot that push_word needs.
                 })?;
                 // coverage-exclude-end
             }
@@ -823,7 +819,8 @@ pub(crate) mod tests {
                 order: vec![0],
                 bytecode: vec![0x44, 0x2b, 0x45, 0x04, 0x48, 0x01],
             },
-        ).unwrap();
+        )
+        .unwrap();
         let mut vm = Vm::new(&p, 0).unwrap();
         vm.registers = [11, 22, 33, 44, 55];
         assert_eq!(vm.step(&p).unwrap(), Step::Advanced);

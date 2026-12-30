@@ -4,7 +4,10 @@
 //! AI rebuild orders retain the child even when its displayed choice changes.
 use super::super::{live::LiveError, BuildingId, World};
 use super::Product;
-use crate::{assets::GameAssets, mission::{BuildingKind, House}};
+use crate::{
+    assets::GameAssets,
+    mission::{BuildingKind, House},
+};
 
 /// The dependency transition used by the technology module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,7 +214,10 @@ mod tests {
         let power = BuildingKind::from_id(9).unwrap();
         assert_eq!(
             dependency_transition(power, House::Atreides, 0, unit(17), true, 2),
-            DependencyTransition { choice: 2, cancel: false }
+            DependencyTransition {
+                choice: 2,
+                cancel: false
+            }
         );
     }
 }

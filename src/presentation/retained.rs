@@ -1,27 +1,8 @@
-//! Device-independent screen descriptions. Only the graphical host opts in.
-use super::{bad, Raster, TileRef};
+//! Device-independent screen descriptions.
 use super::live::view::RadarOutline;
+use super::{bad, Raster, TileRef};
 use crate::{assets::Result, battlefield::sprites::SpritePiece};
-use std::{cell::Cell, sync::Arc};
-
-thread_local! {
-    /// Output selection on the host display thread only.
-    static ENABLED:Cell<bool>=const{Cell::new(false)};
-}
-
-/// Choose the representation of future screen publications on this thread.
-///
-/// - `enabled` Whether to build immutable tile lists instead of software pictures.
-///
-/// Returns the preceding selection.
-pub fn select(enabled: bool) -> bool {
-    ENABLED.replace(enabled)
-}
-
-/// Returns whether the current display thread requests retained graphics.
-pub fn enabled() -> bool {
-    ENABLED.get()
-}
+use std::sync::Arc;
 
 /// A packed source tile with a signed destination and immutable attributes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,11 +54,11 @@ impl Raster {
     ///
     /// - `colors` Current display palette.
     ///
-    /// Returns the writable description only in device mode.
-    pub(crate) fn record(&mut self, colors: &[u16]) -> Option<&mut Picture> {
-        let picture = Arc::make_mut(self.picture.as_mut()?);
+    /// Returns the writable description for a logical screen.
+    pub(crate) fn record(&mut self, colors: &[u16]) -> &mut Picture {
+        let picture = Arc::make_mut(self.picture.as_mut().expect("logical screen"));
         picture.colors[..colors.len()].copy_from_slice(colors);
-        Some(picture)
+        picture
     }
 }
 
@@ -92,7 +73,7 @@ impl Picture {
         let at = id as usize * 32;
         bank.get(at..at + 32)
             .and_then(|v| v.try_into().ok())
-            .ok_or_else(|| bad("missing screen tile"))
+            .ok_or_else(|| bad("missing tile in screen bank"))
     }
     /// Append an indexed plane tile.
     ///
@@ -148,109 +129,5 @@ impl Picture {
             }
         }
         true
-    }
-}
-
-impl Stamp {
-    /// Visit only opaque pixels inside the authored viewport during recovery.
-    ///
-    /// - `visit` Callback receiving the destination address and palette entry.
-    fn opaque(&self, mut visit: impl FnMut(usize, usize)) {
-        for y in 0..8 {
-            for x in 0..8 {
-                let (sx, sy) = (self.at.0 + x, self.at.1 + y);
-                if !(0..320).contains(&sx) || !(0..224).contains(&sy) {
-                    continue;
-                }
-                let tile = TileRef(self.tile.0 & !0x7ff);
-                let ink = super::index(&self.pixels, tile, x as usize, y as usize).unwrap();
-                if ink != 0 {
-                    visit(
-                        (sy * 320 + sx) as usize,
-                        usize::from(16 * tile.palette() + ink),
-                    );
-                }
-            }
-        }
-    }
-}
-impl Raster {
-    /// Reconstruct the exact pending frame when device resources are unavailable.
-    /// This path never advances an observation or samples the current simulation.
-    ///
-    /// Returns a standalone software picture including the retained fade step.
-    pub fn recover(&self) -> Self {
-        let Some(list) = &self.picture else {
-            return self.clone();
-        };
-        let colors = list.colors.map(|mut c| {
-            for _ in 0..self.fade {
-                c = super::palette::color_step(c, 0);
-            }
-            crate::battlefield::color_rgb(c)
-        });
-        let mut pixels = vec![if list.backdrop { colors[0] } else { [0; 3] }; 320 * 224];
-        let mut high = vec![false; pixels.len()];
-        for &(x, y) in &list.covered {
-            for sy in y.max(0)..(y + 8).min(224) {
-                for sx in x.max(0)..(x + 8).min(320) {
-                    pixels[(sy * 320 + sx) as usize] = colors[0];
-                }
-            }
-        }
-        for stamp in &list.planes {
-            stamp.opaque(|i, entry| {
-                if !high[i] || stamp.tile.priority() {
-                    high[i] = stamp.tile.priority();
-                    pixels[i] = colors[entry];
-                }
-            });
-        }
-        for &(x, y, rgb) in &list.patches {
-            let entry = list
-                .colors
-                .iter()
-                .position(|&c| crate::battlefield::color_rgb(c) == rgb)
-                .unwrap_or(0);
-            let i = usize::from(y) * 320 + usize::from(x);
-            pixels[i] = colors[entry];
-            high[i] = false;
-        }
-        let mut occupied = vec![false; pixels.len()];
-        let mut radar = list.radar;
-        let paint_radar = |outline: RadarOutline, occupied: &mut [bool], pixels: &mut [[u8; 3]]| {
-            let white = RadarOutline::intensity(self.fade);
-            for (x, y) in outline.pixels(320, 224) {
-                let i = y * 320 + x;
-                if !std::mem::replace(&mut occupied[i], true) {
-                    pixels[i] = [white; 3];
-                }
-            }
-        };
-        for (i, stamp) in list.sprites.iter().enumerate().rev() {
-            if radar.is_some_and(|(at, _)| at == i + 1) {
-                paint_radar(radar.take().unwrap().1, &mut occupied, &mut pixels);
-            }
-            stamp.opaque(|i, entry| {
-                if !occupied[i] && (!high[i] || stamp.tile.priority()) {
-                    pixels[i] = colors[entry];
-                }
-                occupied[i] = true;
-            });
-        }
-        if let Some((_, outline)) = radar {
-            paint_radar(outline, &mut occupied, &mut pixels);
-        }
-        let rgba = pixels
-            .into_iter()
-            .flat_map(|[r, g, b]| [r, g, b, 255])
-            .collect();
-        Self {
-            width: 320,
-            height: 224,
-            rgba,
-            picture: None,
-            fade: 0,
-        }
     }
 }

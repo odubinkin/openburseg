@@ -3,6 +3,32 @@
 use super::*;
 
 impl WorldMap {
+    /// Compute the campaign edge without queuing contacts on a display-only map.
+    /// - `c` Target map cell.
+    /// - `exterior_row_revealed` Visibility outside the map edge.
+    /// Returns the mask of concealed terrain edges.
+    pub(in crate::world) fn shroud_mask(&self, c: Cell, exterior_row_revealed: bool) -> usize {
+        if !self.at(c).revealed {
+            15
+        } else {
+            // East and west can cross rows. At the two linear endpoints
+            // their probes land in padding, so only north/south can use
+            // a mark from the exterior rows.
+            Direction::CARDINAL
+                .into_iter()
+                .enumerate()
+                .fold(0, |mask, (i, direction)| {
+                    let revealed = packed_neighbor(c, direction.packed_step(SIDE as i16))
+                        .map(|p| self.at(p).revealed)
+                        .unwrap_or(
+                            exterior_row_revealed
+                                && matches!(direction, Direction::North | Direction::South),
+                        );
+                    mask | (usize::from(!revealed) << i)
+                })
+        }
+    }
+
     /// Resolve the next shroud tile and queue the field contact on a partial edge.
     ///
     /// - `c` Cell whose overlay is being recomputed.
@@ -25,23 +51,7 @@ impl WorldMap {
         if !loading && t.revealed && !shroud_overlay {
             return None;
         }
-        let mask = if !t.revealed {
-            15
-        } else {
-            // East and west can cross rows. At the two linear endpoints
-            // their probes land in padding, so only north/south can use
-            // a mark from the exterior rows.
-            Direction::CARDINAL
-                .into_iter()
-                .enumerate()
-                .fold(0, |mask, (i, direction)| {
-                    let revealed = packed_neighbor(c, direction.packed_step(SIDE as i16))
-                        .map(|p| self.at(p).revealed)
-                        .unwrap_or(exterior_row_revealed
-                            && matches!(direction, Direction::North | Direction::South));
-                    mask | (usize::from(!revealed) << i)
-                })
-        };
+        let mask = self.shroud_mask(c, exterior_row_revealed);
         // 01AADC observes only a field occupant on a marked shroud edge.
         // The zero and all-hidden masks do not run the contact callback.
         if (1..15).contains(&mask) {
@@ -87,7 +97,12 @@ impl WorldMap {
     pub(crate) fn shroud_refresh_cells(c: Cell) -> impl Iterator<Item = Cell> {
         // Unlike the linear mask probes, each refresh target is reduced
         // to a battlefield cell, including above row 0 and below row 63.
-        let neighbors = [Direction::East, Direction::West, Direction::North, Direction::South];
+        let neighbors = [
+            Direction::East,
+            Direction::West,
+            Direction::North,
+            Direction::South,
+        ];
         let offsets = neighbors.map(|direction| direction.packed_step(SIDE as i16));
         std::iter::once(0).chain(offsets).map(move |delta| {
             let delta = i32::from(delta);
@@ -104,7 +119,12 @@ impl WorldMap {
     /// - `c` The relevant map cell.
     /// - `rules` The world rules that govern this operation.
     /// - `exterior` The exterior, if supplied.
-    pub(super) fn reveal_cell(&mut self, c: Cell, rules: &WorldRules, exterior: Option<&ShroudExterior>) {
+    pub(super) fn reveal_cell(
+        &mut self,
+        c: Cell,
+        rules: &WorldRules,
+        exterior: Option<&ShroudExterior>,
+    ) {
         if self.begin_reveal(c, rules) {
             for n in Self::shroud_refresh_cells(c) {
                 let marked = exterior.is_some_and(|rows| match n.y {
@@ -112,9 +132,9 @@ impl WorldMap {
                     63 => rows[1][usize::from(n.x)],
                     _ => false,
                 });
-                if let Some(overlay) =
-                    self.plan_shroud_refresh(n, rules, exterior.is_some(), marked)
-                        .filter(|&overlay| overlay != self.at(n).overlay)
+                if let Some(overlay) = self
+                    .plan_shroud_refresh(n, rules, exterior.is_some(), marked)
+                    .filter(|&overlay| overlay != self.at(n).overlay)
                 {
                     self.at_mut(n).overlay = overlay;
                 }
@@ -128,7 +148,7 @@ impl WorldMap {
     /// - `radius` Maximum game distance in cells.
     ///
     /// Returns the matching cells in row order.
-    pub(in crate::world) fn radius_cells(center: Cell, radius: u8) -> impl Iterator<Item = Cell> {
+    pub(crate) fn radius_cells(center: Cell, radius: u8) -> impl Iterator<Item = Cell> {
         let r = i32::from(radius);
         (-r..=r)
             .flat_map(move |y| (-r..=r).filter_map(move |x| offset(center, x, y)))

@@ -5,7 +5,10 @@ use crate::{
     campaign::briefing::BriefingFlow,
     mission::House,
     pause::{color_step, Controller, HouseChooser, Key},
-    presentation::{palette::{FadeDirection, Palette, PaletteFade, RasterFade}, Raster},
+    presentation::{
+        palette::{FadeDirection, Palette, PaletteFade, RasterFade},
+        Raster,
+    },
     screens::{ScreenAssets, TitlePosition},
     tutorial::{Player, TutorialAssets},
     world::{scheduler::MissionSimulation, scripts::GameRandom, World},
@@ -64,7 +67,9 @@ pub fn route_destination(
         ),
         Destination::Mission(house, stage) => (
             None,
-            Some(BriefingFlow::begin_campaign(assets, simulation, house, stage)?),
+            Some(BriefingFlow::begin_campaign(
+                assets, simulation, house, stage,
+            )?),
         ),
     })
 }
@@ -152,7 +157,12 @@ impl TitleOpening {
     /// Returns the constructed title opening.
     pub fn new(outgoing: Raster, palette: Palette, cold: bool) -> Self {
         Self {
-            fade: RasterFade::with_delay(outgoing, palette, FadeDirection::Black, if cold { 4 } else { 1 }),
+            fade: RasterFade::with_delay(
+                outgoing,
+                palette,
+                FadeDirection::Black,
+                if cold { 4 } else { 1 },
+            ),
             before_pending_palette: None,
         }
     }
@@ -192,7 +202,10 @@ impl TitleOpening {
     ///
     /// Returns the pixel buffer.
     pub fn raster(&self) -> Raster {
-        self.before_pending_palette.clone().or_else(|| self.fade.raster()).expect("title opening retains its authored picture")
+        self.before_pending_palette
+            .clone()
+            .or_else(|| self.fade.raster())
+            .expect("title opening retains its authored picture")
     }
 }
 
@@ -205,6 +218,8 @@ pub enum Choice {
     Continue,
     /// The start alternative for choice.
     Start,
+    /// Open multiplayer from the title menu.
+    Multiplayer,
     /// The options alternative for choice.
     Options,
     /// The tutorial alternative for choice.
@@ -382,6 +397,9 @@ pub struct Title {
     /// The sounds stored for this title.
     sounds: Vec<Command>,
 }
+/// Vertical position of the main menu.
+pub(crate) const MENU_Y: i16 = 152;
+
 impl Title {
     /// Construct the title with the supplied initial state.
     ///
@@ -446,7 +464,9 @@ impl Title {
     ///
     /// Returns the palette.
     pub fn display_palette(&self) -> &[u16; 64] {
-        self.displayed_fade_palette.as_ref().unwrap_or(&self.palette)
+        self.displayed_fade_palette
+            .as_ref()
+            .unwrap_or(&self.palette)
     }
     /// Apply the hold operation to the title.
     ///
@@ -464,8 +484,9 @@ impl Title {
     fn fade(&mut self, phase: Phase, target: [u16; 64], delay: u16) {
         // A ranged fade changes the shadow before the next display
         // observation consumes that pass. Keep the previously shown colors.
-        self.displayed_fade_palette = matches!(phase, Phase::Reveal | Phase::LogoBlack | Phase::MenuReveal)
-            .then_some(self.palette);
+        self.displayed_fade_palette =
+            matches!(phase, Phase::Reveal | Phase::LogoBlack | Phase::MenuReveal)
+                .then_some(self.palette);
         self.target = target;
         self.fade_delay = delay;
         self.pass(phase);
@@ -474,7 +495,8 @@ impl Title {
     ///
     /// - `phase` Current stage of the state machine.
     fn pass(&mut self, phase: Phase) {
-        self.fade_equal = crate::presentation::palette::palette_pass(&mut self.palette, &self.target);
+        self.fade_equal =
+            crate::presentation::palette::palette_pass(&mut self.palette, &self.target);
         self.hold(phase, self.fade_delay);
     }
     /// Apply the reveal operation to the title.
@@ -514,7 +536,8 @@ impl Title {
     fn menu_text(&mut self, assets: &ScreenAssets) {
         for (row, &choice) in self.choices().iter().enumerate() {
             for (i, c) in Self::label(assets, choice).bytes().enumerate() {
-                self.foreground[(20 + row) * 128 + 80 + i] = 0x6480 | u16::from(c & 127);
+                self.foreground[(MENU_Y as usize / 8 + row) * 128 + 80 + i] =
+                    0x6480 | u16::from(c & 127);
             }
         }
         self.palette[61] = 0;
@@ -596,7 +619,12 @@ impl Title {
     /// Returns the title actions in display order.
     fn choices(&self) -> &'static [Choice] {
         use Choice::*;
-        &[Continue, Start, Options, Tutorial, Exit][usize::from(!self.can_continue)..]
+        let entries: &[Choice] = if option_env!("BURSEG_DISABLE_NETWORK").is_some() {
+            &[Continue, Start, Options, Tutorial, Exit]
+        } else {
+            &[Continue, Start, Options, Tutorial, Multiplayer, Exit]
+        };
+        &entries[usize::from(!self.can_continue)..]
     }
 
     /// Returns the title text used for drawing and pointer hit testing.
@@ -604,8 +632,9 @@ impl Title {
     /// - `choice` Action being displayed.
     fn label(assets: &ScreenAssets, choice: Choice) -> &str {
         match choice {
-            Choice::Continue => "CONTINUE GAME",
+            Choice::Continue => "CONTINUE",
             Choice::Exit => "EXIT GAME",
+            Choice::Multiplayer => "MULTIPLAYER",
             Choice::Start => &assets.title.labels[1],
             Choice::Options => &assets.title.labels[2],
             Choice::Tutorial => &assets.title.labels[3],
@@ -618,10 +647,14 @@ impl Title {
     /// - `point` The pointer in logical screen coordinates.
     pub fn point_at(&mut self, assets: &ScreenAssets, point: (i32, i32)) {
         let (x, y) = point;
-        if self.phase != Phase::Menu || self.choice.is_some() || !(160..160 + self.choices().len() as i32 * 8).contains(&y) {
+        let y = y.saturating_sub(i32::from(MENU_Y));
+        if self.phase != Phase::Menu
+            || self.choice.is_some()
+            || !(0..self.choices().len() as i32 * 8).contains(&y)
+        {
             return;
         }
-        let option = ((y - 160) / 8) as u8;
+        let option = (y / 8) as u8;
         let label_width = Self::label(assets, self.choices()[usize::from(option)]).len() as i32 * 8;
         if !(120..128 + label_width).contains(&x) {
             return;
@@ -812,8 +845,13 @@ impl Title {
                     (3 | 2, true) | (2 | 1, false) => {
                         let map = &assets.maps[&13].words;
                         let half = map.len() / 2;
-                        let start = if self.remaining == 2 + u16::from(menu) { 0 } else { half };
-                        self.foreground[start..start + half].copy_from_slice(&map[start..start + half]);
+                        let start = if self.remaining == 2 + u16::from(menu) {
+                            0
+                        } else {
+                            half
+                        };
+                        self.foreground[start..start + half]
+                            .copy_from_slice(&map[start..start + half]);
                     }
                     (1, true) => self.palette.copy_from_slice(&assets.palettes[&12]),
                     (0, true) if self.cold => self.reveal(assets, MenuReveal, 1),

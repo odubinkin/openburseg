@@ -96,7 +96,15 @@ pub struct Screens {
 impl Screens {
     /// Returns checked screen resources or a recoverable initialization error.
     pub fn new() -> Result<Self, &'static str> {
-        let size = (320, 224);
+        Self::with_size((320, 224))
+    }
+
+    /// Allocate a logical target, also used for unscaled audit crops.
+    ///
+    /// - `size` Width and height in pixels.
+    ///
+    /// Returns initialized targets or a graphics error.
+    pub(super) fn with_size(size: (u32, u32)) -> Result<Self, &'static str> {
         Ok(Self {
             index: shader(INDEX, &[])?,
             resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
@@ -107,6 +115,30 @@ impl Screens {
             changed: false,
             last: None,
         })
+    }
+
+    /// Invalidate the last publication so audits can compare reuse against a full redraw.
+    #[cfg(feature = "test-support")]
+    pub(super) fn force_redraw(&mut self) {
+        self.last = None;
+    }
+
+    /// Read the indexed Classic priority and occupancy layers for the audit.
+    ///
+    /// Returns priority and occupancy in pixel order.
+    #[cfg(feature = "test-support")]
+    pub(super) fn audit_masks(&self) -> (Vec<bool>, Vec<bool>) {
+        let masks = |surface: &Surface, channel: usize| {
+            surface
+                .target
+                .texture
+                .get_texture_data()
+                .bytes
+                .chunks_exact(4)
+                .map(|p| p[channel] != 0)
+                .collect()
+        };
+        (masks(&self.planes, 1), masks(&self.sprites, 2))
     }
 
     /// Pin source versions before any drawing, so eviction cannot change a pass.

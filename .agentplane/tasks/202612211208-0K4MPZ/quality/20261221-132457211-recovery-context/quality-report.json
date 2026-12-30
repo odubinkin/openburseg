@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "task_id": "202612211208-0K4MPZ",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-21T13:24:57.211Z",
+  "verdict": "pass",
+  "summary": "Seven milestones implemented with reproducible native and browser checks, two isolated WSS rounds, regression coverage and measured qualification. Recommend closure.",
+  "evaluated_sha": "7a6f85161b9e4b9801dc5de0e5c0777c09765301",
+  "blueprint_digest": "ba6c012874b7e897f8c8e88a650273b788c29f3498239c788dccc362d40600c7",
+  "findings": [
+    "The approved synthetic fixtures exercise distinct seat observations, reconnect and terminal cutover. The campaign baselines are unchanged and the diff contains no binary or private asset changes.",
+    "The test logs confirm five isolated WSS participant outcomes, Chromium suspension recovery and measured traffic below the acceptance limit."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612211208-0K4MPZ/README.md",
+    "docs/network-testing.md",
+    "src/world/network_tests.rs",
+    "src/network/integration.rs",
+    "tools/network-compose/compose.yaml",
+    "cargo test --locked -p openburseg --lib (745 passed)",
+    "git diff --check 188ec21 HEAD"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Performance was measured on Apple M1 using authored workloads. Isolated Docker bridges do not characterize public Internet routes. Local Chromium occasionally retried the initial WebSocket handshake."
+  ]
+}

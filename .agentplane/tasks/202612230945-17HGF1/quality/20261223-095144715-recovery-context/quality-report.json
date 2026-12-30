@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612230945-17HGF1",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-23T09:51:44.715Z",
+  "verdict": "pass",
+  "summary": "Filtered observations preserve sprite and foundation inputs. The seat display follows host timing without stepping gameplay.",
+  "evaluated_sha": "538f5be8d4ce711fafb550b93f88c9b19c77a9a9",
+  "blueprint_digest": "387bdf6936efa488aa30ed1abd33e48f6525aff2dd02362ec91e5d81330ddc99",
+  "findings": [
+    "Verified changing foundation ownership through stream deltas and actual cursor selection. Compared terrain animation with 95 ticks of the authority."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612230945-17HGF1/README.md",
+    "src/world/network_tests.rs",
+    "src/world/control/seat.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Schema change requires matching clients and recordings. No manual two-window session."
+  ]
+}

@@ -2,6 +2,7 @@
 //! Time evolution and scripts are separate work.
 mod actor_records;
 mod initialization;
+pub mod skirmish;
 pub use actor_records::{ActorIter, ActorRecords};
 
 pub mod allegiance;
@@ -49,13 +50,11 @@ use scripts::ScriptContexts;
 use std::collections::BTreeMap;
 
 /// The unit ID used by the world module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, save_derive::Save)]
 pub struct UnitId(usize);
 
 /// The building ID used by the world module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, save_derive::Save)]
 pub struct BuildingId(usize);
 
 impl BuildingId {
@@ -82,8 +81,7 @@ impl BuildingId {
 }
 
 /// The possible unit location values used by world.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum UnitLocation {
     /// The deployed alternative for unit location.
     Deployed(Position),
@@ -98,8 +96,7 @@ pub enum UnitLocation {
 }
 
 /// The unit used by the world module.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
 pub struct Unit {
     /// The identifier of the object to find or update.
     pub id: UnitId,
@@ -215,8 +212,7 @@ impl Unit {
 }
 
 /// The building used by the world module.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
 pub struct Building {
     /// The identifier of the object to find or update.
     pub id: BuildingId,
@@ -277,8 +273,7 @@ impl Building {
 }
 
 /// The pending reinforcement used by the world module.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
 pub struct PendingReinforcement {
     /// The slot index to inspect or use.
     pub slot: u8,
@@ -312,9 +307,11 @@ impl Clone for WorldCloneCount {
 }
 
 /// The world used by the world module.
-#[derive(Debug, Clone)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, save_derive::Save)]
 pub struct World {
+    /// Bound before construction. Campaign saves always restore the default.
+    #[transient]
+    skirmish: Option<Box<skirmish::MatchRules>>,
     /// Counts copies in transaction tests without affecting the runtime layout.
     #[cfg(test)]
     #[transient]
@@ -429,8 +426,7 @@ pub struct World {
 // The original allocation limits are gameplay-visible and shared across
 // houses. No original slot numbers, record layout, or pointers are used here.
 /// The possible category values used by world.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 enum Category {
     /// The aircraft alternative for category.
     Aircraft,
@@ -476,7 +472,10 @@ impl Category {
     ///
     /// Returns the offset implied by the preceding gameplay quotas.
     fn admission_offset(self) -> usize {
-        Self::ALL[..self as usize].iter().map(|category| category.capacity()).sum()
+        Self::ALL[..self as usize]
+            .iter()
+            .map(|category| category.capacity())
+            .sum()
     }
 
     /// Identify the category and its local rank for a script admission index.
@@ -544,7 +543,6 @@ fn cells(origin: Cell, shape: &Footprint) -> Result<Vec<Cell>> {
 }
 
 impl World {
-
     /// Obtain the units for the mission world.
     ///
     /// Returns the units.
@@ -666,7 +664,10 @@ impl World {
             map::FieldMarker::Issued(id) => self.issued_unit(id).map(|u| (u.owner, u.kind)),
             // Reset admissions retain the default Harkonnen Carryall
             // metadata, independently of which allocation category owns them.
-            map::FieldMarker::Unissued(_) => Some((House::Harkonnen, FieldKind::from_id(0).expect("default FIELD kind"))),
+            map::FieldMarker::Unissued(_) => Some((
+                House::Harkonnen,
+                FieldKind::from_id(0).expect("default FIELD kind"),
+            )),
         }
     }
 
@@ -675,7 +676,8 @@ impl World {
     ///
     /// Returns the unissued field target if it is available.
     fn unissued_field_target(&self) -> Option<UnitId> {
-        self.field_allocations.retained_field_at_index(0)
+        self.field_allocations
+            .retained_field_at_index(0)
             .filter(|&id| self.script_target_exists(traversal::Target::Unit(id)))
     }
 
@@ -685,7 +687,8 @@ impl World {
     ///
     /// Returns the field marker owner if it is available.
     fn field_marker_owner(&self, cell: Cell) -> Option<House> {
-        self.field_marker_metadata(self.map.at(cell).field_marker()?).map(|(owner, _)| owner)
+        self.field_marker_metadata(self.map.at(cell).field_marker()?)
+            .map(|(owner, _)| owner)
     }
 
     /// Obtain the field marker position for the mission world.
@@ -732,7 +735,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the locally extracted stock asset pack"]
+    #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
     fn stock_world_rosters_and_reserve_links() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
         let assets = GameAssets::load(root).unwrap();
@@ -760,3 +763,6 @@ mod tests {
         assert_eq!(counts, [770, 520, 142, 143]);
     }
 }
+
+#[cfg(test)]
+mod network_tests;

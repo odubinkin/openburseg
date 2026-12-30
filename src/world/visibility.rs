@@ -8,6 +8,7 @@ use super::{
     live::LiveError,
     map::{FieldMarker, MapContact, WorldMap},
     rules::WorldRules,
+    traversal::Target,
     BuildingId, UnitId, World,
 };
 use crate::{
@@ -18,31 +19,25 @@ use crate::{
 use std::collections::BTreeMap;
 
 /// The observers used by the visibility module.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct Observers([bool; 6]);
 
 impl Observers {
-    /// Check the contains condition for the observers.
-    ///
-    /// - `house` The house selected for this operation.
-    ///
-    /// Returns whether the contains test or action succeeded.
+    /// Check membership in the observer set.
+    /// - `house` House to look up.
+    /// Returns whether the house can observe the actor.
     pub fn contains(self, house: House) -> bool {
         self.0[house.id()]
     }
-    /// Obtain the houses for the observers.
-    ///
-    /// Returns an iterator over houses.
+    /// Iterate over observers in house order.
+    /// Returns the houses in this set.
     pub fn houses(self) -> impl Iterator<Item = House> {
         House::ALL.into_iter().filter(move |&h| self.contains(h))
     }
-    /// Obtain the owner for the observers.
-    ///
-    /// - `owner` The house that owns or controls the entity.
-    /// - `selected` The selected used by this operation.
-    ///
-    /// Returns the constructed observers.
+    /// Build the initial observation mask.
+    /// - `owner` House controlling the actor.
+    /// - `selected` House selected for the mission.
+    /// Returns all houses for the selected owner, otherwise only the owner.
     fn owner(owner: House, selected: House) -> Self {
         if owner == selected {
             Self([true; 6])
@@ -52,12 +47,10 @@ impl Observers {
             result
         }
     }
-    /// Obtain the observation for the observers.
-    ///
-    /// - `observer` The observer used by this operation.
-    /// - `worm` Whether worm applies to this operation.
-    ///
-    /// Returns the constructed observers.
+    /// Record a sighting with the Atreides and Fremen sharing rule.
+    /// - `observer` House that spotted the actor.
+    /// - `worm` Whether the actor is a sandworm.
+    /// Returns the observer set for this sighting.
     fn observation(observer: House, worm: bool) -> Self {
         let mut result = Self::default();
         result.insert(observer);
@@ -66,23 +59,19 @@ impl Observers {
         }
         result
     }
-    /// Insert the observers.
-    ///
-    /// - `house` The house selected for this operation.
+    /// Add a house to the observer set.
+    /// - `house` House to add.
     fn insert(&mut self, house: House) {
         self.0[house.id()] = true;
     }
-    /// Check the intersects condition for the observers.
-    ///
-    /// - `other` The other used by this operation.
-    ///
-    /// Returns whether the intersects test or action succeeded.
+    /// Check for shared observers.
+    /// - `other` Set to compare.
+    /// Returns whether any house belongs to both sets.
     fn intersects(self, other: Self) -> bool {
         self.houses().any(|h| other.contains(h))
     }
-    /// Apply the union operation to the observers.
-    ///
-    /// - `other` The other used by this operation.
+    /// Merge sightings into this set.
+    /// - `other` Observers to include.
     fn union(&mut self, other: Self) {
         for h in other.houses() {
             self.insert(h);
@@ -94,8 +83,7 @@ impl Observers {
 /// forgetting. They are not the count of allocated actors. Direct mask
 /// replacement and the Atreides/Fremen alias can make their net values
 /// differ from a census of the current visibility sets.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub struct ContactCounts {
     /// The hostile stored for this contact counts.
     pub hostile: i32,
@@ -104,8 +92,7 @@ pub struct ContactCounts {
 }
 
 /// The visibility used by the visibility module.
-#[derive(Debug, Clone, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Default, save_derive::Save)]
 pub(super) struct Visibility {
     // A surviving marker can still observe an empty field admission.
     // Its last mask stays here until that admission is reused.
@@ -201,7 +188,7 @@ impl Visibility {
             });
         }
         let meta = &catalog.fields[kind];
-        if meta.movement_flags & 0x8000 == 0 && kind != 25 {
+        if !contact_eligible(catalog, kind) && kind != 25 {
             return None;
         }
         if owner == selected || (selected == House::Atreides && owner == House::Fremen) {
@@ -238,11 +225,67 @@ impl Visibility {
         if observation.increment {
             self.count(observer, observation.hostile, 1);
         }
-        self.fields.insert(FieldMarker::Issued(id), observation.next);
+        self.fields
+            .insert(FieldMarker::Issued(id), observation.next);
     }
 }
 
 impl World {
+    /// Read a seat's live sight independently of campaign observer history.
+    /// - `owner` Observing controller.
+    /// - `cell` Physical map location.
+    /// Returns none for campaign worlds and the current sight bit in a match.
+    pub(super) fn seat_sight(&self, owner: House, cell: Cell) -> Option<bool> {
+        self.skirmish
+            .as_ref()
+            .map(|net| net.sight[cell.index()] & (1 << owner.id()) != 0)
+    }
+
+    /// Translate per-seat exploration into the observer format used by the campaign.
+    /// - `target` Live object at its current position.
+    /// Returns no override in a campaign, where map callbacks record contacts directly.
+    fn seat_observers(&self, target: Target) -> Option<Observers> {
+        let sight = &self.skirmish.as_ref()?.sight;
+        let mask = match target {
+            Target::Unit(id) => self
+                .unit(id)
+                .and_then(|u| u.cell())
+                .map_or(0, |c| sight[c.index()]),
+            Target::Building(id) => self.building(id).map_or(0, |b| {
+                b.footprint
+                    .iter()
+                    .fold(0u8, |bits, c| bits | sight[c.index()])
+            }),
+            _ => 0,
+        };
+        Some(Observers(std::array::from_fn(|i| mask & (1 << i) != 0)))
+    }
+
+    /// Test physical contact independently of automatic combat knowledge.
+    /// - `owner` Issuing house.
+    /// - `target` Object resolved from the authorized projection.
+    /// Returns whether the object is on explored ground for this seat.
+    pub(super) fn target_in_sight(&self, owner: House, target: Target) -> bool {
+        self.seat_observers(target)
+            .is_some_and(|known| known.contains(owner))
+    }
+
+    /// Automatic acquisition uses logical contacts, including published rebuilds.
+    /// - `owner` House performing the scan.
+    /// - `target` Candidate object.
+    /// Returns whether the house knows this object for combat.
+    pub fn combat_visible(&self, owner: House, target: Target) -> bool {
+        let observers = match target {
+            // Mobile contacts expire on leaving explored ground.
+            Target::Unit(id) => self
+                .seat_observers(target)
+                .unwrap_or_else(|| self.field_observers(id)),
+            Target::Building(id) => self.building_observers(id),
+            _ => return false,
+        };
+        observers.contains(owner)
+    }
+
     /// Obtain the field observers for the mission world.
     ///
     /// - `id` The identity of the field unit involved in the operation.
@@ -260,11 +303,33 @@ impl World {
     ///
     /// Returns the building observers.
     pub fn building_observers(&self, id: BuildingId) -> Observers {
-        if self.allocated_building(id).is_none() {
+        let Some(b) = self.allocated_building(id) else {
             return Observers::default();
+        };
+        let mut flags = self.visibility.building(id);
+        if let Some(current) = self.seat_observers(Target::Building(id)) {
+            if !b.placed() {
+                return Observers::default();
+            }
+            flags.union(current);
         }
-        self.visibility.building(id)
+        flags
     }
+
+    /// A campaign publishes the selected house to its AI opponents. No
+    /// multiplayer participant is the selected house for every other seat.
+    /// - `owner` House owning the structure.
+    /// Returns the initial logical observers.
+    fn initial_building_observers(&self, owner: House) -> Observers {
+        if self.skirmish.is_some() {
+            let mut flags = Observers::default();
+            flags.insert(owner);
+            flags
+        } else {
+            Observers::owner(owner, self.mission.house)
+        }
+    }
+
     /// Obtain the contact counts for the mission world.
     ///
     /// - `house` The house selected for this operation.
@@ -299,11 +364,12 @@ impl World {
             }
         }
         for b in self.buildings.iter() {
+            let initial = self.initial_building_observers(b.owner);
             self.visibility
                 .buildings
                 .entry(b.id)
                 .or_default()
-                .union(Observers::owner(b.owner, selected));
+                .union(initial);
         }
     }
 
@@ -385,12 +451,16 @@ impl World {
         marker: FieldMarker,
         observer: House,
     ) -> Result<bool, LiveError> {
-        let Some((owner, kind)) = self.field_marker_metadata(marker) else { return Ok(false); };
+        let Some((owner, kind)) = self.field_marker_metadata(marker) else {
+            return Ok(false);
+        };
         let actor = match marker {
             FieldMarker::Issued(id) => Some(id),
             FieldMarker::Unissued(_) => None,
         };
-        let responds_to_order = actor.and_then(|id| self.unit(id)).is_some_and(|u| u.order == Order::Sabotage);
+        let responds_to_order = actor
+            .and_then(|id| self.unit(id))
+            .is_some_and(|u| u.order == Order::Sabotage);
         let kind = kind.id();
         let selected = self.mission.house;
         let Some(observation) = self.visibility.plan(
@@ -408,33 +478,32 @@ impl World {
         if observation.increment {
             self.visibility.count(observer, observation.hostile, 1);
         }
-        let changed = observation.ground_contact
+        let campaign = self.skirmish.is_none();
+        let changed = campaign
+            && observation.ground_contact
             && (!self.house_automation[owner.id()] || !self.house_automation[observer.id()]);
-        if observation.ground_contact {
+        if campaign && observation.ground_contact {
             if !self.house_automation[owner.id()] {
                 self.stagger_build_scripts(owner);
             }
             self.house_automation[owner.id()] = true;
             self.house_automation[observer.id()] = true;
         }
-        if self.visibility.runtime
+        if campaign
+            && self.visibility.runtime
             && self.control_mode != super::control::ControlMode::Inactive
             && observation.effects
             && observation.hostile
             && observer == selected
             && kind != 25
         {
-            let timer = &mut self.houses[selected.id()].contact_warning;
-            if *timer == 0 {
-                self.sound_cues.push(crate::audio::dispatch::Cue::Voice(1));
-            }
-            *timer = 8;
+            self.warn_contact(selected);
             self.mark_contact_team(actor);
         }
         if observation.effects && observation.hostile && responds_to_order {
             if let Some(id) = actor {
                 self.request_combat_order(assets, id, 11)?;
-            // coverage-exclude-start: responds_to_order is true only when actor names an allocated unit in the sabotage order.
+                // coverage-exclude-start: responds_to_order is true only when actor names an allocated unit in the sabotage order.
             }
             // coverage-exclude-end
         }
@@ -448,7 +517,9 @@ impl World {
     /// - `rules` The world rules that govern this operation.
     /// - `id` The identity of the field unit involved in the operation.
     pub(super) fn forget_field_visibility(&mut self, rules: &WorldRules, id: UnitId) {
-        if self.unit(id).is_none() { return; }
+        if self.unit(id).is_none() {
+            return;
+        }
         self.forget_marker_visibility(rules, FieldMarker::Issued(id));
     }
 
@@ -457,7 +528,9 @@ impl World {
     /// - `rules` The world rules that govern this operation.
     /// - `marker` The marker used by this operation.
     pub(super) fn forget_marker_visibility(&mut self, rules: &WorldRules, marker: FieldMarker) {
-        let Some((owner, _)) = self.field_marker_metadata(marker) else { return; };
+        let Some((owner, _)) = self.field_marker_metadata(marker) else {
+            return;
+        };
         let actor = match marker {
             FieldMarker::Issued(id) => Some(id),
             FieldMarker::Unissued(_) => None,
@@ -486,7 +559,11 @@ impl World {
     ///
     /// - `id` The identity of the field unit involved in the operation.
     pub(super) fn invalidate_field_selection(&mut self, id: UnitId) {
-        let revision = self.visibility.field_selection_revisions.entry(id).or_default();
+        let revision = self
+            .visibility
+            .field_selection_revisions
+            .entry(id)
+            .or_default();
         *revision = revision.wrapping_add(1);
     }
 
@@ -553,7 +630,11 @@ impl World {
     ///
     /// - `rank` The rank used by this operation.
     /// - `previous` The previous, if supplied.
-    pub(super) fn reset_building_admission_visibility(&mut self, rank: usize, previous: Option<BuildingId>) {
+    pub(super) fn reset_building_admission_visibility(
+        &mut self,
+        rank: usize,
+        previous: Option<BuildingId>,
+    ) {
         self.visibility.vacant_buildings.remove(&rank);
         if let Some(id) = previous {
             self.visibility.buildings.remove(&id);
@@ -593,7 +674,10 @@ impl World {
     ///
     /// Returns the field marker observers.
     pub fn field_marker_observers(&self, cell: Cell) -> Observers {
-        self.map.at(cell).field_marker().map_or(Observers::default(), |m| self.visibility.marker(m))
+        self.map
+            .at(cell)
+            .field_marker()
+            .map_or(Observers::default(), |m| self.visibility.marker(m))
     }
 
     /// Direct source owner changes overwrite the mask without replaying the
@@ -602,9 +686,10 @@ impl World {
     /// - `id` The identity of the field unit involved in the operation.
     pub(super) fn reset_field_visibility(&mut self, id: UnitId) {
         if let Some(u) = self.unit(id) {
-            self.visibility
-                .fields
-                .insert(FieldMarker::Issued(id), Observers::owner(u.owner, self.mission.house));
+            self.visibility.fields.insert(
+                FieldMarker::Issued(id),
+                Observers::owner(u.owner, self.mission.house),
+            );
         }
     }
     /// Merge the facility visibility.
@@ -614,7 +699,9 @@ impl World {
     pub(super) fn merge_facility_visibility(&mut self, id: UnitId, building: BuildingId) {
         let mut flags = self.visibility.field(id);
         flags.union(self.visibility.building(building));
-        self.visibility.fields.insert(FieldMarker::Issued(id), flags);
+        self.visibility
+            .fields
+            .insert(FieldMarker::Issued(id), flags);
     }
     /// Register the building visibility.
     ///
@@ -622,12 +709,12 @@ impl World {
     pub(super) fn register_building_visibility(&mut self, id: BuildingId) {
         if let Some(b) = self.building(id) {
             let mut flags = self.visibility.building(id);
-            flags.union(Observers::owner(b.owner, self.mission.house));
-            if b.footprint.iter().any(|&c| self.map.at(c).revealed) {
+            flags.union(self.initial_building_observers(b.owner));
+            if self.skirmish.is_none() && b.footprint.iter().any(|&c| self.map.at(c).revealed) {
                 flags.union(Observers::observation(self.mission.house, false));
             }
             self.visibility.buildings.insert(id, flags);
-        // coverage-exclude-start: Placement and capture register a building only after committing its placed allocation. Their intervening reveal callbacks do not demolish it.
+            // coverage-exclude-start: Placement and capture register a building only after committing its placed allocation. Their intervening reveal callbacks do not demolish it.
         }
         // coverage-exclude-end
     }
@@ -656,12 +743,23 @@ impl World {
     ///
     /// - `cell` The map cell to inspect or update.
     fn observe_building_at(&mut self, cell: Cell) {
+        // The shared raster cannot grant discoveries to the first seat.
+        if self.skirmish.is_some() {
+            return;
+        }
         let tile = self.map.at(cell);
         let mask = Observers::observation(self.mission.house, false);
         if let Some(id) = tile.building {
             self.visibility.buildings.entry(id).or_default().union(mask);
-        } else if let Some(rank) = tile.shared_admission().filter(|_| tile.has_building_object()) {
-            self.visibility.vacant_buildings.entry(rank).or_default().union(mask);
+        } else if let Some(rank) = tile
+            .shared_admission()
+            .filter(|_| tile.has_building_object())
+        {
+            self.visibility
+                .vacant_buildings
+                .entry(rank)
+                .or_default()
+                .union(mask);
         }
     }
 
@@ -699,7 +797,8 @@ impl World {
         position: Position,
     ) -> Result<(), LiveError> {
         let actor = self.unit(id).ok_or(LiveError::MissingUnit)?;
-        let (actual, owner, kind, history) = (actor.cell(), actor.owner, actor.kind, actor.motion.history);
+        let (actual, owner, kind, history) =
+            (actor.cell(), actor.owner, actor.kind, actor.motion.history);
         self.refresh_field_visibility(assets, id)?;
         let Some(actual) = actual else {
             return Ok(());
@@ -718,20 +817,70 @@ impl World {
         {
             self.reveal_radius(assets, actual, 1)?;
         }
-        let admission = self.field_allocations.global_rank(id).map(|rank| (rank, self.structure_at_admission(rank)));
+        let admission = self
+            .field_allocations
+            .global_rank(id)
+            .map(|rank| (rank, self.structure_at_admission(rank)));
         self.map.place_field_marker(cell, id, admission);
         if owner == selected {
             let width = (u16::from(rules.fields[kind.id()].width) + 3).min(32);
-            let trail = if kind.id() == 25 {
-                history
-            } else {
-                [None; 2]
-            };
+            let trail = if kind.id() == 25 { history } else { [None; 2] };
             for p in std::iter::once(position).chain(trail.into_iter().flatten()) {
                 for c in assets.geometry.field_region_cells(p, width) {
                     self.reveal_hidden_cell(assets, c)?;
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// Resolve a unit's sight from its deployed position and the campaign table.
+    /// - `assets` Unit sight rules.
+    /// - `unit` Observer admitted by the caller.
+    /// Returns no area for cargo or zero-sight units, including aircraft.
+    pub(super) fn unit_sight(assets: &GameAssets, unit: &super::Unit) -> Option<(Cell, u8)> {
+        let radius = assets.world_rules.fields[unit.kind.id()].sight;
+        unit.cell().filter(|_| radius > 0).map(|c| (c, radius))
+    }
+
+    /// Use the same footprint center and sight table for placement, BUILD and initial vision.
+    /// - `assets` Loaded game assets.
+    /// - `kind` Actor type.
+    /// - `origin` Structure origin.
+    /// Returns the sight center and radius for a valid footprint.
+    pub(super) fn building_sight(
+        assets: &GameAssets,
+        kind: BuildingKind,
+        origin: Cell,
+    ) -> Option<(Cell, u8)> {
+        let shape = &assets.battlefield.animations.footprints
+            [usize::from(assets.catalog.buildings[kind.id()].footprint_id)];
+        Some((
+            WorldMap::building_sight_center(origin, shape)?,
+            assets.world_rules.buildings[kind.id()].sight,
+        ))
+    }
+
+    /// Record a sight event for its observer. The campaign map also
+    /// drives contact callbacks, while seats reconstruct their shroud from the mask.
+    /// - `assets` Loaded game assets.
+    /// - `center` Center of the sight area.
+    /// - `owner` Acting or observing house.
+    /// - `radius` Sight radius in cells.
+    /// Returns success or an error updating visibility.
+    pub(super) fn reveal_for_house(
+        &mut self,
+        assets: &GameAssets,
+        owner: House,
+        center: Cell,
+        radius: u8,
+    ) -> Result<(), LiveError> {
+        if let Some(net) = &mut self.skirmish {
+            for cell in WorldMap::radius_cells(center, radius).filter(|&c| self.map.active(c)) {
+                net.sight[cell.index()] |= 1 << owner.id();
+            }
+        } else if owner == self.mission.house {
+            self.reveal_radius(assets, center, radius)?;
         }
         Ok(())
     }
@@ -753,13 +902,8 @@ impl World {
         origin: Cell,
         sight_at_visit: Option<u8>,
     ) -> Result<(), LiveError> {
-        if owner == self.mission.house {
-            let shape = &assets.battlefield.animations.footprints
-                [usize::from(assets.catalog.buildings[kind.id()].footprint_id)];
-            if let Some(center) = WorldMap::building_sight_center(origin, shape) {
-                let radius = sight_at_visit.unwrap_or(assets.world_rules.buildings[kind.id()].sight);
-                self.reveal_radius(assets, center, radius)?;
-            }
+        if let Some((center, radius)) = Self::building_sight(assets, kind, origin) {
+            self.reveal_for_house(assets, owner, center, sight_at_visit.unwrap_or(radius))?;
         }
         Ok(())
     }
@@ -840,8 +984,14 @@ impl World {
     ///
     /// Returns the exterior shroud rows.
     pub(super) fn exterior_shroud_rows(&self) -> super::map::ShroudExterior {
-        [0, 63].map(|y| {
-            std::array::from_fn(|x| self.exterior_shroud_mark(Cell { x: x as u8, y }))
-        })
+        [0, 63].map(|y| std::array::from_fn(|x| self.exterior_shroud_mark(Cell { x: x as u8, y })))
     }
+}
+
+/// Field types that can trigger the enemy contact warning.
+/// - `catalog` Unit and building definitions.
+/// - `kind` Actor type.
+/// Returns whether the unit type can trigger a warning.
+pub(super) fn contact_eligible(catalog: &TypeCatalog, kind: usize) -> bool {
+    kind != 25 && catalog.fields[kind].movement_flags & 0x8000 != 0
 }

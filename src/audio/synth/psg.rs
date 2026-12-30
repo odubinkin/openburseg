@@ -107,7 +107,8 @@ impl PsgVoice {
         // display pulse. Only tone also holds its old divider and phase.
         voice.step_at_display = Some(voice.step);
         if patch.noise_mode.is_none() {
-            (voice.step, voice.phase) = previous.map_or((0.0, 0.0), |voice| (voice.step, voice.phase));
+            (voice.step, voice.phase) =
+                previous.map_or((0.0, 0.0), |voice| (voice.step, voice.phase));
         }
         voice
     }

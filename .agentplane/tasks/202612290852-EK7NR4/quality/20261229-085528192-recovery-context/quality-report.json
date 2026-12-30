@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612290852-EK7NR4",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T08:55:28.192Z",
+  "verdict": "pass",
+  "summary": "The specification covers the requested four tracks with a single mandatory pinned campaign gate across the delivery sequence. Recommend closure.",
+  "evaluated_sha": "08aa8a2173872be1edb96191817d14d33468050f",
+  "blueprint_digest": "6155174795cba644557b804bc832bb33bbd83a1153660af1a289165b9f8d453b",
+  "findings": [
+    "The document separates campaign equivalence from network disclosure and performance. It identifies the historical network reference in the existing harness and requires an explicit replacement for this comparison before production work."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612290852-EK7NR4/README.md",
+    "docs/specs/refactoring-07.md",
+    "git diff --check 39a241f 08aa8a2"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Proposed stage 00 comparison extensions must be implemented before following stages."
+  ]
+}

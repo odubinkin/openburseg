@@ -467,27 +467,40 @@ fn briefing_render_reports_invalid_fonts_and_missing_indicator_tiles() {
     briefing(&assets, &flow).unwrap();
 
     let font = std::mem::take(&mut assets.screens.title.font);
-    assert!(briefing(&assets, &flow).unwrap_err().to_string().contains("missing tile"));
+    assert!(briefing(&assets, &flow)
+        .unwrap_err()
+        .to_string()
+        .contains("missing tile"));
     assets.screens.title.font = font;
     let record = *assets.campaign.briefing.record(house, 1).unwrap();
     let indicator = usize::from(record.indicator);
-    let mut deployment = Deployment::new(record, flow.banks.clone(), flow.colors, flow.colors, 0, 0);
+    let mut deployment =
+        Deployment::new(record, flow.banks.clone(), flow.colors, flow.colors, 0, 0);
     let tiles = std::mem::take(&mut assets.campaign.briefing.territory.indicators[indicator]);
     flow.deployment = Some(deployment.clone());
     let art = &mut assets.campaign.briefing.houses[house.id()];
     let base_piece = art.pieces[0];
     art.pieces.resize(41, base_piece);
     art.pieces[40].tile = TileRef(0xc700);
-    assert!(briefing(&assets, &flow).unwrap_err().to_string().contains("missing tile"));
+    assert!(briefing(&assets, &flow)
+        .unwrap_err()
+        .to_string()
+        .contains("missing tile"));
     deployment.phase = DeploymentPhase::MapReveal;
     flow.deployment = Some(deployment);
-    assert!(briefing(&assets, &flow).unwrap_err().to_string().contains("missing tile"));
+    assert!(briefing(&assets, &flow)
+        .unwrap_err()
+        .to_string()
+        .contains("missing tile"));
     assets.campaign.briefing.territory.indicators[indicator] = tiles;
 
     flow.deployment = None;
     let art = &mut assets.campaign.briefing.houses[house.id()];
     art.pieces[39].tile = TileRef(661);
-    assert!(briefing(&assets, &flow).unwrap_err().to_string().contains("Mentat base sprite range"));
+    assert!(briefing(&assets, &flow)
+        .unwrap_err()
+        .to_string()
+        .contains("Mentat base sprite range"));
 }
 
 #[test]
@@ -518,7 +531,13 @@ fn deployment_publishes_partial_tiles_and_switches_zoom_on_the_following_observa
     for _ in 0..1000 {
         let phase = state.phase;
         let done = state.step(&art).unwrap();
-        overlaps |= state.published.iter().flatten().filter(|region| region.moving).count() > 1;
+        overlaps |= state
+            .published
+            .iter()
+            .flatten()
+            .filter(|region| region.moving)
+            .count()
+            > 1;
         match phase {
             RegionUpload { next, slot } => {
                 redraws += 1;
@@ -533,7 +552,9 @@ fn deployment_publishes_partial_tiles_and_switches_zoom_on_the_following_observa
             Position { remaining: 1 } => {
                 focus_clears += 1;
                 last_map = state.banks.clone();
-                redraw_target = TerritoryBanks { tiles: std::array::from_fn(|_| vec![0; BANK_BYTES]) };
+                redraw_target = TerritoryBanks {
+                    tiles: std::array::from_fn(|_| vec![0; BANK_BYTES]),
+                };
                 map_slices = 0;
             }
             Redraw { .. } | FocusClear => {
@@ -541,8 +562,14 @@ fn deployment_publishes_partial_tiles_and_switches_zoom_on_the_following_observa
                 let cursor = map_slices * 4_488;
                 for bank in 0..2 {
                     let published = cursor.saturating_sub(bank * BANK_BYTES).min(BANK_BYTES);
-                    assert_eq!(state.banks.tiles[bank][..published], redraw_target.tiles[bank][..published]);
-                    assert_eq!(state.banks.tiles[bank][published..], last_map.tiles[bank][published..]);
+                    assert_eq!(
+                        state.banks.tiles[bank][..published],
+                        redraw_target.tiles[bank][..published]
+                    );
+                    assert_eq!(
+                        state.banks.tiles[bank][published..],
+                        last_map.tiles[bank][published..]
+                    );
                 }
                 let finished = !matches!(state.phase, Redraw { .. } | FocusClear);
                 assert_eq!(finished, cursor >= 2 * BANK_BYTES);
@@ -551,17 +578,29 @@ fn deployment_publishes_partial_tiles_and_switches_zoom_on_the_following_observa
                 zoom_slices += 1;
                 let zoom = state.zoom.as_ref().unwrap();
                 let published = (zoom_slices * 4_488).min(BANK_BYTES);
-                assert_eq!(zoom.displayed_tiles()[..published], zoom.tiles[0][..published]);
-                assert!(zoom.displayed_tiles()[published..].iter().all(|&value| value == 0));
+                assert_eq!(
+                    zoom.displayed_tiles()[..published],
+                    zoom.tiles[0][..published]
+                );
+                assert!(zoom.displayed_tiles()[published..]
+                    .iter()
+                    .all(|&value| value == 0));
                 assert_eq!(zoom.displayed_step, None);
-                assert_eq!(matches!(state.phase, InitialZoomUpload), published < BANK_BYTES);
+                assert_eq!(
+                    matches!(state.phase, InitialZoomUpload),
+                    published < BANK_BYTES
+                );
             }
             Zoom { step } => {
                 zoom_waits += 1;
                 let zoom = state.zoom.as_ref().unwrap();
                 let published = zoom_waits % 5 == 0;
                 assert_eq!(state.phase == phase, !published);
-                let displayed = if published { Some(step - 1) } else { step.checked_sub(2) };
+                let displayed = if published {
+                    Some(step - 1)
+                } else {
+                    step.checked_sub(2)
+                };
                 assert_eq!(zoom.displayed_step, displayed);
                 if published {
                     assert_eq!(zoom.displayed_tiles(), zoom.tiles[zoom.displayed]);

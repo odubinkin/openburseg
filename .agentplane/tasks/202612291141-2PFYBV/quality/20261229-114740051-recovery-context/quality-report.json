@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291141-2PFYBV",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T11:47:40.051Z",
+  "verdict": "pass",
+  "summary": "Stage 07 passed 207 targeted Rust tests, source inventory and graphical checks. User requested one final integrated gate at 08.",
+  "evaluated_sha": "4d28b083630e487432fe2acd7080ecbd98a1a0bd",
+  "blueprint_digest": "092ea818ac2519d23c74dc3fd48a3881efb23bdf02cb48e7d881452989f44b24",
+  "findings": [
+    "Tests cover stream replacement, capture, hidden health and identical frame and order output. The new observer runs separately during integrated load. The first hidden fixture lookup used an unregistered map slot and was corrected to assert invisibility on the roster actor."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291141-2PFYBV/README.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

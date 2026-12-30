@@ -2,26 +2,50 @@ use super::*;
 use openburseg::pause::{Key, PasswordEditor};
 
 #[test]
-#[ignore = "requires locally extracted startup graphics and campaign passwords and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn the_startup_password_opens_a_briefing_for_the_requested_house_and_stage() {
-    let (assets, mut audio) = stock_graphics_with_silent_audio();
+    let (mut assets, mut audio) = stock_graphics_with_silent_audio();
     let house = House::Ordos;
     let stage = 2;
     let password = assets.campaign.password(house, stage).unwrap();
     let mut simulation = startup::new_session(&assets, House::Atreides, 1).unwrap();
-    let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+    let texture = Texture2D::default();
     let menu = title_menu_pictures(&assets, &simulation, true);
     let idle = graphics::Frame {
         elapsed: 0.080,
         ..Default::default()
     };
     let mut settings = Settings::default();
+    let mut steps = Vec::new();
+    let mut keyboard = PasswordEditor::default();
+    for letter in password {
+        for _ in 0..29 {
+            if keyboard.character(&assets) == letter {
+                break;
+            }
+            assert!(keyboard.move_cursor(Key::Right));
+            steps.push(&[KeyCode::Right][..]);
+        }
+        assert_eq!(keyboard.character(&assets), letter);
+        assert!(keyboard.edit(letter));
+        steps.push(&[KeyCode::Enter][..]);
+    }
+    assert!(keyboard.submit_selected());
     let destination = {
-        let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture, &mut settings));
+        let mut task = pin!(run(
+            &mut assets,
+            &mut simulation,
+            &mut audio,
+            &texture,
+            &mut settings
+        ));
         assert!((0..800).any(|_| {
             let (state, draw) = graphics::step(task.as_mut(), idle);
             assert!(state.is_pending());
-            draw.is_some_and(|draw| menu.iter().any(|menu| draw.pixels == menu.rgba))
+            draw.is_some_and(|draw| {
+                menu.iter()
+                    .any(|menu| draw.publication.as_ref() == Some(menu))
+            })
         }));
 
         let mut observe = |keys, frames| {
@@ -37,29 +61,16 @@ fn the_startup_password_opens_a_briefing_for_the_requested_house_and_stage() {
             observe(keys, 5);
         }
         observe(&[], 100);
-        for _ in 0..2 {
-            observe(&[KeyCode::Down], 1);
-            observe(&[], 10);
-        }
+        // Password immediately follows the initially focused Load row.
+        observe(&[KeyCode::Down], 1);
+        observe(&[], 10);
         observe(&[KeyCode::Enter], 1);
         observe(&[], 100);
 
-        let mut keyboard = PasswordEditor::default();
-        for letter in password {
-            for _ in 0..29 {
-                if keyboard.character(&assets) == letter {
-                    break;
-                }
-                assert!(keyboard.move_cursor(Key::Right));
-                observe(&[KeyCode::Right], 1);
-                observe(&[], 1);
-            }
-            assert_eq!(keyboard.character(&assets), letter);
-            assert!(keyboard.edit(letter));
-            observe(&[KeyCode::Enter], 1);
+        for key in steps {
+            observe(key, 1);
             observe(&[], 1);
         }
-        assert!(keyboard.submit_selected());
         observe(&[KeyCode::Enter], 1);
 
         (0..180)

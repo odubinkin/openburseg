@@ -4,9 +4,13 @@ use super::*;
 /// Primary action preview for a battlefield cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Hover {
+    /// Select an actor.
     Select,
+    /// Attack a hostile target.
     Attack,
+    /// Enter a compatible structure.
     Enter,
+    /// Travel to the pointed cell.
     Move,
 }
 
@@ -20,6 +24,16 @@ pub struct MouseGroup {
 }
 
 impl MouseGroup {
+    /// Preserve selection and recall when a replica compacts its visible roster.
+    /// - `resolve` Lookup for remapped actor identifiers.
+    /// Returns the selection after resolving its actor identifiers.
+    pub(super) fn remap(&self, resolve: impl Fn(UnitId) -> Option<UnitId>) -> Self {
+        Self {
+            active: self.active.iter().copied().filter_map(&resolve).collect(),
+            previous: self.previous.iter().copied().filter_map(resolve).collect(),
+        }
+    }
+
     /// Current group in stable selection order.
     ///
     /// Returns the selected unit identifiers in stable selection order.
@@ -31,7 +45,9 @@ impl MouseGroup {
     /// - `control` Current primary focus used to distinguish a group from a single unit.
     /// - `world` Current ownership and field status.
     pub fn remember(&mut self, world: &World, control: &Control) {
-        let Some(Selection::Unit(id)) = control.selection else { return };
+        let Some(Selection::Unit(id)) = control.selection else {
+            return;
+        };
         if !Self::eligible(world, id) {
             return;
         }
@@ -42,7 +58,12 @@ impl MouseGroup {
         };
         if self.previous != selected {
             self.previous.clear();
-            self.previous.extend(selected.iter().copied().filter(|&id| Self::eligible(world, id)));
+            self.previous.extend(
+                selected
+                    .iter()
+                    .copied()
+                    .filter(|&id| Self::eligible(world, id)),
+            );
         }
     }
 
@@ -62,7 +83,10 @@ impl MouseGroup {
         }
         self.active.clear();
         self.active.extend(
-            self.previous.iter().copied().filter(|&id| Self::eligible(world, id)),
+            self.previous
+                .iter()
+                .copied()
+                .filter(|&id| Self::eligible(world, id)),
         );
         let focus = self.active.first().copied();
         let selection = focus.map(Selection::Unit);
@@ -113,14 +137,27 @@ impl MouseGroup {
     /// - `control` Focus whose type determines the cycle.
     /// - `forward` Advance for RB or go back for LB.
     /// Returns the new single focus, or none if there is no eligible actor.
-    pub fn cycle(&mut self, world: &mut World, control: &mut Control, forward: bool) -> Option<Selection> {
+    pub fn cycle(
+        &mut self,
+        world: &mut World,
+        control: &mut Control,
+        forward: bool,
+    ) -> Option<Selection> {
         let choices: Vec<_> = match control.selection {
-            Some(Selection::Unit(_)) => world.units().iter()
+            Some(Selection::Unit(_)) => world
+                .units()
+                .iter()
                 .filter(|u| Self::eligible(world, u.id))
-                .map(|u| Selection::Unit(u.id)).collect(),
-            _ => world.buildings().iter()
-                .filter(|b| b.owner == world.mission.house && b.placed() && b.health > 0 && !b.destroying)
-                .map(|b| Selection::Building(b.id)).collect(),
+                .map(|u| Selection::Unit(u.id))
+                .collect(),
+            _ => world
+                .buildings()
+                .iter()
+                .filter(|b| {
+                    b.owner == world.mission.house && b.placed() && b.health > 0 && !b.destroying
+                })
+                .map(|b| Selection::Building(b.id))
+                .collect(),
         };
         let n = choices.len();
         if n == 0 {
@@ -182,29 +219,38 @@ impl MouseGroup {
     /// - `world` Current occupancy and reservations.
     /// - `id` Unit receiving the order.
     /// - `cell` Target tile.
+    ///
     /// Returns true if the order must be suppressed.
     fn blocked(assets: &GameAssets, world: &World, id: UnitId, cell: Cell) -> bool {
-        let Some(b) = world.map.at(cell).building else { return false };
-        if !world.building(b).is_some_and(|b| b.owner == world.mission.house) {
+        let Some(b) = world.map.at(cell).building else {
+            return false;
+        };
+        if world
+            .building(b)
+            .is_none_or(|b| b.owner != world.mission.house)
+        {
             return false;
         }
-        !Self::can_enter(assets, world, id, cell, b).unwrap_or(false)
-    }
-
-    /// Shared by hover, friendly fire protection and order dispatch.
-    pub(super) fn can_enter(
-        assets: &GameAssets, world: &World, id: UnitId, cell: Cell, b: BuildingId,
-    ) -> Result<bool, LiveError> {
-        let tile = world.traversal_at(assets, cell).ok_or(LiveError::InvalidPosition)?;
-        let actor = world.traversal_actor(assets, id, Some(Target::Building(b)))
-            .ok_or(LiveError::MissingUnit)?;
-        Ok(tile.building.is_some_and(|target| target.entry(actor) != Entry::Denied))
+        !world
+            .can_enter_facility(assets, id, cell, b)
+            .unwrap_or(false)
     }
 
     /// Preview the primary unit's order without applying command side effects.
+    /// - `assets` Loaded game assets.
+    /// - `attack_own_base` Whether friendly structures may be targeted.
+    /// - `cell` Target map cell.
+    /// - `id` Local actor identifier.
+    /// - `modern` Whether modern controls are enabled.
+    /// - `world` Current battlefield state.
+    /// Returns the action indicated at the pointer.
     pub(crate) fn hover(
-        assets: &GameAssets, world: &World, id: UnitId, cell: Cell,
-        modern: bool, attack_own_base: bool,
+        assets: &GameAssets,
+        world: &World,
+        id: UnitId,
+        cell: Cell,
+        modern: bool,
+        attack_own_base: bool,
     ) -> Hover {
         if !world.map.active(cell) || !Self::eligible(world, id) {
             return Hover::Select;
@@ -218,25 +264,26 @@ impl MouseGroup {
         if field == Some(id) || (modern && field.is_some_and(|q| Self::eligible(world, q))) {
             return Hover::Select;
         }
-        let kind = world.unit(id).unwrap().kind.id();
+        if Self::blocked(assets, world, id, cell) && !attack_own_base {
+            return Hover::Select;
+        }
         if let Some(b) = tile.building {
-            if Self::can_enter(assets, world, id, cell, b).unwrap_or(false) {
+            if world
+                .can_enter_facility(assets, id, cell, b)
+                .unwrap_or(false)
+            {
                 return Hover::Enter;
             }
-            if world.building(b).is_some_and(|v| v.owner == world.mission.house
-                && (!attack_own_base || v.kind.id() == 13)) {
-                return Hover::Select;
-            }
-            if !matches!(kind, 16 | 17) {
-                return Hover::Attack;
-            }
         }
-        if !matches!(kind, 16 | 17) && (field.is_some_and(|q| world.unit(q)
-            .is_some_and(|v| v.owner != world.mission.house))
-            || matches!(world.map.spice_class(assets, cell), 11 | 14)) {
-            return Hover::Attack;
+        match world
+            .classify_click(assets, id, cell, None)
+            .map(|v| v.action)
+        {
+            Ok(click::Action::Attack | click::Action::AttackGround) => Hover::Attack,
+            Ok(click::Action::AreaGuard | click::Action::Deploy) => Hover::Select,
+            Ok(click::Action::Enter) => Hover::Enter,
+            _ => Hover::Move,
         }
-        Hover::Move
     }
 
     /// Leave single-unit command mode when a protected building rejects entry.
@@ -244,14 +291,47 @@ impl MouseGroup {
     /// - `world` Mission used to resolve ownership at the time of the click.
     /// - `control` Current focus, including any retained building.
     /// - `cell` Primary action target.
-    pub fn prepare_own_building_click(
-        &mut self, assets: &GameAssets, world: &World, control: &mut Control, cell: Cell,
+    pub fn prepare_single_building_click(
+        &mut self,
+        assets: &GameAssets,
+        world: &World,
+        control: &mut Control,
+        cell: Cell,
     ) {
         if let Some(Selection::Unit(id)) = control.selection {
             if world.map.active(cell) && Self::blocked(assets, world, id, cell) {
                 self.select_building(control);
             }
         }
+    }
+
+    /// Select a friendly building only when no selected unit can enter it.
+    /// - `assets` Loaded game assets.
+    /// - `cell` Target map cell.
+    /// - `control` Local selection and input state.
+    /// - `world` Current battlefield state.
+    /// Returns true when the caller should forward the click as a building input.
+    pub fn prepare_own_building_click(
+        &mut self,
+        assets: &GameAssets,
+        world: &World,
+        control: &mut Control,
+        cell: Cell,
+    ) -> bool {
+        let Some(Selection::Unit(selected)) = control.selection else {
+            return false;
+        };
+        if !world.map.active(cell)
+            || !Self::blocked(assets, world, selected, cell)
+            || self
+                .active
+                .iter()
+                .any(|&id| !Self::blocked(assets, world, id, cell))
+        {
+            return false;
+        }
+        self.select_building(control);
+        true
     }
 
     /// Clear unit focus before forwarding a building click.
@@ -279,8 +359,36 @@ impl MouseGroup {
         attack_own_base: bool,
         cell: Cell,
     ) -> Result<Option<Input>, LiveError> {
+        match self.primary(assets, world, control, cell, attack_own_base) {
+            Primary::Order => {
+                if !self.order(assets, world, control, attack_own_base, cell)? {
+                    self.select_building(control);
+                    return Ok(Some(Input::A(cell)));
+                }
+            }
+            Primary::Building => return Ok(Some(Input::A(cell))),
+            Primary::Selected => {}
+        }
+        Ok(None)
+    }
+
+    /// Resolve selection before choosing the local or network order sink.
+    /// - `assets` Loaded game assets.
+    /// - `cell` Target map cell.
+    /// - `control` Local selection and input state.
+    /// - `world` Current battlefield state.
+    /// - `attack_own_base` Whether friendly buildings can be attacked.
+    /// Returns the resolved primary action.
+    pub(super) fn primary(
+        &mut self,
+        assets: &GameAssets,
+        world: &mut World,
+        control: &mut Control,
+        cell: Cell,
+        attack_own_base: bool,
+    ) -> Primary {
         if !world.map.active(cell) {
-            return Ok(None);
+            return Primary::Selected;
         }
         self.reconcile(world, control);
         let tile = world.map.at(cell);
@@ -290,11 +398,14 @@ impl MouseGroup {
         if let Some(Selection::Unit(selected)) = control.selection {
             let switching = unit.is_some_and(|id| id != selected && Self::eligible(world, id));
             if Self::eligible(world, selected) && !switching {
-                if !self.order(assets, world, control, attack_own_base, cell)? {
-                    self.select_building(control);
-                    return Ok(Some(Input::A(cell)));
+                if self.active.is_empty() {
+                    self.active.push(selected);
                 }
-                return Ok(None);
+                if !attack_own_base && self.prepare_own_building_click(assets, world, control, cell)
+                {
+                    return Primary::Building;
+                }
+                return Primary::Order;
             }
         }
 
@@ -303,13 +414,14 @@ impl MouseGroup {
             if matches!(control.selection, Some(Selection::Unit(_))) {
                 control.selection = None;
             }
-            return Ok(Some(Input::A(cell)));
+            return Primary::Building;
         }
         control.retained_building = None;
         control.selection = unit.map(Selection::Unit);
-        self.active.extend(unit.filter(|&id| Self::eligible(world, id)));
+        self.active
+            .extend(unit.filter(|&id| Self::eligible(world, id)));
         control.sync_indicator_selection(world);
-        Ok(None)
+        Primary::Selected
     }
 
     /// Cancel an armed field action or clear the current selection and mouse group.
@@ -320,7 +432,10 @@ impl MouseGroup {
     /// Returns the ordinary cancel input for an armed field action, if any.
     pub fn cancel(&mut self, world: &mut World, control: &mut Control) -> Option<Input> {
         if let Some(Selection::Unit(id)) = control.selection {
-            if world.unit(id).is_some_and(|unit| unit.combat.effect.armed()) {
+            if world
+                .unit(id)
+                .is_some_and(|unit| unit.combat.effect.armed())
+            {
                 return Some(Input::B);
             }
         }
@@ -349,13 +464,6 @@ impl MouseGroup {
         attack_own_base: bool,
         cell: Cell,
     ) -> Result<bool, LiveError> {
-        if self.active.is_empty() {
-            if let Some(Selection::Unit(id)) = control.selection {
-                if Self::eligible(world, id) {
-                    self.active.push(id);
-                }
-            }
-        }
         let focus = control.selection;
         let mut issued = false;
         for &id in &self.active {
@@ -377,6 +485,16 @@ impl MouseGroup {
     }
 }
 
+/// Result of resolving a primary pointer action.
+pub(super) enum Primary {
+    /// Selection changed locally.
+    Selected,
+    /// A structure handled the action.
+    Building,
+    /// Issue a contextual command.
+    Order,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,24 +504,47 @@ mod tests {
     fn adaptive_pointer_publishes_entry_or_attack_for_the_same_enemy_yard() {
         use crate::{
             presentation::live::{
-                cursor::{CursorImage, PointerArt}, navigation::Navigation,
-                projection::{DescriptorId, UiRole}, Camera, MissionFrames,
+                cursor::{CursorImage, PointerArt},
+                navigation::Navigation,
+                projection::{DescriptorId, UiRole},
+                Camera, MissionFrames,
             },
             test_fixtures,
         };
         let mut assets = test_fixtures::assets();
         assets.catalog.buildings[8].stats.flags |= 0x80;
         let mut world = World::from_assets(&assets, House::Atreides, 5).unwrap();
-        world.reveal_radius(&assets, Cell { x: 45, y: 43 }, 4).unwrap();
-        let camera = Camera { x: 40 * 32, y: 40 * 32 };
+        world
+            .reveal_radius(&assets, Cell { x: 45, y: 43 }, 4)
+            .unwrap();
+        let camera = Camera {
+            x: 40 * 32,
+            y: 40 * 32,
+        };
         let nav = Navigation::new((160, 96));
-        for (kind, expected) in [(2, CursorImage::Art(PointerArt::Enter)), (9, CursorImage::Slot(5))] {
-            let actor = world.create_positioned_ground(
-                &assets, House::Atreides, FieldKind::from_id(kind).unwrap(),
-                Cell { x: 35 + kind as u8, y: 41 }, Heading::from_byte(64),
-                FieldPresence::Deployed, &mut GameRandom::new([67, 127, 191]),
-            ).unwrap().unwrap();
-            let control = Control { selection: Some(Selection::Unit(actor)), ..Default::default() };
+        for (kind, expected) in [
+            (2, CursorImage::Art(PointerArt::Enter)),
+            (9, CursorImage::Slot(5)),
+        ] {
+            let actor = world
+                .create_positioned_ground(
+                    &assets,
+                    House::Atreides,
+                    FieldKind::from_id(kind).unwrap(),
+                    Cell {
+                        x: 35 + kind as u8,
+                        y: 41,
+                    },
+                    Heading::from_byte(64),
+                    FieldPresence::Deployed,
+                    &mut GameRandom::new([67, 127, 191]),
+                )
+                .unwrap()
+                .unwrap();
+            let control = Control {
+                selection: Some(Selection::Unit(actor)),
+                ..Default::default()
+            };
             let mut frames = MissionFrames::default();
             frames.adaptive_cursor = Some(false);
             frames.seed_battlefield(&assets, &world, camera, &control, &nav, 50, 0);
@@ -411,7 +552,10 @@ mod tests {
             let sprites = scene.sprites();
             assert_eq!(sprites.cursor_banks().unwrap().0[0], expected);
             if kind == 2 {
-                let halves = sprites.pieces().iter().enumerate()
+                let halves = sprites
+                    .pieces()
+                    .iter()
+                    .enumerate()
                     .filter(|(_, p)| p.id == DescriptorId::Ui(UiRole::Cursor))
                     .collect::<Vec<_>>();
                 assert_eq!(halves.len(), 2);
@@ -444,39 +588,72 @@ mod tests {
                 world.buildings[building.0].health = 1;
                 world.reveal_radius(&assets, cell, 4).unwrap();
                 let mut rng = GameRandom::new([65, 125, 187]);
-                let id = world.create_positioned_ground(
-                    &assets, House::Atreides, FieldKind::from_id(kind).unwrap(),
-                    Cell { x: 36, y: 30 }, Heading::from_byte(64), FieldPresence::Deployed, &mut rng,
-                ).unwrap().unwrap();
+                let id = world
+                    .create_positioned_ground(
+                        &assets,
+                        House::Atreides,
+                        FieldKind::from_id(kind).unwrap(),
+                        Cell { x: 36, y: 30 },
+                        Heading::from_byte(64),
+                        FieldPresence::Deployed,
+                        &mut rng,
+                    )
+                    .unwrap()
+                    .unwrap();
                 world.unit_mut(id).unwrap().health = 1;
                 let mut group = MouseGroup::default();
                 let mut control = Control::default();
                 control.selection = Some(Selection::Unit(id));
-                assert_eq!(MouseGroup::hover(&assets, &world, id, cell, modern, false), Hover::Enter);
+                assert_eq!(
+                    MouseGroup::hover(&assets, &world, id, cell, modern, false),
+                    Hover::Enter
+                );
                 if modern {
                     let tank = world.map.at(Cell { x: 23, y: 26 }).unit.unwrap();
                     if kind == 16 {
-                        assert_eq!(group.click(&assets, &mut world, &mut control, false, cell), Ok(None));
-                        assert_eq!(world.unit(id).unwrap().movement_target, Some(Target::Building(building)));
+                        assert_eq!(
+                            group.click(&assets, &mut world, &mut control, false, cell),
+                            Ok(None)
+                        );
+                        assert_eq!(
+                            world.unit(id).unwrap().movement_target,
+                            Some(Target::Building(building))
+                        );
                         world.unit_mut(id).unwrap().movement_target = None;
                         group.active = vec![tank, id];
                         control.selection = Some(Selection::Unit(tank));
                         world.unit_mut(tank).unwrap().movement_target = Some(Target::Cell(enemy));
                     }
-                    assert_eq!(group.click(&assets, &mut world, &mut control, false, cell), Ok(None));
+                    assert_eq!(
+                        group.click(&assets, &mut world, &mut control, false, cell),
+                        Ok(None)
+                    );
                     if kind == 16 {
                         assert_eq!(group.members(), &[tank, id]);
                         assert_eq!(world.unit(tank).unwrap().attack_target, None);
-                        assert_eq!(world.unit(tank).unwrap().movement_target, Some(Target::Cell(enemy)));
+                        assert_eq!(
+                            world.unit(tank).unwrap().movement_target,
+                            Some(Target::Cell(enemy))
+                        );
                     }
                 } else {
-                    group.prepare_own_building_click(&assets, &world, &mut control, cell);
-                    control.apply_with_panel_entry(
-                        &assets, &mut world, &mut rng, Input::A(cell), Viewport { origin: cell }, true,
-                    ).unwrap();
+                    group.prepare_single_building_click(&assets, &world, &mut control, cell);
+                    control
+                        .apply_with_panel_entry(
+                            &assets,
+                            &mut world,
+                            &mut rng,
+                            Input::A(cell),
+                            Viewport { origin: cell },
+                            true,
+                        )
+                        .unwrap();
                 }
-                assert_eq!(world.unit(id).unwrap().movement_target, Some(Target::Building(building)),
-                    "modern={modern} kind={kind}");
+                assert_eq!(
+                    world.unit(id).unwrap().movement_target,
+                    Some(Target::Building(building)),
+                    "modern={modern} kind={kind}"
+                );
                 assert_eq!(world.unit(id).unwrap().attack_target, None);
             }
         }
@@ -518,13 +695,26 @@ mod tests {
         assert_eq!(group.members(), &[a, b]);
         assert_eq!(control.selection, Some(Selection::Unit(a)));
         let focus = control.selection;
-        for (x, expected) in [(34, Hover::Select), (33, Hover::Select), (39, Hover::Attack)] {
-            assert_eq!(MouseGroup::hover(&assets, &world, a, site(x), true, true), expected);
+        for (x, expected) in [
+            (34, Hover::Select),
+            (33, Hover::Select),
+            (39, Hover::Attack),
+        ] {
+            assert_eq!(
+                MouseGroup::hover(&assets, &world, a, site(x), true, true),
+                expected
+            );
         }
         for x in [37, 38] {
             world.map.at_mut(site(x)).ground = 5;
-            assert_eq!(MouseGroup::hover(&assets, &world, a, site(x), true, true), Hover::Move);
-            assert_eq!(group.click(&assets, &mut world, &mut control, true, site(x)), Ok(None));
+            assert_eq!(
+                MouseGroup::hover(&assets, &world, a, site(x), true, true),
+                Hover::Move
+            );
+            assert_eq!(
+                group.click(&assets, &mut world, &mut control, true, site(x)),
+                Ok(None)
+            );
             assert_eq!(control.selection, focus);
             for id in [a, b] {
                 assert_eq!(
@@ -533,7 +723,10 @@ mod tests {
                 );
             }
         }
-        assert_eq!(group.click(&assets, &mut world, &mut control, true, site(39)), Ok(None));
+        assert_eq!(
+            group.click(&assets, &mut world, &mut control, true, site(39)),
+            Ok(None)
+        );
         for id in [a, b] {
             assert_eq!(
                 world.unit(id).unwrap().attack_target,
@@ -558,12 +751,18 @@ mod tests {
         assert_eq!(control.selection, None);
         assert!(group.members().is_empty());
         world.unit_mut(b).unwrap().health = health;
-        group.click(&assets, &mut world, &mut control, true, site(39)).unwrap();
+        group
+            .click(&assets, &mut world, &mut control, true, site(39))
+            .unwrap();
         assert_eq!(control.selection, Some(Selection::Unit(enemy)));
         assert!(group.members().is_empty());
-        group.click(&assets, &mut world, &mut control, true, site(36)).unwrap();
+        group
+            .click(&assets, &mut world, &mut control, true, site(36))
+            .unwrap();
         assert_eq!(group.members(), &[b]);
-        group.click(&assets, &mut world, &mut control, true, site(33)).unwrap();
+        group
+            .click(&assets, &mut world, &mut control, true, site(33))
+            .unwrap();
         assert_eq!(group.members(), &[other]);
         assert_eq!(control.selection, Some(Selection::Unit(other)));
         assert_eq!(

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612261754-PGG83M",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-26T18:04:41.557Z",
+  "verdict": "pass",
+  "summary": "Offline engine, graphical controller and pointer tests, and stock scenario comparisons pass.",
+  "evaluated_sha": "2c2a5253dfbf4d7fd2995f9c0415736130d7be20",
+  "blueprint_digest": "c713e398ef77ff3a17cbcfecd5f82f1f06e3d4e7f70d06b4a632828fce3910cd",
+  "findings": [
+    "Reviewed changes against local main. Flight no longer reveals zero-sight tiles. Stock orders and campaign-style delivery display work. Automatic state recovery remains intact."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612261754-PGG83M/README.md",
+    "cargo test --offline",
+    "src/world/network_tests/parity.rs",
+    "src/bin/host/tests/pointer.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No physical Windows, controller or live multiplayer session. Stock simulation did not reproduce loss of accepted orders."
+  ]
+}

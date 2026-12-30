@@ -3,7 +3,7 @@
 use super::*;
 
 #[test]
-#[ignore = "requires locally extracted radar, title, and briefing artwork and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn interrupted_radar_restarts_the_session_before_cold_entry_into_a_new_mission() {
     use openburseg::world::geometry::Position;
 
@@ -84,7 +84,7 @@ fn interrupted_radar_restarts_the_session_before_cold_entry_into_a_new_mission()
 }
 
 #[test]
-#[ignore = "requires locally extracted battlefield and campaign artwork and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn a_victory_discovered_during_gameplay_suspends_the_next_actor_pass() {
     use openburseg::world::economy::MissionOutcome;
 
@@ -187,7 +187,7 @@ fn blocked_actor_pass_freezes_the_mission_and_keeps_the_small_window_drawable() 
 }
 
 #[test]
-#[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn failed_initial_battlefield_projection_closes_before_the_first_host_frame() {
     let missing_terrain = || {
         let (mut assets, audio) = stock_graphics_with_silent_audio();
@@ -198,20 +198,32 @@ fn failed_initial_battlefield_projection_closes_before_the_first_host_frame() {
         (assets, simulation, audio)
     };
     let (assets, simulation, audio) = missing_terrain();
-    let mut boot = pin!(start(assets, simulation, audio, true, settings::Settings::default()));
+    let mut boot = pin!(start(
+        assets,
+        simulation,
+        audio,
+        true,
+        settings::Settings::default()
+    ));
     let (outcome, draw) = graphics::step(boot.as_mut(), graphics::Frame::default());
     assert!(matches!(outcome, Poll::Ready(None)));
     assert!(draw.is_none());
 
     let (assets, simulation, audio) = missing_terrain();
-    let mut launch = pin!(run(assets, simulation, audio, true, settings::Settings::default()));
+    let mut launch = pin!(run(
+        assets,
+        simulation,
+        audio,
+        true,
+        settings::Settings::default()
+    ));
     let (outcome, draw) = graphics::step(launch.as_mut(), graphics::Frame::default());
     assert!(matches!(outcome, Poll::Ready(())));
     assert!(draw.is_none());
 }
 
 #[test]
-#[ignore = "requires locally extracted production and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn unreadable_battlefield_stops_both_directions_of_the_panel_transition() {
     for direction in [FadeDirection::Black, FadeDirection::Reveal] {
         let mut host = direct_mission();
@@ -257,10 +269,10 @@ fn unreadable_battlefield_stops_both_directions_of_the_panel_transition() {
 }
 
 #[test]
-#[ignore = "requires locally extracted settings and finale graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn submitting_a_practice_finale_password_leaves_the_mission_paused() {
     use openburseg::{
-        assets::{AssetSource, FileAssets, Result, sha256_hex},
+        assets::{sha256_hex, AssetSource, FileAssets, Result},
         campaign::CampaignAssets,
         pause::Screen,
     };
@@ -307,11 +319,9 @@ fn submitting_a_practice_finale_password_leaves_the_mission_paused() {
     let stock_passwords = stock.resource("campaign/statistics/passwords.tsv").unwrap();
     for row in table.lines().skip(1) {
         let (code, _) = row.split_once('\t').unwrap();
-        assert!(
-            !stock_passwords
-                .windows(code.len())
-                .any(|bytes| bytes == code.as_bytes())
-        );
+        assert!(!stock_passwords
+            .windows(code.len())
+            .any(|bytes| bytes == code.as_bytes()));
     }
     let mut host = direct_mission();
     host.assets.campaign = CampaignAssets::load(&PracticePasswords {
@@ -360,7 +370,7 @@ fn submitting_a_practice_finale_password_leaves_the_mission_paused() {
 }
 
 #[test]
-#[ignore = "requires locally extracted construction and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn mouse_confirmation_ends_placement_after_the_yard_delivers_its_structure() {
     use openburseg::{
         mission::BuildingKind,
@@ -451,7 +461,7 @@ fn mouse_confirmation_ends_placement_after_the_yard_delivers_its_structure() {
 }
 
 #[test]
-#[ignore = "requires locally extracted construction and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn an_unconfirmed_panel_reveal_halts_without_resuming_the_actor_pass() {
     let mut host = direct_mission();
     let yard = host
@@ -468,7 +478,12 @@ fn an_unconfirmed_panel_reveal_halts_without_resuming_the_actor_pass() {
     host.shown_panel = None;
     host.panel_fade = Some(panel_transition::PanelFade {
         phase: panel_transition::PanelFadePhase::Revealing,
-        fade: RasterFade::with_delay(host.last_live.clone(), host.last_palette, FadeDirection::Reveal, 1),
+        fade: RasterFade::with_delay(
+            host.last_live.clone(),
+            host.last_palette,
+            FadeDirection::Reveal,
+            1,
+        ),
     });
     let frame = graphics::Frame {
         elapsed: 0.080,
@@ -497,7 +512,7 @@ fn an_unconfirmed_panel_reveal_halts_without_resuming_the_actor_pass() {
 }
 
 #[test]
-#[ignore = "requires locally extracted production and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn an_invalid_pending_card_selection_halts_panel_observations() {
     let mut host = direct_mission();
     let yard = host
@@ -531,7 +546,7 @@ fn an_invalid_pending_card_selection_halts_panel_observations() {
 }
 
 #[test]
-#[ignore = "requires locally extracted production and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn an_invalid_window_animation_stops_presentation_without_advancing_actors() {
     let mut host = direct_mission();
     let yard = host
@@ -564,7 +579,7 @@ fn an_invalid_window_animation_stops_presentation_without_advancing_actors() {
 }
 
 #[test]
-#[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn a_nonconverging_music_selector_freezes_the_gameplay_display() {
     let mut host = mission_with_repeating_music(33);
     assert!(!host.halted);
@@ -595,7 +610,7 @@ fn mission_with_repeating_music(deadline: u16) -> Host {
 }
 
 #[test]
-#[ignore = "requires locally extracted mission art and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn a_reload_aborts_the_frame_before_gameplay_if_the_music_selector_cannot_advance() {
     let mut host = mission_with_repeating_music(132);
     host.simulation = host
@@ -634,7 +649,7 @@ fn a_reload_aborts_the_frame_before_gameplay_if_the_music_selector_cannot_advanc
 }
 
 #[test]
-#[ignore = "requires locally extracted mission art and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn restart_returns_before_drawing_when_the_initial_scenario_is_unavailable() {
     let mut host = direct_mission();
     let mut finale = Finale::begin(House::Atreides, Origin::Password, 0).unwrap();
@@ -657,7 +672,7 @@ fn restart_returns_before_drawing_when_the_initial_scenario_is_unavailable() {
 }
 
 #[test]
-#[ignore = "requires locally extracted settings and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn settings_aborts_the_reveal_when_mission_music_cannot_be_reselected() {
     let mut host = mission_with_repeating_music(132);
     let idle = graphics::Frame::default();
@@ -701,7 +716,7 @@ fn settings_aborts_the_reveal_when_mission_music_cannot_be_reselected() {
 }
 
 #[test]
-#[ignore = "requires locally extracted production and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn a_blocked_panel_music_poll_preserves_the_open_window_and_suspended_actors() {
     let mut host = mission_with_repeating_music(240);
     let yard = host
@@ -733,7 +748,7 @@ fn a_blocked_panel_music_poll_preserves_the_open_window_and_suspended_actors() {
 }
 
 #[test]
-#[ignore = "requires locally extracted campaign and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn a_missing_chooser_cursor_aborts_before_opening_the_selected_briefing() {
     let mut host = direct_mission();
     host.house_chooser = Some(HouseChooser::begin_from_mission(0));
@@ -749,12 +764,10 @@ fn a_missing_chooser_cursor_aborts_before_opening_the_selected_briefing() {
         observe(&mut host, idle);
     }
     assert!(host.house_chooser.as_ref().unwrap().tick > 0);
-    assert!(
-        host.assets.battlefield.sprites.slots[27]
-            .graphic
-            .take()
-            .is_some()
-    );
+    assert!(host.assets.battlefield.sprites.slots[27]
+        .graphic
+        .take()
+        .is_some());
     {
         let mut task = pin!(host.step_frame());
         let choose = graphics::Frame {
@@ -771,7 +784,7 @@ fn a_missing_chooser_cursor_aborts_before_opening_the_selected_briefing() {
 }
 
 #[test]
-#[ignore = "requires locally extracted finale and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn the_finale_aborts_on_broken_scene_assets_and_keeps_the_mission_suspended() {
     let mut host = direct_mission();
     let frozen = host.simulation.tick();
@@ -827,13 +840,19 @@ fn the_finale_aborts_on_broken_scene_assets_and_keeps_the_mission_suspended() {
 }
 
 #[test]
-#[ignore = "requires locally extracted campaign and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn gameplay_stops_if_the_completed_mission_score_has_no_rank() {
     let (assets, simulation, audio) = crate::tests::won_mission_with_score(2, u16::MAX);
     let initial = simulation.tick();
     let frame = graphics::Frame::default();
     let mut host = {
-        let mut task = pin!(start(assets, simulation, audio, true, settings::Settings::default()));
+        let mut task = pin!(start(
+            assets,
+            simulation,
+            audio,
+            true,
+            settings::Settings::default()
+        ));
         let Poll::Ready(host) = graphics::step(task.as_mut(), frame).0 else {
             panic!("direct entry did not initialize the completed mission"); // coverage-exclude: This diagnostic runs only when the test fails.
         };
@@ -858,14 +877,22 @@ fn gameplay_stops_if_the_completed_mission_score_has_no_rank() {
 }
 
 #[test]
-#[ignore = "requires locally extracted campaign and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn results_reject_an_invalid_campaign_handoff_without_loading_another_mission() {
-    use openburseg::{campaign::briefing::ResultMessage, presentation::palette::MISSION_FADE_DELAY};
+    use openburseg::{
+        campaign::briefing::ResultMessage, presentation::palette::MISSION_FADE_DELAY,
+    };
 
     let (assets, simulation, audio) = won_mission(2);
     let frame = graphics::Frame::default();
     let mut host = {
-        let mut task = pin!(start(assets, simulation, audio, true, settings::Settings::default()));
+        let mut task = pin!(start(
+            assets,
+            simulation,
+            audio,
+            true,
+            settings::Settings::default()
+        ));
         let Poll::Ready(host) = graphics::step(task.as_mut(), frame).0 else {
             panic!("the finished mission must initialize its host"); // coverage-exclude: This diagnostic runs only when the test fails.
         };

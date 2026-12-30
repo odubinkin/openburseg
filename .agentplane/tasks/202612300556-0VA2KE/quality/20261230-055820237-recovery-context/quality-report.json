@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300556-0VA2KE",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T05:58:20.237Z",
+  "verdict": "pass",
+  "summary": "Both modes use the same gesture projection. Ordinary commands stay masked over radar.",
+  "evaluated_sha": "29bf432a563bfbdbd5132b67a35977033fcf1795",
+  "blueprint_digest": "e5ee344fb955ab2ba7113f77b25cc129ce7e36d61fa006834873ad74b0af3a3c",
+  "findings": [
+    "A fresh minimap press does not begin selection and a battlefield drag retains its end coordinates."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300556-0VA2KE/README.md",
+    "src/bin/host/mouse.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No manual multiplayer session."
+  ]
+}

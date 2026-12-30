@@ -5,7 +5,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const { chromium } = require(path.join(root, "target/web-smoke/node_modules/playwright"));
-const [dist, oversized, localPack] = process.argv.slice(2);
+const [dist, oversized, localRom] = process.argv.slice(2);
 assert.ok(dist && oversized, "Pass a distribution path and an oversized synthetic file.");
 const types = {
   "index.html": "text/html",
@@ -203,7 +203,7 @@ const types = {
     });
     assert.deepEqual(favicon, ["/openburseg-icon.png", 64, 64]);
     console.log("PASS: the local favicon decodes at 64 by 64 pixels");
-    const picker = page.getByLabel("Local asset pack");
+    const picker = page.getByLabel("Choose ROM");
     const status = page.getByRole("status");
     const sound = () => page.evaluate(() => window.dune2AudioProbe);
     const reads = () => page.evaluate(() => window.packReads);
@@ -211,31 +211,32 @@ const types = {
       await status.filter({hasText: message}).waitFor();
       assert.ok(await picker.isEnabled(), "the picker did not allow retry");
     };
-    await ready("Choose a local asset pack to continue.");
+    await ready("Select a game ROM");
     const canvas = page.locator("#glcanvas");
     const menuCanceled = element => !element.dispatchEvent(
       new MouseEvent("contextmenu", {button: 2, bubbles: true, cancelable: true}));
     assert.equal(await canvas.evaluate(menuCanceled), true, "game canvas allows the browser menu");
     assert.equal(await picker.evaluate(menuCanceled), false, "pack picker blocks the browser menu");
     await picker.dispatchEvent("cancel");
-    await ready("Selection canceled.");
+    await ready("Select a game ROM");
     await picker.setInputFiles(oversized);
-    await ready("exceeds the asset pack size limit");
+    await ready("Unsupported ROM");
     assert.equal(await reads(), 0, "an oversized file was read");
-    await picker.setInputFiles({
-      name: "malformed.pack",
-      mimeType: "application/octet-stream",
-      buffer: Buffer.from("invented invalid archive"),
+    await page.evaluate(() => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([new Uint8Array(1 << 20)], "malformed.bin"));
+      document.querySelector("#glcanvas").dispatchEvent(
+        new DragEvent("drop", {dataTransfer, bubbles: true, cancelable: true}));
     });
-    await ready("not a valid OpenBurseg asset pack");
+    await ready("Unsupported ROM");
     assert.equal(await reads(), 1, "the malformed file was not passed to the decoder");
     assert.equal((await sound()).contexts, 0, "audio opened before resource validation");
     assert.deepEqual(unexpectedRequests, [], "the page requested an unlisted file");
-    assert.deepEqual(errors, [], "browser runtime errors while selecting a pack");
+    assert.deepEqual(errors, [], "browser runtime errors while selecting a ROM");
     console.log("PASS: no pack requests, cancellation, oversized file rejection, and malformed file retry");
-    if (!localPack) return;
+    if (!localRom) return;
 
-    await picker.setInputFiles(localPack);
+    await picker.setInputFiles(localRom);
     await picker.waitFor({state: "hidden"});
     assert.equal(await reads(), 2, "the valid retry did not use the local file");
     await page.waitForFunction(() =>
@@ -307,20 +308,15 @@ const types = {
       }));
     }
     const mission = await observePicture();
-    const beforeScroll = await page.evaluate(() => window.frameTransfers);
     await page.keyboard.down("ArrowRight");
     await page.waitForTimeout(900);
     await page.keyboard.up("ArrowRight");
     const scrolled = await observePicture();
     assert.notEqual(mission, scrolled, "live battlefield did not scroll");
     const afterScroll = await page.evaluate(() => window.frameTransfers);
-    if (process.env.OPENBURSEG_RENDERER !== "software") {
-      assert.equal(afterScroll.uploads, 0, "native play uploaded a CPU frame");
-      assert.equal(afterScroll.reads, 0, "native play read back a logical frame");
-      console.log("PASS: native battlefield starts and scrolls without logical frame transfers");
-    } else {
-      assert.ok(afterScroll.uploads > beforeScroll.uploads, "software reference was not selected");
-    }
+    assert.equal(afterScroll.uploads, 0, "native play uploaded a CPU frame");
+    assert.equal(afterScroll.reads, 0, "native play read back a logical frame");
+    console.log("PASS: native battlefield starts and scrolls without logical frame transfers");
 
     async function waitForQuiet(label) {
       try {
@@ -355,8 +351,7 @@ const types = {
       }});
       await page.waitForTimeout(150);
     }
-    const extended = process.env.OPENBURSEG_RENDERER !== "software" &&
-      process.env.OPENBURSEG_VIEW !== "classic";
+    const extended = process.env.OPENBURSEG_VIEW !== "classic";
     if (extended) {
       assert.ok(await page.evaluate(() => window.worldPasses > 0), "Extended world target absent");
       await page.keyboard.press("Minus", {delay: 90});
@@ -373,18 +368,17 @@ const types = {
     }
     await hoverSettingsRow(152); // Graphics
     await page.keyboard.press("Enter", {delay: 90});
-    const reference = process.env.OPENBURSEG_RENDERER === "software";
-    await hoverSettingsRow(56); // View or reference sampling
+    await hoverSettingsRow(56); // View
     await page.keyboard.press("ArrowRight", {delay: 90});
-    await hoverSettingsRow(reference ? 56 : 104); // Sampling or Effect
+    await hoverSettingsRow(104); // Effect
     let previous = await observePicture();
-    for (let i = 0; i < (reference ? 2 : 7); i++) {
+    for (let i = 0; i < 7; i++) {
       await page.keyboard.press("ArrowRight", {delay: 90});
       const current = await observePicture();
       assert.notEqual(current, previous, "graphics did not change");
       previous = current;
     }
-    await hoverSettingsRow(reference ? 88 : 136); // Reset display defaults
+    await hoverSettingsRow(136); // Reset display defaults
     await page.keyboard.press("Enter", {delay: 90});
     await hoverSettingsRow(40); // Back
     await page.keyboard.press("Enter", {delay: 90});

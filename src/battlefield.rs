@@ -35,7 +35,10 @@ pub(super) fn invalid(s: impl Into<String>) -> AssetError {
 /// - `name` The resource or item name to look up.
 ///
 /// Returns the result of the read operation or its error.
-pub(super) fn read<'a>(root: &'a dyn AssetSource, name: &str) -> Result<std::borrow::Cow<'a, [u8]>> {
+pub(super) fn read<'a>(
+    root: &'a dyn AssetSource,
+    name: &str,
+) -> Result<std::borrow::Cow<'a, [u8]>> {
     assets::read(root, &format!("battlefield/{name}"))
 }
 /// Obtain the exact for the battlefield.
@@ -515,7 +518,11 @@ impl BattlefieldAssets {
     ///
     /// Returns the displayed overlay.
     pub fn displayed_overlay(overlay: u8, hide_shroud: bool) -> u8 {
-        if hide_shroud && (52..128).contains(&overlay) { 0 } else { overlay }
+        if hide_shroud && (52..128).contains(&overlay) {
+            0
+        } else {
+            overlay
+        }
     }
 
     /// Ground and overlay share the same pattern catalog. The caller

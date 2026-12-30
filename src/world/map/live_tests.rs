@@ -31,7 +31,8 @@ fn native_visibility_contact_callbacks_preserve_source_order_and_gates() {
                 shared: None,
             };
             CELL_COUNT
-        ].into(),
+        ]
+        .into(),
     };
     map.at_mut(c).unit = Some(UnitId(0));
     map.at_mut(c).building = Some(BuildingId(0));
@@ -94,7 +95,8 @@ fn native_terrain_impact_reveal_preserves_craters_and_refreshes_shroud_edges() {
                 shared: None,
             };
             CELL_COUNT
-        ].into(),
+        ]
+        .into(),
     };
     let c = Cell { x: 20, y: 20 };
     let crater = Cell { x: 19, y: 20 };
@@ -112,13 +114,11 @@ fn native_terrain_impact_reveal_preserves_craters_and_refreshes_shroud_edges() {
 
 #[test]
 fn field_skips_registration_reveal_for_unissued_shared_slot_without_build() {
-    use crate::{
-        world::{
-            live::FieldClock,
-            scripts::{GameRandom, Viewport},
-            traversal::Target,
-            World,
-        },
+    use crate::world::{
+        live::FieldClock,
+        scripts::{GameRandom, Viewport},
+        traversal::Target,
+        World,
     };
 
     let assets = crate::test_fixtures::assets();
@@ -195,7 +195,8 @@ fn release_clears_only_the_owner_and_preserves_reservation_unless_forced() {
                 shared: None,
             };
             CELL_COUNT
-        ].into(),
+        ]
+        .into(),
     };
     map.at_mut(c).unit = Some(other);
     map.clear_unit_cell(c, unit, None);

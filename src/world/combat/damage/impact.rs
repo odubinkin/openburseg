@@ -3,6 +3,18 @@
 use super::*;
 
 impl World {
+    /// Select physical bounds or the campaign material lookup before radial damage.
+    /// - `pos` Unwrapped impact position.
+    /// Returns the building cell and whether terrain processing is required.
+    fn impact_site(&self, pos: Position) -> (Option<crate::mission::Cell>, bool) {
+        if self.skirmish.is_some() {
+            let cell = pos.cell();
+            (cell, cell.is_some())
+        } else {
+            (pos.impact_cell(), true)
+        }
+    }
+
     /// Logical damage falloff, building hit and wall chance. This is a
     /// transaction because nested damage or terrain effects may be pending.
     ///
@@ -70,7 +82,7 @@ impl World {
         // 00A934 evaluates radial damage even when the projected map
         // index is outside the playable world. The map-object lookup then
         // returns null. Raw adjacent RAM is not native terrain storage.
-        let cell = pos.impact_cell();
+        let (cell, terrain) = self.impact_site(pos);
         let strength = if effect == 6
             && source
                 .and_then(|t| self.impact_origin(t))
@@ -113,6 +125,10 @@ impl World {
             if let Some(cell) = cell {
                 self.impact_building(assets, cell, &mut effect, strength)?;
             }
+            if !terrain {
+                self.emit_impact(assets, effect, pos, amount);
+                return Ok(());
+            }
             let projected_index = pos.source_cell_index();
             let target_cell = pos.wrapped_cell();
             let tally_block = Self::southern_field_tally_block(target_cell.x)
@@ -124,37 +140,44 @@ impl World {
                     });
                     (owner, first_kind, tallies)
                 });
-            let tally_material = tally_block.map(|(_, _, [high, low, _, _])| {
-                u16::from_be_bytes([high, low])
-            });
+            let tally_material =
+                tally_block.map(|(_, _, [high, low, _, _])| u16::from_be_bytes([high, low]));
             // The second row beyond the south edge can sample the live
             // pointer's Y coordinate at this column.
-            let cursor_material = self.battlefield_cursor_y
+            let cursor_material = self
+                .battlefield_cursor_y
                 .filter(|_| projected_index == 65 * 64 + 30);
-            let grid_pan_material = self.battlefield_grid_pan
+            let grid_pan_material = self
+                .battlefield_grid_pan
                 .filter(|_| projected_index == 65 * 64 + 43)
                 .map(|pan| u16::from(pan.previous_direction));
-            let selection_material = self.selection_marker
+            let selection_material = self
+                .selection_marker
                 .filter(|_| projected_index == 65 * 64 + 48)
                 .map(|(_, position)| position.x as u16);
             let radar_overlay = (projected_index == 65 * 64 + 53)
-                .then(|| self.radar.interruption_overlay()).flatten();
+                .then(|| self.radar.interruption_overlay())
+                .flatten();
             // A farther east probe at the same edge can sample the
             // retained Starport price countdown.
-            let market_material = (projected_index == 65 * 64 + 59)
-                .then_some(self.starport.price_timer);
+            let market_material =
+                (projected_index == 65 * 64 + 59).then_some(self.starport.price_timer);
             // The two adjacent shake samples affect different fields:
             // one redirects the return, the other changes when it occurs.
-            let shake_material = self.camera_effects.edge_impact_material()
+            let shake_material = self
+                .camera_effects
+                .edge_impact_material()
                 .filter(|_| projected_index == 65 * 64 + 2);
-            let shake_countdown_material = self.camera_effects.remaining()
+            let shake_countdown_material = self
+                .camera_effects
+                .remaining()
                 .filter(|_| projected_index == 65 * 64 + 3);
-            let chooser_material = (projected_index == 65 * 64 + 25)
-                .then_some(self.house_chooser_ticks);
+            let chooser_material =
+                (projected_index == 65 * 64 + 25).then_some(self.house_chooser_ticks);
             // A southwest offset can borrow from Y through the packed X
             // coordinate, reaching the consecutive kill and loss counts.
-            let statistics_material = (projected_index == 66 * 64 + 63)
-                .then_some(self.combat_statistics.unit_kills);
+            let statistics_material =
+                (projected_index == 66 * 64 + 63).then_some(self.combat_statistics.unit_kills);
             // The northern lookup can read BUILD tallies, restoration
             // tiles or the map itself. The read contributes to impact
             // classification even at an alias where the wall store misses.
@@ -170,12 +193,21 @@ impl World {
             } else if radar_overlay.is_some() {
                 true
             } else {
-                cursor_material.or(grid_pan_material)
-                    .or(selection_material).or(market_material).or(shake_material)
-                    .or(shake_countdown_material).or(chooser_material).or(tally_material)
-                    .or(statistics_material).or(northern_material)
+                cursor_material
+                    .or(grid_pan_material)
+                    .or(selection_material)
+                    .or(market_material)
+                    .or(shake_material)
+                    .or(shake_countdown_material)
+                    .or(chooser_material)
+                    .or(tally_material)
+                    .or(statistics_material)
+                    .or(northern_material)
                     .is_some_and(|material| {
-                        assets.battlefield.terrain_class(material & 0x01ff, (material >> 9) as u8) == Some(11)
+                        assets
+                            .battlefield
+                            .terrain_class(material & 0x01ff, (material >> 9) as u8)
+                            == Some(11)
                     })
             };
             if wall {
@@ -198,7 +230,9 @@ impl World {
                             slow_remaining: 0,
                         });
                     }
-                    if let (Some(x), Some((_, position))) = (selection_material, &mut self.selection_marker) {
+                    if let (Some(x), Some((_, position))) =
+                        (selection_material, &mut self.selection_marker)
+                    {
                         let base = assets.world_rules.wall_base;
                         position.x = i32::from((x & 0xfe00) | base);
                     }
@@ -234,7 +268,11 @@ impl World {
                         let updated = [ground_high, ground_low, flags & 0xc8, 0];
                         for (offset, (old, new)) in tallies.into_iter().zip(updated).enumerate() {
                             if let Ok(kind) = FieldKind::from_id(first_kind + offset as u16) {
-                                self.adjust_field_type_tally(owner, kind, new.wrapping_sub(old) as i8);
+                                self.adjust_field_type_tally(
+                                    owner,
+                                    kind,
+                                    new.wrapping_sub(old) as i8,
+                                );
                             }
                         }
                     }
@@ -272,13 +310,13 @@ impl World {
         owner: House,
     ) -> Result<bool, LiveError> {
         let h = self.houses[owner.id()];
-        if owner != self.mission.house && h.attacked {
+        if !self.manual_owner(owner) && h.attacked {
             return Ok(false);
         }
         self.houses[owner.id()].attacked = true;
         if h.human {
             if h.attack_warning == 0 {
-                self.sound_cues.push(crate::audio::dispatch::Cue::Voice(48));
+                self.owner_voice(owner, 48);
                 self.houses[owner.id()].attack_warning = 8;
             }
         } else {
@@ -343,7 +381,7 @@ impl World {
         let Some(u) = self.unit(id).cloned() else {
             return Ok(());
         };
-        if u.owner == self.mission.house
+        if self.manual_owner(u.owner)
             || Target::Unit(id) == attacker
             || assets
                 .world_rules
@@ -357,10 +395,9 @@ impl World {
                 self.detach_team(id);
                 self.request_combat_order(assets, id, 11)?;
             } else if let Some(old) = state.target {
-                if self
-                    .impact_origin(old)
-                    .is_some_and(|record| assets.catalog.fields[record.kind.id()].projectile.is_none())
-                {
+                if self.impact_origin(old).is_some_and(|record| {
+                    assets.catalog.fields[record.kind.id()].projectile.is_none()
+                }) {
                     // The source writes the operand even if its admission
                     // is vacant; this does not create a new live target.
                     self.team_states[team.0].target = source;
@@ -487,8 +524,12 @@ impl World {
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
     pub fn apply_spice_bloom(
-        &mut self, assets: &GameAssets, c: crate::mission::Cell,
-        house: Option<House>, mode: BloomMode, random: &mut GameRandom,
+        &mut self,
+        assets: &GameAssets,
+        c: crate::mission::Cell,
+        house: Option<House>,
+        mode: BloomMode,
+        random: &mut GameRandom,
     ) -> Result<(), LiveError> {
         if c.x >= 64 || c.y >= 64 {
             return Err(LiveError::InvalidPosition);

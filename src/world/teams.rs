@@ -6,8 +6,7 @@ use super::{
     host::{HostError, ScriptRun},
     live::LiveError,
     scripts::{
-        common_callback, CallbackReply, GameRandom, PassPolicy, PassStep, ScriptPass,
-        ScriptState,
+        common_callback, CallbackReply, GameRandom, PassPolicy, PassStep, ScriptPass, ScriptState,
     },
     traversal::Target,
     UnitId, World,
@@ -23,8 +22,7 @@ use crate::{
 pub struct TeamId(pub usize);
 
 /// The possible staging values used by teams.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, save_derive::Save)]
 pub enum Staging {
     /// No value has been selected.
     #[default]
@@ -36,8 +34,7 @@ pub enum Staging {
 }
 
 /// The team state maintained across observations.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, save_derive::Save)]
 pub struct TeamState {
     /// The order to assign or inspect.
     pub order: u16,
@@ -89,7 +86,9 @@ impl World {
     ///
     /// Returns the team target word.
     fn team_target_word(&self, target: Option<Target>) -> u16 {
-        target.and_then(|target| self.script_target_word(target)).unwrap_or(0)
+        target
+            .and_then(|target| self.script_target_word(target))
+            .unwrap_or(0)
     }
 
     /// A new team pool has no active records, memberships or script state.
@@ -129,7 +128,9 @@ impl World {
     pub(super) fn mark_contact_team(&mut self, unit: Option<UnitId>) {
         // Unlike ordinary membership resolution, contact addresses the
         // following TEAM context, or the first one for an unteamed unit.
-        let index = unit.and_then(|id| self.team_of(id)).map_or(0, |team| team.0 + 1);
+        let index = unit
+            .and_then(|id| self.team_of(id))
+            .map_or(0, |team| team.0 + 1);
         if let Some(state) = self.scripts.teams.get_mut(index) {
             state.vm.mark_team_contact();
         }
@@ -283,9 +284,9 @@ impl World {
     ) -> Result<Option<UnitId>, LiveError> {
         let setup = self.teams.get(team.0).ok_or(LiveError::InvalidPosition)?;
         let state = &self.team_states[team.0];
-        while let Some(id) = cursor.next_matching_field(
-            self, FieldPresence::Deployed, Some(setup.owner), None,
-        ) {
+        while let Some(id) =
+            cursor.next_matching_field(self, FieldPresence::Deployed, Some(setup.owner), None)
+        {
             if state.members.contains(&id) {
                 return Ok(Some(id));
             }
@@ -328,13 +329,13 @@ impl World {
                 || u.kind.id() == 6
                 || assets.catalog.fields[u.kind.id()].movement_class
                     != u16::from(setup.movement_class)
-                // coverage-exclude-end
+            // coverage-exclude-end
             {
                 continue;
             } // coverage-exclude: Control never reaches the end of the continue block.
-            // coverage-exclude-start: Every actor in the opposite group is rejected above.
-            // Deferred actors expose an accepted prospective drop point
-            // or the off-map endpoint; neither is deployed occupancy.
+              // coverage-exclude-start: Every actor in the opposite group is rejected above.
+              // Deferred actors expose an accepted prospective drop point
+              // or the off-map endpoint; neither is deployed occupancy.
             let pos = self
                 .script_target_position(assets, Target::Unit(u.id))
                 .unwrap_or(Position::OFF_MAP);
@@ -470,12 +471,8 @@ impl World {
             {
                 self.request_combat_order(assets, id, 1)?;
                 let magnitude = (radius as u16).wrapping_shl(4);
-                let a = assets
-                    .geometry
-                    .random_motion(center, magnitude, true, rng);
-                let b = assets
-                    .geometry
-                    .random_motion(center, magnitude, true, rng);
+                let a = assets.geometry.random_motion(center, magnitude, true, rng);
+                let b = assets.geometry.random_motion(center, magnitude, true, rng);
                 let cell = Position { x: a.x, y: b.y }.wrapped_cell();
                 self.request_unit_destination(assets, id, Some(Target::Cell(cell)))?;
                 count += 1;
@@ -589,7 +586,8 @@ impl World {
                     // Target acquisition reads the retained script cell,
                     // not occupancy. In particular a visible payload with
                     // an accepted prospective drop is still a valid target.
-                    let staging = self.script_target_cell(target)
+                    let staging = self
+                        .script_target_cell(target)
                         .and_then(|dest| self.team_staging_cell(assets, from, dest, rng))
                         .map_or(Staging::None, Staging::Cell);
                     self.team_states[team.0].target = Some(target);
@@ -750,7 +748,9 @@ impl World {
                         .programs
                         .get(&Module::Team)
                         .ok_or(HostError::MissingContext)?;
-                    self.scripts.teams[team.0].vm.restart(program, usize::from(new))?;
+                    self.scripts.teams[team.0]
+                        .vm
+                        .restart(program, usize::from(new))?;
                     self.team_states[team.0].order = new;
                 }
                 0

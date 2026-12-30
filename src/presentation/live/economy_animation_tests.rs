@@ -39,7 +39,6 @@ fn native_combat_lethal_body_pixels_are_hidden_before_final_release() {
         let mut p = Painter {
             assets: &a,
             raster: Raster::new(WIDTH as u16, HEIGHT as u16),
-            priority: vec![false; WIDTH * HEIGHT],
             phases: [None; 2],
         };
         if let Some(u) = unit {
@@ -59,7 +58,7 @@ fn native_combat_lethal_body_pixels_are_hidden_before_final_release() {
                 None,
             );
         }
-        p.raster.rgba
+        p.raster.picture.unwrap().sprites.clone()
     };
     assert_ne!(draw(w.unit(id)), draw(None));
     let mut rng = GameRandom::new([147, 91, 130]);
@@ -123,7 +122,6 @@ fn native_gameplay_chain_power_and_repair_hud_pixels() {
         let mut p = Painter {
             assets: &a,
             raster: Raster::new(WIDTH as u16, HEIGHT as u16),
-            priority: vec![false; WIDTH * HEIGHT],
             phases: [None; 2],
         };
         let control = Control {
@@ -147,7 +145,7 @@ fn native_gameplay_chain_power_and_repair_hud_pixels() {
             &mut SpritePass::default(),
             None,
         );
-        p.raster.rgba
+        p.raster.picture.unwrap().sprites.clone()
     };
     w.houses[h.id()].power_used = 10;
     w.houses[h.id()].power_produced = 100;
@@ -229,7 +227,6 @@ fn native_gameplay_chain_harvester_secondary_pixels() {
         let mut p = Painter {
             assets: &assets,
             raster: Raster::new(WIDTH as u16, HEIGHT as u16),
-            priority: vec![false; WIDTH * HEIGHT],
             phases: [None; 2],
         };
         let mut descriptors = Vec::new();
@@ -247,7 +244,7 @@ fn native_gameplay_chain_harvester_secondary_pixels() {
             &mut SpritePass::default(),
             None,
         );
-        p.raster.rgba
+        p.raster.picture.unwrap().sprites.clone()
     };
     let mut frames = Vec::new();
     for frame in [1u8, 2, 0] {

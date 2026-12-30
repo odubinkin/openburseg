@@ -67,7 +67,7 @@ impl Host {
             self.cold_entry = true;
             self.house_cursor_x = HouseChooser::FIRST_X;
             match startup_host::restart(
-                &self.assets,
+                &mut self.assets,
                 &mut self.simulation,
                 &mut self.audio,
                 &self.texture,
@@ -81,12 +81,18 @@ impl Host {
                 }
                 Ok(openburseg::startup::Destination::Load(id)) => {
                     if let Some(snapshot) = saves::load(&self.assets, id) {
-                        if self.restore(snapshot) { return FrameFlow::Next; }
+                        if self.restore(snapshot) {
+                            return FrameFlow::Next;
+                        }
                     }
                     return FrameFlow::Stop;
                 }
                 Ok(destination) => {
-                    match openburseg::startup::route_destination(&self.assets, &mut self.simulation, destination) {
+                    match openburseg::startup::route_destination(
+                        &self.assets,
+                        &mut self.simulation,
+                        destination,
+                    ) {
                         Ok((chooser, flow)) => {
                             self.menu_pointer = MenuPointer::default();
                             self.house_chooser = chooser;
@@ -96,8 +102,7 @@ impl Host {
                         Err(e) => {
                             eprintln!("OpenBurseg startup campaign: {e}");
                             return FrameFlow::Abort;
-                        }
-                        // coverage-exclude-end
+                        } // coverage-exclude-end
                     }
                 }
                 Err(e) => {

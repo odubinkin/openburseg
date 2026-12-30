@@ -25,8 +25,6 @@ mod presentation;
 mod production;
 mod screens;
 mod tutorial;
-/// Stock sha used by asset export.
-const STOCK_SHA: &str = "31979d1d9a5d6fe5c9ae95f3cfc1dd6f9f51e9e075268bb8a9f9ca57da847547";
 /// Type alias for the result used by asset export.
 type Result<T> = std::result::Result<T, String>;
 /// Obtain the err for the asset export.
@@ -82,6 +80,20 @@ impl Files {
     }
 }
 
+/// Decode a browser-selected cartridge directly into the running game.
+/// - `bytes` Raw cartridge image from the browser.
+/// Returns validated game resources or a decoding error.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn load_rom(bytes: Vec<u8>) -> Result<GameAssets> {
+    let rom = Cartridge::from_bytes(bytes).map_err(err)?;
+    let files = build(&rom)?;
+    GameAssets::load_from(&AssetSelection {
+        files: &files,
+        used: RefCell::default(),
+    })
+    .map_err(err)
+}
+
 /// The eager engine loader defines the required set for both desktop and web.
 struct AssetSelection<'a> {
     /// The files stored for this asset selection.
@@ -121,7 +133,7 @@ pub struct ExportReport {
 ///
 /// Returns the resulting `Files`, or an error if the operation cannot complete.
 fn build(rom: &Cartridge) -> Result<Files> {
-    if rom.sha256() != STOCK_SHA {
+    if rom.sha256() != assets::ROM_SHA256 {
         return Err("unsupported cartridge revision for asset extraction".into());
     }
     let mut files = Files::default();
@@ -309,7 +321,9 @@ mod tests {
         fs::create_dir_all(&target).unwrap();
         let scratch = Scratch(staging_directory(&target).unwrap());
         let mut files = Files::default();
-        files.add("nested/item.bin", b"abc".to_vec(), "fixture").unwrap();
+        files
+            .add("nested/item.bin", b"abc".to_vec(), "fixture")
+            .unwrap();
         let manifest = concat!(
             "asset\tbytes\tsha256\n",
             "nested/item.bin\t3\tba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n",
@@ -325,9 +339,18 @@ mod tests {
             assert!(!destination.join("nested/item.bin").exists());
             publish(&staging, &destination).unwrap();
             assert!(!staging.exists());
-            assert_eq!(fs::read(destination.join("nested/item.bin")).unwrap(), b"abc");
-            assert_eq!(fs::read_to_string(destination.join("asset-format.txt")).unwrap(), FORMAT);
-            assert_eq!(fs::read_to_string(destination.join("asset-manifest.tsv")).unwrap(), manifest);
+            assert_eq!(
+                fs::read(destination.join("nested/item.bin")).unwrap(),
+                b"abc"
+            );
+            assert_eq!(
+                fs::read_to_string(destination.join("asset-format.txt")).unwrap(),
+                FORMAT
+            );
+            assert_eq!(
+                fs::read_to_string(destination.join("asset-manifest.tsv")).unwrap(),
+                manifest
+            );
         }
     }
 }

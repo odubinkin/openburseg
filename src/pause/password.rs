@@ -102,7 +102,9 @@ impl PasswordEditor {
     /// - `erase` Whether Backspace was pressed.
     /// Returns whether the displayed password changed.
     pub(super) fn type_text(
-        &mut self, characters: impl IntoIterator<Item = char>, erase: bool,
+        &mut self,
+        characters: impl IntoIterator<Item = char>,
+        erase: bool,
     ) -> bool {
         let mut changed = false;
         if erase && self.cursor != 0 {
@@ -310,7 +312,10 @@ mod tests {
         assert!(editor.submit_selected());
         assert!(editor.move_cursor(Key::Down));
         assert!(editor.back_selected);
-        assert_eq!(editor.step(&assets, &mut sim, Key::Accept, false), Outcome::Resume);
+        assert_eq!(
+            editor.step(&assets, &mut sim, Key::Accept, false),
+            Outcome::Resume
+        );
         assert!(editor.move_cursor(Key::Up));
         assert!(editor.move_cursor(Key::Right));
         assert_eq!((editor.column, editor.row), (0, 0));
@@ -340,7 +345,10 @@ mod tests {
         assert_eq!((editor.row, editor.repeat), (0, 0));
         let before = editor.buffer;
         assets.screens.menu.keyboard[1] = 0;
-        assert_eq!(editor.step(&assets, &mut sim, Key::Accept, false), Outcome::Active);
+        assert_eq!(
+            editor.step(&assets, &mut sim, Key::Accept, false),
+            Outcome::Active
+        );
         assert_eq!(editor.buffer, before);
 
         for letter in VERSION_TRIAL_CODE {
@@ -371,20 +379,32 @@ mod tests {
             let mut sim = MissionSimulation::new(world.clone(), random, 0, u64::MAX);
             sim.enable_sound(Preferences::default());
             let mut editor = PasswordEditor::default();
-            assert_eq!(editor.step(&assets, &mut sim, Key::Accept, false), Outcome::Active);
+            assert_eq!(
+                editor.step(&assets, &mut sim, Key::Accept, false),
+                Outcome::Active
+            );
             assert_eq!(editor.buffer[0], assets.screens.menu.keyboard[0]);
             assert_eq!(editor.cursor, 1);
             editor.buffer = assets.campaign.password(House::Ordos, 5).unwrap();
             editor.column = 8;
             editor.row = 2;
-            assert_eq!(editor.step(&assets, &mut sim, Key::Accept, false), Outcome::Active);
+            assert_eq!(
+                editor.step(&assets, &mut sim, Key::Accept, false),
+                Outcome::Active
+            );
             assert!(sim.take_sound_commands().contains(&Command::Start(cue)));
             for _ in 0..49 {
-                assert_eq!(editor.step(&assets, &mut sim, Key::Accept, false), Outcome::Active);
+                assert_eq!(
+                    editor.step(&assets, &mut sim, Key::Accept, false),
+                    Outcome::Active
+                );
             }
             assert_eq!(
                 editor.step(&assets, &mut sim, Key::Idle, false),
-                Outcome::Reload { house: House::Ordos, stage: 5 },
+                Outcome::Reload {
+                    house: House::Ordos,
+                    stage: 5
+                },
             );
         }
     }

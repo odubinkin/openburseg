@@ -67,7 +67,11 @@ impl MissionSimulation {
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `flag` The flag used by this operation.
-    pub(crate) fn admit_result_flag(&mut self, assets: &GameAssets, flag: &crate::campaign::FlagMotion) {
+    pub(crate) fn admit_result_flag(
+        &mut self,
+        assets: &GameAssets,
+        flag: &crate::campaign::FlagMotion,
+    ) {
         self.world.admit_result_flag(assets, flag);
     }
 
@@ -119,7 +123,12 @@ impl MissionSimulation {
         if let Some(flag) = flag {
             self.world.update_result_flag(assets, flag);
         }
-        if !observe(&mut self.world, flag, self.credit.glyphs(), self.display_tick) {
+        if !observe(
+            &mut self.world,
+            flag,
+            self.credit.glyphs(),
+            self.display_tick,
+        ) {
             self.world.advance_field_effect_display(1);
         }
     }
@@ -234,11 +243,15 @@ impl MissionSimulation {
     ///
     /// Returns the resume result music.
     pub(crate) fn resume_result_music(
-        &mut self, assets: &GameAssets, elapsed: u16,
+        &mut self,
+        assets: &GameAssets,
+        elapsed: u16,
     ) -> crate::assets::Result<()> {
         if let Some(audio) = self.audio.as_mut() {
             if !audio.mission_prefix(&assets.audio.maps, &mut self.random, elapsed) {
-                return Err(crate::assets::AssetError::invalid("result return music selection blocked"));
+                return Err(crate::assets::AssetError::invalid(
+                    "result return music selection blocked",
+                ));
             } // coverage-exclude: The blocked selection returns before the block can finish.
         }
         Ok(())
@@ -286,7 +299,11 @@ impl MissionSimulation {
             let mut random = self.random;
             let world = World::from_assets_seeded(assets, house, stage, &mut random)?;
             let mut next = Self::new(world, random, 0, u64::MAX);
-            next.runtime_clock = Some(RuntimeClock { mission_start: clock.now, callback: GameplayCallback::Pending, ..clock });
+            next.runtime_clock = Some(RuntimeClock {
+                mission_start: clock.now,
+                callback: GameplayCallback::Pending,
+                ..clock
+            });
             next.phase = self.phase;
             next.field = self.field;
             next.building = self.building;

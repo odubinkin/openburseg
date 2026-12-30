@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612290625-W1CWFF",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T06:25:54.887Z",
+  "verdict": "pass",
+  "summary": "The existing menu is preserved without weakening solo parity.",
+  "evaluated_sha": "efe811faaf10f802e45008b0d970fb0a01ba0265",
+  "blueprint_digest": "f75f60df48ceb5528adfb7543840a48bd9537a732ac56fc3012a0eb40b651b02",
+  "findings": [
+    "Menu restoration and separate entry point removed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612290625-W1CWFF/README.md",
+    "docs/specs/refactoring-06.md",
+    "ap doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

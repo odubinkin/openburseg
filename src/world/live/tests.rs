@@ -130,10 +130,12 @@ fn native_visual_published_frame_gates_in_field_pass() {
     let u = w.unit_mut(id).unwrap();
     u.animation_frame = 128;
     u.motion.primary = super::super::motion::Orientation::new(Heading::from_byte(128));
-    w.field_unit_pass_elapsed(&a, id, due, viewport, &mut rng, 0).unwrap();
+    w.field_unit_pass_elapsed(&a, id, due, viewport, &mut rng, 0)
+        .unwrap();
     assert_eq!(w.unit(id).unwrap().sprite, initial);
     w.unit_mut(id).unwrap().animation_frame = 0;
-    w.field_unit_pass_elapsed(&a, id, due, viewport, &mut rng, 0).unwrap();
+    w.field_unit_pass_elapsed(&a, id, due, viewport, &mut rng, 0)
+        .unwrap();
     let normal = w.unit(id).unwrap().sprite;
     assert_ne!(normal, initial);
     assert!(matches!(
@@ -148,10 +150,12 @@ fn native_visual_published_frame_gates_in_field_pass() {
     w.publish_firing_sprite(&a, id).unwrap();
     let shot = w.unit(id).unwrap().sprite;
     assert!(matches!(shot.image, FieldImage::Tank { firing: true, .. }));
-    w.field_unit_pass_elapsed(&a, id, due, viewport, &mut rng, 0).unwrap();
+    w.field_unit_pass_elapsed(&a, id, due, viewport, &mut rng, 0)
+        .unwrap();
     assert!(!w.unit(id).unwrap().combat.firing);
     assert_eq!(w.unit(id).unwrap().sprite, shot);
-    w.field_unit_pass_elapsed(&a, id, due, viewport, &mut rng, 0).unwrap();
+    w.field_unit_pass_elapsed(&a, id, due, viewport, &mut rng, 0)
+        .unwrap();
     assert_eq!(w.unit(id).unwrap().sprite, normal);
 
     // A successful shot still latches firing when the body lacks a
@@ -173,7 +177,8 @@ fn native_visual_published_frame_gates_in_field_pass() {
         assert!(result.projectile().is_some());
         assert!(w.unit(id).unwrap().combat.firing);
         assert_eq!(w.unit(id).unwrap().sprite, retained);
-        w.field_unit_pass_elapsed(&a, id, due, viewport, &mut rng, 0).unwrap();
+        w.field_unit_pass_elapsed(&a, id, due, viewport, &mut rng, 0)
+            .unwrap();
         assert!(!w.unit(id).unwrap().combat.firing);
         assert_eq!(w.unit(id).unwrap().sprite, retained);
     }
@@ -411,7 +416,14 @@ fn native_combat_terrain_command_guard_latch_lifecycle() {
     let mut rng = GameRandom::new([147, 91, 130]);
     assert_eq!(
         control
-            .apply_with_panel_entry(&a, &mut w, &mut rng, Input::A(d), Viewport { origin: c }, true)
+            .apply_with_panel_entry(
+                &a,
+                &mut w,
+                &mut rng,
+                Input::A(d),
+                Viewport { origin: c },
+                true
+            )
             .unwrap(),
         InputResult::Changed
     );

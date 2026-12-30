@@ -32,35 +32,47 @@ impl PauseMenu {
             };
             (&slots[..=count], controls)
         } else if self.graphics_menu {
-            if self.startup {
-                (&[Back, Radar], &[])
-            } else if self.graphics.native && self.graphics.extended {
+            if self.graphics.extended {
                 (&graphics::EXTENDED, &[])
-            } else if self.graphics.native {
-                (&graphics::CLASSIC, &[])
             } else {
-                (&graphics::RECOVERY, &[])
+                (&graphics::CLASSIC, &[])
             }
         } else if self.controls_menu {
             if self.guide.is_some() {
                 (&[Back], &[])
             } else {
-                (&[Back, MouseMode, LeftHand, AttackOwnBase, AdaptiveCursor, Guide(ControlGuide::KeyboardMouse),
-                   Guide(ControlGuide::Gamepad)], &[])
+                (
+                    &[
+                        Back,
+                        MouseMode,
+                        LeftHand,
+                        AttackOwnBase,
+                        AdaptiveCursor,
+                        Guide(ControlGuide::KeyboardMouse),
+                        Guide(ControlGuide::Gamepad),
+                    ],
+                    &[],
+                )
             }
         } else if self.sound_menu {
             (&[Back, Music, Effects, MusicTest, EffectTest, Mix], &[])
+        } else if self.multiplayer {
+            (&[Back, Graphics, Sound, Controls], &[])
         } else if self.startup {
             (&[Back, Load, Password, Graphics, Sound, Controls], &[])
         } else {
             (
-                &[Back, Save, Load, Password, Restart, House, Graphics, Sound, Controls, Exit],
+                &[
+                    Back, Save, Load, Password, Restart, House, Graphics, Sound, Controls, Exit,
+                ],
                 &[],
             )
         };
-        items.iter().chain(controls).copied().chain(
-            (self.graphics_menu && self.fullscreen.is_some()).then_some(WindowMode),
-        )
+        items
+            .iter()
+            .chain(controls)
+            .copied()
+            .chain((self.graphics_menu && self.fullscreen.is_some()).then_some(WindowMode))
     }
 
     /// Open a settings page and reset the cursor.
@@ -72,7 +84,7 @@ impl PauseMenu {
         self.sound_menu = sound;
         self.controls_menu = false;
         self.guide = None;
-        self.graphics_menu=false;
+        self.graphics_menu = false;
         self.focus_row(assets, Self::DEFAULT_OPTION);
     }
 
@@ -128,7 +140,10 @@ impl PauseMenu {
     /// Returns the menu action shared by Back and Escape.
     fn back(&mut self, assets: &GameAssets, simulation: &mut MissionSimulation) -> Outcome {
         if let Some(guide) = self.guide.take() {
-            let row = self.items().position(|item| item == Item::Guide(guide)).unwrap();
+            let row = self
+                .items()
+                .position(|item| item == Item::Guide(guide))
+                .unwrap();
             self.focus_row(assets, row as u8);
             return Outcome::Active;
         }
@@ -192,8 +207,8 @@ impl PauseMenu {
             match item {
                 Back if confirm => return self.back(assets, simulation),
                 Graphics if confirm => {
-                    self.switch_page(assets,false,None);
-                    self.graphics_menu=true;
+                    self.switch_page(assets, false, None);
+                    self.graphics_menu = true;
                 }
                 WindowMode if toggle => {
                     self.fullscreen = self.fullscreen.map(|fullscreen| !fullscreen);
@@ -203,7 +218,10 @@ impl PauseMenu {
                     let was_extended = self.graphics.extended;
                     self.graphics.adjust(row, key);
                     if self.graphics.extended != was_extended {
-                        let selected = self.items().position(|candidate| candidate == item).unwrap();
+                        let selected = self
+                            .items()
+                            .position(|candidate| candidate == item)
+                            .unwrap();
                         self.option = selected as u8;
                         self.highlighted = self.option;
                         self.cursor_y = Self::option_rows(assets)[selected];

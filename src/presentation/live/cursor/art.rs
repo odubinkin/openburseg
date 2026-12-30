@@ -11,9 +11,11 @@ pub enum PointerArt {
     Enter,
 }
 
+/// Packed cursor graphics.
 type Tiles = [[u8; TILE_BYTES]; 8];
 
 // Mirror each top half vertically to stay within the eight-tile cursor bank.
+/// Cursor pattern for movement.
 const MOVE: Tiles = pack([
     b"................................",
     b"................................",
@@ -33,6 +35,7 @@ const MOVE: Tiles = pack([
     b"...#FFFFFFFF#......#FFFFFFFF#...",
 ]);
 
+/// Cursor pattern for facility entry.
 const ENTER: Tiles = pack([
     b"................................",
     b"................................",
@@ -53,6 +56,9 @@ const ENTER: Tiles = pack([
 ]);
 
 // Sprite tiles run down each column, high nibble first.
+/// Convert authored cursor rows to tile data.
+/// - `rows` Authored pixel rows.
+/// Returns the packed cursor tiles.
 const fn pack(rows: [&[u8; 32]; 16]) -> Tiles {
     let mut tiles = [[0; TILE_BYTES]; 8];
     let mut i = 0;
@@ -71,6 +77,9 @@ const fn pack(rows: [&[u8; 32]; 16]) -> Tiles {
 }
 
 impl PointerArt {
+    /// Look up a packed cursor tile.
+    /// - `index` Entry to inspect.
+    /// Returns the tile bytes when the index exists.
     pub(super) fn tile(self, index: u16) -> Option<&'static [u8; TILE_BYTES]> {
         match self {
             Self::Move => MOVE.get(index as usize),
@@ -79,6 +88,7 @@ impl PointerArt {
     }
 }
 
+/// Cursor animation frame data.
 pub(super) static FRAME: LazyLock<SpriteFrame> = LazyLock::new(|| {
     let top = SpritePiece {
         x: -16, y: -16, cull_width: 32, cull_height: 32,

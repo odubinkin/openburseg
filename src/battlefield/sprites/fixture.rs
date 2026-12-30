@@ -202,7 +202,11 @@ pub(crate) fn bad_sprite_resources(
         ),
         (index, replace(6 + 5, 9), "invalid graphics for sprite 1"),
         (index, replace(2 * 6 + 1, 0), "invalid missing sprite count"),
-        ("battlefield/sprites/003.frame", vec![0x8f], "short sprite frame"),
+        (
+            "battlefield/sprites/003.frame",
+            vec![0x8f],
+            "short sprite frame",
+        ),
         (secondary, too_many_pieces, "invalid sprite frame length"),
         (
             "battlefield/sprites/002.frame",

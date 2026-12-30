@@ -1,8 +1,8 @@
 //! Source damage is separate from final release. Suspended cargo retains
 //! its logical identity; no raw pool slot is reused after removal.
+mod impact;
 mod release;
 mod structure;
-mod impact;
 
 use super::super::{
     allocation::{ActiveRosterCursor, FieldPresence, MapAdmission},
@@ -22,6 +22,26 @@ use crate::{
     mission::{BuildingKind, Cell, FieldKind, Heading, HealthRatio, House, Order},
 };
 
+impl ImpactCue {
+    /// Resolve a visible impact through the same local sound table in live and replica play.
+    ///
+    /// - `effect` visual impact effect ID.
+    ///
+    /// Returns a sound event ID when this effect has a mapped cue.
+    pub fn sound_event(effect: u16) -> Option<u16> {
+        match effect {
+            1 => Some(41),
+            2 => Some(50),
+            3 => Some(49),
+            4 => Some(56),
+            8 | 19 => Some(57),
+            13 => Some(63),
+            14 | 18 => Some(51),
+            _ => None,
+        }
+    }
+}
+
 impl World {
     /// Select one of four impact displacements in logical subcell units.
     ///
@@ -38,9 +58,10 @@ impl World {
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `cue` The cue used by this operation.
     fn push_impact(&mut self, assets: &GameAssets, cue: ImpactCue) {
-        self.map.refresh_field_keys(&assets.battlefield, &self.units);
-        self.map.start_sprite_animation(&assets.battlefield, cue);
+        self.map
+            .refresh_field_keys(&assets.battlefield, &self.units);
         self.impact_cues.push(cue);
+        self.map.start_sprite_animation(&assets.battlefield, cue);
     }
 
     /// Emit the impact.
@@ -69,16 +90,7 @@ impl World {
                 duration: (effect == 6).then_some(amount),
             },
         );
-        if let Some(code) = match effect {
-            1 => Some(41),
-            2 => Some(50),
-            3 => Some(49),
-            4 => Some(56),
-            8 | 19 => Some(57),
-            13 => Some(63),
-            14 | 18 => Some(51),
-            _ => None,
-        } {
+        if let Some(code) = ImpactCue::sound_event(effect) {
             self.sound_cues
                 .push(crate::audio::dispatch::Cue::Effect(code))
         }
@@ -102,9 +114,14 @@ impl World {
             .programs
             .get(&Module::Unit)
             .ok_or(LiveError::InvalidPosition)?;
-        let mut vm = self.scripts.units.get(&id)
-            .map(|s| s.vm.clone()).unwrap_or_else(|| Vm::inactive(Module::Unit));
-        vm.restart(program, kind).map_err(|_| LiveError::InvalidPosition)?;
+        let mut vm = self
+            .scripts
+            .units
+            .get(&id)
+            .map(|s| s.vm.clone())
+            .unwrap_or_else(|| Vm::inactive(Module::Unit));
+        vm.restart(program, kind)
+            .map_err(|_| LiveError::InvalidPosition)?;
         vm.registers[0] = order as i16;
         Ok(ScriptState { vm, delay: 0 })
     }
@@ -153,8 +170,8 @@ impl World {
         // A zero-class command is deferred while a short movement is
         // retained. Orders 10 and 13 always enter immediately. Prepare
         // a replacement context only for the immediate branch.
-        let deferred = !matches!(order, Order::Hunt | Order::ScriptOnly)
-            && u.motion.destination.is_some();
+        let deferred =
+            !matches!(order, Order::Hunt | Order::ScriptOnly) && u.motion.destination.is_some();
         let replacement = if deferred {
             None
         } else {
@@ -195,10 +212,7 @@ impl World {
         assets: &GameAssets,
         id: UnitId,
     ) -> Result<(), LiveError> {
-        let Some(u) = self
-            .unit(id)
-            .filter(|u| u.motion.destination.is_none())
-        else {
+        let Some(u) = self.unit(id).filter(|u| u.motion.destination.is_none()) else {
             return Ok(());
         };
         if let Some(order) = u.combat.queued_order {
@@ -247,6 +261,11 @@ impl World {
         }
         w.terrain_impact(assets, p, &mut rng)?;
         w.camera_effects.request_shake(16);
+        w.feedback(
+            self.unit(id).map(|u| u.owner),
+            p.cell(),
+            crate::network::Cue::Shake(16),
+        );
         *self = w;
         *random = rng;
         Ok(())
@@ -321,7 +340,8 @@ impl World {
             self.disable_owned_dying_target(assets, id)?;
             if k == 16 {
                 if let Some(cell) = pos.impact_cell() {
-                    self.map.spread_spice(assets, cell, i16::from(u.spice.load >> 5), rng);
+                    self.map
+                        .spread_spice(assets, cell, i16::from(u.spice.load >> 5), rng);
                 }
             }
             match meta.movement_class {
@@ -366,13 +386,24 @@ impl World {
             // degradation cue, type-count changes and random draw,
             // but its stale record must not become a live native actor.
             if (meta.stats.max_health as i16 >> 1) > hp as i16 && matches!(k, 2 | 3) {
-                self.push_impact(assets, ImpactCue {
-                    effect: 21, position: pos, owner: u.owner, duration: None,
-                });
+                self.push_impact(
+                    assets,
+                    ImpactCue {
+                        effect: 21,
+                        position: pos,
+                        owner: u.owner,
+                        duration: None,
+                    },
+                );
                 self.adjust_field_type_tally(u.owner, u.kind, -1);
-                self.adjust_field_type_tally(u.owner, FieldKind::from_id((k + 2) as u16).unwrap(), 1);
+                self.adjust_field_type_tally(
+                    u.owner,
+                    FieldKind::from_id((k + 2) as u16).unwrap(),
+                    1,
+                );
                 rng.next_byte();
-            } else if k == 25 && (meta.stats.max_health as i16 >> 1) <= hp as i16
+            } else if k == 25
+                && (meta.stats.max_health as i16 >> 1) <= hp as i16
                 && u.attack_target.is_none()
             {
                 self.worm_reaction_cell(assets, pos, rng);
@@ -381,7 +412,7 @@ impl World {
             // independent removal by terrain aftermath.
             return Ok(false);
         }
-        if u.owner != self.mission.house && u.order == Order::Sabotage && k != 16 {
+        if !self.manual_owner(u.owner) && u.order == Order::Sabotage && k != 16 {
             self.request_combat_order(assets, id, 0)?;
         }
         if (meta.stats.max_health as i16 >> 1) > hp as i16 {
@@ -440,7 +471,7 @@ impl World {
         id: UnitId,
     ) -> Result<(), LiveError> {
         let unit = self.unit(id).ok_or(LiveError::MissingUnit)?;
-        if unit.owner == self.mission.house && !unit.combat.target_disabled {
+        if self.manual_owner(unit.owner) && !unit.combat.target_disabled {
             self.unit_mut(id)?.combat.target_disabled = true;
             self.detach_team(id);
             self.cancel_dead_unit_command(assets, id)?;
@@ -456,15 +487,23 @@ impl World {
     ///
     /// Returns the worm reaction cell if it is available.
     fn worm_reaction_cell(
-        &self, assets: &GameAssets, pos: Position, rng: &mut GameRandom,
+        &self,
+        assets: &GameAssets,
+        pos: Position,
+        rng: &mut GameRandom,
     ) -> Option<Cell> {
         let center = i32::from(pos.source_cell_index());
         for attempt in 0..10 {
             let y = i32::from(rng.range(0, 15)) - 8;
             let x = i32::from(rng.range(0, 15)) - 8;
             let index = center + y * 64 + x;
-            if !(1..4096).contains(&index) { continue; }
-            let c = crate::mission::Cell { x: (index % 64) as u8, y: (index / 64) as u8 };
+            if !(1..4096).contains(&index) {
+                continue;
+            }
+            let c = crate::mission::Cell {
+                x: (index % 64) as u8,
+                y: (index / 64) as u8,
+            };
             if self.map.active(c) && self.map.spice_class(assets, c) == 0 {
                 return (attempt < 9).then_some(c);
             }
@@ -507,9 +546,15 @@ impl World {
                 *random = rng;
                 return Ok(false);
             }
-            if let Some(q) =
-                w.create_positioned_ground(assets, parent.owner, kind, dest, heading, FieldPresence::Deployed, &mut rng)?
-            {
+            if let Some(q) = w.create_positioned_ground(
+                assets,
+                parent.owner,
+                kind,
+                dest,
+                heading,
+                FieldPresence::Deployed,
+                &mut rng,
+            )? {
                 // The child inherits the parent's control timer, not its original owner.
                 w.unit_mut(q)?.control_timer = parent.control_timer;
                 w.request_combat_order(assets, q, order)?;
@@ -547,7 +592,6 @@ impl World {
         Ok(())
     }
 }
-
 
 #[cfg(test)]
 mod tests;

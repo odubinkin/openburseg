@@ -33,8 +33,13 @@ fn factory_spending_preserves_word_reduction_and_fraction_carry() {
             })],
         );
         let mut world = World::initialize(
-            mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
-        ).unwrap();
+            mission,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+        )
+        .unwrap();
         let factory = world.map.building_at(site).unwrap();
         world.buildings[factory.0].health = health;
         world.houses[owner.id()].unit_limit = u16::MAX;
@@ -55,8 +60,16 @@ fn factory_spending_preserves_word_reduction_and_fraction_carry() {
                 let rate = (numerator / divisor * u32::from(speed) + 80) / 256;
                 let opening_balance = 1_000_000;
                 world.houses[owner.id()].credits = opening_balance;
-                assert_eq!(world.request_production(&assets, factory, product, &mut random), Ok(true));
-                let state = world.building(factory).unwrap().construction.production.unwrap();
+                assert_eq!(
+                    world.request_production(&assets, factory, product, &mut random),
+                    Ok(true)
+                );
+                let state = world
+                    .building(factory)
+                    .unwrap()
+                    .construction
+                    .production
+                    .unwrap();
                 let mut fraction = u32::from(state.fraction);
                 let mut paid = 0;
                 let mut work = duration * 256;
@@ -68,20 +81,45 @@ fn factory_spending_preserves_word_reduction_and_fraction_carry() {
                     paid += cost;
                     assert_eq!(
                         world.building_economy_tick(&assets, factory, random),
-                        Ok(EconomyTick::Production { cost, complete: work == 0 }),
+                        Ok(EconomyTick::Production {
+                            cost,
+                            complete: work == 0
+                        }),
                     );
-                    let state = world.building(factory).unwrap().construction.production.unwrap();
-                    assert_eq!((state.fraction, state.paid, state.remaining), (fraction as u8, paid, work));
-                    assert_eq!(world.houses[owner.id()].credits, opening_balance - i32::from(paid));
+                    let state = world
+                        .building(factory)
+                        .unwrap()
+                        .construction
+                        .production
+                        .unwrap();
+                    assert_eq!(
+                        (state.fraction, state.paid, state.remaining),
+                        (fraction as u8, paid, work)
+                    );
+                    assert_eq!(
+                        world.houses[owner.id()].credits,
+                        opening_balance - i32::from(paid)
+                    );
                     (work, paid, fraction as u8)
                 };
                 let (_, paid, fraction) = verify_visit(&mut world, &mut random);
                 if bit.is_multiple_of(2) {
                     assert_eq!(world.cancel_production(&assets, factory), Ok(paid));
                     assert_eq!(world.houses[owner.id()].credits, opening_balance);
-                    assert_eq!(world.request_production(&assets, factory, product, &mut random), Ok(true));
-                    let state = world.building(factory).unwrap().construction.production.unwrap();
-                    assert_eq!((state.fraction, state.paid, state.remaining), (fraction, 0, duration * 256));
+                    assert_eq!(
+                        world.request_production(&assets, factory, product, &mut random),
+                        Ok(true)
+                    );
+                    let state = world
+                        .building(factory)
+                        .unwrap()
+                        .construction
+                        .production
+                        .unwrap();
+                    assert_eq!(
+                        (state.fraction, state.paid, state.remaining),
+                        (fraction, 0, duration * 256)
+                    );
                     world.cancel_production(&assets, factory).unwrap();
                 } else {
                     let mut work = duration * 256 - speed;
@@ -120,35 +158,69 @@ fn refused_replacement_can_commit_or_discard_the_tentative_refund() {
     assets.catalog.fields[old.id()].stats.cost = 277;
     assets.catalog.fields[old.id()].stats.build_duration = 19;
     let mut world = World::initialize(
-        mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
-    ).unwrap();
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
     let factory = world.map.building_at(cell).unwrap();
     world.houses[owner.id()].credits = 1300;
     world.houses[owner.id()].unit_limit = 30;
     let mut rng = GameRandom::new([54, 106, 189]);
-    assert_eq!(world.request_production(&assets, factory, Product::Field(old), &mut rng), Ok(true));
-    world.building_economy_tick(&assets, factory, &mut rng).unwrap();
-    let order = world.building(factory).unwrap().construction.production.unwrap();
+    assert_eq!(
+        world.request_production(&assets, factory, Product::Field(old), &mut rng),
+        Ok(true)
+    );
+    world
+        .building_economy_tick(&assets, factory, &mut rng)
+        .unwrap();
+    let order = world
+        .building(factory)
+        .unwrap()
+        .construction
+        .production
+        .unwrap();
     assert!(order.paid > 0);
     let seed = rng;
 
     let mut occupied = world.clone();
     let building = &mut occupied.buildings[factory.0];
     building.construction.production = None;
-    let upgrade = Upgrade { remaining: 21, paid: 13, prior_choice: 3 };
+    let upgrade = Upgrade {
+        remaining: 21,
+        paid: 13,
+        prior_choice: 3,
+    };
     building.construction.upgrade = Some(upgrade);
     let credits = occupied.houses[owner.id()].credits;
-    assert_eq!(occupied.request_production(&assets, factory, Product::Field(new), &mut rng), Ok(false));
-    assert_eq!(occupied.building(factory).unwrap().construction.upgrade, Some(upgrade));
-    assert_eq!(occupied.building(factory).unwrap().access.occupant, order.unit);
+    assert_eq!(
+        occupied.request_production(&assets, factory, Product::Field(new), &mut rng),
+        Ok(false)
+    );
+    assert_eq!(
+        occupied.building(factory).unwrap().construction.upgrade,
+        Some(upgrade)
+    );
+    assert_eq!(
+        occupied.building(factory).unwrap().access.occupant,
+        order.unit
+    );
     assert_eq!(occupied.houses[owner.id()].credits, credits);
     assert_eq!(rng, seed);
 
     world.houses[owner.id()].unit_limit = 0;
-    assert_eq!(world.request_production(&assets, factory, Product::Field(new), &mut rng), Ok(false));
+    assert_eq!(
+        world.request_production(&assets, factory, Product::Field(new), &mut rng),
+        Ok(false)
+    );
     let factory = world.building(factory).unwrap();
     assert!(factory.construction.production.is_none());
-    assert_eq!(factory.construction.retained_production_fraction, order.fraction);
+    assert_eq!(
+        factory.construction.retained_production_fraction,
+        order.fraction
+    );
     assert!(world.unit(order.unit.unwrap()).is_none());
     assert_eq!(world.houses[owner.id()].credits, 1300);
     assert_eq!(rng, seed);

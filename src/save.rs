@@ -4,6 +4,26 @@ use std::{
     sync::Arc,
 };
 
+/// A single layout applies to every animation in a snapshot.
+pub(crate) struct Input<'a> {
+    /// Unconsumed snapshot payload.
+    pub(crate) bytes: &'a [u8],
+    /// Whether legacy effects include a victim house.
+    pub(crate) network_victims: bool,
+}
+
+impl<'a> Input<'a> {
+    /// Begin reading the canonical save layout.
+    /// - `bytes` Encoded snapshot data.
+    /// Returns the initialized state.
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            bytes,
+            network_victims: false,
+        }
+    }
+}
+
 /// Symmetric encoding of a single mission state value.
 pub(crate) trait Save: Sized {
     /// Append this value in schema order.
@@ -12,15 +32,15 @@ pub(crate) trait Save: Sized {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self>;
+    fn read(input: &mut Input<'_>) -> Option<Self>;
 }
 /// Implement fixed-width little-endian encoding.
 macro_rules! number {
     ($($t:ty),*) => {$(
         impl Save for $t {
             fn write(&self,out:&mut Vec<u8>){out.extend(self.to_le_bytes())}
-            fn read(input:&mut &[u8])->Option<Self>{
-                let (bytes,rest)=input.split_first_chunk()?; *input=rest; Some(Self::from_le_bytes(*bytes))
+            fn read(input:&mut Input<'_>)->Option<Self>{
+                let (bytes,rest)=input.bytes.split_first_chunk()?; input.bytes=rest; Some(Self::from_le_bytes(*bytes))
             }
         }
     )*};
@@ -35,7 +55,7 @@ impl Save for usize {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         u64::read(input)?.try_into().ok()
     }
 }
@@ -48,7 +68,7 @@ impl Save for bool {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         match u8::read(input)? {
             0 => Some(false),
             1 => Some(true),
@@ -68,7 +88,7 @@ impl<T: Save> Save for Option<T> {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         Some(if bool::read(input)? {
             Some(T::read(input)?)
         } else {
@@ -87,7 +107,7 @@ impl<T: Save, const N: usize> Save for [T; N] {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         (0..N)
             .map(|_| T::read(input))
             .collect::<Option<Vec<_>>>()?
@@ -100,9 +120,9 @@ macro_rules! collection {
     ($ty:ty, $($t:ident),*) => {
         impl<$($t:Save+Ord),*> Save for $ty {
             fn write(&self,out:&mut Vec<u8>){self.len().write(out);for x in self{x.write(out)}}
-            fn read(input:&mut &[u8])->Option<Self>{
+            fn read(input:&mut Input<'_>)->Option<Self>{
                 let n=usize::read(input)?;
-                if n>input.len(){return None}
+                if n>input.bytes.len(){return None}
                 (0..n).map(|_|Save::read(input)).collect()
             }
         }
@@ -122,9 +142,9 @@ impl<T: Save> Save for Vec<T> {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         let n = usize::read(input)?;
-        if n > input.len() {
+        if n > input.bytes.len() {
             return None;
         }
         (0..n).map(|_| T::read(input)).collect()
@@ -143,9 +163,9 @@ impl<K: Save + Ord, V: Save> Save for BTreeMap<K, V> {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         let n = usize::read(input)?;
-        if n > input.len() {
+        if n > input.bytes.len() {
             return None;
         }
         (0..n)
@@ -162,7 +182,7 @@ impl<T: Save> Save for Arc<T> {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         Some(Self::new(T::read(input)?))
     }
 }
@@ -176,7 +196,7 @@ impl Save for String {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         String::from_utf8(Vec::read(input)?).ok()
     }
 }
@@ -190,7 +210,7 @@ impl<A: Save, B: Save> Save for (A, B) {
     /// Decode one value from the front of the input.
     /// - `input` Unread bytes advanced on success.
     /// Returns the decoded value or none on invalid input.
-    fn read(input: &mut &[u8]) -> Option<Self> {
+    fn read(input: &mut Input<'_>) -> Option<Self> {
         Some((A::read(input)?, B::read(input)?))
     }
 }
@@ -227,11 +247,44 @@ const CHECKPOINT_MAGIC: &[u8; 4] = b"OBS2";
 /// Upper bound for both stored and inflated snapshots.
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 
+/// Calendar fields for a save or replay in the host time zone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LocalTime {
+    /// Day of the month, or zero for an unavailable timestamp.
+    pub day: u8,
+    /// One-based month.
+    pub month: u8,
+    /// Last two digits of the year.
+    pub year: u8,
+    /// Hour on the 24-hour clock.
+    pub hour: u8,
+    /// Minute of the hour.
+    pub minute: u8,
+}
+
+impl std::fmt::Display for LocalTime {
+    /// Format the short date and time used in both lists.
+    /// - `f` Destination formatter.
+    /// Returns the write result.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.day == 0 {
+            return f.write_str("--.--.-- --:--");
+        }
+        write!(
+            f,
+            "{:02}.{:02}.{:02} {:02}:{:02}",
+            self.day, self.month, self.year, self.hour, self.minute
+        )
+    }
+}
+
 /// Metadata displayed without inflating the mission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry {
     /// Creation time and storage key in Unix milliseconds.
     pub millis: u64,
+    /// Display only, filled by the host after inspecting the header.
+    pub local_time: LocalTime,
     /// Player faction.
     pub house: House,
     /// Campaign mission number.
@@ -240,53 +293,12 @@ pub struct Entry {
 
 impl Entry {
     /// Returns a compact faction, level and timestamp label.
-    /// Short UTC time, shared by the desktop and browser save lists.
     pub fn label(&self) -> String {
-        let minutes = self.millis / 60_000;
-        let mut days = minutes / 1440;
-        // Gregorian leap years repeat every 400 years.
-        let mut year = 1970 + 400 * (days / 146097);
-        days %= 146097;
-        let leap =
-            |y: u64| y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
-        loop {
-            let length = 365 + u64::from(leap(year));
-            if days < length {
-                break;
-            }
-            days -= length;
-            year += 1;
-        }
-        let mut month = 1;
-        for length in [
-            31,
-            28 + u64::from(leap(year)),
-            31,
-            30,
-            31,
-            30,
-            31,
-            31,
-            30,
-            31,
-            30,
-            31,
-        ] {
-            if days < length {
-                break;
-            }
-            days -= length;
-            month += 1;
-        }
         format!(
-            "{:<9} L{}  {:02}.{:02}.{:02} {:02}:{:02}",
+            "{:<9} L{}  {}",
             format!("{:?}", self.house).to_ascii_uppercase(),
             self.stage,
-            days + 1,
-            month,
-            year % 100,
-            minutes / 60 % 24,
-            minutes % 60
+            self.local_time
         )
     }
 
@@ -301,15 +313,18 @@ impl Entry {
         if crc32fast::hash(data) != u32::from_le_bytes(*check) {
             return None;
         }
-        let mut input = data.get(4..)?;
+        let mut input = Input::new(data.get(4..)?);
         let entry = Self {
             millis: u64::read(&mut input)?,
+            local_time: LocalTime::default(),
             house: House::read(&mut input)?,
             stage: u8::read(&mut input)?,
         };
         let first_stage = if checkpoint { 2 } else { 1 };
-        (entry.house.id() < 3 && (first_stage..=9).contains(&entry.stage) && !input.is_empty())
-            .then_some(entry)
+        (entry.house.id() < 3
+            && (first_stage..=9).contains(&entry.stage)
+            && !input.bytes.is_empty())
+        .then_some(entry)
     }
 }
 impl Snapshot {
@@ -350,8 +365,20 @@ impl Snapshot {
         if raw.len() > MAX_BYTES {
             return None;
         }
-        let mut input = raw.as_slice();
-        let snapshot = Self::read(&mut input)?;
+        // Some network builds wrote an extra Option<House> per active effect
+        // under the same OBS1/OBS2 signatures. Retry the whole payload so an
+        // animation ID starting with 0 or 1 cannot select the layout locally.
+        let saved_stage = entry.stage - u8::from(checkpoint);
+        let mission = MissionDefinition::from_assets(assets, entry.house, saved_stage).ok()?;
+        let snapshot = [false, true].into_iter().find_map(|network_victims| {
+            let mut input = Input {
+                bytes: &raw,
+                network_victims,
+            };
+            let snapshot = Self::read(&mut input)?;
+            (input.bytes.is_empty() && snapshot.simulation.world().mission == mission)
+                .then_some(snapshot)
+        })?;
         let following = snapshot.simulation.next_victory_stage();
         if checkpoint {
             if following != Some(entry.stage) {
@@ -359,11 +386,6 @@ impl Snapshot {
             }
             MissionDefinition::from_assets(assets, entry.house, entry.stage).ok()?;
         } else if following.is_some() {
-            return None;
-        }
-        let saved_stage = entry.stage - u8::from(checkpoint);
-        let mission = MissionDefinition::from_assets(assets, entry.house, saved_stage).ok()?;
-        if !input.is_empty() || snapshot.simulation.world().mission != mission {
             return None;
         }
         Some(snapshot)
@@ -375,17 +397,21 @@ mod tests {
     use super::*;
     use crate::world::{scripts::GameRandom, World};
     #[test]
-    fn short_save_labels_cover_leap_days_and_year_rollover() {
-        let mut entry = Entry {
-            millis: 0,
+    fn save_label_uses_local_calendar_without_changing_the_key() {
+        let entry = Entry {
+            millis: 1735689600000,
+            local_time: LocalTime {
+                day: 31,
+                month: 12,
+                year: 24,
+                hour: 19,
+                minute: 0,
+            },
             house: House::Harkonnen,
             stage: 9,
         };
-        assert_eq!(entry.label(), "HARKONNEN L9  01.01.70 00:00");
-        entry.millis = 951827696000;
-        assert_eq!(entry.label(), "HARKONNEN L9  29.02.00 12:34");
-        entry.millis = 1735689600000;
-        assert_eq!(entry.label(), "HARKONNEN L9  01.01.25 00:00");
+        assert_eq!(entry.label(), "HARKONNEN L9  31.12.24 19:00");
+        assert_eq!(LocalTime::default().to_string(), "--.--.-- --:--");
     }
 
     #[test]

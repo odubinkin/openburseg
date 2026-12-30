@@ -46,10 +46,13 @@
     }
 
     function render(frames) {
-        const pointer = wasm_exports.dune2_web_audio_render(frames);
-        return pointer
-            ? new Float32Array(wasm_exports.memory.buffer, pointer, frames * 2)
-            : null;
+        if (!Number.isInteger(frames) || frames <= 0 || frames > 1024) return null;
+        const pointer = wasm_exports.dune2_web_audio_render(frames) >>> 0;
+        if (!pointer || pointer % 4) return null;
+        // Rendering may grow WASM memory. Borrow only the current buffer.
+        const buffer = wasm_exports.memory.buffer;
+        if (pointer + frames * 8 > buffer.byteLength) return null;
+        return new Float32Array(buffer, pointer, frames * 2);
     }
 
     function fill(active) {

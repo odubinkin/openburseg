@@ -755,7 +755,10 @@ mod tests {
 
         bank.envelopes.push(PitchEnvelope {
             initial: 37,
-            steps: vec![PitchStep { duration: 2, delta: -9 }],
+            steps: vec![PitchStep {
+                duration: 2,
+                delta: -9,
+            }],
         });
         // provenance: Authored score toggles the envelope and retriggers a voice.
         bank.sequences[0].tracks[0] = Track::decode(vec![
@@ -772,7 +775,9 @@ mod tests {
         assert_eq!(note.pitch, 48 * 256 - 5);
         assert!(remaining.contains(&Event::Pitch(0, 48 * 256 + 37)));
         assert_eq!(remaining.last(), Some(&Event::Release(0)));
-        assert!(remaining.iter().all(|event| !matches!(event, Event::Note(_))));
+        assert!(remaining
+            .iter()
+            .all(|event| !matches!(event, Event::Note(_))));
 
         let mut speaker = ScoreScheduler::new(&bank);
         let mut pcm_only = Capture::default();
@@ -827,14 +832,24 @@ mod tests {
         }
 
         let mut bank = fixture();
-        bank.instruments = vec![Instrument::Fm { parameters: [0x17; 38] }];
+        bank.instruments = vec![Instrument::Fm {
+            parameters: [0x17; 38],
+        }];
         let first = Track::decode(vec![0xc0, 0x61, 0, 0x68, 215, 0xc2, 41, 51, 0x60]).unwrap();
         let second = Track::decode(vec![0xc0, 0x61, 0, 0x6d, 0xc1, 43, 59, 0x60]).unwrap();
-        bank.sequences = vec![Sequence { tracks: vec![first, second] }];
+        bank.sequences = vec![Sequence {
+            tracks: vec![first, second],
+        }];
         let mut scheduler = ScoreScheduler::new(&bank);
         let mut output = Output::default();
         assert!(scheduler.accept(Command::Start(0), &mut output));
-        assert!(scheduler.accept(Command::MuteTrack { sequence: 0, track: 1 }, &mut output));
+        assert!(scheduler.accept(
+            Command::MuteTrack {
+                sequence: 0,
+                track: 1
+            },
+            &mut output
+        ));
         scheduler.advance(FRAME * 3, &mut output);
         assert_eq!(
             output.pulses,
@@ -853,7 +868,10 @@ mod tests {
         bank.instruments.push(Instrument::Pcm { rate_selector: 7 });
         for (instrument, note) in [(0, 49), (1, 48), (12, 48)] {
             bank.sequences.push(Sequence {
-                tracks: vec![Track::decode(vec![0xc0, 0x61, instrument, 0x6a, 77, 0xc3, note, 0x60]).unwrap()],
+                tracks: vec![Track::decode(vec![
+                    0xc0, 0x61, instrument, 0x6a, 77, 0xc3, note, 0x60,
+                ])
+                .unwrap()],
             });
         }
         let mut player = ScoreScheduler::new(&bank);

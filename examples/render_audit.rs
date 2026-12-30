@@ -1,8 +1,16 @@
 //! In-memory release workload. Only an explicit desktop flag reads a local pack.
+#![deny(
+    unsafe_code,
+    unsafe_op_in_unsafe_fn,
+    clippy::undocumented_unsafe_blocks
+)]
 #[path = "render_audit/allocations.rs"]
 mod allocations;
 #[path = "../src/bin/host/renderer/battle.rs"]
 mod battle;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "render_audit/classic.rs"]
+mod classic;
 #[path = "render_audit/composition.rs"]
 mod composition;
 #[path = "render_audit/conformance.rs"]
@@ -15,16 +23,19 @@ mod display;
 mod effects;
 #[path = "render_audit/ending.rs"]
 mod ending;
-#[path = "render_audit/kernels.rs"]
-mod kernels;
-#[path = "render_audit/parity.rs"]
-mod parity;
-#[path = "render_audit/qualification.rs"]
-mod qualification;
 #[path = "../src/bin/host/renderer/filter.rs"]
 mod filter;
 #[path = "../src/bin/host/renderer/hud.rs"]
 mod hud;
+#[path = "render_audit/kernels.rs"]
+mod kernels;
+#[path = "render_audit/parity.rs"]
+mod parity;
+#[path = "render_audit/reference.rs"]
+mod reference;
+use reference::ClassicReadback;
+#[path = "render_audit/qualification.rs"]
+mod qualification;
 #[path = "../src/bin/host/renderer/screen.rs"]
 mod screen;
 #[path = "render_audit/screens.rs"]
@@ -37,7 +48,7 @@ mod zoom;
 mod zoom_audit;
 use macroquad::prelude::*;
 use openburseg::{
-    presentation::live::{BattlefieldPaint, HEIGHT, WIDTH},
+    presentation::live::{HEIGHT, WIDTH},
     world::scheduler::scenario::Scenario,
 };
 
@@ -56,7 +67,7 @@ struct Readback<'a> {
 /// Locate a mismatch without exposing pixel contents.
 ///
 /// - `publication` Identity of the retained observation.
-/// - `reference` Top-down tightly packed software image.
+/// - `reference` Top-down tightly packed Classic image.
 /// - `actual` Device readback and packing.
 ///
 /// Returns the first mismatched publication, column and row on failure.
@@ -142,6 +153,11 @@ fn config() -> Conf {
     }
 }
 
+/// Graphics is option six, four pixels below its top edge.
+const GRAPHICS_ROW: i32 = 36 + 6 * 16 + 4;
+/// Sound immediately follows Graphics on the mission pause page.
+const SOUND_ROW: i32 = GRAPHICS_ROW + 16;
+
 /// Check the actual offscreen transfer before measuring presentation.
 #[macroquad::main(config)]
 async fn main() {
@@ -168,22 +184,21 @@ async fn main() {
     #[cfg(not(target_arch = "wasm32"))]
     qualification::describe_device();
     sampling();
+    #[cfg(not(target_arch = "wasm32"))]
+    classic::interactions();
     placement_audit();
     effects::run();
     kernels::compare_grids();
     let start = get_time();
     let assets = openburseg::authored_host_assets();
     #[cfg(target_arch = "wasm32")]
-    assert!(zoom_audit::device_events(&assets, true).await, "browser wheel delivery or visible reversal");
+    assert!(
+        zoom_audit::device_events(&assets, true).await,
+        "browser wheel delivery or visible reversal"
+    );
     composition::run(&assets);
+    reference::release();
     let (w, h) = (WIDTH as f32, HEIGHT as f32);
-    let texture = Texture2D::from_rgba8(WIDTH as u16, HEIGHT as u16, &vec![0; WIDTH * HEIGHT * 4]);
-    texture.set_filter(FilterMode::Nearest);
-    let target = render_target(WIDTH as u32, HEIGHT as u32);
-    let camera = Camera2D {
-        render_target: Some(target.clone()),
-        ..Camera2D::from_display_rect(Rect::new(0., 0., w, h))
-    };
     info!("audit cold_ms={:.3}", 1000. * (get_time() - start));
     let small = conformance::centered(openburseg::authored_host_assets(), &[1, 5]);
     qualification::windows(&assets).await;
@@ -193,38 +208,32 @@ async fn main() {
     parity::run(&small_reload, true).await;
     parity::run(&small, false).await;
     conformance::run(openburseg::authored_host_assets()).await;
-    conformance::run(conformance::centered(openburseg::authored_host_assets(), &[5])).await;
+    conformance::run(conformance::centered(
+        openburseg::authored_host_assets(),
+        &[5],
+    ))
+    .await;
     conformance::actors::run(openburseg::authored_host_assets()).await;
-    conformance::actors::run(conformance::centered(openburseg::authored_host_assets(), &[5])).await;
+    conformance::actors::run(conformance::centered(
+        openburseg::authored_host_assets(),
+        &[5],
+    ))
+    .await;
     extended_audit(&assets);
     ending::run(&assets).await;
     ending::run(&small).await;
+    reference::release();
     qualification::atlas_capacity();
     screens::run(&assets);
     let mut scenario = Scenario::new(&assets, true);
-    let mut paint = BattlefieldPaint::default();
-    let check = |tick, reference: &[u8]| {
-        set_camera(&camera);
-        clear_background(BLACK);
-        draw_texture(&texture, 0., 0., WHITE);
-        set_default_camera();
-        let image = target.texture.get_texture_data();
-        compare(
-            tick,
-            reference,
-            Readback {
-                bytes: &image.bytes,
-                stride: WIDTH * 4,
-                bottom_up: true,
-                bgra: false,
-            },
-        )
-        .expect("publication, x, y");
-    };
+    let mut screens = screen::Screens::new().unwrap();
     let mut native = battle::Battle::new(&assets).unwrap();
     for tick in 1..=120 {
         let frames = scenario.observe(&assets, tick);
-        let reference = frames.raster(&assets).unwrap();
+        let reference = screens
+            .render(&frames.raster(&assets).unwrap())
+            .unwrap()
+            .get_texture_data();
         let scene = frames.scene(0).unwrap();
         if tick == 45 {
             device::FAIL.set(Some("context lost"));
@@ -239,7 +248,7 @@ async fn main() {
         let image = native.color.target.texture.get_texture_data();
         compare(
             tick,
-            &reference.rgba,
+            &reference.bytes,
             Readback {
                 bytes: &image.bytes,
                 stride: WIDTH * 4,
@@ -251,59 +260,48 @@ async fn main() {
         let before = native.atlas.transfers;
         assert_eq!(native.render(&assets, &scene).unwrap(), 0);
         assert_eq!(before, native.atlas.transfers);
-        if let Some(frame) = paint.update(&assets, frames, tick != 1).unwrap() {
-            texture.update_from_bytes(WIDTH as u32, HEIGHT as u32, &frame.rgba);
-        }
-        assert!(paint.update(&assets, frames, true).unwrap().is_none());
-        check(tick, &reference.rgba);
         if matches!(tick, 35 | 65) {
             let screen = if tick == 35 {
                 scenario.panel(&assets)
             } else {
                 scenario.pause_restore(&assets, tick)
             };
-            texture.update_from_bytes(WIDTH as u32, HEIGHT as u32, &screen.rgba);
-            check(tick, &screen.rgba);
-            let restored = paint
-                .update(&assets, scenario.retained(), false)
+            screens.render(&screen).unwrap();
+            let restored = screens
+                .render(&scenario.retained().raster(&assets).unwrap())
                 .unwrap()
-                .unwrap();
-            texture.update_from_bytes(WIDTH as u32, HEIGHT as u32, &restored.rgba);
-            check(tick, &reference.rgba);
+                .get_texture_data();
+            assert!(restored.bytes == image.bytes, "Classic restore {tick}");
         }
         if tick % 10 == 0 {
             next_frame().await;
         }
     }
-    info!("audit comparisons=124 idle_reuses=120");
-    info!("audit native comparisons=120 idle_reuses=120");
+    info!("audit Classic comparisons=120 idle_reuses=120 restores=2");
     drop(native);
-    drop(camera);
-    drop(target);
+    drop(screens);
     zoom_audit::report(&assets);
     qualification::recover_during_zoom(&assets);
+    reference::release();
     workloads::verify_rebuilds(&assets).await;
-    for mode in ["software", "native", "extended"] {
-        let mut candidate = if mode != "software" {
-            Some(battle::Battle::new(&assets).unwrap())
-        } else {
-            None
-        };
+    for mode in ["classic", "extended"] {
+        let mut gpu = battle::Battle::new(&assets).unwrap();
         for run in 0..=3 {
-            let before = candidate
-                .as_ref()
-                .map(|gpu| gpu.atlas.transfers)
-                .unwrap_or_default();
+            let before = gpu.atlas.transfers;
             let mut draws = 0;
             use openburseg::presentation::live::view::{Mode, ViewPreferences};
             let options = (mode == "extended").then_some(ViewPreferences {
-                window: (960., 672.), dpi: 1., mode: Mode::Extended(2.), integer: true, ui: 2.,
+                window: (960., 672.),
+                dpi: 1.,
+                mode: Mode::Extended(2.),
+                integer: true,
+                ui: 2.,
             });
             let mut scenario = Scenario::with_view(&assets, true, options);
-            let mut paint = BattlefieldPaint::default();
+
             let mut area = (WIDTH, HEIGHT);
             let mut intervals = Vec::with_capacity(120);
-            let (mut prep, mut submit, mut updates) = (0., 0., 0);
+            let (mut prep, mut submit) = (0., 0.);
             let mut tick = 0;
             let allocated = allocations::count();
             for frame in 0..120 {
@@ -325,10 +323,12 @@ async fn main() {
                     scenario.retained()
                 };
                 let ready;
-                let source = if let Some(gpu) = candidate.as_mut() {
+                let source = {
                     let scene = frames.scene(0).unwrap();
                     if let Some(options) = options {
-                        let view = options.project(scene.sprites().camera, scene.sprites().region).unwrap();
+                        let view = options
+                            .project(scene.sprites().camera, scene.sprites().region)
+                            .unwrap();
                         assert!(scene.supports(view));
                         area = (960, 672);
                         gpu.configure(Some(view)).unwrap();
@@ -336,14 +336,6 @@ async fn main() {
                     ready = get_time();
                     draws += gpu.render(&assets, &scene).unwrap();
                     &gpu.color.target.texture
-                } else {
-                    let raster = paint.update(&assets, frames, frame != 0).unwrap();
-                    ready = get_time();
-                    if let Some(frame) = raster {
-                        texture.update_from_bytes(WIDTH as u32, HEIGHT as u32, &frame.rgba);
-                        updates += 1;
-                    }
-                    &texture
                 };
                 draws += 1;
                 let scale = (screen_width() / w).min(screen_height() / h);
@@ -360,7 +352,7 @@ async fn main() {
                     },
                 );
                 if mode == "extended" {
-                    candidate.as_ref().unwrap().overlay(None);
+                    gpu.overlay(None);
                 }
                 set_default_camera();
                 prep += ready - begin;
@@ -373,13 +365,10 @@ async fn main() {
                 continue;
             }
             intervals.sort_by(f64::total_cmp);
-            let mut bytes = updates * WIDTH * HEIGHT * 4;
-            if let Some(gpu) = candidate.as_ref() {
-                updates = gpu.atlas.transfers.updates - before.updates;
-                bytes = gpu.atlas.transfers.bytes - before.bytes;
-            }
+            let updates = gpu.atlas.transfers.updates - before.updates;
+            let bytes = gpu.atlas.transfers.bytes - before.bytes;
             info!("audit {} run={} requested=vsync hz={:.2} prep_ms={:.3} submit_ms={:.3} p50={:.3} p95={:.3} p99={:.3} quads={} updates={} bytes={} surface_bytes={} allocations={allocations} gpu_time=unavailable",
-            mode,run,120000./intervals.iter().sum::<f64>(),prep*1000./120.,submit*1000./120.,intervals[59],intervals[113],intervals[118],draws,updates,bytes,area.0*area.1*4*if candidate.is_some(){3}else{1});
+            mode,run,120000./intervals.iter().sum::<f64>(),prep*1000./120.,submit*1000./120.,intervals[59],intervals[113],intervals[118],draws,updates,bytes,area.0*area.1*4*3);
         }
     }
     #[cfg(target_arch = "wasm32")]
@@ -592,11 +581,14 @@ fn terrain_audit(assets: &openburseg::assets::GameAssets) {
         if n == 69 {
             snapshot.audit_partial_cell();
         }
-        let (reference, mask) = snapshot.reference(assets).unwrap();
-        land.render(&mut atlas, &index, assets, &snapshot, None).unwrap();
+        let world = reference::layers(snapshot.raster(assets).unwrap());
+        let (reference, mask) = (world.raster, world.priority);
+        land.render(&mut atlas, &index, assets, &snapshot, None)
+            .unwrap();
         let transfers = atlas.transfers;
         assert_eq!(
-            land.render(&mut atlas, &index, assets, &snapshot, None).unwrap(),
+            land.render(&mut atlas, &index, assets, &snapshot, None)
+                .unwrap(),
             None
         );
         assert_eq!(atlas.transfers, transfers);
@@ -651,7 +643,12 @@ async fn local_comparison() {
         error!("local pack unavailable");
         std::process::exit(2);
     };
+    classic::panels(&assets);
+    classic::sequences(&assets).await;
+    classic::campaign(&assets).await;
+    screens::run(&assets);
     parity::run(&assets, false).await;
+    reference::release();
 }
 
 /// Exercise the drawable target, additional coverage and aligned Classic area.
@@ -686,7 +683,13 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
     gpu.render(assets, &scene).unwrap();
     let image = gpu.color.target.texture.get_texture_data();
     assert_eq!((image.width, image.height), (1920, 1080));
-    let original = scene.world_reference(assets).unwrap();
+    let original = scene
+        .world_reference_crop(
+            assets,
+            openburseg::presentation::live::view::Capture::logical(scene.sprites().camera),
+        )
+        .unwrap()
+        .raster;
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
             let at = view.project((
@@ -726,7 +729,11 @@ fn extended_audit(assets: &openburseg::assets::GameAssets) {
         projection((540., 960.), 1.5),
         view,
     ] {
-        let drawable = if scene.supports(resized) { resized } else { view };
+        let drawable = if scene.supports(resized) {
+            resized
+        } else {
+            view
+        };
         gpu.configure(Some(drawable)).unwrap();
         gpu.render(assets, &scene).unwrap();
         assert_eq!(gpu.render(assets, &scene).unwrap(), 0);
@@ -851,24 +858,46 @@ fn placement_audit() {
         let scene = frames.scene(0).unwrap();
         let cell = scene.sprites().placement.unwrap();
         let crop = view.capture();
-        device.configure_display(
-            Some(view),
-            filter::Settings { linear: true, ..Default::default() },
-        ).unwrap();
+        device
+            .configure_display(
+                Some(view),
+                filter::Settings {
+                    linear: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
         device.render(assets, &scene).unwrap();
         let image = device.color.target.texture.get_texture_data();
         let expected = scene.world_reference_crop(assets, crop).unwrap().raster;
-        let background = scene.audit_without_role(UiRole::Cursor)
-            .world_reference_crop(assets, crop).unwrap().raster;
-        assert_eq!((image.width, image.height), (expected.width, expected.height));
+        let background = scene
+            .audit_without_role(UiRole::Cursor)
+            .world_reference_crop(assets, crop)
+            .unwrap()
+            .raster;
+        assert_eq!(
+            (image.width, image.height),
+            (expected.width, expected.height)
+        );
 
         let width = usize::from(image.width);
         let mut preview = Vec::new();
-        for (i, (actual, (expected, ground))) in image.bytes.chunks_exact(4).zip(
-            expected.rgba.chunks_exact(4).zip(background.rgba.chunks_exact(4)),
-        ).enumerate() {
+        for (i, (actual, (expected, ground))) in image
+            .bytes
+            .chunks_exact(4)
+            .zip(
+                expected
+                    .rgba
+                    .chunks_exact(4)
+                    .zip(background.rgba.chunks_exact(4)),
+            )
+            .enumerate()
+        {
             let (x, y) = (i % width, i / width);
-            assert!(actual == expected, "placement observation {count}, coordinate ({x}, {y})");
+            assert!(
+                actual == expected,
+                "placement observation {count}, coordinate ({x}, {y})"
+            );
             if actual != ground {
                 preview.push((
                     x as i32 + crop.start.0 - i32::from(cell.x) * 32,

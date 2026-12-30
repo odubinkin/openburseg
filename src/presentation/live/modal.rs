@@ -1,16 +1,16 @@
 //! Product and Starport modal display publication. The modal owns its
 //! retained descriptor order, not the suspended mission's object list.
 use super::{
-    bad, blit_world_piece,
+    bad,
     descriptors::{credit_tiles, project, WorldDescriptor},
     hud::HudBarHistory,
     product_icon_palette,
     projection::{DescriptorId, ModalRole, SpriteTimeline},
-    MissionFrames, Point, Raster, TerrainSnapshot, HEIGHT, WIDTH,
+    MissionFrames, Point, Raster, TerrainSnapshot,
 };
 use crate::{
     assets::{GameAssets, Result},
-    battlefield::{color_rgb, sprites::SpriteFrame, TileChunk},
+    battlefield::{sprites::SpriteFrame, TileChunk},
     catalog::{
         panel::{CardArt, Panel, PowerIndicator},
         Family,
@@ -139,7 +139,10 @@ pub(super) fn initial_card_tail(assets: &GameAssets) -> Result<[u8; CardArt::SHA
     // larger card publishes over it. Mission restoration reloads this art.
     /// Shared card tile used by initial card tail.
     const SHARED_CARD_TILE: u16 = 980;
-    let tile = assets.battlefield.atlas.tile(SHARED_CARD_TILE, None)
+    let tile = assets
+        .battlefield
+        .atlas
+        .tile(SHARED_CARD_TILE, None)
         .ok_or_else(|| bad("shared card tile"))?;
     Ok(tile[12..].try_into().unwrap())
 }
@@ -257,9 +260,13 @@ impl ModalProjection {
         // Only the construction yard can visit the Barracks card before
         // the shorter refinery card. Observe every card even when the host
         // renders only the last of several display steps.
-        if world.building(self.producer).is_some_and(|b| b.kind.id() == 8) {
+        if world
+            .building(self.producer)
+            .is_some_and(|b| b.kind.id() == 8)
+        {
             let slot = world.ordinary_product_grid(assets, self.producer)[selected];
-            let detail = world.product_detail(assets, self.producer, slot)
+            let detail = world
+                .product_detail(assets, self.producer, slot)
                 .ok_or_else(|| bad("product card detail"))?;
             if let Some(card) = assets.production.card(detail.family, detail.picture) {
                 card.retain_shared_pixels(&mut self.card_tail);
@@ -267,13 +274,7 @@ impl ModalProjection {
         }
         let mut order = self.timeline.retained_order();
         let mut pass = self.timeline.begin(tick);
-        project(
-            &descriptors,
-            &mut order,
-            &mut pass,
-            None,
-            |_, _, _| {},
-        );
+        project(&descriptors, &mut order, &mut pass, None, |_, _, _| {});
         self.timeline.commit_order(tick, pass, order);
         Ok(())
     }
@@ -592,24 +593,18 @@ pub fn modal_piece_trace(
     let mut order = projection.timeline.retained_order();
     let mut pass = projection.timeline.begin(tick);
     let mut pieces = Vec::new();
-    project(
-        &descriptors,
-        &mut order,
-        &mut pass,
-        None,
-        |d, p, xy| {
-            let DescriptorId::Modal(role) = d.id else {
-                unreachable!() // coverage-exclude: The modal collector constructs every descriptor with a modal role.
-            };
-            pieces.push(ModalPiece {
-                role,
-                x: xy.0,
-                y: xy.1,
-                size: p.size,
-                attribute: p.tile.0,
-            });
-        },
-    );
+    project(&descriptors, &mut order, &mut pass, None, |d, p, xy| {
+        let DescriptorId::Modal(role) = d.id else {
+            unreachable!() // coverage-exclude: The modal collector constructs every descriptor with a modal role.
+        };
+        pieces.push(ModalPiece {
+            role,
+            x: xy.0,
+            y: xy.1,
+            size: p.size,
+            attribute: p.tile.0,
+        });
+    });
     projection.timeline.commit_order(tick, pass, order);
     Ok(pieces)
 }
@@ -618,57 +613,37 @@ pub fn modal_piece_trace(
 ///
 /// - `descriptors` The descriptors used by this operation.
 /// - `out` The out to update.
-/// - `priority` The priority used by this operation.
 /// - `palette` The color palette used for selection or rendering.
 /// - `state` The state to update.
 /// - `tick` The logical tick at which to perform the operation.
 pub(super) fn paint(
     descriptors: &[WorldDescriptor<'_>],
     out: &mut Raster,
-    priority: &[bool],
     palette: &[u16; 64],
     state: &mut ModalProjection,
     tick: u32,
 ) {
     let mut order = state.timeline.retained_order();
     let mut pass = state.timeline.begin(tick);
-    let mut occupied = vec![false; WIDTH * HEIGHT];
-    project(
-        descriptors,
-        &mut order,
-        &mut pass,
-        None,
-        |d, p, xy| {
-            if let Some(g) = d.graphic.as_deref() {
-                if let Some(list)=out.record(palette){
-                    list.piece(p,xy,|id|g.tile(id));
-                    return;
-                }
-                if let Some(rgba) = p.rgba_with(
-                    |id| g.tile(id),
-                    |c| color_rgb(palette[usize::from(p.tile.palette()) * 16 + usize::from(c)]),
-                ) {
-                    blit_world_piece(
-                        out,
-                        xy,
-                        &rgba,
-                        p.columns() * 8,
-                        p.rows() * 8,
-                        priority,
-                        &mut occupied,
-                        p.tile.priority(),
-                    );
-                }
+    project(descriptors, &mut order, &mut pass, None, |d, p, xy| {
+        if let Some(g) = d.graphic.as_deref() {
+            {
+                let list = out.record(palette);
+                list.piece(p, xy, |id| g.tile(id));
             }
-        },
-    );
-    if let Some(list)=out.record(palette){list.sprites.reverse();}
+        }
+    });
+    {
+        let list = out.record(palette);
+        list.sprites.reverse();
+    }
     state.timeline.commit_order(tick, pass, order);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::presentation::live::{HEIGHT, WIDTH};
     use crate::{
         mission::{Cell, House},
         test_fixtures,
@@ -731,16 +706,14 @@ mod tests {
             bytes: Vec::new(),
         }));
         let mut raster = Raster::new(WIDTH as u16, HEIGHT as u16);
-        let initial = raster.clone();
         paint(
             &descriptors,
             &mut raster,
-            &vec![false; WIDTH * HEIGHT],
             &assets.battlefield.atlas.palette,
             &mut projection,
             27,
         );
-        assert_eq!(raster, initial);
+        assert!(raster.picture.unwrap().sprites.is_empty());
         assert!(projection.timeline.has_observed(27));
     }
 

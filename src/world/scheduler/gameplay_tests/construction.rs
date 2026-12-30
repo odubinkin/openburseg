@@ -4,7 +4,8 @@ use super::*;
 fn failed_terrain_transaction_restores_both_shared_layers_and_rng() {
     let assets = crate::test_fixtures::assets();
     let world = World::from_assets(&assets, House::Atreides, 5).unwrap();
-    let cell = (0..64u8).flat_map(|y| (0..64u8).map(move |x| crate::mission::Cell { x, y }))
+    let cell = (0..64u8)
+        .flat_map(|y| (0..64u8).map(move |x| crate::mission::Cell { x, y }))
         .find(|&cell| world.map.active(cell) && world.map.spice_class(&assets, cell) == 0)
         .unwrap();
     let cells = world.map.cells().as_ptr();
@@ -40,27 +41,39 @@ fn building_credit_block_commits_only_after_a_returned_script() {
     let mut assets = test_fixtures::assets();
     let owner = House::Atreides;
     let cell = Cell { x: 31, y: 30 };
-    let mission = test_fixtures::mission(owner, 5, vec![Setup::Structure(StructureSpawn {
+    let mission = test_fixtures::mission(
         owner,
-        kind: BuildingKind::from_id(8).unwrap(),
-        cell,
-        mode: StructureMode::FindOrCreate {
-            scenario_id: 67,
-            declared_health: HealthRatio::from_raw(256),
-        },
-    })]);
+        5,
+        vec![Setup::Structure(StructureSpawn {
+            owner,
+            kind: BuildingKind::from_id(8).unwrap(),
+            cell,
+            mode: StructureMode::FindOrCreate {
+                scenario_id: 67,
+                declared_health: HealthRatio::from_raw(256),
+            },
+        })],
+    );
     let product_kind = BuildingKind::from_id(9).unwrap();
     let stats = &mut assets.catalog.buildings[product_kind.id()].stats;
     stats.cost = 259;
     stats.build_duration = 17;
     let mut world = World::initialize(
-        mission, &assets.catalog, &assets.battlefield, &assets.world_rules, &assets.programs,
-    ).unwrap();
+        mission,
+        &assets.catalog,
+        &assets.battlefield,
+        &assets.world_rules,
+        &assets.programs,
+    )
+    .unwrap();
     world.mission.conditions.ending_flags = 0;
     world.house_automation.fill(false);
     let yard = world.map.building_at(cell).unwrap();
     let mut random = GameRandom::new([48, 167, 93]);
-    assert_eq!(world.request_production(&assets, yard, Product::Structure(product_kind), &mut random), Ok(true));
+    assert_eq!(
+        world.request_production(&assets, yard, Product::Structure(product_kind), &mut random),
+        Ok(true)
+    );
     world.houses[owner.id()].credits = 0;
     let original_order = world.building(yard).unwrap().construction.production;
     let viewport = Camera::new(&world).viewport();
@@ -85,7 +98,13 @@ fn building_credit_block_commits_only_after_a_returned_script() {
         WORLD_CLONES.with(|count| count.get()) - before
     };
     assert_eq!(clones_for(&mut sim), clones_for(&mut no_economy));
-    assert!(!sim.world().building(yard).unwrap().construction.credit_blocked);
+    assert!(
+        !sim.world()
+            .building(yard)
+            .unwrap()
+            .construction
+            .credit_blocked
+    );
     assert!(sim.world().map == no_economy.world().map);
     assert_eq!(sim.random(), random);
 
@@ -100,19 +119,22 @@ fn building_credit_block_commits_only_after_a_returned_script() {
     let production = &sim.world().building(yard).unwrap().construction;
     assert!(production.credit_blocked);
     assert_eq!(production.production, original_order);
-    assert_eq!(uninterrupted.advance(&assets, 1, viewport), Progress::Completed(report));
+    assert_eq!(
+        uninterrupted.advance(&assets, 1, viewport),
+        Progress::Completed(report)
+    );
     assert_eq!(sim.random(), uninterrupted.random());
     assert!(sim.world().map == uninterrupted.world().map);
 }
 
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_build_contact_enables_the_same_visits_economy() {
     use crate::{
         audio::synth::{AudioEngine, SAMPLE_RATE},
         mission::Cell,
         presentation::{
-            live::{terrain_frame, Camera, WIDTH},
+            live::{terrain_frame, Camera},
             palette::MissionEntry,
         },
         world::construction::Product,
@@ -211,13 +233,16 @@ fn native_build_contact_enables_the_same_visits_economy() {
             x: (i32::from(contact_cell.x) - 1) * 32,
             y: (i32::from(contact_cell.y) - 1) * 32,
         };
-        let terrain = terrain_frame(&assets, world, camera).unwrap().rgba;
-        let tile_rgb = (32..64).flat_map(|y| &terrain[4 * (y * WIDTH + 32)..4 * (y * WIDTH + 64)]);
-        let raster = tile_rgb.fold(0xcbf29ce484222325u64, |hash, &byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
-        });
-        // Accepted source terrain from source_build_contact_enables_the_same_visits_economy.
-        assert_eq!(raster, 0xa3cde9955372aab5);
+        let picture = terrain_frame(&assets, world, camera)
+            .unwrap()
+            .picture
+            .unwrap();
+        // The contact cell must cover all sixteen source tiles.
+        for y in (32..64).step_by(8) {
+            for x in (32..64).step_by(8) {
+                assert!(picture.covered.contains(&(x, y)));
+            }
+        }
         let commands = sim.take_sound_commands();
         assert_eq!(
             commands,
@@ -254,7 +279,7 @@ fn native_build_contact_enables_the_same_visits_economy() {
             (owner.credits, owner.power_produced, owner.power_used),
             (1000, 500, 285)
         );
-        eprintln!("native BUILD damaged={damaged} contact={contact}: delay {delay}, field product {field_product:?}, RGB {raster:016x}, stereo {stereo:016x}, audible {audible}, HOUSE credits 1000 and power 500/285");
+        eprintln!("native BUILD damaged={damaged} contact={contact}: delay {delay}, field product {field_product:?}, 16 covered contact tiles, stereo {stereo:016x}, audible {audible}, HOUSE credits 1000 and power 500/285");
     }
 }
 
@@ -308,7 +333,10 @@ fn native_gameplay_chain_mcv_player_deployment() {
         .unit_callback(
             &assets,
             id,
-            CallbackRequest { module: Module::Unit, slot: 9 },
+            CallbackRequest {
+                module: Module::Unit,
+                slot: 9,
+            },
             &Vm::inactive(Module::Unit),
             &mut GameRandom::new([89, 37, 149]),
         )
@@ -354,7 +382,7 @@ fn native_gameplay_chain_mcv_player_deployment() {
     eprintln!("MCV deployed at tick 255: {:?}", site);
 }
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_construct_and_air_delivery() {
     use crate::mission::{BuildingKind, Cell};
     use crate::world::{
@@ -535,20 +563,19 @@ fn native_gameplay_chain_construct_and_air_delivery() {
         carried.is_some() && unloaded && released,
         // coverage-exclude-start: These diagnostics run only when the gameplay test fails.
         "carried={carried:?}, unloaded={unloaded}, released={released}; units={:?}",
-        sim.world().units()
-        // coverage-exclude-end
+        sim.world().units() // coverage-exclude-end
     );
     assert!(sim.world().spice_income[0] >= 7);
 }
 
 /// The factory produces a real deferred unit; BUILD releases that same unit.
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_factory_order_and_release() {
     factory_order_and_release(false);
 }
 #[test]
-#[ignore = "requires locally extracted stock assets"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn native_gameplay_chain_factory_blocked_exit_airlift() {
     factory_order_and_release(true);
 }
@@ -700,8 +727,7 @@ fn factory_order_and_release(blocked: bool) {
     // coverage-exclude-start: These diagnostics run only when the gameplay test fails.
     panic!(
         "factory did not release ordered unit; blocked={blocked}, carried={carried}, unit={:?}",
-        sim.world().unit(unit)
-    // coverage-exclude-end
+        sim.world().unit(unit) // coverage-exclude-end
     );
 }
 

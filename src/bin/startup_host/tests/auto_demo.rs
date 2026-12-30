@@ -8,7 +8,7 @@ use openburseg::{
 use std::{collections::BTreeMap, path::Path};
 
 #[test]
-#[ignore = "requires locally extracted startup graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn the_idle_title_cold_restarts_after_the_authored_demonstration() {
     struct PracticeDemo<'a> {
         stock: FileAssets<'a>,
@@ -44,23 +44,29 @@ fn the_idle_title_cold_restarts_after_the_authored_demonstration() {
     for _ in 0..4000 {
         simulation.observe_startup_display();
     }
-    let texture = Texture2D::from_rgba8(1, 1, &[0; 4]);
+    let texture = Texture2D::default();
     let frame = graphics::Frame {
         elapsed: 0.099,
         ..Default::default()
     };
     let destination = {
         let mut settings = Settings::default();
-        let mut task = pin!(run(&assets, &mut simulation, &mut audio, &texture, &mut settings));
+        let mut task = pin!(run(
+            &mut assets,
+            &mut simulation,
+            &mut audio,
+            &texture,
+            &mut settings
+        ));
         let (state, first) = graphics::step(task.as_mut(), frame);
         assert!(state.is_pending());
-        let first = first.unwrap().pixels;
-        assert!(first.chunks_exact(4).any(|pixel| pixel[..3] != [0; 3]));
+        let first = first.unwrap();
+        assert!(first.has_content());
         let mut boot_again = false;
         for tick in 0..2200 {
             let (state, draw) = graphics::step(task.as_mut(), frame);
             assert!(state.is_pending());
-            if tick > 200 && draw.is_some_and(|draw| draw.pixels == first) {
+            if tick > 200 && draw.is_some_and(|draw| draw.publication == first.publication) {
                 boot_again = true;
                 break;
             }

@@ -22,8 +22,7 @@ use crate::{
 pub use spawn::ReinforcementReport;
 
 /// The transport state maintained across observations.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, save_derive::Save)]
 pub struct TransportState {
     /// Reciprocal reservation, independent of the movement and attack targets.
     pub link: Option<Target>,
@@ -50,7 +49,9 @@ impl World {
     ///
     /// Returns whether the field exists test or action succeeded.
     pub fn field_exists(&self, owner: Option<House>, kind: Option<FieldKind>) -> bool {
-        self.matching_fields(FieldPresence::Allocated, owner, kind).next().is_some()
+        self.matching_fields(FieldPresence::Allocated, owner, kind)
+            .next()
+            .is_some()
     }
     /// Count the deployed.
     ///
@@ -66,7 +67,8 @@ impl World {
         } else {
             return 0;
         };
-        self.matching_fields(FieldPresence::Deployed, Some(owner), kind).count()
+        self.matching_fields(FieldPresence::Deployed, Some(owner), kind)
+            .count()
     }
     /// Obtain the linked target for the mission world.
     ///
@@ -82,7 +84,12 @@ impl World {
     ///
     /// Returns the cargo head if it is available.
     pub fn cargo_head(&self, id: UnitId) -> Option<UnitId> {
-        self.unit(id)?.transport.cargo.first().copied().filter(|&q| self.unit(q).is_some())
+        self.unit(id)?
+            .transport
+            .cargo
+            .first()
+            .copied()
+            .filter(|&q| self.unit(q).is_some())
     }
 
     /// Typed field chain link: a carrier/facility owns a head, while a
@@ -93,7 +100,8 @@ impl World {
     ///
     /// Returns the field chain link if it is available.
     pub fn field_chain_link(&self, object: Target) -> Option<UnitId> {
-        self.field_chain_operand(object).filter(|&q| self.unit(q).is_some())
+        self.field_chain_operand(object)
+            .filter(|&q| self.unit(q).is_some())
     }
 
     /// Obtain the field chain record for the mission world.
@@ -134,7 +142,10 @@ impl World {
                             next(&b.construction.cargo_tail, id)
                         }
                     }
-                    UnitLocation::Reserve => self.starport.pending.iter()
+                    UnitLocation::Reserve => self
+                        .starport
+                        .pending
+                        .iter()
                         .find_map(|chain| next(chain, id))
                         .or(u.transport.orphan_successor),
                     _ => None,
@@ -186,8 +197,12 @@ impl World {
     /// Returns the link operand.
     fn resolve_link_operand(&self, target: Target) -> Target {
         match target {
-            Target::Unit(id) => self.field_operand_record(id).map_or(target, |u| Target::Unit(u.id)),
-            Target::Building(id) => self.building_operand_record(id).map_or(target, |b| Target::Building(b.id)),
+            Target::Unit(id) => self
+                .field_operand_record(id)
+                .map_or(target, |u| Target::Unit(u.id)),
+            Target::Building(id) => self
+                .building_operand_record(id)
+                .map_or(target, |b| Target::Building(b.id)),
             _ => target,
         }
     }
@@ -216,7 +231,11 @@ impl World {
     /// - `link` The link, if supplied.
     /// - `status` Status returned by the operation being checked.
     fn write_object_link(
-        &mut self, assets: &GameAssets, object: Target, link: Option<Target>, status: CargoStatus,
+        &mut self,
+        assets: &GameAssets,
+        object: Target,
+        link: Option<Target>,
+        status: CargoStatus,
     ) {
         match object {
             Target::Unit(id) => {
@@ -225,7 +244,11 @@ impl World {
                 }
             }
             Target::Building(id) => {
-                let Some(b) = self.buildings.get_mut(id.0).filter(|b| !b.construction.released) else {
+                let Some(b) = self
+                    .buildings
+                    .get_mut(id.0)
+                    .filter(|b| !b.construction.released)
+                else {
                     return;
                 };
                 b.access.reserved_for = match link {
@@ -249,7 +272,9 @@ impl World {
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `object` The object used by this operation.
     pub(super) fn unlink_object(&mut self, assets: &GameAssets, object: Target) {
-        let previous = self.object_link(object).map(|target| self.resolve_link_operand(target));
+        let previous = self
+            .object_link(object)
+            .map(|target| self.resolve_link_operand(target));
         self.clear_object_link(assets, object);
         if let Some(other) = previous {
             self.clear_object_link(assets, other);
@@ -274,7 +299,9 @@ impl World {
     fn link_objects(&mut self, assets: &GameAssets, first: Target, second: Target) {
         if !matches!(first, Target::Unit(_) | Target::Building(_))
             || !matches!(second, Target::Unit(_) | Target::Building(_))
-            || !self.script_target_exists(first) || !self.script_target_exists(second) {
+            || !self.script_target_exists(first)
+            || !self.script_target_exists(second)
+        {
             return;
         }
         if self.object_link(first) != self.object_link(second) {
@@ -301,7 +328,8 @@ impl World {
         id: BuildingId,
     ) -> Result<(), LiveError> {
         self.unit(actor).ok_or(LiveError::MissingUnit)?;
-        self.allocated_building(id).ok_or(LiveError::InvalidPosition)?;
+        self.allocated_building(id)
+            .ok_or(LiveError::InvalidPosition)?;
         self.link_objects(assets, Target::Unit(actor), Target::Building(id));
         Ok(())
     }
@@ -313,16 +341,29 @@ impl World {
     /// - `id` The identity of the field unit involved in the operation.
     ///
     /// Returns whether the requested condition held or the state transition completed, or a live-world error if the action cannot be resolved.
-    pub fn validate_transport_link(&mut self, assets: &GameAssets, id: UnitId) -> Result<bool, LiveError> {
+    pub fn validate_transport_link(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+    ) -> Result<bool, LiveError> {
         let actor = self.unit(id).ok_or(LiveError::MissingUnit)?;
-        let target = actor.transport.link.map(|target| self.resolve_link_operand(target));
+        let target = actor
+            .transport
+            .link
+            .map(|target| self.resolve_link_operand(target));
         let owner = actor.owner;
-        let own = self.script_target_exists(Target::Unit(id)).then_some(Target::Unit(id));
+        let own = self
+            .script_target_exists(Target::Unit(id))
+            .then_some(Target::Unit(id));
         // The source compares the reverse word and owner even when the
         // endpoint's allocation flags have been cleared.
         let good = match target {
             Some(Target::Unit(other)) => self.issued_unit(other).is_some_and(|u| {
-                u.owner == owner && u.transport.link.map(|target| self.resolve_link_operand(target)) == own
+                u.owner == owner
+                    && u.transport
+                        .link
+                        .map(|target| self.resolve_link_operand(target))
+                        == own
             }),
             Some(Target::Building(b)) => self.buildings.get(b.0).is_some_and(|b| {
                 b.owner == owner && b.access.reserved_for.map(Target::Unit) == own
@@ -455,9 +496,11 @@ impl World {
         actor: UnitId,
         carrier: UnitId,
     ) -> Result<Option<UnitId>, LiveError> {
-        let target = self.script_target_exists(Target::Unit(actor))
+        let target = self
+            .script_target_exists(Target::Unit(actor))
             .then_some(Target::Unit(actor));
-        let encoded = self.script_target_exists(Target::Unit(carrier))
+        let encoded = self
+            .script_target_exists(Target::Unit(carrier))
             .then_some(carrier);
         // 04875A first overwrites the chosen carrier's link/destination.
         // 045912/0452C2 then attempt the two-endpoint connection. A stale
@@ -512,7 +555,11 @@ impl World {
     /// Returns success after the operation completes, or the error that interrupted it.
     pub fn cancel_pickup(&mut self, assets: &GameAssets, id: UnitId) -> Result<(), LiveError> {
         let actor = self.unit(id).ok_or(LiveError::MissingUnit)?;
-        if let Some(Target::Unit(c)) = actor.transport.link.map(|target| self.resolve_link_operand(target)) {
+        if let Some(Target::Unit(c)) = actor
+            .transport
+            .link
+            .map(|target| self.resolve_link_operand(target))
+        {
             // UNIT[36] reads the linked FIELD type without checking its
             // allocation flags. A stale Carryall link still cancels.
             if self.issued_unit(c).is_some_and(|u| u.kind.id() == 0) {

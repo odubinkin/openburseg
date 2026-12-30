@@ -5,6 +5,73 @@ Sega Mega Drive release of **Dune II: The Battle for Arrakis**. You supply
 the game data locally. The project has no affiliation with or endorsement
 from the game's developers, publishers or other rights holders.
 
+## Download and play
+
+[Download OpenBurseg from GitHub Releases](https://github.com/odubinkin/openburseg/releases/latest).
+Under **Assets**, choose the archive for your operating system and processor.
+Choose **amd64** for Intel or AMD PCs and Intel Macs, or **arm64** for
+Apple silicon and ARM64 PCs. You only need the archive and your own ROM.
+
+The builds are unsigned. Only allow an app you trust from the project release
+page. If your system reports malware or your administrator blocks the app,
+stop and leave the security settings in place.
+
+### Windows
+
+1. Download the `windows` ZIP. Right-click it and select **Extract All**.
+2. Open `OpenBurseg-windows` and run `openburseg.exe`. Keep
+   `openburseg-extractor.exe` in the same folder.
+3. If [Microsoft Defender SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app)
+   shows **Windows protected your PC**, choose **More info** and then
+   **Run anyway** if available.
+
+### macOS
+
+1. Open the `macos` ZIP. Move `OpenBurseg.app` to **Applications** and open it.
+2. If macOS cannot verify the developer, dismiss the alert. Open **System
+   Settings → Privacy & Security**, scroll to **Security**, and click
+   **Open Anyway** next to OpenBurseg. Authenticate and confirm **Open**.
+   [Apple explains how this exception works](https://support.apple.com/en-us/102445).
+
+### Linux
+
+1. Extract the `linux` tar.gz archive. Open a terminal in the extracted
+   `OpenBurseg-linux` folder.
+2. Run `./bin/openburseg`. If you see **Permission denied**, grant both
+   programs permission to run and start the game again.
+
+   ```sh
+   chmod u+x bin/openburseg bin/openburseg-extractor
+   ./bin/openburseg
+   ```
+
+If **Choose ROM** does not open a dialog, drag the ROM into the game
+window or install the desktop portal for your Linux environment.
+
+### First launch on any desktop
+
+1. Prepare your own unmodified European Mega Drive ROM of **Dune II: The Battle
+   for Arrakis**. Use the raw file (1,048,576 bytes). Unzip it first if needed.
+2. Click **Choose ROM** and select the file, or drag it into the game window.
+   OpenBurseg extracts the resources locally and starts the game. Next time, just
+   open the app.
+
+If the game says **Unsupported ROM**, check the region and file size, then
+compare the hashes below. A header, an interleaved dump or a different
+revision changes the hash. Try another dump in the same window.
+
+| Check | Expected value |
+| --- | --- |
+| SHA-256 | `31979d1d9a5d6fe5c9ae95f3cfc1dd6f9f51e9e075268bb8a9f9ca57da847547` |
+| MD5 | `a0797d35cfb48d68ebb8b977d057ba3e` |
+
+### Playing in a browser
+
+If the server supplies the game data, the game loads automatically.
+Otherwise, click **Choose ROM** or drop the same ROM onto the page.
+The browser extracts the resources in memory without uploading your file. You may need to select it
+again after a reload. Click to enable sound when prompted.
+
 ## Why play OpenBurseg instead of using an emulator?
 
 - **In-game saves.** Save mid-mission from the pause menu and pick up where
@@ -32,57 +99,7 @@ lawfully make and process. Keep the ROM, extracted data and bundled web
 build local. See [Rights and distribution](LEGAL.md) for source history
 and guidance on sharing a source snapshot.
 
-## Build and play
-
-You need Rust and Cargo, plus your own unmodified European Mega Drive
-cartridge image of *Dune II: The Battle for Arrakis* (a 1 MiB raw ROM).
-Place the dump in `rom/`. The extractor checks the SHA-256 of the entire
-file. The supported image is exactly 1,048,576 bytes and has this digest.
-
-```text
-31979d1d9a5d6fe5c9ae95f3cfc1dd6f9f51e9e075268bb8a9f9ca57da847547
-```
-
-To check your dump on macOS, run the following from the checkout. On
-Linux, use `sha256sum` in place of `shasum -a 256`. A different filename
-is fine. Other revisions and headered or interleaved dumps are unsupported.
-
-```sh
-shasum -a 256 "rom/Dune II - The Battle for Arrakis (Europe).md"
-```
-
-Extract the resources and start the game using your dump's filename.
-
-```sh
-cargo run --locked -p openburseg-extractor -- "rom/Dune II - The Battle for Arrakis (Europe).md"
-cargo run --locked -p openburseg --features graphical --bin openburseg
-```
-
-The extractor accepts the ROM path as its first positional argument. When
-omitted, it looks next to the extractor, then in the working directory, for
-a filename containing `dune` and ending in `.md`, `.gen`, `.bin`, `.smd`,
-`.rom` or `.mdx`, ignoring case. ROM validation still requires the supported raw
-dump. Use `-o DIR` for a new or empty output directory and `-h` for help.
-After successful extraction, a Windows console stays open for five seconds
-or until you press Enter.
-
-By default, extraction creates `assets/` next to `saves/` under the same
-data directory.
-
-| Platform | OpenBurseg data directory |
-| --- | --- |
-| macOS | `~/Library/Application Support/OpenBurseg` |
-| Windows | `%LOCALAPPDATA%\OpenBurseg` |
-| Linux | `${XDG_DATA_HOME:-$HOME/.local/share}/OpenBurseg` |
-
-The desktop game looks for an asset pack next to its executable first, then
-in the data directory. An explicit asset directory overrides this lookup.
-To launch directly into a mission, also pass the house and mission number,
-for example `-- assets atreides 1`.
-
-If a required game resource is missing, run `openburseg-extractor` with
-your local ROM and a new or empty output directory. For browser play,
-build the [local web bundle](#browser-build) from the complete pack.
+## Controls and settings
 
 Use the arrow keys to scroll, WASD or the mouse to move the cursor, Enter
 or left click to confirm, and Backspace or right click to cancel.
@@ -127,6 +144,52 @@ turns off the effects. See the [rendering audit](docs/render-audit.md).
 A campaign victory automatically saves the next mission if one follows.
 Continue or Load Game opens that mission at its briefing.
 
+## Build from source
+
+Install Rust and Cargo and put the [supported ROM](#first-launch-on-any-desktop)
+in `rom/`. The extractor checks the SHA-256 of the entire file.
+
+To check your dump on macOS, run the following from the checkout. On
+Linux, use `sha256sum` in place of `shasum -a 256`. A different filename
+is fine. Other revisions and headered or interleaved dumps are unsupported.
+
+```sh
+shasum -a 256 "rom/Dune II - The Battle for Arrakis (Europe).md"
+```
+
+Extract the resources and start the game using your dump's filename.
+
+```sh
+cargo run --locked -p openburseg-extractor -- "rom/Dune II - The Battle for Arrakis (Europe).md"
+cargo run --locked -p openburseg --features graphical --bin openburseg
+```
+
+The extractor accepts the ROM path as its first positional argument. When
+omitted, it looks next to the extractor, then in the working directory, for
+a filename containing `dune` and ending in `.md`, `.gen`, `.bin`, `.smd`,
+`.rom` or `.mdx`, ignoring case. ROM validation still requires the supported raw
+dump. Use `-o DIR` for a new or empty output directory and `-h` for help.
+After successful extraction, a Windows console stays open for five seconds
+or until you press Enter.
+
+By default, extraction creates `assets/` next to `saves/` under the same
+data directory.
+
+| Platform | OpenBurseg data directory |
+| --- | --- |
+| macOS | `~/Library/Application Support/OpenBurseg` |
+| Windows | `%LOCALAPPDATA%\OpenBurseg` |
+| Linux | `${XDG_DATA_HOME:-$HOME/.local/share}/OpenBurseg` |
+
+The desktop game looks for an asset pack next to its executable first, then
+in the data directory. An explicit asset directory overrides this lookup.
+To launch directly into a mission, also pass the house and mission number,
+for example `-- assets atreides 1`.
+
+If a required game resource is missing, run `openburseg-extractor` with
+your local ROM and a new or empty output directory. For browser play,
+build the [local web bundle](#browser-build) and select your ROM.
+
 Git ignores `rom/`, `assets/` and `target/` at the repository root. Put
 custom export directories under `target/` too. Other paths can expose
 game data to Git, including ROMs with a Markdown-like `.md` extension.
@@ -151,7 +214,7 @@ for a configured Rust cross target or `--output` for a new output path.
 Each package includes the extractor. Drop a ROM onto the Windows extractor
 to extract it, or onto `openburseg.exe` or the macOS `OpenBurseg.app` to
 extract it and launch the game on success. On Linux, run `openburseg path/to/rom.md`
-for the same effect. Close the game before dropping a ROM. Use a new or empty
+for the same effect. Close the game before dropping a ROM onto its app icon. Use a new or empty
 asset directory for each extraction. A populated asset directory is preserved.
 
 ## Extractor library
@@ -176,8 +239,19 @@ Install the LLVM coverage tools for the active Rust toolchain:
 rustup component add llvm-tools-preview
 ```
 
-Run the asset-independent Rust suite or the full suite with locally extracted
-assets:
+Run `cargo test --locked -p openburseg --features graphical` to include both
+library and graphical host tests. Cargo enables the 37 library and 62 host
+asset tests automatically when it finds `assets/asset-format.txt` or
+`assets/asset-manifest.tsv`. With neither marker, those tests are ignored.
+A partial installation with a marker is tested so missing data is reported.
+The graphical tests use a silent score scheduler driven by simulated time.
+Tests of actual output devices and network qualification remain opt-in.
+
+Set `OPENBURSEG_SKIP_ASSET_TESTS=1` to keep the asset tests ignored even
+with a local pack. Explicit `--include-ignored` still runs ignored tests.
+
+To measure coverage, run the asset-independent Rust suite or the full suite
+with locally extracted assets:
 
 ```sh
 python3 tools/test_coverage.py public
@@ -190,8 +264,8 @@ python3 tools/test_coverage.py full
   and requires an output device.
 - `full` runs the covered packages' Rust tests for the current platform,
   including tests marked ignored by Cargo, then runs the browser smoke test.
-  It checks the extracted `assets/` directory and selects a temporary local
-  pack through the browser file picker. It also requires an
+  It checks the extracted `assets/` directory and selects the local ROM
+  through the browser file picker. It also requires an
   available platform audio output, Node.js, Playwright, Chromium, and the
   `wasm32-unknown-unknown` Rust target. On macOS the native entry-point test
   opens the application window briefly in a graphical session.
@@ -206,7 +280,7 @@ Run the native reference checks directly with
 `cargo test --locked -p openburseg --lib scheduler::replay_tests`.
 The recorded workload uses authored fixtures and reports the first changed
 tick, phase, and field. The browser checks run through the normal WASM build
-and the local pack picker.
+and the local ROM picker.
 
 Run the extractor's existing tests separately with
 `cargo test --locked -p openburseg-extractor`. Include its ignored tests with
@@ -286,7 +360,7 @@ selected build outputs against your verified inputs:
 rom_path="rom/Dune II - The Battle for Arrakis (Europe).md"
 python3 -B tools/provenance.py local --rom "$rom_path" --artifact target/web/openburseg.wasm
 OPENBURSEG_AUDIT_ROM="$rom_path" cargo test --locked -p openburseg \
-  test_fixtures::provenance::authored_resource_bytes_do_not_match_stock_files -- --ignored --nocapture
+  test_fixtures::provenance::authored_resource_bytes_do_not_match_stock_files -- --include-ignored --nocapture
 ```
 
 Pass `--artifact` again for each release or test binary being reviewed. The
@@ -311,6 +385,13 @@ and non-unit outputs in a `Returns` sentence or section. For example, use this f
 Test-only declarations are identified from Rust configuration and standard Cargo
 test targets. Platform-specific production code is checked in the same run.
 
+## Private network play
+
+Open **Multiplayer** from the title screen for two or three houses. Desktop
+players can host a LAN or relay room. Browser players can join a relay room.
+See [player and relay instructions](docs/network.md) and
+[qualification results](docs/network-testing.md).
+
 ## Browser build
 
 On a Unix host with Python 3, the Rust WebAssembly target, and the locked
@@ -326,18 +407,14 @@ The build requires an empty or new output directory. Use `--output` to choose
 a fresh directory for another build. The output contains the application and
 its notices. It can be built without a cartridge or extracted assets.
 
-To play, extract resources locally and create a separate pack:
+Open <http://127.0.0.1:8000> and select your ROM. Keep it outside the
+served directory.
 
-```sh
-python3 tools/pack_local.py
-```
-
-Open <http://127.0.0.1:8000> and select `target/local-assets/assets.pack` using
-the file picker. The browser validates the pack and reads its named resources
-from a single local file buffer. A keyboard or pointer gesture activates audio.
-Keep the pack outside the served directory.
-For custom paths, use `--output` and pass the distribution path as `--web-root`
-to the pack command.
+For optional automatic loading on a private server, run
+`python3 tools/pack_local.py` on the extracted `assets/` directory.
+Keep the resulting `target/local-assets/assets.pack` separate from the
+distribution. For custom paths, use `--output` and pass the distribution
+path as `--web-root` to the pack command.
 
 ### Deploy with Docker Compose
 
@@ -369,7 +446,7 @@ docker run --rm -i \
 ```
 
 The browser loads a valid hosted pack automatically on page load. If the
-hosted pack is unavailable or invalid, the page offers the local file picker.
+hosted pack is unavailable or invalid, the page asks for a local ROM.
 Nginx picks up newly uploaded packs without a restart. Use
 `docker compose -f docker-compose.web.yml down` to stop the deployment while
 keeping the pack. Adding `--volumes` deletes the assets volume and its contents.

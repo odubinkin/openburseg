@@ -527,7 +527,9 @@ fn production_validates_the_facility_and_preserves_a_finished_vehicle() {
     let mut timeline = crate::presentation::live::projection::SpriteTimeline::default();
     timeline.refresh_hud(&assets, &world, &control);
     let bar = timeline.hud_history().unwrap().visible()[1].unwrap();
-    let duration = assets.catalog.fields[finished.product.kind()].stats.build_duration;
+    let duration = assets.catalog.fields[finished.product.kind()]
+        .stats
+        .build_duration;
     assert_eq!((bar.current, bar.maximum), (duration, duration));
     assert_eq!(
         world.request_production(&assets, factory, vehicle, &mut rng),
@@ -723,8 +725,14 @@ fn repair_bay_resumes_funded_work_and_restores_a_harvesters_target() {
     let mut rng = GameRandom::new([109, 143, 67]);
     let initial_rng = rng;
     assets.catalog.buildings[13].stats.flags |= 2;
-    assert_eq!(world.request_production(&assets, bay, Product::Field(kind), &mut rng), Ok(false));
-    assert_eq!(world.building(bay).unwrap().access.occupant, Some(harvester));
+    assert_eq!(
+        world.request_production(&assets, bay, Product::Field(kind), &mut rng),
+        Ok(false)
+    );
+    assert_eq!(
+        world.building(bay).unwrap().access.occupant,
+        Some(harvester)
+    );
     assert_eq!(rng, initial_rng);
     assert_eq!(world.deliver_produced(&assets, bay, &mut rng), Ok(None));
     world.set_building_cargo_status(bay, CargoStatus::Ready);
@@ -744,8 +752,14 @@ fn repair_bay_resumes_funded_work_and_restores_a_harvesters_target() {
     let budget = 100;
     world.houses[house.id()].credits = budget;
     world.buildings[bay.0].construction.credit_blocked = true;
-    assert_eq!(world.building_economy_tick(&assets, bay, &mut rng), Ok(EconomyTick::Idle));
-    assert_eq!(world.building(bay).unwrap().construction.repair_remaining, duration);
+    assert_eq!(
+        world.building_economy_tick(&assets, bay, &mut rng),
+        Ok(EconomyTick::Idle)
+    );
+    assert_eq!(
+        world.building(bay).unwrap().construction.repair_remaining,
+        duration
+    );
     assert_eq!(world.houses[house.id()].credits, budget);
     world.buildings[bay.0].construction.credit_blocked = false;
     let mut spent = 0;

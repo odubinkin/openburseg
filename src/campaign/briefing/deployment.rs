@@ -46,13 +46,15 @@ pub enum DeploymentPhase {
         /// The next stored for this region upload.
         next: i8,
         /// The slot index to inspect or use.
-        slot: usize },
+        slot: usize,
+    },
     /// The redraw stage of the sequence.
     Redraw {
         /// The next stored for this redraw.
         next: i8,
         /// The slot index to inspect or use.
-        slot: usize },
+        slot: usize,
+    },
     /// The settle stage of the sequence.
     Settle {
         /// The remaining stored for this settle.
@@ -66,7 +68,8 @@ pub enum DeploymentPhase {
     /// The focus upload stage of the sequence.
     FocusUpload {
         /// The slot index to inspect or use.
-        slot: usize },
+        slot: usize,
+    },
     /// The position stage of the sequence.
     Position {
         /// The remaining stored for this position.
@@ -234,7 +237,8 @@ impl Zoom {
     fn publish(&mut self, step: u8) -> Result<()> {
         self.displayed = 1 - self.prepared.ok_or_else(|| bad("missing zoom bank"))?;
         self.displayed_step = Some(step - 1);
-        self.published_tiles.copy_from_slice(&self.tiles[self.displayed]);
+        self.published_tiles
+            .copy_from_slice(&self.tiles[self.displayed]);
         Ok(())
     }
     /// Obtain the displayed tiles for the zoom.
@@ -414,7 +418,10 @@ impl Deployment {
     ///
     /// Returns whether the requested condition held or the state transition completed, or an error if the operation cannot complete.
     fn publish_map_slice(&mut self) -> Result<bool> {
-        let target = self.prepared_territory.take().ok_or_else(|| bad("missing territory redraw"))?;
+        let target = self
+            .prepared_territory
+            .take()
+            .ok_or_else(|| bad("missing territory redraw"))?;
         let start = usize::from(self.tile_observations) * TILE_BYTES_PER_OBSERVATION;
         self.tile_observations += 1;
         if self.tile_observations == MAP_UPLOAD_OBSERVATIONS {
@@ -423,7 +430,9 @@ impl Deployment {
             return Ok(true);
         }
         let end = start + TILE_BYTES_PER_OBSERVATION;
-        for (bank, (published, target)) in self.banks.tiles.iter_mut().zip(&target.tiles).enumerate() {
+        for (bank, (published, target)) in
+            self.banks.tiles.iter_mut().zip(&target.tiles).enumerate()
+        {
             let base = bank * BANK_BYTES;
             let first = start.saturating_sub(base).min(BANK_BYTES);
             let last = end.saturating_sub(base).min(BANK_BYTES);
@@ -507,7 +516,10 @@ impl Deployment {
             return Ok(self.phase == Returned);
         }
         if self.phase == MapReveal {
-            let fade = self.map_reveal.as_ref().ok_or_else(|| bad("missing territory palette"))?;
+            let fade = self
+                .map_reveal
+                .as_ref()
+                .ok_or_else(|| bad("missing territory palette"))?;
             if fade.awaiting_publication() {
                 self.colors = *fade.colors();
             }
@@ -539,12 +551,17 @@ impl Deployment {
                     art.normal_palette
                 };
                 self.map_reveal = Some(PaletteFade::new(
-                    self.palette_shadow, target, MISSION_FADE_DELAY,
+                    self.palette_shadow,
+                    target,
+                    MISSION_FADE_DELAY,
                 ));
                 MapReveal
             }
             MapReveal => {
-                let fade = self.map_reveal.as_mut().ok_or_else(|| bad("missing territory palette"))?;
+                let fade = self
+                    .map_reveal
+                    .as_mut()
+                    .ok_or_else(|| bad("missing territory palette"))?;
                 if fade.observe() {
                     self.map_reveal = None;
                     InitialWait { remaining: 101 }
@@ -579,7 +596,10 @@ impl Deployment {
             }
             Redraw { next, slot } => {
                 if self.publish_map_slice()? {
-                    self.slots[slot].as_mut().ok_or_else(|| bad("missing redrawn region"))?.moving = true;
+                    self.slots[slot]
+                        .as_mut()
+                        .ok_or_else(|| bad("missing redrawn region"))?
+                        .moving = true;
                     self.remove_ready(next - 1, false)
                 } else {
                     Redraw { next, slot }
@@ -631,9 +651,14 @@ impl Deployment {
                 self.tile_observations = 0;
                 InitialZoomUpload
             }
-            Finish { remaining } if remaining > 3 => Finish { remaining: remaining - 1 },
+            Finish { remaining } if remaining > 3 => Finish {
+                remaining: remaining - 1,
+            },
             InitialZoomUpload => {
-                let zoom = self.zoom.as_mut().ok_or_else(|| bad("missing zoom upload"))?;
+                let zoom = self
+                    .zoom
+                    .as_mut()
+                    .ok_or_else(|| bad("missing zoom upload"))?;
                 let start = usize::from(self.tile_observations) * TILE_BYTES_PER_OBSERVATION;
                 let end = (start + TILE_BYTES_PER_OBSERVATION).min(BANK_BYTES);
                 zoom.published_tiles[start..end].copy_from_slice(&zoom.tiles[0][start..end]);

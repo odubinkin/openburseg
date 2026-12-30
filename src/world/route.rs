@@ -94,8 +94,7 @@ pub struct Route {
 
 /// The per-unit route cache contains at most sixteen directions. The
 /// end marker is represented by an empty typed queue, not a byte sentinel.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[derive(save_derive::Save)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, save_derive::Save)]
 pub struct RouteCache {
     /// The directions stored for this route cache.
     directions: VecDeque<Direction>,
@@ -109,7 +108,8 @@ impl RouteCache {
     /// - `route` The route used by this operation.
     pub fn install(&mut self, route: &Route) {
         self.directions.clear();
-        self.directions.extend(route.steps.iter().take(Self::CAPACITY).copied());
+        self.directions
+            .extend(route.steps.iter().take(Self::CAPACITY).copied());
     }
     /// Obtain the next for the route cache.
     ///
@@ -449,9 +449,15 @@ mod tests {
         cache.clear();
         assert_eq!(cache.consume(), None);
         let storage = cache.directions.capacity();
-        cache.install(&Route { steps: vec![Direction::North, Direction::West], ..route });
+        cache.install(&Route {
+            steps: vec![Direction::North, Direction::West],
+            ..route
+        });
         assert_eq!(cache.directions.capacity(), storage);
-        assert_eq!(cache.directions().collect::<Vec<_>>(), [Direction::North, Direction::West]);
+        assert_eq!(
+            cache.directions().collect::<Vec<_>>(),
+            [Direction::North, Direction::West]
+        );
     }
 
     #[test]
@@ -599,7 +605,11 @@ mod tests {
             .unwrap();
         assert_eq!(
             smoothed,
-            Route { steps: vec![Direction::North], cost: 19, terminated: true }
+            Route {
+                steps: vec![Direction::North],
+                cost: 19,
+                terminated: true
+            }
         );
     }
 }

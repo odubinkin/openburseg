@@ -30,7 +30,7 @@ const RECORD_FIELDS: [(&str, &str); 16] = [
     ("display", "camera"),
     ("display", "publication"),
     ("display", "palette"),
-    ("display", "pixels"),
+    ("display", "commands"),
 ];
 
 const TICKS: u64 = 48;
@@ -128,24 +128,8 @@ fn record(assets: &GameAssets, observation: Observed<'_>) -> Record {
     } = observation;
     let world = simulation.world();
     let mut digests = [Digest::default(); RECORD_FIELDS.len()];
-    let [
-        status,
-        order,
-        clock,
-        random,
-        actors,
-        admissions,
-        scripts,
-        terrain,
-        contact,
-        effects,
-        controls,
-        sound,
-        view,
-        publication,
-        palette,
-        pixels,
-    ] = &mut digests;
+    let [status, order, clock, random, actors, admissions, scripts, terrain, contact, effects, controls, sound, view, publication, palette, draw_list] =
+        &mut digests;
     *order = visits;
     let report = match progress {
         Progress::Completed(report) => {
@@ -320,7 +304,7 @@ fn record(assets: &GameAssets, observation: Observed<'_>) -> Record {
         ]);
     }
     let picture = frames.raster(assets).unwrap();
-    pixels.bytes(&picture.rgba);
+    draw_list.words([picture_hash(&picture)]);
     Record {
         tick,
         observation,

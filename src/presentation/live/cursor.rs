@@ -224,7 +224,11 @@ impl CursorPublication {
     ///
     /// Returns the banks.
     pub fn banks(self) -> CursorBanks {
-        CursorBanks(self.images.map(|b| b.displayed), self.credit_glyphs, self.credit_tiles)
+        CursorBanks(
+            self.images.map(|b| b.displayed),
+            self.credit_glyphs,
+            self.credit_tiles,
+        )
     }
     /// The credit strip ends immediately before the primary cursor image.
     ///
@@ -242,14 +246,21 @@ impl CursorPublication {
     /// - `glyph` The glyph used by this operation.
     /// - `range` The range used by this operation.
     pub(super) fn write_credit_bytes(
-        &mut self, assets: &GameAssets, index: usize, glyph: u8, range: std::ops::Range<usize>,
+        &mut self,
+        assets: &GameAssets,
+        index: usize,
+        glyph: u8,
+        range: std::ops::Range<usize>,
     ) {
         if range.len() == TILE_BYTES {
             self.overwrite_credit_tile(index, glyph);
             return;
         }
         let banks = self.banks();
-        let mut tile = banks.tile(assets, 1980 + index as u16).copied().unwrap_or([0; TILE_BYTES]);
+        let mut tile = banks
+            .tile(assets, 1980 + index as u16)
+            .copied()
+            .unwrap_or([0; TILE_BYTES]);
         tile[range.clone()].copy_from_slice(&credit_tile(assets, glyph)[range]);
         self.credit_tiles[index] = Some(tile);
     }
@@ -488,12 +499,14 @@ impl CursorRequest {
                 [usize::from(assets.catalog.buildings[kind.id()].footprint_id)];
             let placement = grid_cell
                 .or_else(|| camera.placement_cell(assets, world, control, cursor))
-                .map(|cell| world.placement(assets, world.mission.house, kind, cell));
+                .map(|cell| world.preview_placement(assets, kind, cell));
             // The selected ready yard owns the mode and bounds even when
             // the current camera cannot project a usable placement cell.
             let primary = match placement {
                 Some(p) if p.score >= 0 => CursorShape::Placement(p.score.min(15) as u8),
-                p => CursorShape::Slot(shape.placement_selectors[usize::from(p.is_none_or(|p| !p.valid))]),
+                p => CursorShape::Slot(
+                    shape.placement_selectors[usize::from(p.is_none_or(|p| !p.valid))],
+                ),
             };
             if primary.frame(assets).is_some() {
                 return Self {
@@ -513,10 +526,7 @@ impl CursorRequest {
         let mut request = Self::default();
         match control.selection {
             Some(Selection::Unit(id)) => {
-                if let Some(u) = world
-                    .unit(id)
-                    .filter(|u| u.position().is_some())
-                {
+                if let Some(u) = world.unit(id).filter(|u| u.position().is_some()) {
                     let own = u.owner == world.mission.house && u.kind.id() != 6;
                     request.primary = CursorShape::Slot(if own { 5 } else { 0 });
                     request.secondary = Some(if own { 6 } else { 29 });

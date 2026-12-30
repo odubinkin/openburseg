@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300405-VWFGMD",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T04:16:38.012Z",
+  "verdict": "pass",
+  "summary": "Roster confirmations, keyboard navigation, layout, music, feedback and scouting covered by offline checks.",
+  "evaluated_sha": "d3679a2cbebfc72429814cdce5f4dce16aee2437",
+  "blueprint_digest": "e8082cccc8222700bf24df71e078a385c1259c0d75ee6bbe7a8f681f2dd87bad",
+  "findings": [
+    "Stock flight has zero table sight. The requested multiplayer exploration uses a one-cell minimum."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300405-VWFGMD/README.md",
+    "cargo test --offline",
+    "cargo test --offline --features graphical --bin openburseg",
+    "cargo test --offline --lib stock_ornithopter -- --ignored"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No interactive display or physical audio check."
+  ]
+}

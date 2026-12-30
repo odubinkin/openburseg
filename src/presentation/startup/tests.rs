@@ -1,16 +1,9 @@
 use super::*;
 use crate::{audio::dispatch::Preferences, startup::Phase, tutorial::Wait};
 
-fn pixel_at(image: &Raster, x: usize, y: usize) -> &[u8] {
-    let index = (y * usize::from(image.width) + x) * 4;
-    &image.rgba[index..index + 4]
-}
-
 #[test]
 fn clipped_startup_sprite_flips_and_respects_background_priority() {
     let mut image = Raster::new(320, 224);
-    let mut priority = vec![false; 320 * 224];
-    priority[0] = true;
     let mut colors = [0; 64];
     colors[1] = 0x00e;
     colors[2] = 0x0e0;
@@ -26,20 +19,18 @@ fn clipped_startup_sprite_flips_and_respects_background_priority() {
         }],
     };
     let tiles = [0x12; 32];
-    blit_frame(&mut image, &priority, &sprite, (-1, -1), &colors, &tiles, 0).unwrap();
-    assert_eq!(pixel_at(&image, 0, 0), &[0, 0, 0, 255]);
-    assert_eq!(pixel_at(&image, 1, 0), &[0, 255, 0, 255]);
-    assert_eq!(pixel_at(&image, 7, 0), &[0, 0, 0, 255]);
-
+    blit_frame(&mut image, &sprite, (-1, -1), &colors, &tiles, 0).unwrap();
+    let stamp = &image.picture.as_ref().unwrap().sprites[0];
+    assert_eq!(stamp.at, (-1, -1));
+    assert!(stamp.tile.flip_x() && !stamp.tile.priority());
+    assert_eq!(stamp.pixels, tiles);
     sprite.pieces[0].tile = TileRef(0x9800);
-    blit_frame(&mut image, &priority, &sprite, (-1, -1), &colors, &tiles, 0).unwrap();
-    assert_eq!(pixel_at(&image, 0, 0), &[255, 0, 0, 255]);
-    assert!(
-        blit_frame(&mut image, &priority, &sprite, (0, 0), &colors, &tiles, 1)
-            .unwrap_err()
-            .to_string()
-            .contains("cinematic sprite tile range")
-    );
+    blit_frame(&mut image, &sprite, (-1, -1), &colors, &tiles, 0).unwrap();
+    assert!(image.picture.as_ref().unwrap().sprites[1].tile.priority());
+    assert!(blit_frame(&mut image, &sprite, (0, 0), &colors, &tiles, 1)
+        .unwrap_err()
+        .to_string()
+        .contains("cinematic sprite tile range"));
 }
 
 #[test]
@@ -117,10 +108,11 @@ fn tutorial_composites_shared_plane_tiles_and_clipped_overlapping_sprites() {
         3
     );
     let image = tutorial(&assets, &player).unwrap();
-    assert_eq!(pixel_at(&image, 0, 0), &[255, 255, 0, 255]);
-    assert_eq!(pixel_at(&image, 9, 0), &[0, 255, 0, 255]);
-    assert_eq!(pixel_at(&image, 10, 0), &[0, 0, 255, 255]);
-    assert_eq!(pixel_at(&image, 13, 0), &[0, 0, 0, 255]);
+    let list = image.picture.unwrap();
+    // The fixture includes one out-of-bank tile, which is transparent.
+    assert_eq!(list.planes.len(), 40 * 28 * 2 - 1);
+    assert!(!list.sprites.is_empty());
+    assert_eq!(list.colors, *player.display_palette());
 }
 
 #[test]
@@ -132,7 +124,8 @@ fn tutorial_renders_cursor_and_caption_overlays() {
     let mut caption = false;
 
     let mut remaining = 40_000;
-    while remaining != 0 && !(cursor && caption) && player.step(Some(0)).unwrap() != Wait::Complete {
+    while remaining != 0 && !(cursor && caption) && player.step(Some(0)).unwrap() != Wait::Complete
+    {
         remaining -= 1;
         let need_frame = player.overlays().iter().any(|overlay| match overlay {
             Overlay::Cursor(_) => !cursor,

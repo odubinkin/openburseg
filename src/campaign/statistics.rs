@@ -121,10 +121,153 @@ fn bar(map: &mut [u16], index: u8, width: u16, value: u16) {
         0x2500
     };
     let offset = BAR_ROWS[usize::from(index)] * MAP_WIDTH + 10;
-    let full = usize::from(width / 8);
-    map[offset..offset + full].fill(style + 0x17);
-    map[offset + full] = style + 0x18 + (width & 7);
+    bar_tiles(&mut map[offset..], style, width);
     count(map, index, value);
+}
+
+/// Full and fractional tiles shared by both statistics screens.
+/// - `row` Destination tiles starting at the left of the bar.
+/// - `style` Tile attributes for the house.
+/// - `width` Visible bar width in pixels.
+fn bar_tiles(row: &mut [u16], style: u16, width: u16) {
+    let full = usize::from(width / 8);
+    row[..full].fill(style + 0x17);
+    row[full] = style + 0x18 + (width & 7);
+}
+
+/// Draw each house against a common scale for this metric. Keep space for
+/// - `map` Destination statistics tile map.
+/// - `assets` Campaign house labels.
+/// - `houses` House indices in display order.
+/// - `first` First row of the comparison.
+/// - `values` Metric totals indexed by house.
+/// - `ticks` Elapsed animation ticks.
+/// the exact total even when it exceeds the campaign's five-digit field.
+fn comparison(
+    map: &mut [u16],
+    assets: &CampaignAssets,
+    houses: &[u8],
+    first: usize,
+    values: [u64; 3],
+    ticks: u32,
+) {
+    /// Time in ticks for a bar to reach its final width.
+    const DURATION: u32 = 36;
+    let maximum = houses
+        .iter()
+        .map(|&h| values[h as usize])
+        .max()
+        .unwrap_or(0);
+    let digits = maximum.checked_ilog10().unwrap_or(0) as usize + 1;
+    let pixels = (26 - digits.max(5)) * 8;
+    for (index, &id) in houses.iter().enumerate() {
+        let house = usize::from(id);
+        let row = first + index;
+        text(map, row, 1, &assets.house_labels[house]);
+        let value = values[house];
+        let elapsed = u128::from(ticks.min(DURATION));
+        let scaled = u128::from(value) * elapsed;
+        let shown = scaled / u128::from(DURATION);
+        let width = (scaled * pixels as u128)
+            .div_ceil(u128::from(maximum.max(1)) * u128::from(DURATION)) as u16;
+        if width != 0 {
+            bar_tiles(
+                &mut map[row * MAP_WIDTH + 11..],
+                0x500 + (u16::from(id) << 13),
+                width,
+            );
+        }
+        let number = shown.to_string();
+        text(map, row, 38 - number.len(), number.as_bytes());
+    }
+}
+
+/// Reserve an additional row per group when three houses compete.
+/// - `assets` Campaign statistics graphics and labels.
+/// - `view` Filtered observation containing final house totals.
+/// - `ticks` Elapsed ticks since the window opened.
+/// Returns the statistics tile map when final totals are available.
+pub(crate) fn match_window(
+    assets: &CampaignAssets,
+    view: &crate::network::PlayerWorldView,
+    ticks: u32,
+) -> Option<Vec<u16>> {
+    use crate::network::{DRAW, EMPTY};
+    let totals = view.status.totals.as_ref()?;
+    let winner = view.status.winner?;
+    let houses: Vec<_> = view
+        .settings
+        .houses
+        .iter()
+        .copied()
+        .filter(|&h| h != EMPTY)
+        .collect();
+    let mut map = vec![0; MAP_WORDS];
+    let outcome: &[u8] = if winner == DRAW {
+        b"DRAW"
+    } else if winner == view.identity.seat {
+        b"VICTORY"
+    } else {
+        b"DEFEAT"
+    };
+    text(&mut map, 3, 3, outcome);
+    let seconds = view
+        .tick
+        .saturating_mul(if view.settings.fast { 16 } else { 20 })
+        / 1000;
+    let time = format!("TIME  {:02}:{:02}", seconds / 60, seconds % 60);
+    text(&mut map, 3, 37 - time.len(), time.as_bytes());
+    let title = if winner == DRAW {
+        "NO WINNER".to_string()
+    } else {
+        let house = view.settings.houses[winner as usize] as usize;
+        format!(
+            "{} WINS",
+            String::from_utf8_lossy(&assets.house_labels[house]).trim_end_matches([' ', '\0'])
+        )
+    };
+    let (winner_row, headings) = if houses.len() == 3 {
+        (5, [8, 14, 20])
+    } else {
+        (7, [11, 16, 21])
+    };
+    text(
+        &mut map,
+        winner_row,
+        (40 - title.len()) / 2,
+        title.as_bytes(),
+    );
+    // Preserve the original spice caption. Combat counters belong to the
+    // house that suffered the loss, not the house that delivered the hit.
+    let spice = headings[0] * MAP_WIDTH;
+    map[spice..spice + 40]
+        .copy_from_slice(&assets.statistics_window[11 * MAP_WIDTH..11 * MAP_WIDTH + 40]);
+    for (row, caption) in [
+        (headings[1], "UNITS LOST BY"),
+        (headings[2], "STRUCTURES LOST BY"),
+    ] {
+        for (i, b) in caption.bytes().enumerate() {
+            map[row * MAP_WIDTH + (40 - caption.len()) / 2 + i] = 0x6500 + u16::from(b);
+        }
+    }
+    for (group, values) in [
+        totals.each_ref().map(|h| h.income),
+        totals.each_ref().map(|h| u64::from(h.unit_losses)),
+        totals.each_ref().map(|h| u64::from(h.structure_losses)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        comparison(
+            &mut map,
+            assets,
+            &houses,
+            headings[group] + 2,
+            values,
+            ticks.saturating_sub(group as u32 * 42),
+        );
+    }
+    Some(map)
 }
 
 /// The possible statistics progress values used by statistics.
@@ -328,5 +471,32 @@ impl StatisticsScreen {
             other => other,
         };
         sound
+    }
+}
+
+#[cfg(test)]
+mod match_tests {
+    use super::*;
+
+    #[test]
+    fn bars_use_house_colors_common_scale_and_exact_counts() {
+        let assets = crate::test_fixtures::assets();
+        let render = |values, tick| {
+            let mut rows = vec![0; MAP_WORDS];
+            comparison(&mut rows, &assets.campaign, &[2, 0, 1], 0, values, tick);
+            rows
+        };
+        let values = [100, 0, 200];
+        let half = render(values, 18);
+        let full = render(values, 36);
+        assert_eq!(half[11 + 10], 0x451c);
+        assert_eq!(full[11 + 20], 0x4517);
+        assert_eq!(full[MAP_WIDTH + 11 + 10], 0x51c);
+        assert_eq!(full[2 * MAP_WIDTH + 11], 0);
+        assert_eq!(full[2 * MAP_WIDTH + 37], 0x4530);
+        let large = render([0, 0, u64::MAX], u32::MAX);
+        let number: Vec<_> = large[18..38].iter().map(|word| *word as u8).collect();
+        assert_eq!(number, u64::MAX.to_string().as_bytes());
+        assert_eq!(large[17], 0x4518);
     }
 }

@@ -46,7 +46,6 @@ impl MissionFrames {
         self.panel_reveal = true;
     }
 
-
     /// Prepare the next live list and clock FIELD feedback on each visited
     /// body before the actor pass services its gameplay duration.
     ///
@@ -58,13 +57,30 @@ impl MissionFrames {
     /// - `credits` The current credit amount.
     /// - `tick` The logical tick at which to perform the operation.
     pub fn prepare_observed_battlefield(
-        &mut self, assets: &GameAssets, world: &mut World, camera: Camera, control: &Control,
-        navigation: &Navigation, credits: u32, tick: u32,
+        &mut self,
+        assets: &GameAssets,
+        world: &mut World,
+        camera: Camera,
+        control: &Control,
+        navigation: &Navigation,
+        credits: u32,
+        tick: u32,
     ) {
         world.camera_effects.observe_origin((camera.x, camera.y));
         let mut visited = Vec::new();
-        self.prepare(assets, world, camera, control, navigation.point(), credits,
-            None, navigation.relative_grid(), tick, Some(&mut visited), navigation.relative());
+        self.prepare(
+            assets,
+            world,
+            camera,
+            control,
+            navigation.point(),
+            credits,
+            None,
+            navigation.relative_grid(),
+            tick,
+            Some(&mut visited),
+            navigation.relative(),
+        );
         world.advance_visited_field_effects(&visited);
     }
 
@@ -97,17 +113,21 @@ impl MissionFrames {
         if simulation.display_tick() != before && !simulation.first_callback_pending() {
             if restore_images {
                 if loading.settings() {
-                    self.cursor_state.force_reload(assets, simulation.world().mission.house);
+                    self.cursor_state
+                        .force_reload(assets, simulation.world().mission.house);
                 }
                 self.images = None;
             }
             // Service both pending cursor transfers before preparing the next list.
             let secondary_accepted = self.cursor_state.advance();
-            let mode = self.navigation_mode(assets, simulation.world(), control, *camera, navigation);
-            let displacement = simulation.world().camera_effects.remaining()
-                .and_then(|_| simulation.camera_displacement(
-                    (camera.x, camera.y), controller_directions.is_some_and(|held| held[1] != 0),
-                ));
+            let mode =
+                self.navigation_mode(assets, simulation.world(), control, *camera, navigation);
+            let displacement = simulation.world().camera_effects.remaining().and_then(|_| {
+                simulation.camera_displacement(
+                    (camera.x, camera.y),
+                    controller_directions.is_some_and(|held| held[1] != 0),
+                )
+            });
             if let Some(directions) = controller_directions.filter(|_| displacement.is_none()) {
                 navigation.step_reveal(camera, simulation.world().map.region, mode, directions);
             } else {
@@ -149,7 +169,9 @@ impl MissionFrames {
         navigation: &mut Navigation,
         directions: [u8; 2],
     ) {
-        self.project_modal_gameplay(assets, simulation, control, camera, navigation, directions, false, None);
+        self.project_modal_gameplay(
+            assets, simulation, control, camera, navigation, directions, false, None,
+        );
     }
 
     /// Settings retains the interrupted gameplay callback during its fades.
@@ -169,7 +191,9 @@ impl MissionFrames {
         navigation: &mut Navigation,
         directions: [u8; 2],
     ) {
-        self.project_modal_gameplay(assets, simulation, control, camera, navigation, directions, true, None);
+        self.project_modal_gameplay(
+            assets, simulation, control, camera, navigation, directions, true, None,
+        );
     }
 
     /// Advance a live menu observation. Password accepts old images during
@@ -182,7 +206,11 @@ impl MissionFrames {
     ///
     /// Returns the resulting `Outcome`, or an error if the operation cannot complete.
     pub fn step_pause(
-        &mut self, assets: &GameAssets, simulation: &mut MissionSimulation, menu: &mut PauseMenu, held: u8,
+        &mut self,
+        assets: &GameAssets,
+        simulation: &mut MissionSimulation,
+        menu: &mut PauseMenu,
+        held: u8,
     ) -> Result<Outcome> {
         self.step_pause_with_pointer(assets, simulation, menu, held, None)
     }
@@ -195,8 +223,12 @@ impl MissionFrames {
     /// - `pointer` The new pointer position in logical screen coordinates.
     /// Returns the menu outcome or an error from the pause callback.
     pub fn step_pause_with_pointer(
-        &mut self, assets: &GameAssets, simulation: &mut MissionSimulation, menu: &mut PauseMenu,
-        held: u8, pointer: Option<(i32, i32)>,
+        &mut self,
+        assets: &GameAssets,
+        simulation: &mut MissionSimulation,
+        menu: &mut PauseMenu,
+        held: u8,
+        pointer: Option<(i32, i32)>,
     ) -> Result<Outcome> {
         if menu.settings_clear_pending() && self.accept_blanked_images(assets) {
             simulation.pause_interrupt();
@@ -233,7 +265,14 @@ impl MissionFrames {
         held_actions: u8,
     ) {
         if let Some(held) = self.project_modal_gameplay(
-            assets, simulation, control, camera, navigation, directions, true, Some(held_actions),
+            assets,
+            simulation,
+            control,
+            camera,
+            navigation,
+            directions,
+            true,
+            Some(held_actions),
         ) {
             menu.record_battlefield_poll(held);
         }
@@ -266,9 +305,7 @@ impl MissionFrames {
             return None;
         }
         let mode = self.navigation_mode(assets, simulation.world(), control, *camera, navigation);
-        let displacement = simulation.camera_displacement(
-            (camera.x, camera.y), directions[1] != 0,
-        );
+        let displacement = simulation.camera_displacement((camera.x, camera.y), directions[1] != 0);
         let held = if displacement.is_some() {
             navigation.move_without_poll(camera, mode, displacement);
             None
@@ -287,7 +324,9 @@ impl MissionFrames {
             } else {
                 self.observe_battlefield(assets, world, credits);
             }
-            self.prepare_observed_battlefield(assets, world, *camera, control, navigation, credits, tick);
+            self.prepare_observed_battlefield(
+                assets, world, *camera, control, navigation, credits, tick,
+            );
         });
         held
     }
@@ -317,7 +356,9 @@ impl MissionFrames {
         let draining = !live && self.accept_blanked_images(assets);
         let loading = fade.observe_settings_entry(simulation, true);
         if live {
-            self.project_settings_battlefield(assets, simulation, control, camera, navigation, directions);
+            self.project_settings_battlefield(
+                assets, simulation, control, camera, navigation, directions,
+            );
         }
         loading && !draining
     }
@@ -329,7 +370,9 @@ impl MissionFrames {
     ///
     /// Returns whether the panel clear wait test or action succeeded.
     pub fn observe_panel_clear_wait(
-        &mut self, assets: &GameAssets, simulation: &mut MissionSimulation,
+        &mut self,
+        assets: &GameAssets,
+        simulation: &mut MissionSimulation,
     ) -> bool {
         if !self.accept_blanked_images(assets) {
             return false;
@@ -344,6 +387,8 @@ impl MissionFrames {
     ///
     /// Returns whether the blanked images test or action succeeded.
     pub(super) fn accept_blanked_images(&mut self, assets: &GameAssets) -> bool {
-        self.images.as_mut().is_some_and(|images| images.accept(assets, &mut self.cursor_state, true))
+        self.images
+            .as_mut()
+            .is_some_and(|images| images.accept(assets, &mut self.cursor_state, true))
     }
 }

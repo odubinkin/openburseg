@@ -1,7 +1,10 @@
 //! Retained terrain projection. Equal-priority overlays are submitted last.
 use super::device::{Atlas, Region, Surface, PAGES};
 use macroquad::prelude::Material;
-use openburseg::{assets::GameAssets, presentation::live::{scene::Tile, view::Capture, TerrainSnapshot}};
+use openburseg::{
+    assets::GameAssets,
+    presentation::live::{scene::Tile, view::Capture, TerrainSnapshot},
+};
 
 /// Positions within a layer never overlap. Group by texture page while
 /// keeping every opaque backdrop ahead of its transparent foreground.
@@ -17,7 +20,9 @@ type Layer = [Vec<(Region, (i32, i32))>; PAGES];
 fn layers<'a>(base: Tile<'a>, overlay: Option<Tile<'a>>) -> (Tile<'a>, Option<Tile<'a>>) {
     match overlay {
         Some(over) if *over.pixels == [0; 32] => (base, None),
-        Some(over) if base.attributes.priority() && !over.attributes.priority() => (over, Some(base)),
+        Some(over) if base.attributes.priority() && !over.attributes.priority() => {
+            (over, Some(base))
+        }
         _ => (base, overlay),
     }
 }
@@ -103,13 +108,19 @@ impl Land {
             return Ok(None);
         }
         #[cfg(feature = "test-support")]
-        let clip = if std::mem::take(&mut self.full_redraw) { None } else { clip };
+        let clip = if std::mem::take(&mut self.full_redraw) {
+            None
+        } else {
+            clip
+        };
         let mut count = 0;
         self.surface.pass(Some(index), || {
             for (layer, pages) in self.tiles.iter().enumerate() {
                 for (region, at) in pages.iter().flatten() {
                     let (x, y) = *at;
-                    if clip.is_some_and(|r| x >= r.end.0 || y >= r.end.1 || x + 8 <= r.start.0 || y + 8 <= r.start.1) {
+                    if clip.is_some_and(|r| {
+                        x >= r.end.0 || y >= r.end.1 || x + 8 <= r.start.0 || y + 8 <= r.start.1
+                    }) {
                         continue;
                     }
                     atlas.draw(region, (x, y), layer == 0);
@@ -128,7 +139,12 @@ impl Land {
     /// - `assets` Original terrain resources.
     /// - `snapshot` Retained terrain sources.
     /// Returns whether the tile batch changed, or a resource error.
-    fn prepare(&mut self, atlas: &mut Atlas, assets: &GameAssets, snapshot: &TerrainSnapshot) -> Result<bool, &'static str> {
+    fn prepare(
+        &mut self,
+        atlas: &mut Atlas,
+        assets: &GameAssets,
+        snapshot: &TerrainSnapshot,
+    ) -> Result<bool, &'static str> {
         self.pending.iter_mut().flatten().for_each(Vec::clear);
         let mut error = None;
         snapshot
@@ -168,11 +184,20 @@ mod tests {
 
     #[test]
     fn terrain_layers_skip_only_blank_overlays_and_preserve_priority() {
-        let base = Tile { attributes: TileRef(0x8001), pixels: &[0x11; 32] };
-        let blank = Tile { attributes: TileRef(2), pixels: &[0; 32] };
+        let base = Tile {
+            attributes: TileRef(0x8001),
+            pixels: &[0x11; 32],
+        };
+        let blank = Tile {
+            attributes: TileRef(2),
+            pixels: &[0; 32],
+        };
         let mut pixels = [0; 32];
         pixels[31] = 1;
-        let partial = Tile { pixels: &pixels, ..blank };
+        let partial = Tile {
+            pixels: &pixels,
+            ..blank
+        };
         let order = |overlay| {
             let (first, last) = layers(base, overlay);
             (first.attributes.0, last.map(|tile| tile.attributes.0))
@@ -180,7 +205,10 @@ mod tests {
         assert_eq!(order(None), (0x8001, None));
         assert_eq!(order(Some(blank)), (0x8001, None));
         assert_eq!(order(Some(partial)), (2, Some(0x8001)));
-        let high = Tile { attributes: TileRef(0x8002), ..partial };
+        let high = Tile {
+            attributes: TileRef(0x8002),
+            ..partial
+        };
         assert_eq!(order(Some(high)), (0x8001, Some(0x8002)));
     }
 }

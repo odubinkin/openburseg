@@ -1,0 +1,13 @@
+**
+!Cargo.toml
+!Cargo.lock
+!src/**/*.rs
+!relay/Cargo.toml
+!relay/src/**/*.rs
+!tools/save-derive/Cargo.toml
+!tools/save-derive/src/**/*.rs
+!tools/source-check/Cargo.toml
+!tools/source-check/src/**/*.rs
+!extractor/Cargo.toml
+!extractor/src/**/*.rs
+!examples/*.rs

@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291033-ZQNJW2",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T10:51:26.857Z",
+  "verdict": "pass",
+  "summary": "Stage 02 passed 859 workspace tests, 73 seat tests including ignored, 1456 native comparisons, 336 Chromium ticks, wire vectors, 151 host states and 453 seat observations.",
+  "evaluated_sha": "78f73ad2becb15328f573e1bca70305eef8cbd8c",
+  "blueprint_digest": "c2c08c0af935a37f3ef6373de0487891f6ff0cfb66aa9d2f1e292af062ffa2e8",
+  "findings": [
+    "FacilityAction, ready_structure and Weapon::ability share panel and execution rules. All nine house and seat positions refuse a destroyed producer after preview. Fixed the test projection to use actual room settings. No scheduled hot loop changed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291033-ZQNJW2/README.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

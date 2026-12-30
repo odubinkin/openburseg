@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291051-YK154T",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T11:03:48.540Z",
+  "verdict": "pass",
+  "summary": "Stage 03 passed 861 workspace tests, 73 seat tests including ignored, 1456 native comparisons, 336 Chromium ticks, wire vectors, 151 host states and 453 seat observations.",
+  "evaluated_sha": "bbad18ea94e5ed846a0ba975519562142654ba43",
+  "blueprint_digest": "905525f7ae0ed236f59122d8404d648dcf5f34af1ad7bdc92b1f52b1be57ca4b",
+  "findings": [
+    "Campaign signed menu comparison and batch preflight stay separate. Single allocation path unchanged. Eight campaign combinations, signed boundaries, canonical quantities, stale market, last item, aircraft capacity and ordered receipt tests passed. Purchase only, outside scheduled loops."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291051-YK154T/README.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

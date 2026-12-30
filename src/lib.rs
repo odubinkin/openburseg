@@ -9,6 +9,7 @@ pub mod emc;
 pub mod mission;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native_storage;
+pub mod network;
 pub mod pause;
 pub mod presentation;
 pub mod resources;

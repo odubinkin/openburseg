@@ -14,7 +14,7 @@ fn open_yard(host: &mut Host) -> (BuildingId, u64) {
 }
 
 #[test]
-#[ignore = "requires locally extracted mission and production graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn a_blanked_panel_opening_drains_outgoing_image_writes_before_loading() {
     let mut host = direct_mission();
     let yard = host
@@ -31,7 +31,11 @@ fn a_blanked_panel_opening_drains_outgoing_image_writes_before_loading() {
         ..Default::default()
     };
     for _ in 0..150 {
-        if host.panel_fade.as_ref().is_some_and(|panel| panel.fade.finished()) {
+        if host
+            .panel_fade
+            .as_ref()
+            .is_some_and(|panel| panel.fade.finished())
+        {
             break;
         }
         observe(&mut host, frame);
@@ -48,7 +52,10 @@ fn a_blanked_panel_opening_drains_outgoing_image_writes_before_loading() {
         frames.observe_battlefield(assets, world, credits);
     });
     let phase = host.panel_fade.as_ref().unwrap().phase;
-    assert!(matches!(phase, panel_transition::PanelFadePhase::Opening { waits: 1.. }));
+    assert!(matches!(
+        phase,
+        panel_transition::PanelFadePhase::Opening { waits: 1.. }
+    ));
     let before = host.simulation.display_tick();
     host.fade_clock.clear();
     observe(&mut host, frame);
@@ -68,7 +75,7 @@ fn a_blanked_panel_opening_drains_outgoing_image_writes_before_loading() {
 }
 
 #[test]
-#[ignore = "requires locally extracted production and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn an_unrenderable_upgrade_indicator_halts_the_modal_observation() {
     use openburseg::{
         mission::{
@@ -146,7 +153,7 @@ fn an_unrenderable_upgrade_indicator_halts_the_modal_observation() {
 }
 
 #[test]
-#[ignore = "requires locally extracted production and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn invalid_outgoing_panel_art_preserves_the_last_picture_when_the_exit_is_confirmed() {
     let mut host = direct_mission();
     let (_, tick) = open_yard(&mut host);
@@ -175,7 +182,7 @@ fn invalid_outgoing_panel_art_preserves_the_last_picture_when_the_exit_is_confir
 }
 
 #[test]
-#[ignore = "requires locally extracted battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn rejected_unit_command_preserves_the_selected_unit_and_its_previous_target() {
     use openburseg::{emc::Module, world::control::Selection};
 
@@ -218,7 +225,7 @@ fn rejected_unit_command_preserves_the_selected_unit_and_its_previous_target() {
 }
 
 #[test]
-#[ignore = "requires locally extracted construction and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn a_destroyed_producer_discards_the_retained_panel_projection() {
     use openburseg::world::control::{Input, InputResult};
 
@@ -261,7 +268,7 @@ fn a_destroyed_producer_discards_the_retained_panel_projection() {
 }
 
 #[test]
-#[ignore = "requires locally extracted product and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn a_confirmed_concrete_order_clears_the_gate_if_the_shown_panel_was_lost() {
     let mut host = direct_mission();
     let (id, frozen) = open_yard(&mut host);
@@ -293,7 +300,7 @@ fn a_confirmed_concrete_order_clears_the_gate_if_the_shown_panel_was_lost() {
 }
 
 #[test]
-#[ignore = "requires locally extracted product and battlefield graphics and a native audio device"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn yard_reveal_releases_the_restriction_when_committing_a_concrete_order() {
     let mut host = direct_mission();
     let (id, frozen) = open_yard(&mut host);
@@ -362,30 +369,52 @@ fn yard_reveal_releases_the_restriction_when_committing_a_concrete_order() {
 }
 
 #[test]
-#[ignore = "requires local market graphics and native audio"]
+#[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn escape_closes_starport_without_a_purchase() {
     check_market_return(true);
 }
 
 pub(super) fn escape_market(host: &mut Host, frozen: u64, before: i32) {
-    observe(host, graphics::Frame { keys: &[KeyCode::Escape], ..Default::default() });
+    observe(
+        host,
+        graphics::Frame {
+            keys: &[KeyCode::Escape],
+            ..Default::default()
+        },
+    );
     assert!(host.control.panel.is_none());
     assert_eq!(host.simulation.tick(), frozen);
-    assert_eq!(host.simulation.world().houses[House::Atreides.id()].credits, before);
+    assert_eq!(
+        host.simulation.world().houses[House::Atreides.id()].credits,
+        before
+    );
     assert_prompt_visible_return(host, frozen);
 }
 
 #[test]
 fn escape_during_building_opening_reaches_the_exit_card() {
     let mut host = authored_mission();
-    let yard = host.simulation.world().buildings().iter()
-        .find(|b| b.owner == House::Atreides && b.kind.id() == 8).unwrap();
+    let yard = host
+        .simulation
+        .world()
+        .buildings()
+        .iter()
+        .find(|b| b.owner == House::Atreides && b.kind.id() == 8)
+        .unwrap();
     let (id, origin) = (yard.id, yard.origin);
     let frozen = begin_panel_opening(&mut host, id, origin);
     assert!(host.panel_fade.is_some());
-    observe(&mut host, graphics::Frame { keys: &[KeyCode::Escape], ..Default::default() });
+    observe(
+        &mut host,
+        graphics::Frame {
+            keys: &[KeyCode::Escape],
+            ..Default::default()
+        },
+    );
     for _ in 0..140 {
-        if host.simulation.tick() > frozen { break; }
+        if host.simulation.tick() > frozen {
+            break;
+        }
         observe(&mut host, graphics::Frame::default());
     }
     assert!(host.control.panel.is_none());
@@ -398,11 +427,25 @@ fn escape_during_building_opening_reaches_the_exit_card() {
 fn escape_waits_for_building_cursor_motion_and_does_not_confirm_the_hovered_card() {
     let mut host = authored_mission();
     let (_, frozen) = open_yard(&mut host);
-    observe(&mut host, graphics::Frame { keys: &[KeyCode::Right], ..Default::default() });
+    observe(
+        &mut host,
+        graphics::Frame {
+            keys: &[KeyCode::Right],
+            ..Default::default()
+        },
+    );
     assert!(host.ordinary_panel.as_ref().unwrap().moving());
-    observe(&mut host, graphics::Frame { keys: &[KeyCode::Escape], ..Default::default() });
+    observe(
+        &mut host,
+        graphics::Frame {
+            keys: &[KeyCode::Escape],
+            ..Default::default()
+        },
+    );
     for _ in 0..40 {
-        if host.control.panel.is_none() { break; }
+        if host.control.panel.is_none() {
+            break;
+        }
         observe(&mut host, graphics::Frame::default());
     }
     assert!(host.control.panel.is_none());

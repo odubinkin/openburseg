@@ -24,12 +24,12 @@ use openburseg::{
     presentation::{
         self as p,
         palette::{FadeDirection, RasterFade},
-        retained, Raster,
+        Raster,
     },
     startup::{BootLogo, Title},
 };
 
-/// Compare the device screen publications to software originals.
+/// Compare the device screen publications to independently cached Classic targets.
 ///
 /// - `a` Resources loaded by the selected scenario.
 pub(super) fn run(a: &GameAssets) {
@@ -47,13 +47,12 @@ pub(super) fn run(a: &GameAssets) {
     let mut display = Display::default();
     let mut n = 0;
     let mut effected = 0;
-    let mut check = |cpu: Raster, native: Raster, check_effects: bool| {
+    let mut baseline = Screens::new().unwrap();
+    let mut check = |source: Raster, native: Raster, check_effects: bool| {
         n += 1;
         assert!(native.rgba.is_empty());
-        assert!(
-            native.recover().rgba == cpu.rgba,
-            "software recovery observation {n}"
-        );
+        baseline.force_redraw();
+        let reference = baseline.render(&source).unwrap().get_texture_data();
         if n == 2 {
             super::device::FAIL.set(Some("context lost"));
             assert!(matches!(gpu.render(&native), Err("context lost")));
@@ -63,7 +62,7 @@ pub(super) fn run(a: &GameAssets) {
         let image = source.get_texture_data();
         compare(
             n,
-            &cpu.rgba,
+            &reference.bytes,
             Readback {
                 bytes: &image.bytes,
                 stride: WIDTH * 4,
@@ -79,7 +78,7 @@ pub(super) fn run(a: &GameAssets) {
                 display_effect: 2,
                 ..Default::default()
             });
-            let colors = cpu.rgba.as_chunks::<4>().0;
+            let colors = reference.bytes.as_chunks::<4>().0;
             let mut expected: Vec<u8> = (0..WIDTH * HEIGHT)
                 .flat_map(|i| effects::reference(colors, WIDTH, HEIGHT, i % WIDTH, i / WIDTH, 4))
                 .collect();
@@ -106,18 +105,15 @@ pub(super) fn run(a: &GameAssets) {
         }
     };
     let mut pair = |paint: &dyn Fn() -> Raster| {
-        retained::select(false);
-        let cpu = paint();
-        retained::select(true);
+        let source = paint();
         let native = paint();
-        retained::select(false);
-        check(cpu.clone(), native.clone(), true);
+        check(source.clone(), native.clone(), true);
         {
             for direction in [FadeDirection::Black, FadeDirection::Reveal] {
                 let wrap = |image| {
                     RasterFade::with_delay(image, a.battlefield.atlas.palette, direction, 1)
                 };
-                let (mut x, mut y) = (wrap(cpu.clone()), wrap(native.clone()));
+                let (mut x, mut y) = (wrap(source.clone()), wrap(native.clone()));
                 loop {
                     let native_fade = y.raster().unwrap();
                     let check_effects = direction == FadeDirection::Black && native_fade.fade == 1;
@@ -140,7 +136,9 @@ pub(super) fn run(a: &GameAssets) {
     while !menu.observe(&mut sim) {}
     pair(&|| p::pause::pause(a, menu.menu(), &sim).unwrap());
     let mut sound = menu.menu().clone();
-    sound.step_with_pointer(a, &mut sim, 64, Some((48, 168))).unwrap();
+    sound
+        .step_with_pointer(a, &mut sim, 64, Some((48, crate::SOUND_ROW)))
+        .unwrap();
     assert!(sound.sound_menu);
     pair(&|| p::pause::pause(a, &sound, &sim).unwrap());
     let mut dialog = menu.menu().clone();
@@ -152,17 +150,27 @@ pub(super) fn run(a: &GameAssets) {
     pair(&|| p::pause::pause(a, startup.menu(), &sim).unwrap());
     let mut options = menu.menu().clone();
     options
-        .step_with_pointer(a, &mut sim, 64, Some((48, 152)))
+        .step_with_pointer(a, &mut sim, 64, Some((48, crate::GRAPHICS_ROW)))
         .unwrap();
     assert!(options.graphics_menu);
     for (y, pixel, display) in [(104, 1, 0), (104, 2, 0), (120, 2, 1), (120, 2, 2)] {
         options.step(a, &mut sim, 0).unwrap();
-        options.step_with_pointer(a, &mut sim, 64, Some((48, y))).unwrap();
-        assert_eq!((options.graphics.pixel_filter, options.graphics.display_effect), (pixel, display));
+        options
+            .step_with_pointer(a, &mut sim, 64, Some((48, y)))
+            .unwrap();
+        assert_eq!(
+            (
+                options.graphics.pixel_filter,
+                options.graphics.display_effect
+            ),
+            (pixel, display)
+        );
         pair(&|| p::pause::pause(a, &options, &sim).unwrap());
     }
     options.step(a, &mut sim, 0).unwrap();
-    options.step_with_pointer(a, &mut sim, 64, Some((48, 56))).unwrap();
+    options
+        .step_with_pointer(a, &mut sim, 64, Some((48, 56)))
+        .unwrap();
     assert!(!options.graphics.extended);
     for expected in 1..=openburseg::pause::EFFECTS.len() {
         options.step(a, &mut sim, 0).unwrap();
@@ -176,9 +184,17 @@ pub(super) fn run(a: &GameAssets) {
         pair(&|| p::pause::pause(a, &options, &sim).unwrap());
     }
     options.step(a, &mut sim, 0).unwrap();
-    options.step_with_pointer(a, &mut sim, 64, Some((48, 56))).unwrap();
+    options
+        .step_with_pointer(a, &mut sim, 64, Some((48, 56)))
+        .unwrap();
     assert!(options.graphics.extended);
-    assert_eq!((options.graphics.pixel_filter, options.graphics.display_effect), (2, 2));
+    assert_eq!(
+        (
+            options.graphics.pixel_filter,
+            options.graphics.display_effect
+        ),
+        (2, 2)
+    );
     pair(&|| p::pause::pause(a, &options, &sim).unwrap());
     pair(&|| p::pause::house_choice(a, &HouseChooser::new(0)).unwrap());
     let logo = BootLogo::new(&a.screens);
@@ -260,10 +276,8 @@ fn graphics_preview(assets: &GameAssets) {
             Outcome::Active
         );
     };
-    select(&mut menu, &mut mission, 152);
-    retained::select(true);
+    select(&mut menu, &mut mission, crate::GRAPHICS_ROW);
     let raster = p::pause::pause(assets, &menu, &mission).unwrap();
-    retained::select(false);
     let mut screens = Screens::new().unwrap();
     let source = screens.render(&raster).unwrap();
     let window = vec2(980., 672.);
@@ -338,8 +352,11 @@ fn graphics_preview(assets: &GameAssets) {
         draw(&menu) == combined,
         "leaving Graphics changed the Extended effects"
     );
-    select(&mut menu, &mut mission, 152);
-    assert!(draw(&menu) == combined, "reopening Graphics lost the preview");
+    select(&mut menu, &mut mission, crate::GRAPHICS_ROW);
+    assert!(
+        draw(&menu) == combined,
+        "reopening Graphics lost the preview"
+    );
     for _ in 1..PIXEL_FILTERS.len() {
         select(&mut menu, &mut mission, 104);
     }

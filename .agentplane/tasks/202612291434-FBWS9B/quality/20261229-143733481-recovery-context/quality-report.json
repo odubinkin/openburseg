@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612291434-FBWS9B",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-29T14:37:33.481Z",
+  "verdict": "pass",
+  "summary": "Audit meets documentation scope with source evidence, ranked actions and parity gates.",
+  "evaluated_sha": "97df2a1e93d0caf1544d86c29135b154098f5419",
+  "blueprint_digest": "cc58f84be0226e1eb316cc5fdaf883b140273692814e0d1d1f60470a11df391b",
+  "findings": [
+    "Only Markdown and task records changed. Recovery arithmetic is explicitly qualified and synthetic fixtures are required."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612291434-FBWS9B/README.md",
+    "docs/specs/network-protocol-audit.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Runtime costs await qualification."
+  ]
+}

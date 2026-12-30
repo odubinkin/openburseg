@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300833-8B5N6W",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T08:36:13.354Z",
+  "verdict": "pass",
+  "summary": "Only desktop prompt typography changed and matches the selected Retina preview.",
+  "evaluated_sha": "9a2727db2e4b6d9dbceef8a5aee95f6864bf7f73",
+  "blueprint_digest": "05529b614713a548fa307c7c24c366b8cd31c27fe9511d3837382c28a0a31dfb",
+  "findings": [
+    "Both sample densities fit the complete digest. Retina output reproduced exactly. No new dependencies."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300833-8B5N6W/README.md",
+    "target/rom-preview/sharp-2x.png",
+    "target/sharp-tests.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}

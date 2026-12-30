@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300827-8T5W99",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T08:32:50.863Z",
+  "verdict": "pass",
+  "summary": "Both launch screens expose the requested controls and hashes, with the same layout and recovery behavior.",
+  "evaluated_sha": "3185e411ee53a09acd032be11b6dbefab2544ef2",
+  "blueprint_digest": "b0eb8dad2b50d9672d88264bad41d1fbdd7cbb979010784c0485c95fa25934e5",
+  "findings": [
+    "Checked matching panel geometry, successful native modal cancellation, file drop validation, hosted pack priority and JS coverage."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300827-8T5W99/README.md",
+    "target/picker-modal.log",
+    "target/picker-verified.log",
+    "target/picker-smoke.log",
+    "target/picker-test.log",
+    "target/picker-js.log"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "macOS and Chromium tested locally. Windows and Linux runtime behavior untested."
+  ]
+}
