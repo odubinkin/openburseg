@@ -1,5 +1,7 @@
 # Rendering audit
 
+The [incremental scrolling review](specs/performance-scrolling.md) covers the retained terrain path, full redraw comparisons and fallback conditions. Earlier scrolling measurements below predate that change.
+
 Hardware Classic is the pixel reference for gameplay and fixed screens. Extended uses the same device renderer with independent world and HUD projections.
 
 Use the browser prerequisites in the README. Run from the repository root.

@@ -1,5 +1,7 @@
 # Performance review
 
+K was subsequently implemented and measured in the [incremental scrolling review](performance-scrolling.md).
+
 The final production code is `2709393`. The subsequent `b827e92` changes only
 the host save fixture. Compare against original dev
 `96780d5b304d4b15fc2874ea44e2acad72fc4324` for time and published stable
