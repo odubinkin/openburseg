@@ -68,7 +68,154 @@ impl World {
     }
 }
 
+/// Commands left after applying local secondary selection changes.
+pub(super) enum SecondaryAction {
+    /// Stop the selected unit's armed pulse.
+    Finish(UnitId),
+    /// Repeat the retained production choice.
+    Repeat(BuildingId),
+}
+
+/// Local selection result or command to execute on the authority.
+#[derive(Clone, Copy)]
+pub(super) enum PrimaryAction {
+    /// Selection or rejected input already handled locally.
+    Local(InputResult),
+    /// Contextual unit order.
+    Order(UnitId),
+    /// Confirm an aimed palace weapon.
+    Palace(BuildingId),
+    /// Confirm a completed structure.
+    Place(BuildingId),
+}
+
 impl Control {
+    /// Resolve a secondary click without executing any simulation order.
+    /// - `assets` Catalog of repeatable producers.
+    /// - `world` Campaign world or visible seat records.
+    /// Returns the command, if any, after local focus changes.
+    pub(super) fn secondary_action(
+        &mut self,
+        assets: &GameAssets,
+        world: &mut World,
+    ) -> Result<Option<SecondaryAction>, LiveError> {
+        // The selected FIELD handles B first. With no FIELD,
+        // only a retained, charged Palace can clear the latch.
+        if !matches!(self.selection, Some(Selection::Unit(_)))
+            && world.palace.targeting.is_some()
+            && self
+                .retained_building
+                .and_then(|id| world.charged_palace(id))
+                .is_some_and(|b| b.owner == world.mission.house)
+        {
+            world.palace.targeting = None;
+            return Ok(None);
+        }
+        match self.selection {
+            Some(Selection::Unit(id)) => {
+                if world.unit(id).is_some_and(|u| u.combat.effect.armed()) {
+                    return Ok(Some(SecondaryAction::Finish(id)));
+                }
+                self.restore(world);
+            }
+            Some(Selection::Building(id)) => {
+                let b = world.building(id).ok_or(LiveError::InvalidPosition)?;
+                if b.owner != world.mission.house {
+                    self.restore(world);
+                    if self.selection.is_some() {
+                        world.confirm_input();
+                    }
+                } else if self.ready_placement(world).is_some() {
+                    self.selection = None;
+                    self.retained_building = None;
+                } else if b.can_repeat(assets) {
+                    return Ok(Some(SecondaryAction::Repeat(id)));
+                }
+            }
+            _ => {}
+        }
+
+        Ok(None)
+    }
+
+    /// Resolve selection, placement and targeting before dispatching a command.
+    /// - `assets` Game rules.
+    /// - `world` Campaign or disclosed seat world.
+    /// - `c` Clicked map cell.
+    /// Returns the resolved action or a selection error.
+    pub(super) fn primary_action(
+        &mut self,
+        assets: &GameAssets,
+        world: &mut World,
+        c: Cell,
+    ) -> Result<PrimaryAction, LiveError> {
+        world.control_cells.clicked = c;
+        if !world.map.active(c) {
+            return Ok(PrimaryAction::Local(InputResult::Rejected));
+        }
+        let hit_building = world.map.at(c).building;
+        // Only an owned, aimed Palace or ready Yard suppresses a
+        // different BUILD. Empty-cell confirmation reads the active
+        // Palace's charge regardless of its current owner.
+        let suppress_building = self.retained_building.is_some_and(|id| {
+            hit_building != Some(id)
+                && (Self::ready_yard_product(world, id).is_some()
+                    || (world.palace.targeting.is_some()
+                        && world
+                            .charged_palace(id)
+                            .is_some_and(|b| b.owner == world.mission.house)))
+        });
+        if (hit_building.is_none() || suppress_building) && world.palace.targeting.is_some() {
+            if let Some(id) = match self.selection {
+                Some(Selection::Building(id)) => world.usable_palace_charge(id).map(|_| id),
+                _ => None,
+            } {
+                return Ok(PrimaryAction::Palace(id));
+            }
+        }
+        if let Some((id, kind)) = self
+            .ready_placement(world)
+            .filter(|(id, _)| hit_building != Some(*id))
+        {
+            return Ok(if world.confirm_site(assets, kind, c) {
+                PrimaryAction::Place(id)
+            } else {
+                PrimaryAction::Local(InputResult::Rejected)
+            });
+        }
+        world.control_cells.selected = c;
+        if let Some(Selection::Unit(id)) = self.selection {
+            if let Some(u) = world.unit(id) {
+                if u.owner == world.mission.house && u.kind.id() != 6 {
+                    return Ok(PrimaryAction::Order(id));
+                }
+                // Own worms suppress the hit building but cannot be commanded.
+                if u.owner == world.mission.house || hit_building.is_none() || suppress_building {
+                    self.choose_unit(assets, world, c, true);
+                    return Ok(PrimaryAction::Local(InputResult::Changed));
+                }
+            }
+        }
+        if let Some(b) = hit_building.filter(|_| !suppress_building) {
+            return self
+                .choose_building(assets, world, c, b)
+                .map(PrimaryAction::Local);
+        }
+        self.choose_unit(assets, world, c, false);
+        Ok(PrimaryAction::Local(InputResult::Changed))
+    }
+
+    /// Restore the retained marker after a classic unit command.
+    /// - `world` Current battlefield.
+    /// - `hit_building` Whether the destination was a building before the command.
+    pub(super) fn restore_after_order(&mut self, world: &World, hit_building: bool) {
+        if hit_building {
+            self.selection = self.retained_building.map(Selection::Building);
+        } else {
+            self.restore(world);
+        }
+    }
+
     /// Apply the with panel entry.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -178,9 +325,7 @@ impl Control {
                         true
                     }
                     Input::Product(31 | 32) => {
-                        world
-                            .sound_cues
-                            .push(crate::audio::dispatch::Cue::Effect(47));
+                        world.reject_input();
                         false
                     }
                     Input::Product(k) if (0..27).contains(&k) => world.starport_purchase(
@@ -193,9 +338,7 @@ impl Control {
                 };
                 if returned {
                     self.panel = None;
-                    world
-                        .sound_cues
-                        .push(crate::audio::dispatch::Cue::Effect(38));
+                    world.confirm_input();
                 }
                 return Ok(if returned {
                     InputResult::Changed
@@ -207,14 +350,18 @@ impl Control {
                 Input::B | Input::Product(-1) => {
                     self.panel = None;
                     if closing_cue {
-                        world
-                            .sound_cues
-                            .push(crate::audio::dispatch::Cue::Effect(38));
+                        world.confirm_input();
                     }
                     Ok(InputResult::Changed)
                 }
                 Input::Product(choice) => {
-                    self.confirm_product(assets, world, rng, id, choice, closing_cue)
+                    match world.apply_facility_card(assets, rng, id, choice, closing_cue)? {
+                        Some(result) => {
+                            self.panel = None;
+                            Ok(result)
+                        }
+                        None => Ok(InputResult::Rejected),
+                    }
                 }
                 _ => Ok(InputResult::Rejected),
             };
@@ -222,96 +369,30 @@ impl Control {
         match input {
             Input::Product(_) => Ok(InputResult::Rejected),
             Input::B => {
-                // The selected FIELD handles B first. With no FIELD,
-                // only a retained, charged Palace can clear the latch.
-                if !matches!(self.selection, Some(Selection::Unit(_)))
-                    && world.palace.targeting.is_some()
-                    && self
-                        .retained_building
-                        .and_then(|id| world.charged_palace(id))
-                        .is_some_and(|b| b.owner == world.mission.house)
-                {
-                    world.palace.targeting = None;
-                    return Ok(InputResult::Changed);
-                }
-                match self.selection {
-                    Some(Selection::Unit(id)) => {
-                        if world.unit(id).is_some_and(|u| u.combat.effect.armed()) {
-                            // B stops the pulse but preserves the action latch.
-                            // FIELD consumes its zero-duration action next pass.
-                            world.unit_mut(id)?.combat.effect.stop_special(false);
-                        } else {
-                            self.restore(world);
-                        }
+                match self.secondary_action(assets, world)? {
+                    Some(SecondaryAction::Finish(id)) => {
+                        world.finish_special(id)?;
                     }
-                    Some(Selection::Building(id)) => {
-                        let b = world.building(id).ok_or(LiveError::InvalidPosition)?;
-                        if b.owner != world.mission.house {
-                            self.restore(world);
-                            if self.selection.is_some() {
-                                world
-                                    .sound_cues
-                                    .push(crate::audio::dispatch::Cue::Effect(38));
-                            }
-                        } else if self.ready_placement(world).is_some() {
-                            self.selection = None;
-                            self.retained_building = None;
-                        } else if b.can_repeat(assets) {
-                            return self.repeat(assets, world, rng, id);
-                        }
+                    Some(SecondaryAction::Repeat(id)) => {
+                        return self.repeat(assets, world, rng, id)
                     }
-                    _ => {}
+                    None => {}
                 }
                 Ok(InputResult::Changed)
             }
-            Input::A(c) => {
-                world.control_cells.clicked = c;
-                if !world.map.active(c) {
-                    return Ok(InputResult::Rejected);
+            Input::A(c) => match self.primary_action(assets, world, c)? {
+                PrimaryAction::Local(result) => Ok(result),
+                PrimaryAction::Palace(id) => {
+                    world.confirm_palace(assets, id, c, viewport, rng)?;
+                    world.control_cells.selected = c;
+                    world.palace.targeting = None;
+                    world.buildings[id.0].construction.palace.ready = false;
+                    // The source falls through to initial field selection.
+                    // The hit map object was suppressed by the aim branch.
+                    self.choose_unit(assets, world, c, false);
+                    Ok(InputResult::Changed)
                 }
-                let hit_building = world.map.at(c).building;
-                // Only an owned, aimed Palace or ready Yard suppresses a
-                // different BUILD. Empty-cell confirmation reads the active
-                // Palace's charge regardless of its current owner.
-                let suppress_building = self.retained_building.is_some_and(|id| {
-                    hit_building != Some(id)
-                        && (Self::ready_yard_product(world, id).is_some()
-                            || (world.palace.targeting.is_some()
-                                && world
-                                    .charged_palace(id)
-                                    .is_some_and(|b| b.owner == world.mission.house)))
-                });
-                if (hit_building.is_none() || suppress_building) && world.palace.targeting.is_some()
-                {
-                    if let Some((id, owner)) = match self.selection {
-                        Some(Selection::Building(id)) => {
-                            world.usable_palace_charge(id).map(|b| (id, b.owner))
-                        }
-                        _ => None,
-                    } {
-                        world.palace_action(assets, id, Some(c), viewport, rng)?;
-                        if owner == House::Harkonnen {
-                            world.palace_launch(assets, c, rng)?;
-                        }
-                        world.control_cells.selected = c;
-                        world.palace.targeting = None;
-                        world.buildings[id.0].construction.palace.ready = false;
-                        // The source falls through to initial field selection.
-                        // The hit map object was suppressed by the aim branch.
-                        self.choose_unit(assets, world, c, false);
-                        return Ok(InputResult::Changed);
-                    }
-                }
-                if let Some((id, kind)) = self
-                    .ready_placement(world)
-                    .filter(|(id, _)| hit_building != Some(*id))
-                {
-                    if !world.check_control_placement(assets, kind, c) {
-                        world
-                            .sound_cues
-                            .push(crate::audio::dispatch::Cue::Effect(47));
-                        return Ok(InputResult::Rejected);
-                    }
+                PrimaryAction::Place(id) => {
                     world.control_cells.selected = c;
                     world.control_cells.anchor = c;
                     self.change_mode(assets, world, ControlMode::BuildingPlacement)?;
@@ -332,43 +413,16 @@ impl Control {
                     }
                     self.change_mode(assets, world, ControlMode::Normal)?;
                     world.control_cells.placement = None;
-                    return Ok(InputResult::Changed);
+                    Ok(InputResult::Changed)
                 }
-                world.control_cells.selected = c;
-                if let Some(Selection::Unit(id)) = self.selection {
-                    if let Some(u) = world.unit(id) {
-                        if u.owner == world.mission.house && u.kind.id() != 6 {
-                            self.command(assets, world, id, c)?;
-                            self.change_mode(assets, world, ControlMode::AfterCommand)?;
-                            // 02815E restores the retained map marker;
-                            // only a non-building destination additionally
-                            // substitutes the previous own map object.
-                            if hit_building.is_none() {
-                                self.restore(world);
-                            } else {
-                                self.selection = self.retained_building.map(Selection::Building);
-                            }
-                            return Ok(InputResult::Changed);
-                        }
-                        // Own worms suppress the hit building just like
-                        // other owned units, but cannot be commanded.
-                        if u.owner == world.mission.house
-                            || hit_building.is_none()
-                            || suppress_building
-                        {
-                            self.choose_unit(assets, world, c, true);
-                            return Ok(InputResult::Changed);
-                        }
-                        // coverage-exclude-start: Reconciliation clears absent units before dispatch, and the preceding targeting and placement paths either return or leave the unit unchanged.
-                    }
-                    // coverage-exclude-end
+                PrimaryAction::Order(id) => {
+                    let hit_building = world.map.at(c).building.is_some();
+                    self.command(assets, world, id, c)?;
+                    self.change_mode(assets, world, ControlMode::AfterCommand)?;
+                    self.restore_after_order(world, hit_building);
+                    Ok(InputResult::Changed)
                 }
-                if let Some(b) = hit_building.filter(|_| !suppress_building) {
-                    return self.choose_building(assets, world, c, b);
-                }
-                self.choose_unit(assets, world, c, false);
-                Ok(InputResult::Changed)
-            }
+            },
         }
     }
 
@@ -388,119 +442,6 @@ impl Control {
         c: Cell,
     ) -> Result<(), LiveError> {
         self.contextual_command(assets, world, id, c, None)
-    }
-
-    /// Validate and apply an ordinary panel choice on the authoritative world.
-    /// - `assets` Loaded game assets.
-    /// - `choice` Signed production card identifier.
-    /// - `closing_cue` Sound played on panel exit.
-    /// - `id` Local actor identifier.
-    /// - `rng` Simulation random stream.
-    /// - `world` Current battlefield state.
-    /// Returns the confirmation outcome or a simulation error.
-    pub(in crate::world) fn confirm_product(
-        &mut self,
-        assets: &GameAssets,
-        world: &mut World,
-        rng: &mut GameRandom,
-        id: BuildingId,
-        choice: i16,
-        closing_cue: bool,
-    ) -> Result<InputResult, LiveError> {
-        // Disabled commands, omitted slots and the full
-        // aircraft pool never return from the original menu.
-        if !world.product_accepts(assets, id, choice) {
-            world
-                .sound_cues
-                .push(crate::audio::dispatch::Cue::Effect(47));
-            return Ok(InputResult::Rejected);
-        }
-        // 028F38 consumes only an available menu result.
-        let b = world
-            .building(id)
-            .ok_or(LiveError::InvalidPosition)?
-            .clone();
-        let producer = matches!(
-            panel_kind(b.kind.id()),
-            Some(PanelKind::Factory | PanelKind::Yard)
-        );
-        let upgrade = (producer && choice == FacilityAction::limit(b.kind.id()))
-            .then(|| world.panel_upgrade_product(assets, id))
-            .flatten();
-        let mask = if producer && (0..FacilityAction::limit(b.kind.id())).contains(&choice) {
-            world.production_mask(assets, id).unwrap_or(0)
-        } else {
-            0
-        };
-        let request = FacilityAction::resolve(b.kind.id(), choice, mask, upgrade.is_some());
-        let retain_yard_order = b.kind.id() == 8
-            && b.construction.production.is_some()
-            && b.construction.choice == choice as u16;
-        let retain_yard_upgrade = b.kind.id() == 8 && b.construction.upgrade.is_some();
-        if closing_cue {
-            world
-                .sound_cues
-                .push(crate::audio::dispatch::Cue::Effect(38));
-        }
-        let changed = match request {
-            Some(FacilityAction::Repair(true)) if b.needs_repair(assets) => {
-                world.set_building_repair(assets, id, true)?;
-                true
-            }
-            Some(FacilityAction::Cancel)
-                if b.construction.production.is_some()
-                    || b.construction.upgrade.is_some()
-                    || b.construction.repairing =>
-            {
-                if producer {
-                    world.cancel_production(assets, id)?;
-                }
-                world.set_building_repair(assets, id, false)?;
-                true
-            }
-            Some(FacilityAction::Upgrade) => {
-                if retain_yard_upgrade {
-                    self.panel = None;
-                    return Ok(InputResult::Changed);
-                }
-                let child = upgrade.ok_or(LiveError::InvalidPosition)?;
-                world.cancel_production(assets, id)?;
-                world.set_building_repair(assets, id, false)?;
-                let started = world.start_upgrade_for_product(assets, id, child)?;
-                if started {
-                    world
-                        .sound_cues
-                        .push(crate::audio::dispatch::Cue::Effect(12));
-                }
-                started
-            }
-            Some(FacilityAction::Produce(v)) => {
-                let p = product(world, id, u16::from(v)).ok_or(LiveError::InvalidPosition)?;
-                world.set_building_repair(assets, id, false)?;
-                if retain_yard_order {
-                    self.panel = None;
-                    return Ok(InputResult::Changed);
-                }
-                let started = world.request_production(assets, id, p, rng)?;
-                world
-                    .sound_cues
-                    .push(crate::audio::dispatch::Cue::Effect(if started {
-                        13
-                    } else {
-                        47
-                    }));
-                started
-            }
-            // coverage-exclude-start: The grid admits only the handled repair, cancel, upgrade and product choices after the separate close and disabled-card checks.
-            _ => return Ok(InputResult::Rejected),
-            // coverage-exclude-end
-        };
-        self.panel = None;
-        Ok(if changed {
-            InputResult::Changed
-        } else {
-            InputResult::Rejected
-        })
     }
 
     /// Network callers supply only the operand authorized for the issuing seat.
@@ -536,9 +477,7 @@ impl Control {
             } else if world.can_deploy_mcv(assets, id) {
                 world.start_field_effect(id, EffectPurpose::SpecialAction, 255, 8, 46)?;
             } else {
-                world
-                    .sound_cues
-                    .push(crate::audio::dispatch::Cue::Effect(47));
+                world.reject_input();
             }
         }
         // The source marks class-fourteen attacks before confirmation.

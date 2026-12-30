@@ -194,67 +194,77 @@ impl SeatScene {
         c: Cell,
         attack_own_base: bool,
     ) -> Option<(Vec<Handle>, Intent)> {
-        if self.identity != v.identity || self.tick != v.tick {
+        self.primary_input(a, v, c, attack_own_base, true)
+    }
+
+    /// Resolve a click using the configured campaign controls.
+    /// - `a` Game definitions.
+    /// - `v` Authorized contacts.
+    /// - `c` Clicked position.
+    /// - `attack_own_base` Allow attacks on friendly structures.
+    /// - `modern` Use group gestures when available.
+    /// Returns a command for the authority, if any.
+    pub fn primary_input(
+        &mut self,
+        a: &GameAssets,
+        v: &PlayerWorldView,
+        c: Cell,
+        attack_own_base: bool,
+        modern: bool,
+    ) -> Option<(Vec<Handle>, Intent)> {
+        if self.identity != v.identity || self.tick != v.tick || !self.world.map.active(c) {
             return None;
         }
         let cell = c.index() as u16;
-        if let Some(h) = self.ready_placement(v) {
-            let (_, kind) = self.control.ready_placement(&self.world)?;
-            if !self.world.check_control_placement(a, kind, c) {
-                self.world
-                    .sound_cues
-                    .push(crate::audio::dispatch::Cue::Effect(47));
-                return None;
-            }
-            return Some((vec![h], Intent::Place(cell)));
-        }
         let w = &mut self.world;
-        if let Some(id) = w.palace.targeting.take() {
-            let ability = a.world_rules.palace_weapon[v.house() as usize].ability();
-            return Some((
-                vec![self.buildings[id.0]],
-                Intent::Palace {
-                    ability,
-                    target: Some(cell),
-                },
-            ));
-        }
-        if !w.map.active(c) {
-            return None;
-        }
+        let modern = modern && self.control.allows_gestures(w);
         self.group.remember(w, &self.control);
-        let site = self.sites.get(&c.index()).copied();
-        let own_attack = attack_own_base
-            && site
-                .and_then(|h| v.entities.get(&h))
-                .is_some_and(|e| e.owner == v.house());
-        let action = if !own_attack
-            && self
+        let action = if modern {
+            match self
                 .group
-                .prepare_own_building_click(a, w, &mut self.control, c)
-        {
-            group::Primary::Building
+                .primary(a, w, &mut self.control, c, attack_own_base)
+            {
+                group::Primary::Selected => return None,
+                group::Primary::Order => {
+                    let Selection::Unit(id) = self.control.selection? else {
+                        return None;
+                    };
+                    input::PrimaryAction::Order(id)
+                }
+                group::Primary::Building => self.control.primary_action(a, w, c).ok()?,
+            }
         } else {
-            self.group.primary(a, w, &mut self.control, c)
+            if !attack_own_base {
+                self.group
+                    .prepare_single_building_click(a, w, &mut self.control, c);
+            }
+            self.control.primary_action(a, w, c).ok()?
         };
         match action {
-            group::Primary::Selected => {
-                if let Some(Selection::Unit(id)) = self.control.selection {
-                    w.sound_cues.push(crate::audio::dispatch::Cue::Effect(38));
-                    Control::unit_selection_voice(a, w, id);
-                }
-                None
+            input::PrimaryAction::Place(id) => {
+                Some((vec![self.buildings[id.0]], Intent::Place(cell)))
             }
-            group::Primary::Building => {
-                let id = w.map.at(c).building?;
-                self.control.choose_building(a, w, c, id).ok()?;
+            input::PrimaryAction::Palace(id) => {
+                w.palace.targeting = None;
+                let ability = a.world_rules.palace_weapon[v.house() as usize].ability();
+                Some((
+                    vec![self.buildings[id.0]],
+                    Intent::Palace {
+                        ability,
+                        target: Some(cell),
+                    },
+                ))
+            }
+            input::PrimaryAction::Local(_) => {
                 self.refresh_indicators(a);
                 None
             }
-            group::Primary::Order => {
-                let Selection::Unit(id) = self.control.selection? else {
-                    return None;
-                };
+            input::PrimaryAction::Order(id) => {
+                let site = self.sites.get(&c.index()).copied();
+                let own_attack = attack_own_base
+                    && site
+                        .and_then(|h| v.entities.get(&h))
+                        .is_some_and(|e| e.owner == v.house());
                 let unit = self.contacts.get(&c.index()).copied();
                 let contact = unit.or(site);
                 let intent = if own_attack {
@@ -262,7 +272,7 @@ impl SeatScene {
                 } else if v.visible(cell)
                     && site.is_none()
                     && unit.is_some()
-                    && MouseGroup::hover(a, w, id, c, true, attack_own_base) == Hover::Attack
+                    && MouseGroup::hover(a, w, id, c, modern, attack_own_base) == Hover::Attack
                     && snap_command(0, w.map.spice_class(a, c))
                 {
                     let (pos, h) = scan_marker(a, c, |q| {
@@ -277,16 +287,17 @@ impl SeatScene {
                 } else {
                     Intent::Click(cell, contact)
                 };
-                let mut ids: Vec<_> = self
-                    .group
-                    .members()
-                    .iter()
-                    .map(|i| self.units[i.0])
-                    .collect();
-                if ids.is_empty() {
-                    ids.push(self.units[id.0])
-                }
-
+                let ids = if modern {
+                    self.group
+                        .members()
+                        .iter()
+                        .map(|i| self.units[i.0])
+                        .collect()
+                } else {
+                    self.control.restore_after_order(w, site.is_some());
+                    self.group.reconcile(w, &mut self.control);
+                    vec![self.units[id.0]]
+                };
                 Some((ids, intent))
             }
         }
@@ -326,15 +337,11 @@ impl SeatScene {
             return false;
         }
         if receipt.accepted {
-            self.control.panel = None
+            self.control.panel = None;
+            self.world.confirm_input();
+        } else {
+            self.world.reject_input();
         }
-        self.world
-            .sound_cues
-            .push(crate::audio::dispatch::Cue::Effect(if receipt.accepted {
-                38
-            } else {
-                47
-            }));
         true
     }
 
@@ -350,6 +357,12 @@ impl SeatScene {
         let h = self.buildings[id.0];
         let e = v.entities.get(&h)?;
         let f = e.facility.as_ref()?;
+        if e.owner != v.house()
+            || !FacilityAction::enabled(usize::from(e.model), choice, !v.economy.aircraft_full)
+        {
+            self.world.reject_input();
+            return None;
+        }
         if e.model == 11 && (0..=26).contains(&choice) {
             if self.purchase.is_some() {
                 return None;
@@ -372,23 +385,18 @@ impl SeatScene {
                 )
                 .is_none()
             {
-                self.world
-                    .sound_cues
-                    .push(crate::audio::dispatch::Cue::Effect(47));
+                self.world.reject_input();
                 return None;
             }
             return Some((vec![h], Intent::Purchase { revision, items }));
         }
-        let sound = if matches!(choice, -4 | -5 | 31 | 32) {
-            47
-        } else {
-            38
+        let Some(action) =
+            FacilityAction::resolve(usize::from(e.model), choice, f.products, f.upgradable)
+        else {
+            self.world.reject_input();
+            return None;
         };
-        self.world
-            .sound_cues
-            .push(crate::audio::dispatch::Cue::Effect(sound));
-        let action =
-            FacilityAction::resolve(usize::from(e.model), choice, f.products, f.upgradable)?;
+        self.world.confirm_input();
         let intent = match action {
             FacilityAction::Close => {
                 self.purchase = None;
@@ -415,36 +423,30 @@ impl SeatScene {
     /// - `modern` Whether modern controls are enabled.
     /// Returns the secondary order when applicable.
     pub fn secondary(&mut self, a: &GameAssets, modern: bool) -> Option<(Vec<Handle>, Intent)> {
-        if let Some(Selection::Unit(id)) = self.control.selection {
-            if self.world.unit(id)?.combat.effect.armed() {
-                return Some((vec![self.units[id.0]], Intent::FinishSpecial));
-            }
-        }
-        if !modern
-            && self.world.palace.targeting.is_none()
-            && self.control.ready_placement(&self.world).is_none()
+        self.group.remember(&self.world, &self.control);
+        if modern
+            && self
+                .group
+                .cancel(&mut self.world, &mut self.control)
+                .is_none()
         {
-            if let Some(Selection::Building(id)) = self.control.selection {
-                let b = self.world.building(id)?;
-                if b.owner == self.world.mission.house {
-                    if b.can_repeat(a) {
-                        if self.control.quick_production_blocked(a, &self.world, id) {
-                            self.world
-                                .sound_cues
-                                .push(crate::audio::dispatch::Cue::Effect(47));
-                        } else {
-                            return Some((
-                                vec![self.buildings[id.0]],
-                                Intent::Repeat(b.construction.choice),
-                            ));
-                        }
-                    }
+            return None;
+        }
+        let action = self.control.secondary_action(a, &mut self.world).ok()?;
+        self.group.reconcile(&self.world, &mut self.control);
+        match action? {
+            input::SecondaryAction::Finish(id) => {
+                Some((vec![self.units[id.0]], Intent::FinishSpecial))
+            }
+            input::SecondaryAction::Repeat(id) => {
+                if self.control.quick_production_blocked(a, &self.world, id) {
+                    self.world.reject_input();
                     return None;
                 }
+                let choice = self.world.building(id)?.construction.choice;
+                Some((vec![self.buildings[id.0]], Intent::Repeat(choice)))
             }
         }
-        self.cancel();
-        None
     }
 
     /// Cancel targeting or drop the local selection.

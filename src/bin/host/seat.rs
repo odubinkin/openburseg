@@ -142,11 +142,7 @@ impl Seat {
         self.scene.sync(a, v, tick)?;
         self.renderer.synchronize();
         let mut frame = FrameView::from_sampled_pad();
-        let (primary, secondary) = if settings.left_hand() {
-            (MouseButton::Right, MouseButton::Left)
-        } else {
-            (MouseButton::Left, MouseButton::Right)
-        };
+        let (primary, secondary) = mouse::action_buttons(settings);
         let left = active && is_mouse_button_pressed(primary);
         let right = active && is_mouse_button_pressed(secondary);
         let credits = v.economy.credits.max(0) as u32;
@@ -189,9 +185,8 @@ impl Seat {
             frame.mouse = None;
             frame.mouse_inside = false;
         }
-        let modern = settings.modern_mouse()
-            && self.scene.ready_placement(v).is_none()
-            && self.scene.world().palace.targeting.is_none();
+        let modern =
+            settings.modern_mouse() && self.scene.control.allows_gestures(self.scene.world());
         let mut order = None;
         if active {
             if left && !radar && !self.mouse.selecting() {
@@ -204,7 +199,7 @@ impl Seat {
                                 && self.scene.world().palace.targeting.is_none() =>
                         {
                             self.scene
-                                .click_with_policy(a, v, cell, settings.attack_own_base())
+                                .primary_input(a, v, cell, settings.attack_own_base(), modern)
                         }
                         Some(Input::B) => self.scene.secondary(a, false),
                         _ => None,
@@ -251,9 +246,13 @@ impl Seat {
                                 )
                             })
                     {
-                        order =
-                            self.scene
-                                .click_with_policy(a, v, cell, settings.attack_own_base());
+                        order = self.scene.primary_input(
+                            a,
+                            v,
+                            cell,
+                            settings.attack_own_base(),
+                            modern,
+                        );
                     }
                 }
             }
@@ -321,9 +320,9 @@ impl Seat {
                 });
                 match gesture {
                     Some(Gesture::Click(c)) => {
-                        order = self
-                            .scene
-                            .click_with_policy(a, v, c, settings.attack_own_base())
+                        order =
+                            self.scene
+                                .primary_input(a, v, c, settings.attack_own_base(), modern)
                     }
                     Some(Gesture::Cancel) => order = self.scene.secondary(a, modern),
                     Some(Gesture::Box(a, b)) => self.scene.rectangle(a, b),

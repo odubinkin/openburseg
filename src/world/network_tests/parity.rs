@@ -67,7 +67,7 @@ fn self_click_arms_blinks_disarms_and_secondary_finishes() {
         let c = u.cell().unwrap();
         let mut p = projection(g.assets(), g.world(), 0);
         let mut s = SeatScene::new(g.assets(), p.view(), 0).unwrap();
-        s.click(g.assets(), p.view(), c);
+        s.primary_input(g.assets(), p.view(), c, false, false);
         assert!(s.take_sounds().contains(&Sound::Effect(38)));
         for (tick, armed) in [(1, true), (2, false), (3, true)] {
             let (ids, action) = s.click(g.assets(), p.view(), c).unwrap();
@@ -494,6 +494,7 @@ fn second_refinery_dispatches_its_own_harvester_for_host_and_guest() {
         let site = WorldMap::radius_cells(origin, 8)
             .find(|&c| w.placement(a, owner, refinery, c).valid)
             .unwrap();
+        let occupied = site;
         w.construct(a, owner, refinery, site).unwrap();
         let original = w.units().iter().find(|u| u.owner == owner).unwrap().id;
         w.unit_mut(original).unwrap().kind = FieldKind::from_id(16).unwrap();
@@ -526,7 +527,7 @@ fn second_refinery_dispatches_its_own_harvester_for_host_and_guest() {
         let origin = w.buildings[yard.0].origin;
         scene.click(a, p.view(), origin);
         scene.take_sounds();
-        assert!(scene.click(a, p.view(), origin).is_none());
+        assert!(scene.click(a, p.view(), occupied).is_none());
         assert_eq!(scene.take_sounds(), [Sound::Effect(47)]);
         assert_eq!(
             scene.click(a, p.view(), site),
@@ -626,7 +627,7 @@ fn second_refinery_dispatches_its_own_harvester_for_host_and_guest() {
 }
 
 #[test]
-fn only_ornithopters_scout_along_zero_sight_aircraft_routes() {
+fn zero_sight_aircraft_do_not_trace_their_route_through_fog() {
     let mut assets = crate::test_fixtures::assets();
     for k in [0, 1, 26] {
         assets.world_rules.fields[k].sight = 0;
@@ -645,8 +646,7 @@ fn only_ornithopters_scout_along_zero_sight_aircraft_routes() {
         for x in 26..=38 {
             for y in 29..=35 {
                 let i = Cell { x, y }.index() as u16;
-                let on_route = (31..=33).contains(&y);
-                assert_eq!(own.view().visible(i), k == 1 && on_route);
+                assert!(!own.view().visible(i));
                 assert!(!other.view().visible(i));
             }
         }
@@ -655,7 +655,7 @@ fn only_ornithopters_scout_along_zero_sight_aircraft_routes() {
 
 #[test]
 #[ignore = "requires extracted stock assets"]
-fn stock_ornithopter_scouts_before_campaign_launch_flash() {
+fn stock_ornithopter_flight_and_launch_match_campaign_discovery() {
     let mut assets = GameAssets::load("assets").unwrap();
     let g = host(&mut assets);
     let a = g.assets();
@@ -700,7 +700,6 @@ fn stock_ornithopter_scouts_before_campaign_launch_flash() {
             assert_eq!(
                 own.view().visible(c.index() as u16),
                 campaign.map.at(c).revealed
-                    || WorldMap::radius_cells(center, 1).any(|cell| cell == c)
             );
             assert!(!other.view().visible(c.index() as u16));
         }
@@ -1009,3 +1008,132 @@ mod production;
 mod commitment;
 
 mod selection;
+
+#[test]
+#[ignore = "requires extracted stock assets"]
+fn stock_ornithopter_acquires_scouted_base() {
+    let mut assets = GameAssets::load("assets").unwrap();
+    let mut game = host(&mut assets);
+    let mut world = game.world().clone();
+    let a = game.assets();
+    let owner = House::Atreides;
+    let enemy = world
+        .buildings()
+        .iter()
+        .find(|b| b.owner == House::Harkonnen && b.placed())
+        .unwrap();
+    let target = Target::Building(enemy.id);
+    let site = enemy.origin;
+    let start = world
+        .buildings()
+        .iter()
+        .find(|b| b.owner == owner && b.placed())
+        .unwrap()
+        .origin;
+    let id = world
+        .create_transport_actor(
+            a,
+            owner,
+            FieldKind::from_id(1).unwrap(),
+            UnitLocation::Deployed(Position::center(start)),
+            Heading::from_byte(0),
+            &mut GameRandom::cold_start(),
+        )
+        .unwrap()
+        .unwrap();
+    // Flying directly over a hidden yard does not grant personal radar.
+    let mut overflight = world.clone();
+    overflight.unit_mut(id).unwrap().location = UnitLocation::Deployed(Position::center(site));
+    overflight.refresh_sight(a);
+    assert_eq!(overflight.target_score(a, id, target), 0);
+    overflight.skirmish = None;
+    overflight.mission.house = owner;
+    overflight.reveal_unit(a, id).unwrap();
+    assert_eq!(overflight.target_score(a, id, target), 0);
+    assert_eq!(world.target_score(a, id, target), 0);
+    assert_eq!(world.scan_combat_buildings(a, id, 4), None);
+    *game.simulation.world_mut().unwrap() = world;
+    let launched = |world: &World| {
+        world
+            .units()
+            .iter()
+            .find(|u| u.combat.source == Some(Target::Unit(id)))
+            .map(|u| (u.cell().unwrap(), u.attack_target))
+    };
+    for _ in 0..400 {
+        assert!(game.step().unwrap());
+        assert_eq!(game.world().unit(id).unwrap().attack_target, None);
+        assert!(launched(game.world()).is_none());
+    }
+    // Scouting changes only the map knowledge. Let the original AI choose and fire.
+    let mut world = game.world().clone();
+    world
+        .reveal_for_house(game.assets(), owner, site, 2)
+        .unwrap();
+    assert_eq!(
+        world.scan_combat_buildings(game.assets(), id, 4),
+        Some(target)
+    );
+    *game.simulation.world_mut().unwrap() = world;
+    for _ in 0..1600 {
+        assert!(game.step().unwrap());
+        if let Some((origin, victim)) = launched(game.world()) {
+            assert_eq!(victim, Some(target));
+            let view = projection(game.assets(), game.world(), 0);
+            for cell in WorldMap::radius_cells(origin, 2) {
+                assert!(view.view().visible(cell.index() as u16));
+            }
+            return;
+        }
+    }
+    panic!("no launch after scouting the hostile base");
+}
+
+#[test]
+fn unit_selection_and_cues_match_each_campaign_control_scheme() {
+    let mut assets = crate::test_fixtures::assets();
+    let game = host(&mut assets);
+    let a = game.assets();
+    for seat in [0, 1] {
+        let p = projection(a, game.world(), seat);
+        let cell = game
+            .world()
+            .unit(UnitId(usize::from(seat)))
+            .unwrap()
+            .cell()
+            .unwrap();
+        for modern in [false, true] {
+            let mut scene = SeatScene::new(a, p.view(), 0).unwrap();
+            let mut solo = scene.world().clone();
+            let mut control = scene.control;
+            if modern {
+                assert_eq!(
+                    control::MouseGroup::default()
+                        .click(a, &mut solo, &mut control, false, cell)
+                        .unwrap(),
+                    None
+                );
+            } else {
+                control
+                    .apply_with_panel_entry(
+                        a,
+                        &mut solo,
+                        &mut GameRandom::cold_start(),
+                        control::Input::A(cell),
+                        scripts::Viewport { origin: cell },
+                        false,
+                    )
+                    .unwrap();
+            }
+            assert!(scene
+                .primary_input(a, p.view(), cell, false, modern)
+                .is_none());
+            assert!(matches!(
+                control.selection,
+                Some(control::Selection::Unit(_))
+            ));
+            assert_eq!(scene.control.selection, control.selection);
+            assert_eq!(scene.take_sounds(), solo.sound_cues);
+        }
+    }
+}

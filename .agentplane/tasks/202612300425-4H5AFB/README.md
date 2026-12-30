@@ -4,7 +4,7 @@ title: "Unify campaign and multiplayer gameplay rules without changing campaign 
 status: "DOING"
 priority: "high"
 owner: "CODER"
-revision: 5
+revision: 8
 origin:
   system: "manual"
 depends_on: []
@@ -27,6 +27,12 @@ comments:
   -
     author: "CODER"
     body: "Start: Implement the approved shared gameplay refactor using campaign behavior as reference."
+  -
+    author: "CODER"
+    body: "Blocked: Target action extraction must retain the campaign building suppression flag."
+  -
+    author: "CODER"
+    body: "Start: Retain the shared targeting decision for the later campaign selection fallback."
 events:
   -
     type: "status"
@@ -35,8 +41,22 @@ events:
     from: "TODO"
     to: "DOING"
     note: "Start: Implement the approved shared gameplay refactor using campaign behavior as reference."
+  -
+    type: "status"
+    at: "2026-12-30T04:30:20.326Z"
+    author: "CODER"
+    from: "DOING"
+    to: "BLOCKED"
+    note: "Blocked: Target action extraction must retain the campaign building suppression flag."
+  -
+    type: "status"
+    at: "2026-12-30T04:30:20.756Z"
+    author: "CODER"
+    from: "BLOCKED"
+    to: "DOING"
+    note: "Start: Retain the shared targeting decision for the later campaign selection fallback."
 doc_version: 3
-doc_updated_at: "2026-12-30T04:25:37.065Z"
+doc_updated_at: "2026-12-30T04:30:20.756Z"
 doc_updated_by: "CODER"
 description: "Audit mode branches, share command execution, visibility, reactions and player controls, and compare modes against campaign behavior."
 sections:
@@ -49,7 +69,7 @@ sections:
     3. Run stock ornithopter visibility test against extracted assets and git diff --check.
   Verification: "Pending."
   Rollback Plan: "Revert the scoped implementation commit."
-  Findings: "Pending audit."
+  Findings: "Baseline passed. Extracting target selection showed that suppress_building also controls later campaign fallback. Preserve that decision in the shared resolver."
 id_source: "generated"
 ---
 ## Summary
@@ -80,4 +100,4 @@ Revert the scoped implementation commit.
 
 ## Findings
 
-Pending audit.
+Baseline passed. Extracting target selection showed that suppress_building also controls later campaign fallback. Preserve that decision in the shared resolver.

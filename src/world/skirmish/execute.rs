@@ -167,9 +167,7 @@ impl World {
                 && !matches!(unit.order, Order::Hunt | Order::ScriptOnly | Order::Die),
         )?;
         if matches!(intent, FinishSpecial) {
-            require(unit.combat.effect.armed())?;
-            self.unit_mut(id)?.combat.effect.stop_special(false);
-            return Ok(());
+            return require(self.finish_special(id)?);
         }
         if matches!(intent, Click(..) | OwnBuilding(..) | Deploy) {
             let (c, target) = match *intent {
@@ -340,9 +338,8 @@ impl World {
                 };
                 let choice = action.card(kind).ok_or(LiveError::InvalidPosition)?;
                 let first = self.sound_cues.len();
-                let result = control::Control::default()
-                    .confirm_product(assets, self, rng, id, choice, false)?;
-                require(result == control::InputResult::Changed)?;
+                let result = self.apply_facility_card(assets, rng, id, choice, false)?;
+                require(result == Some(control::InputResult::Changed))?;
                 self.command_sounds(owner, first);
                 Ok(())
             }
@@ -383,14 +380,13 @@ impl World {
                         && target.is_none_or(|c| self.map.active(cell(c)))
                         && target.is_some(),
                 )?;
-                require(self.palace_action(assets, id, target.map(cell), HOST_VIEWPORT, rng)?)?;
-                if weapon == 1 {
-                    require(
-                        self.palace_launch(assets, cell(target.unwrap()), rng)?
-                            .is_some(),
-                    )?
-                }
-                Ok(())
+                require(self.confirm_palace(
+                    assets,
+                    id,
+                    cell(target.unwrap()),
+                    HOST_VIEWPORT,
+                    rng,
+                )?)
             }
             _ => Err(LiveError::InvalidPosition),
         }
@@ -451,7 +447,11 @@ impl Host<'_> {
         if matches!(order.intent, Intent::Repeat(_) | Intent::Place(_)) && !applied.contains(&true)
         {
             if let Some(world) = self.simulation.world_mut() {
-                world.feedback(Some(owner), None, crate::network::Cue::Effect(47));
+                world.feedback(
+                    Some(owner),
+                    None,
+                    crate::network::Cue::Effect(control::REJECTED_EFFECT),
+                );
             }
         }
         Receipt {

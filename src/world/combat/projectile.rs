@@ -102,6 +102,29 @@ impl World {
         }
         Ok(())
     }
+    /// Limit launch information to the local campaign or participating houses.
+    /// - `shot` Projectile with its authorized target.
+    /// Returns the firing and defending observers without a bystander.
+    fn launch_observers(&self, shot: Shot) -> [Option<House>; 2] {
+        if self.skirmish.is_none() {
+            return [Some(self.mission.house), None];
+        }
+        let observer = |house| {
+            if house == House::Fremen {
+                House::Atreides
+            } else {
+                house
+            }
+        };
+        let firing = observer(shot.owner);
+        let victim = match shot.target {
+            Target::Unit(id) => self.unit(id).map(|u| u.owner),
+            Target::Building(id) => self.building(id).map(|b| b.owner),
+            _ => None,
+        };
+        [Some(firing), victim.map(observer).filter(|&h| h != firing)]
+    }
+
     /// Spawn the projectile.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -235,24 +258,12 @@ impl World {
         // of the actual subcell coordinate retained for flight.
         if k != 18 {
             if let Some(cell) = pos.impact_cell() {
-                // A local campaign observes launch flashes. In a match only the
-                // firing side and the attacked house participate, never a third seat.
-                if self.skirmish.is_some() {
-                    let victim = match shot.target {
-                        Target::Unit(q) => self.unit(q).map(|u| u.owner),
-                        Target::Building(b) => self.building(b).map(|b| b.owner),
-                        _ => None,
-                    };
-                    for observer in [Some(shot.owner), victim].into_iter().flatten() {
-                        let house = if observer == House::Fremen {
-                            House::Atreides
-                        } else {
-                            observer
-                        };
+                let witnesses = self.launch_observers(shot);
+                let seen = self.field_observers(id);
+                for house in witnesses.into_iter().flatten() {
+                    if !seen.contains(house) {
                         self.reveal_for_house(assets, house, cell, 2)?;
                     }
-                } else if !self.field_observers(id).contains(self.mission.house) {
-                    self.reveal_for_house(assets, self.mission.house, cell, 2)?;
                 }
             }
         }

@@ -223,12 +223,7 @@ impl World {
                 && (u.owner == house
                     || (self.skirmish.is_some() && rules.related(house, u.owner, house)))
         }) {
-            // Stock ornithopters have zero table sight. Scout along their
-            // flight path independently of the wider projectile launch flash.
-            let radius = rules.fields[u.kind.id()]
-                .sight
-                .max(u8::from(u.kind.id() == 1));
-            if let Some(c) = u.cell().filter(|_| radius > 0) {
+            if let Some((c, radius)) = Self::unit_sight(assets, u) {
                 area(c, radius)
             }
         }

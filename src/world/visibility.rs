@@ -800,6 +800,15 @@ impl World {
         Ok(())
     }
 
+    /// Resolve a unit's sight from its deployed position and the campaign table.
+    /// - `assets` Unit sight rules.
+    /// - `unit` Observer admitted by the caller.
+    /// Returns no area for cargo or zero-sight units, including aircraft.
+    pub(super) fn unit_sight(assets: &GameAssets, unit: &super::Unit) -> Option<(Cell, u8)> {
+        let radius = assets.world_rules.fields[unit.kind.id()].sight;
+        unit.cell().filter(|_| radius > 0).map(|c| (c, radius))
+    }
+
     /// Use the same footprint center and sight table for placement, BUILD and initial vision.
     /// - `assets` Loaded game assets.
     /// - `kind` Actor type.

@@ -22,6 +22,59 @@ pub(in crate::world) enum DirectOrder {
 }
 
 impl World {
+    /// Finish the pulse while retaining the action latch for the next FIELD pass.
+    /// - `id` Selected actor.
+    /// Returns whether an armed action was found and finished.
+    pub(in crate::world) fn finish_special(&mut self, id: UnitId) -> Result<bool, LiveError> {
+        if !self.unit(id).is_some_and(|u| u.combat.effect.armed()) {
+            return Ok(false);
+        }
+        self.unit_mut(id)?.combat.effect.stop_special(false);
+        Ok(true)
+    }
+
+    /// Confirm the selected palace ability, including the missile's second step.
+    /// - `assets` Ability rules.
+    /// - `id` Charged palace.
+    /// - `target` Confirmed map cell.
+    /// - `viewport` Local view used by the campaign.
+    /// - `rng` Simulation random stream.
+    /// Returns whether the action and any required launch succeeded.
+    pub(in crate::world) fn confirm_palace(
+        &mut self,
+        assets: &GameAssets,
+        id: BuildingId,
+        target: Cell,
+        viewport: Viewport,
+        rng: &mut GameRandom,
+    ) -> Result<bool, LiveError> {
+        let owner = self.building(id).ok_or(LiveError::InvalidPosition)?.owner;
+        let activated = self.palace_action(assets, id, Some(target), viewport, rng)?;
+        if owner == House::Harkonnen {
+            let launched = self.palace_launch(assets, target, rng)?.is_some();
+            return Ok(activated && launched);
+        }
+        Ok(activated)
+    }
+
+    /// Confirm the placement preview locally before issuing a placement.
+    /// - `assets` Terrain rules.
+    /// - `kind` Completed structure.
+    /// - `cell` Requested origin.
+    /// Returns whether the local surface admits the structure.
+    pub(super) fn confirm_site(
+        &mut self,
+        assets: &GameAssets,
+        kind: BuildingKind,
+        cell: Cell,
+    ) -> bool {
+        let valid = self.check_control_placement(assets, kind, cell);
+        if !valid {
+            self.reject_input();
+        }
+        valid
+    }
+
     /// Apply a direct order without targeting or feedback.
     /// - `assets` Script definitions.
     /// - `id` Authorized actor.
@@ -146,9 +199,7 @@ impl Control {
         // same capacity indicator displayed in the selected HUD.
         // Concrete and wall orders are exempt at a full map pool.
         if self.quick_production_blocked(assets, world, id) {
-            world
-                .sound_cues
-                .push(crate::audio::dispatch::Cue::Effect(47));
+            world.reject_input();
             return Ok(InputResult::Rejected);
         }
         // B uses the retained choice directly. The menu's
@@ -163,16 +214,15 @@ impl Control {
             };
             world.request_production(assets, id, p, rng)?
         };
-        let (cue, result) = if started {
-            (13, InputResult::Changed)
-        } else {
+        if !started {
             // Show the indicator until the input tail refreshes it.
             self.set_production_gate(true);
-            (47, InputResult::Rejected)
-        };
-        world
-            .sound_cues
-            .push(crate::audio::dispatch::Cue::Effect(cue));
-        Ok(result)
+        }
+        world.production_feedback(started);
+        Ok(if started {
+            InputResult::Changed
+        } else {
+            InputResult::Rejected
+        })
     }
 }

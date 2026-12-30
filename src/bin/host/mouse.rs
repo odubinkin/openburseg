@@ -352,27 +352,28 @@ fn cell((x, y): Point) -> Cell {
     }
 }
 
+/// Read the primary and secondary mouse bindings for either battlefield.
+pub(super) fn action_buttons(settings: &super::settings::Settings) -> (MouseButton, MouseButton) {
+    if settings.left_hand() {
+        (MouseButton::Right, MouseButton::Left)
+    } else {
+        (MouseButton::Left, MouseButton::Right)
+    }
+}
+
 impl Host {
     /// Resolve the physical buttons from the current handedness setting.
     ///
     /// Returns the primary and secondary buttons in that order.
     pub(super) fn action_buttons(&self) -> (MouseButton, MouseButton) {
-        if self.settings.left_hand() {
-            (MouseButton::Right, MouseButton::Left)
-        } else {
-            (MouseButton::Left, MouseButton::Right)
-        }
+        action_buttons(&self.settings)
     }
 
     /// Determine whether Modern mouse gestures own battlefield input.
     ///
     /// Returns whether Modern controls are enabled and no placement, palace targeting or panel has focus.
     pub(super) fn modern_field(&self) -> bool {
-        let world = self.simulation.world();
-        self.settings.modern_mouse()
-            && self.control.ready_placement(world).is_none()
-            && world.palace.targeting.is_none()
-            && self.control.panel.is_none()
+        self.settings.modern_mouse() && self.control.allows_gestures(self.simulation.world())
     }
 
     /// Project the sampled mouse into the battlefield and update gesture state.

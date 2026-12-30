@@ -279,13 +279,8 @@ impl World {
     /// Returns success after the operation completes, or the error that interrupted it.
     pub fn reveal_unit(&mut self, assets: &GameAssets, id: UnitId) -> Result<(), LiveError> {
         let u = self.unit(id).ok_or(LiveError::MissingUnit)?;
-        if u.owner == self.mission.house {
-            let radius = assets.world_rules.fields[u.kind.id()].sight;
-            if radius > 0 {
-                if let Some(c) = u.cell() {
-                    self.reveal_radius(assets, c, radius)?;
-                }
-            }
+        if let Some((center, radius)) = Self::unit_sight(assets, u) {
+            self.reveal_for_house(assets, u.owner, center, radius)?;
         }
         self.publish_map_contacts(assets)?;
         Ok(())

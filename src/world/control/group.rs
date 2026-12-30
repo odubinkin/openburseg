@@ -359,7 +359,7 @@ impl MouseGroup {
         attack_own_base: bool,
         cell: Cell,
     ) -> Result<Option<Input>, LiveError> {
-        match self.primary(assets, world, control, cell) {
+        match self.primary(assets, world, control, cell, attack_own_base) {
             Primary::Order => {
                 if !self.order(assets, world, control, attack_own_base, cell)? {
                     self.select_building(control);
@@ -377,6 +377,7 @@ impl MouseGroup {
     /// - `cell` Target map cell.
     /// - `control` Local selection and input state.
     /// - `world` Current battlefield state.
+    /// - `attack_own_base` Whether friendly buildings can be attacked.
     /// Returns the resolved primary action.
     pub(super) fn primary(
         &mut self,
@@ -384,6 +385,7 @@ impl MouseGroup {
         world: &mut World,
         control: &mut Control,
         cell: Cell,
+        attack_own_base: bool,
     ) -> Primary {
         if !world.map.active(cell) {
             return Primary::Selected;
@@ -396,6 +398,13 @@ impl MouseGroup {
         if let Some(Selection::Unit(selected)) = control.selection {
             let switching = unit.is_some_and(|id| id != selected && Self::eligible(world, id));
             if Self::eligible(world, selected) && !switching {
+                if self.active.is_empty() {
+                    self.active.push(selected);
+                }
+                if !attack_own_base && self.prepare_own_building_click(assets, world, control, cell)
+                {
+                    return Primary::Building;
+                }
                 return Primary::Order;
             }
         }
@@ -455,13 +464,6 @@ impl MouseGroup {
         attack_own_base: bool,
         cell: Cell,
     ) -> Result<bool, LiveError> {
-        if self.active.is_empty() {
-            if let Some(Selection::Unit(id)) = control.selection {
-                if Self::eligible(world, id) {
-                    self.active.push(id);
-                }
-            }
-        }
         let focus = control.selection;
         let mut issued = false;
         for &id in &self.active {

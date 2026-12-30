@@ -31,6 +31,33 @@ use crate::{
     mission::{BuildingKind, Cell, FieldKind, House},
 };
 
+/// Campaign feedback for a denied player action, also used after server rollback.
+pub(in crate::world) const REJECTED_EFFECT: u16 = 47;
+
+impl World {
+    /// Acknowledge an accepted local selection or panel dismissal.
+    fn confirm_input(&mut self) {
+        self.sound_cues
+            .push(crate::audio::dispatch::Cue::Effect(38));
+    }
+
+    /// Reject a local command while leaving its panel or placement active.
+    fn reject_input(&mut self) {
+        self.sound_cues
+            .push(crate::audio::dispatch::Cue::Effect(REJECTED_EFFECT));
+    }
+
+    /// Report the result of starting a retained or newly selected product.
+    fn production_feedback(&mut self, started: bool) {
+        if started {
+            self.sound_cues
+                .push(crate::audio::dispatch::Cue::Effect(13));
+        } else {
+            self.reject_input();
+        }
+    }
+}
+
 /// The possible selection values used by control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, save_derive::Save)]
 pub enum Selection {
@@ -371,7 +398,7 @@ impl World {
         if self.building(id).is_some_and(|b| b.kind.id() == 11) {
             return vec![];
         }
-        self.published_cards(assets,id)
+        self.published_cards(assets, id)
     }
 
     /// Obtain the product detail for the mission world.
@@ -423,15 +450,21 @@ impl World {
         let Some(b) = self.building(id) else {
             return false;
         };
-        self.manual_owner(b.owner) && !matches!(choice, -4 | -5)
-            && self.ordinary_product_grid(assets,id).contains(&choice)
-            // The source menu tests the last aircraft allocation signal,
-            // not actual capacity; constructor admission is separate.
-            && !(b.kind.id()==5 && matches!(choice,0|1)
-                && !self.field_availability().aircraft_open)
+        self.manual_owner(b.owner)
+            && self.ordinary_product_grid(assets, id).contains(&choice)
+            && FacilityAction::enabled(b.kind.id(), choice, self.field_availability().aircraft_open)
     }
 }
 impl Control {
+    /// Whether battlefield gestures may act on the current selection.
+    /// - `world` Campaign or disclosed local world.
+    /// Returns false while a modal interaction owns the pointer.
+    pub fn allows_gestures(&self, world: &World) -> bool {
+        self.ready_placement(world).is_none()
+            && world.palace.targeting.is_none()
+            && self.panel.is_none()
+    }
+
     /// Obtain the for mission for the control.
     ///
     /// - `world` The mission world with the current entity and terrain state.
@@ -673,9 +706,7 @@ impl Control {
         if let Some(id) = target {
             world.command_death_selection = None;
             self.selection = Some(Selection::Unit(id));
-            world
-                .sound_cues
-                .push(crate::audio::dispatch::Cue::Effect(38));
+            world.confirm_input();
             if !inspect {
                 // Even an already installed secondary key leaves this
                 // latched until a later secondary image is accepted.
@@ -787,9 +818,7 @@ impl Control {
             }
         }
         self.selection = Some(Selection::Building(id));
-        world
-            .sound_cues
-            .push(crate::audio::dispatch::Cue::Effect(38));
+        world.confirm_input();
         Ok(InputResult::Changed)
     }
 

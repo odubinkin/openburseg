@@ -76,13 +76,8 @@ impl SeatScene {
         if self.identity != v.identity || self.tick != v.tick {
             return None;
         }
-        let Selection::Building(id) = self.control.selection? else {
-            return None;
-        };
-        let h = *self.buildings.get(id.0)?;
-        let e = v.entities.get(&h)?;
-        let q = e.facility.as_ref()?.production.as_ref()?;
-        (e.owner == v.house() && e.model == 8 && q.structure && q.remaining == 0).then_some(h)
+        let (id, _) = self.control.ready_placement(&self.world)?;
+        self.buildings.get(id.0).copied()
     }
 }
 
