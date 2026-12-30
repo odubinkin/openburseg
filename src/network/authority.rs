@@ -203,7 +203,9 @@ impl<'a> Authority<'a> {
             .and_then(Option::as_mut)
             .ok_or(Error::Identity)?;
         if s.bot.is_some()
-            || ((self.host.status().winner.is_some() || s.projection.view().defeated())
+            || ((self.host.status().ending.is_some()
+                || self.host.status().winner.is_some()
+                || s.projection.view().defeated())
                 && order.id >= s.commands.next())
         {
             return Err(Error::Unavailable);
@@ -234,7 +236,7 @@ impl<'a> Authority<'a> {
         for i in 0..n {
             let index = roster[(i + first) % n];
             let seat = self.seats[index].as_ref().unwrap();
-            if seat.projection.view().defeated() {
+            if self.host.status().ending.is_some() || seat.projection.view().defeated() {
                 continue;
             }
             for command in seat.commands.take() {
@@ -254,7 +256,10 @@ impl<'a> Authority<'a> {
                 seat.commands.finalize(r.clone())
             }
             let status = self.host.status();
-            if status.winner.is_some() || status.eliminated & (1 << i) != 0 {
+            if status.ending.is_some()
+                || status.winner.is_some()
+                || status.eliminated & (1 << i) != 0
+            {
                 out.receipts.extend(seat.commands.cancel(tick))
             }
             #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -291,3 +296,6 @@ impl<'a> Authority<'a> {
         Ok(output)
     }
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod end_tests;

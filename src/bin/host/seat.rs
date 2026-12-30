@@ -120,6 +120,13 @@ impl Seat {
     }
 
     /// Pan and zoom the recorded seat without enabling any gameplay actions.
+    /// - `a` Loaded game assets.
+    /// - `v` Recorded world observation.
+    /// - `tick` Playback tick.
+    /// - `height` Available viewport height in pixels.
+    /// - `zoom` Current zoom relative to the classic scale.
+    /// - `drag` Pointer displacement in screen coordinates.
+    /// Returns success or a scene synchronization or rendering error.
     pub(crate) fn replay(
         &mut self,
         a: &GameAssets,
@@ -172,15 +179,20 @@ impl Seat {
         };
         self.frames = self.frames.next_seat_frame(tick as u32);
         self.frames.request_view(Some(prefs));
-        self.frames.seed_battlefield(
-            a,
-            self.scene.world(),
-            self.camera,
-            &self.scene.control,
-            &self.nav,
-            0,
-            tick as u32,
-        );
+        if !self
+            .scene
+            .prepare_match_ceremony(a, v, &mut self.frames, self.camera, 0)?
+        {
+            self.frames.seed_battlefield(
+                a,
+                self.scene.world(),
+                self.camera,
+                &self.scene.control,
+                &self.nav,
+                0,
+                tick as u32,
+            );
+        }
         self.renderer.present_replay(a, &self.frames, view)
     }
 
@@ -217,6 +229,9 @@ impl Seat {
             self.clock.clear();
         } else {
             self.clock.add_frame(get_frame_time());
+        }
+        if v.status.ending.is_some() {
+            self.scene.control.panel = None;
         }
         if let Some(id) = self.scene.control.panel {
             return self.draw_panel(a, v, id, frame, tick, (active, left, right));
@@ -427,15 +442,20 @@ impl Seat {
         if self.shake_offset != (0, 0) {
             picture.pan(region, self.shake_offset.0, self.shake_offset.1);
         }
-        frames.seed_battlefield(
-            a,
-            self.scene.world(),
-            picture,
-            &self.scene.control,
-            &self.nav,
-            credits,
-            tick as u32,
-        );
+        if !self
+            .scene
+            .prepare_match_ceremony(a, v, frames, picture, credits)?
+        {
+            frames.seed_battlefield(
+                a,
+                self.scene.world(),
+                picture,
+                &self.scene.control,
+                &self.nav,
+                credits,
+                tick as u32,
+            );
+        }
         if active {
             self.mouse
                 .observe_position(frame.window_mouse, left || right);

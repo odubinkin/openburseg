@@ -269,7 +269,8 @@ impl Battlefield {
         sound: &mut Sound,
     ) -> Event {
         clear_background(BLACK);
-        if v.status.winner.is_some()
+        if v.status.ending.is_some()
+            || v.status.winner.is_some()
             || self.identity != Some((v.identity.room, v.identity.match_id, v.identity.seat))
         {
             if let Some(mut options) = self.preferences.take() {
@@ -287,6 +288,15 @@ impl Battlefield {
                 Err(error) => self.notice = error.to_string(),
             }
             self.preferences = None;
+            return Event::None;
+        }
+        if v.status.ending.is_some() {
+            self.popup = false;
+            self.confirm = 0;
+            show_mouse(false);
+            if let Err(error) = self.present(assets, v, clock, false, sound.settings) {
+                self.notice = error.to_string();
+            }
             return Event::None;
         }
         let was_open = self.popup || self.confirm != 0;

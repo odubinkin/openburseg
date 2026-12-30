@@ -51,11 +51,46 @@ impl Wire for [HouseTotals; 3] {
     }
 }
 
-record!(Status {
-    eliminated: u8,
-    winner: Option<u8>,
-    totals: Option<[HouseTotals; 3]>,
-});
+/// Published outcome and the authoritative animation clock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Status {
+    /// Seats that no longer control their armies.
+    pub eliminated: u8,
+    /// Zero drains destruction effects, then frames 1 through 180 play the ceremony.
+    pub ending: Option<u16>,
+    /// Announced only after the last ceremony observation.
+    pub winner: Option<u8>,
+    /// Final statistics in house order.
+    pub totals: Option<[HouseTotals; 3]>,
+}
+impl Wire for Status {
+    /// Preserve the original layout outside the finishing interval.
+    /// - `out` Encoded observation.
+    fn put(&self, out: &mut Vec<u8>) {
+        (self.eliminated | if self.ending.is_some() { 128 } else { 0 }).put(out);
+        if let Some(frame) = self.ending {
+            frame.put(out)
+        }
+        self.winner.put(out);
+        self.totals.put(out);
+    }
+    /// Decode an ordinary observation or the extended ending clock.
+    /// - `input` Unread status bytes.
+    /// Returns the decoded status or a truncated field error.
+    fn read(input: &mut &[u8]) -> Result<Self> {
+        let mask = u8::read(input)?;
+        Ok(Self {
+            eliminated: mask & 127,
+            ending: if mask & 128 != 0 {
+                Some(u16::read(input)?)
+            } else {
+                None
+            },
+            winner: Option::read(input)?,
+            totals: Option::read(input)?,
+        })
+    }
+}
 record!(Quote {
     product: u8,
     price: u16,
@@ -323,7 +358,7 @@ impl PlayerWorldView {
     pub fn validate(&self) -> Result<()> {
         let i = &self.identity;
         let s = &self.settings;
-        if s.schema != SCHEMA || s.rules != RULES {
+        if s.schema != SCHEMA || !matches!(s.rules, RULES | super::LEGACY_RULES) {
             return Err(Error::Version);
         }
         if i.room == 0 || i.match_id == 0 || i.stream == 0 || i.seat >= 3 || self.house() >= 3 {
@@ -352,8 +387,17 @@ impl PlayerWorldView {
             1 => Some(survivors.trailing_zeros() as u8),
             _ => None,
         };
-        if self.status.winner != expected
-            || self.status.totals.is_some() != expected.is_some()
+        let announced = if let Some(frame) = self.status.ending {
+            if expected.is_none() || frame > crate::campaign::Ceremony::DURATION || s.rules != RULES
+            {
+                return Err(Error::Invalid);
+            }
+            None
+        } else {
+            expected
+        };
+        if self.status.winner != announced
+            || self.status.totals.is_some() != announced.is_some()
             || self.cells.iter().any(|(&c, t)| {
                 c >= 4096
                     || t.owner.is_some_and(|h| h >= 6)

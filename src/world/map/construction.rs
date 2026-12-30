@@ -3,6 +3,20 @@
 use super::*;
 
 impl WorldMap {
+    /// Ignore looping base graphics while draining finite explosion and rubble clips.
+    /// - `assets` Rules listing the demolition tile sequences.
+    /// Returns whether a pending effect still needs a visual tick.
+    pub(in crate::world) fn demolition_active(&self, assets: &crate::assets::GameAssets) -> bool {
+        !self.sprite_animations.is_empty()
+            || self.construction_animations.iter().any(|a| {
+                assets
+                    .world_rules
+                    .rubble_animations
+                    .iter()
+                    .any(|&clip| usize::from(clip) == a.clip)
+            })
+    }
+
     /// Obtain the class for the world map.
     ///
     /// - `c` The relevant map cell.

@@ -143,6 +143,12 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
     game.forfeit(0);
     server.poll(6020, Some(&mut game)).unwrap();
     exchange(&mut server, Some(&mut game), &mut a, 3, 6020);
+    let end = recordings::finish(
+        &mut server,
+        &mut game,
+        6020,
+        &mut [(&mut a, 3), (&mut b, 2)],
+    );
     assert_eq!(a.phase(), RESULTS);
     assert_eq!(a.replica.view(), Some(game.view(1).unwrap()));
     let totals = a.replica.view().unwrap().status.totals.as_ref().unwrap();
@@ -161,10 +167,9 @@ fn session_lifecycle_independent_refresh_resume_and_replay() {
             crate::presentation::campaign::match_statistics(game.assets(), view, u32::MAX).unwrap();
         assert_eq!((frame.width, frame.height), (320, 224));
     }
-    recordings::check_download(&mut server, &mut game, &mut a);
-    // B has not drained the terminal batch yet.
-    server.configure(Action::Rematch, 6030).unwrap();
-    exchange(&mut server, None, &mut b, 2, 6030);
+    recordings::check_download(&mut server, &mut game, &mut a, end);
+    server.configure(Action::Rematch, end + 10).unwrap();
+    exchange(&mut server, None, &mut b, 2, end + 10);
     assert_eq!(b.phase(), OPEN);
     assert_eq!(b.state.as_ref(), Some(server.state()));
     assert!(b.replica.view().is_none());
@@ -512,11 +517,12 @@ fn disconnects_before_and_after_commit_and_during_terminal_transfer() {
         server.poll(now, Some(&mut game)).unwrap();
         exchange(&mut server, Some(&mut game), &mut a, 5, now);
     }
+    let end = recordings::finish(&mut server, &mut game, 4260, &mut [(&mut a, 5)]);
     assert_eq!(a.phase(), RESULTS);
     assert_eq!(a.replica.view(), Some(game.view(1).unwrap()));
     assert!(!a.can_order());
     a.fetch_replay().unwrap();
-    exchange(&mut server, Some(&mut game), &mut a, 5, 4270);
+    exchange(&mut server, Some(&mut game), &mut a, 5, end + 10);
     assert_eq!(a.replay.as_ref().unwrap().open().unwrap().result(), Some(1));
 }
 
@@ -754,6 +760,7 @@ fn host_and_bots_start_without_guest_installations() {
             game.forfeit(seat);
         }
         server.poll(3300, Some(&mut game)).unwrap();
+        recordings::finish(&mut server, &mut game, 3300, &mut []);
         let final_view = game.view(0).unwrap();
         early.status.totals = final_view.status.totals.clone();
         assert_eq!(early.validate(), Err(Error::Invalid));

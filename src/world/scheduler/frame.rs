@@ -384,8 +384,7 @@ impl MissionSimulation {
                             // structure; the reveal callback still uses its live footprint.
                             let sight_at_visit = assets.world_rules.buildings[b.kind.id()].sight;
                             let other = owner != self.world.mission.house || b.health == 0;
-                            let group =
-                                (!matches!(b.kind.id(), 15 | 16)).then_some(usize::from(other));
+                            let group = b.kind.counts_for_defeat().then_some(usize::from(other));
                             let result = self.transaction(|w, rng| {
                                 w.tick_building_state(
                                     assets,

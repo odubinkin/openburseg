@@ -308,32 +308,38 @@ impl World {
             }
         }
     }
-    /// Check whether a house still has a surviving base or construction unit.
-    ///
-    /// - `h` house to check for elimination.
-    ///
-    /// Returns whether a qualifying structure or deployable construction unit remains.
+    /// Apply the campaign base census to one independent house.
+    /// - `h` Owner being checked.
+    /// Returns whether the house still has a qualifying placed structure.
     fn survives(&self, h: House) -> bool {
         self.buildings.iter().any(|b| {
             b.owner == h
                 && b.placed()
-                && !b.kind.is_terrain()
-                && !b.destroying
+                && b.kind.counts_for_defeat()
                 && !b.construction.footprint_retired
                 && b.health != 0
-        }) || self.units.iter().any(|u| {
-            u.permanent_owner == h
-                && u.kind.id() == 17
-                && u.alive()
-                && match u.location {
-                    UnitLocation::Deployed(_) => true,
-                    UnitLocation::InCarrier(id) => self.unit(id).is_some_and(Unit::alive),
-                    UnitLocation::InBuilding(id) => {
-                        self.building(id).is_some_and(|b| !b.destroying)
-                    }
-                    _ => false,
-                }
         })
+    }
+
+    /// Install demolition rubble and visual blast waves without inflicting
+    /// new damage on a surviving house after the outcome has been decided.
+    /// - `assets` Terrain and effect definitions.
+    /// - `id` Structure being retired.
+    /// Returns a demolition error if the footprint could not be released.
+    fn explode_structure(
+        &mut self,
+        assets: &GameAssets,
+        id: BuildingId,
+    ) -> std::result::Result<(), live::LiveError> {
+        let b = &self.buildings[id.0];
+        let (owner, origin, footprint) = (b.owner, b.origin, b.footprint.clone());
+        self.demolish_building(assets, id)?;
+        for (n, cell) in footprint.into_iter().enumerate() {
+            self.emit_impact(assets, 6, Position::center(cell), 1 + 4 * n as u16);
+        }
+        self.feedback(Some(owner), Some(origin), crate::network::Cue::Shake(60));
+        self.feedback(Some(owner), Some(origin), crate::network::Cue::Effect(51));
+        Ok(())
     }
     /// Remove defeated-house actors and clear its outstanding activity.
     ///
@@ -362,7 +368,7 @@ impl World {
             .map(|b| b.id)
             .collect();
         for id in buildings {
-            self.demolish_building(assets, id)?
+            self.explode_structure(assets, id)?
         }
         let units: Vec<_> = self
             .units
@@ -371,7 +377,11 @@ impl World {
             .map(|u| u.id)
             .collect();
         for id in units {
-            if self.unit(id).is_some() {
+            if let Some(unit) = self.unit(id) {
+                if let Some(pos) = unit.position() {
+                    self.emit_impact(assets, 6, pos, 4);
+                    self.feedback(Some(h), pos.cell(), crate::network::Cue::Effect(30));
+                }
                 self.release_unit(assets, id)?
             }
         }
@@ -643,6 +653,8 @@ pub struct Host<'a> {
     status: Status,
     /// Mask of surrender requests awaiting the next tick.
     surrendered: u8,
+    /// Visual observations after the final simulation boundary.
+    ending_ticks: u64,
 }
 impl Drop for Host<'_> {
     /// Restore the asset relation table saved before the match.
@@ -706,10 +718,12 @@ impl<'a> Host<'a> {
             room,
             status: Status {
                 eliminated: 0,
+                ending: None,
                 winner: None,
                 totals: None,
             },
             surrendered: 0,
+            ending_ticks: 0,
         })
     }
     /// Borrow the assets used by the host simulation.
@@ -735,7 +749,7 @@ impl<'a> Host<'a> {
     /// Read the current simulation position.
     /// Returns the last committed tick.
     pub fn tick(&self) -> u64 {
-        self.simulation.tick()
+        self.simulation.tick() + self.ending_ticks
     }
     /// Mark a participating seat as surrendered.
     ///
@@ -750,6 +764,34 @@ impl<'a> Host<'a> {
     pub fn step(&mut self) -> Result<bool> {
         if self.status.winner.is_some() {
             return Ok(false);
+        }
+        if let Some(frame) = self.status.ending {
+            self.ending_ticks += 1;
+            let world = self
+                .simulation
+                .world_mut()
+                .ok_or_else(|| invalid("active pass"))?;
+            world.advance_visual_animations(self.assets, 1);
+            if frame == crate::campaign::Ceremony::DURATION {
+                let live = self.room.occupied & !self.status.eliminated;
+                self.status.ending = None;
+                self.status.winner = Some(if live == 0 {
+                    DRAW
+                } else {
+                    live.trailing_zeros() as u8
+                });
+                self.status.totals = Some(std::array::from_fn(|i| {
+                    let (income, unit_losses, structure_losses) = world.owner_totals(House::ALL[i]);
+                    crate::network::HouseTotals {
+                        income,
+                        unit_losses,
+                        structure_losses,
+                    }
+                }));
+            } else if frame != 0 || !world.map.demolition_active(self.assets) {
+                self.status.ending = Some(frame + 1);
+            }
+            return Ok(true);
         }
         let next = self.tick() + 1;
         let viewport = HOST_VIEWPORT;
@@ -780,36 +822,37 @@ impl<'a> Host<'a> {
                 eliminated |= 1 << seat
             }
         }
-        for (seat, &id) in self.room.houses.iter().enumerate() {
-            if (eliminated ^ old) & (1 << seat) != 0 {
+        let live = self.room.occupied & !eliminated;
+        if live.count_ones() <= 1 {
+            // Preserve all survivors, including units of the losing house.
+            // Only already lethal strikes are allowed to finish here.
+            let dying: Vec<_> = world
+                .buildings
+                .iter()
+                .filter(|b| {
+                    b.placed()
+                        && !b.construction.footprint_retired
+                        && (b.destroying || b.health == 0)
+                })
+                .map(|b| b.id)
+                .collect();
+            for id in dying {
                 world
-                    .retire_house(self.assets, House::ALL[id as usize])
-                    .map_err(|_| invalid("seat retirement"))?;
+                    .explode_structure(self.assets, id)
+                    .map_err(|_| invalid("final demolition"))?;
+            }
+            self.status.ending = Some(u16::from(!world.map.demolition_active(self.assets)));
+        } else {
+            for (seat, &id) in self.room.houses.iter().enumerate() {
+                if (eliminated ^ old) & (1 << seat) != 0 {
+                    world
+                        .retire_house(self.assets, House::ALL[id as usize])
+                        .map_err(|_| invalid("seat retirement"))?;
+                }
             }
         }
         world.refresh_sight(self.assets);
-        let live = self.room.occupied & !eliminated;
-        let winner = match live.count_ones() {
-            0 => Some(DRAW),
-            1 => Some(live.trailing_zeros() as u8),
-            _ => None,
-        };
-        // The final status reaches eliminated seats even after their local economy freezes.
-        let totals = winner.map(|_| {
-            std::array::from_fn(|i| {
-                let (income, unit_losses, structure_losses) = world.owner_totals(House::ALL[i]);
-                crate::network::HouseTotals {
-                    income,
-                    unit_losses,
-                    structure_losses,
-                }
-            })
-        });
-        self.status = Status {
-            eliminated,
-            winner,
-            totals,
-        };
+        self.status.eliminated = eliminated;
         Ok(true)
     }
 }

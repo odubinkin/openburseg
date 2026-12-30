@@ -26,7 +26,9 @@ pub use wire::{Error, Result};
 /// Version of the replicated view and snapshot layout.
 pub const SCHEMA: u16 = 5;
 /// Version of the rules used for multiplayer compatibility checks.
-pub const RULES: u16 = 11;
+pub const RULES: u16 = 12;
+/// Last OBSR revision before synchronized endings.
+pub(crate) const LEGACY_RULES: u16 = 11;
 /// Maximum host packet length in bytes.
 pub const MAX_HOST: usize = 65536;
 /// Maximum guest packet length in bytes.

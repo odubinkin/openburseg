@@ -318,3 +318,54 @@ impl SeatScene {
         Ok(())
     }
 }
+
+impl SeatScene {
+    /// Reconstruct the campaign flag from an absolute observation, including after seeks.
+    /// - `assets` Campaign flag graphics and velocities.
+    /// - `view` Live or recorded match observation.
+    /// - `frames` Current presentation buffer.
+    /// - `camera` Local viewport.
+    /// - `credits` Displayed credit count.
+    /// Returns whether the ceremony replaced the normal battlefield.
+    pub fn prepare_match_ceremony(
+        &mut self,
+        assets: &GameAssets,
+        view: &PlayerWorldView,
+        frames: &mut crate::presentation::live::MissionFrames,
+        camera: crate::presentation::live::Camera,
+        credits: u32,
+    ) -> Result<bool> {
+        self.world.release_result_flag();
+        let Some(frame) = view.status.ending.filter(|&n| n > 0) else {
+            return Ok(false);
+        };
+        let mut flag = None;
+        for (seat, &house) in view.settings.houses.iter().enumerate() {
+            if house == crate::network::EMPTY || view.status.eliminated & (1 << seat) != 0 {
+                continue;
+            }
+            let mut motion = crate::campaign::FlagMotion::new(
+                &assets.campaign.flag,
+                House::from_id(house.into())?,
+                (view.identity.match_id % 4) as u8,
+            )?;
+            self.world.admit_result_flag(assets, &motion);
+            for _ in 0..frame {
+                motion.step();
+            }
+            self.world.update_result_flag(assets, &motion);
+            flag = Some(motion);
+            break;
+        }
+        frames.prepare_ceremony(
+            assets,
+            &self.world,
+            camera,
+            credits,
+            flag.as_ref(),
+            view.tick as u32,
+        );
+        frames.publish_prepared(assets, &self.world, credits);
+        Ok(true)
+    }
+}

@@ -455,10 +455,9 @@ impl WorldReplica {
     /// Returns whether the view is synchronized, active, and undefeated.
     pub fn can_order(&self) -> bool {
         !self.recovering
-            && self
-                .view
-                .as_ref()
-                .is_some_and(|v| !v.defeated() && v.status.winner.is_none())
+            && self.view.as_ref().is_some_and(|v| {
+                !v.defeated() && v.status.ending.is_none() && v.status.winner.is_none()
+            })
     }
     /// Mark the replica as recovering and disable order input.
     pub fn refresh(&mut self) {

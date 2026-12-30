@@ -102,7 +102,10 @@ impl Replay {
         io(file.read_exact(&mut header))?;
         if &header[..4] != b"OBSR"
             || header[4..6] != SCHEMA.to_le_bytes()
-            || header[6..8] != RULES.to_le_bytes()
+            || !matches!(
+                u16::from_le_bytes([header[6], header[7]]),
+                RULES | LEGACY_RULES
+            )
         {
             return Err(Error::Version);
         }

@@ -56,7 +56,7 @@ impl Replay {
     pub fn summary(mut input: &[u8]) -> Result<Summary> {
         if <[u8; 4]>::read(&mut input)? != *b"OBSR"
             || u16::read(&mut input)? != SCHEMA
-            || u16::read(&mut input)? != RULES
+            || !matches!(u16::read(&mut input)?, RULES | LEGACY_RULES)
         {
             return Err(Error::Version);
         }

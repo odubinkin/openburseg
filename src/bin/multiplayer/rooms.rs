@@ -417,7 +417,7 @@ pub(super) async fn host_room(
             if phase == RESULTS && server.replay.is_none() {
                 field.notice = "Recording unavailable. Check storage and the 256 MiB limit.".into();
             }
-            let enabled = phase == PLAY && !view.defeated();
+            let enabled = phase == PLAY && view.status.ending.is_none() && !view.defeated();
             let event = field.draw(
                 &ui,
                 game.assets(),

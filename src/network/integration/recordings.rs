@@ -1,10 +1,10 @@
 //! Results-only replay delivery and spectator independence.
 use super::*;
 
-pub(super) fn check_download(server: &mut Server, game: &mut Authority, a: &mut Client) {
+pub(super) fn check_download(server: &mut Server, game: &mut Authority, a: &mut Client, end: u64) {
     assert!(a.replay.is_none());
     a.fetch_replay().unwrap();
-    exchange(server, Some(game), a, 3, 6020);
+    exchange(server, Some(game), a, 3, end);
     let bytes = a.replay.as_ref().unwrap().open().unwrap().encode();
     assert_eq!(
         bytes,
@@ -70,6 +70,12 @@ fn recorder_keeps_following_survivors_after_host_defeat() {
             assert_eq!(a.fetch_replay(), Err(Error::Unavailable));
         }
     }
+    let end = finish(
+        &mut server,
+        &mut game,
+        4060,
+        &mut [(&mut a, 1), (&mut b, 2)],
+    );
     let archive = server.replay.as_ref().unwrap();
     let replay = archive.open().unwrap();
     assert_eq!(replay.result(), Some(1));
@@ -78,13 +84,48 @@ fn recorder_keeps_following_survivors_after_host_defeat() {
     player.seek(replay.end()).unwrap();
     assert!(player.view().cells.values().all(|t| t.visible));
     assert_eq!(player.view().status, *game.status());
+    for house in 0..3 {
+        for kind in [UNIT, BUILDING] {
+            assert_eq!(
+                player
+                    .view()
+                    .entities
+                    .iter()
+                    .any(|(id, e)| id.kind == kind && e.owner == house),
+                house != 0
+            );
+        }
+    }
     b.fetch_replay().unwrap();
-    exchange(&mut server, Some(&mut game), &mut b, 2, 4080);
+    exchange(&mut server, Some(&mut game), &mut b, 2, end + 20);
     assert_eq!(
         b.replay.as_ref().unwrap().open().unwrap().encode(),
         replay.encode()
     );
-    server.configure(Action::Rematch, 4100).unwrap();
-    exchange(&mut server, None, &mut b, 2, 4100);
+    server.configure(Action::Rematch, end + 40).unwrap();
+    exchange(&mut server, None, &mut b, 2, end + 40);
     assert!(server.replay.is_none() && b.replay.is_none());
+}
+
+pub(super) fn finish(
+    server: &mut Server,
+    game: &mut Authority,
+    start: u64,
+    guests: &mut [(&mut Client, u64)],
+) -> u64 {
+    for now in (start + 20..=start + 20000).step_by(20) {
+        assert!(server.replay.is_none());
+        assert!(game.status().ending.is_some());
+        assert!(game.status().winner.is_none());
+        server.poll(now, Some(game)).unwrap();
+        for (guest, id) in guests.iter_mut() {
+            exchange(server, Some(game), guest, *id, now);
+            assert!(!guest.can_order());
+            assert_eq!(guest.replica.view().unwrap().status, *game.status());
+        }
+        if server.state().phase == RESULTS {
+            return now;
+        }
+    }
+    panic!("ceremony failed to finish")
 }

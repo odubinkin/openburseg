@@ -32,6 +32,8 @@ pub struct Projection {
     serial: u32,
     /// Only the offline recorder can bypass seat vision.
     spectator: bool,
+    /// A retired seat may finish its existing effects without observing further play.
+    retired: bool,
 }
 /// Construct a stationary pose at an observed position.
 ///
@@ -109,6 +111,7 @@ impl Projection {
             settings,
             status: Status {
                 eliminated: 0,
+                ending: None,
                 winner: None,
                 totals: None,
             },
@@ -126,6 +129,7 @@ impl Projection {
             effects: BTreeMap::new(),
             serial: 0,
             spectator: false,
+            retired: false,
         };
         result.observe(world, assets, 0, result.view.status.clone())?;
         Ok(result)
@@ -244,13 +248,15 @@ impl Projection {
         if tick < self.view.tick {
             return Err(Error::Gap);
         }
-        if !self.spectator
-            && (self.view.defeated() || status.eliminated & (1 << self.view.identity.seat) != 0)
-        {
-            self.contacts.clear();
+        if self.retired {
             self.view.status = status;
             self.view.tick = tick;
-            return Ok(Vec::new());
+            let mut entities = std::mem::take(&mut self.view.entities);
+            entities.retain(|handle, _| handle.kind != EFFECT);
+            self.project_effects(world, tick, &mut entities)?;
+            self.view.entities = entities;
+            self.view.validate()?;
+            return Ok(vec![]);
         }
         let house = House::ALL[self.view.house() as usize];
         self.view.tick = tick;
@@ -420,11 +426,49 @@ impl Projection {
         self.contacts.retain(|_, id| entities.contains_key(id));
         self.samples
             .retain(|unit, _| self.contacts.contains_key(&Actor::Unit(*unit)));
+        self.project_effects(world, tick, &mut entities)?;
+        if !self.spectator && self.view.defeated() && self.view.status.ending.is_none() {
+            self.contacts.clear();
+            self.retired = true;
+        }
+        let mut cues: Vec<_> = world.seat_feedback(house).collect();
+        for impact in &world.impact_cues {
+            let Some(c) = impact.position.cell() else {
+                continue;
+            };
+            let cell = c.index() as u16;
+            if !self.view.visible(cell) {
+                continue;
+            }
+            cues.push(Cue::Impact {
+                effect: impact.effect,
+                cell,
+            });
+        }
+        self.view.entities = entities;
+        self.view.validate()?;
+        Ok(cues)
+    }
+
+    /// Keep active clips alive independently of actor lifetimes.
+    /// - `world` Source of active animation frames.
+    /// - `tick` Authoritative frame time.
+    /// - `entities` Destination for effect handles.
+    /// Returns a handle or animation bounds error on invalid data.
+    fn project_effects(
+        &mut self,
+        world: &World,
+        tick: u64,
+        entities: &mut BTreeMap<Handle, Entity>,
+    ) -> Result<()> {
         // A sound cue is instantaneous. The drawable can survive many batches
         // and must also exist on a guest joining in the middle of a clip.
         for clip in world.map.sprite_animations() {
             // Campaign descriptors draw effects even over shroud. Publishing
             // the clip does not grant sight or create an actor contact.
+            if self.retired && !self.effects.contains_key(&clip.id) {
+                continue;
+            }
             let handle = if let Some(&h) = self.effects.get(&clip.id) {
                 h
             } else {
@@ -460,22 +504,6 @@ impl Projection {
             );
         }
         self.effects.retain(|_, h| entities.contains_key(h));
-        let mut cues: Vec<_> = world.seat_feedback(house).collect();
-        for impact in &world.impact_cues {
-            let Some(c) = impact.position.cell() else {
-                continue;
-            };
-            let cell = c.index() as u16;
-            if !self.view.visible(cell) {
-                continue;
-            }
-            cues.push(Cue::Impact {
-                effect: impact.effect,
-                cell,
-            });
-        }
-        self.view.entities = entities;
-        self.view.validate()?;
-        Ok(cues)
+        Ok(())
     }
 }

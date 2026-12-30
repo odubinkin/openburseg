@@ -744,6 +744,17 @@ impl Server {
             {
                 let game = game.ok_or(Error::Unavailable)?;
                 let cmd = order.id;
+                if game.status().ending.is_some() {
+                    self.send(
+                        id,
+                        Message::Acknowledged {
+                            id: cmd,
+                            code: 1,
+                            next: game.next_id(seat)?,
+                        },
+                    );
+                    return Ok(());
+                }
                 let code = match game.submit(seat, order)? {
                     Admission::Cached(receipt) => {
                         self.send(id, Message::Result { receipt });

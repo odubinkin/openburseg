@@ -34,7 +34,12 @@ impl Bot {
     ///
     /// Returns commands in order ID sequence, possibly empty.
     pub fn decide(&mut self, v: &PlayerWorldView, next: u64) -> Vec<Order> {
-        if v.defeated() || v.status.winner.is_some() || v.tick == 0 || !v.tick.is_multiple_of(25) {
+        if v.status.ending.is_some()
+            || v.defeated()
+            || v.status.winner.is_some()
+            || v.tick == 0
+            || !v.tick.is_multiple_of(25)
+        {
             return Vec::new();
         }
         let mut result = Vec::new();

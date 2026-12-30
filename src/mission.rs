@@ -231,6 +231,11 @@ impl BuildingKind {
     pub fn id(self) -> usize {
         usize::from(self.0)
     }
+    /// Count the same base structures in the campaign and a network match.
+    /// Returns false for paving, walls and both defensive turrets.
+    pub(crate) fn counts_for_defeat(self) -> bool {
+        !self.is_terrain() && !matches!(self.id(), 15 | 16)
+    }
     /// Check whether the building kind is terrain.
     ///
     /// Returns true when the building kind is terrain.

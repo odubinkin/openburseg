@@ -77,6 +77,7 @@ fn deliver(s: &Snapshot) -> Snapshot {
 fn running() -> Status {
     Status {
         eliminated: 0,
+        ending: None,
         winner: None,
         totals: None,
     }
@@ -488,13 +489,14 @@ fn simultaneous_losses_bot_victory_and_terminal_freeze() {
                 host.surrender(2)
             }
             host.step().unwrap();
+            finish_match(&mut host);
             assert_eq!(host.status().winner, Some(if draw { DRAW } else { 2 }));
             let totals = host.status().totals.as_ref().unwrap();
             assert_eq!(totals[0].income, 123456);
             assert_eq!(totals[1].unit_losses, 7);
             assert_eq!(totals[2].structure_losses, 8);
             assert!(!host.step().unwrap());
-            assert_eq!(host.tick(), 2);
+            assert!(host.tick() > 180);
         }
     }
 }
@@ -675,9 +677,14 @@ fn two_guest_queues_have_private_receipts_and_independent_cuts() {
     };
     host.submit(0, surrender).unwrap();
     host.step(3100).unwrap();
-    let frozen = host.view(0).unwrap().entities.clone();
+    let mut frozen = host.view(0).unwrap().entities.clone();
+    assert!(frozen.keys().any(|id| id.kind == EFFECT));
+    frozen.retain(|id, _| id.kind != EFFECT);
+    assert!(frozen.values().all(|entity| entity.owner != 0));
     assert_eq!(host.status().eliminated, 1);
-    host.step(3120).unwrap();
+    for t in 1..=80 {
+        host.step(3100 + t * 20).unwrap();
+    }
     assert_eq!(host.view(0).unwrap().entities, frozen);
 }
 
@@ -728,7 +735,7 @@ fn bot_builds_from_an_ordinary_yard() {
 }
 
 #[test]
-fn simultaneous_structure_losses_and_recoverable_mcv() {
+fn simultaneous_structure_losses_draw_even_with_an_mcv() {
     let mut assets = crate::test_fixtures::assets();
     for mcv in [false, true] {
         let mut host = Host::new(&mut assets, room([0, 1, 2], EMPTY), [2, 3, 4]).unwrap();
@@ -743,7 +750,8 @@ fn simultaneous_structure_losses_and_recoverable_mcv() {
             vehicle.kind = FieldKind::from_id(17).unwrap();
         }
         assert!(host.step().unwrap());
-        assert_eq!(host.status().winner, Some(if mcv { 2 } else { DRAW }));
+        finish_match(&mut host);
+        assert_eq!(host.status().winner, Some(DRAW));
         assert!(!host.step().unwrap());
     }
 }
@@ -967,4 +975,21 @@ fn multiplayer_presets_reuse_only_the_selected_terrain() {
                 .digest()
         );
     }
+}
+
+fn finish_match(host: &mut Host) {
+    let mut frames = vec![];
+    for _ in 0..1000 {
+        if let Some(n @ 1..) = host.status().ending {
+            frames.push(n);
+        }
+        if !host.step().unwrap() {
+            break;
+        }
+    }
+    assert_eq!(
+        frames,
+        (1..=crate::campaign::Ceremony::DURATION).collect::<Vec<_>>()
+    );
+    assert!(host.status().winner.is_some());
 }
