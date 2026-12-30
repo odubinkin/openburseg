@@ -1,10 +1,11 @@
 ---
 id: "202612300654-1JVA87"
 title: "Verify Software and Hardware Classic pixel parity across scenarios"
-status: "DOING"
+result_summary: "verified-202612300654-1JVA87"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 15
+revision: 17
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T07:05:50.661Z"
+  updated_at: "2026-12-30T07:05:58.841Z"
   updated_by: "CODER"
   note: "verified-202612300654-1JVA87"
   attempts: 0
@@ -39,7 +40,9 @@ quality_review:
     - "target/classic-final.log"
   findings:
     - "Identical inputs match. Only the approved capability-dependent Graphics rows differ."
-commit: null
+commit:
+  hash: "63c0ac65cf1f9d5c3334188e8230cb0c084948af"
+  message: "🔍 1JVA87 code: verify Classic parity across campaigns and local screens"
 comments:
   -
     author: "CODER"
@@ -56,6 +59,9 @@ comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612300654-1JVA87. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -110,8 +116,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612300654-1JVA87"
+  -
+    type: "verify"
+    at: "2026-12-30T07:05:58.841Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612300654-1JVA87"
+  -
+    type: "status"
+    at: "2026-12-30T07:05:58.958Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612300654-1JVA87. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T07:05:50.715Z"
+doc_updated_at: "2026-12-30T07:05:58.959Z"
 doc_updated_by: "CODER"
 description: "Extend render audit to all local campaign missions and gameplay variants. Require exact RGBA equality before removal."
 sections:
@@ -209,6 +228,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612300654-1JVA87 --result verified-202612300654-1JVA87 --commit 63c0ac65cf1f9d5c3334188e8230cb0c084948af
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-30T07:05:58.841Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612300654-1JVA87
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T07:05:50.715Z, excerpt_hash=sha256:1c9c9c33f8ceaa5f73132272078a22ffdab8a7d5a130fda60d62a6dc38ea3a8f
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300654-1JVA87/blueprint/resolved-snapshot.json
+    - old_digest: 15efa1ac031afca1fdbf00830dbceb7d3b890fd1932798cfa9c06405f5c8fc4b
+    - current_digest: 15efa1ac031afca1fdbf00830dbceb7d3b890fd1932798cfa9c06405f5c8fc4b
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300654-1JVA87
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612300654-1JVA87 --result verified-202612300654-1JVA87 --commit faf9b298cc5b1c2bda6d6734fc915f14bfc834bb
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -344,6 +393,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612300654-1JVA87 --result verified-202612300654-1JVA87 --commit 63c0ac65cf1f9d5c3334188e8230cb0c084948af
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-30T07:05:58.841Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612300654-1JVA87
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T07:05:50.715Z, excerpt_hash=sha256:1c9c9c33f8ceaa5f73132272078a22ffdab8a7d5a130fda60d62a6dc38ea3a8f
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300654-1JVA87/blueprint/resolved-snapshot.json
+- old_digest: 15efa1ac031afca1fdbf00830dbceb7d3b890fd1932798cfa9c06405f5c8fc4b
+- current_digest: 15efa1ac031afca1fdbf00830dbceb7d3b890fd1932798cfa9c06405f5c8fc4b
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300654-1JVA87
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612300654-1JVA87 --result verified-202612300654-1JVA87 --commit faf9b298cc5b1c2bda6d6734fc915f14bfc834bb
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
