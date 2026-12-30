@@ -9,6 +9,11 @@ license = "MIT"
 tungstenite = "0.28"
 rustls = { version = "0.23", optional = true, default-features = false, features = ["std", "aws_lc_rs", "tls12"] }
 getrandom = "0.3"
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "json"] }
 
 [features]
 tls = ["dep:rustls", "tungstenite/rustls-tls-webpki-roots"]
+
+[dev-dependencies]
+serde_json = "1"

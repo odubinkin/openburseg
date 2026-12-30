@@ -4,9 +4,9 @@ use std::{
     io::{self, Read, Write},
     net::TcpStream,
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
         mpsc::{self, Receiver, SyncSender},
-        Arc,
+        Arc, OnceLock,
     },
     thread,
     time::Duration,
@@ -16,6 +16,9 @@ use tungstenite::{
     protocol::WebSocketConfig,
     Message, WebSocket,
 };
+
+/// Payload bytes successfully written by WebSocket workers in this process.
+static SENT: AtomicU64 = AtomicU64::new(0);
 
 /// Maximum number of queued bytes in one channel direction.
 pub const LIMIT: usize = 1024 * 1024;
@@ -85,6 +88,8 @@ pub struct Socket {
     out: Channel,
     /// Channel for messages received from the peer.
     input: Inbox,
+    /// Fixed terminal category set before the worker drops its channels.
+    reason: Arc<OnceLock<&'static str>>,
 }
 /// Create the WebSocket configuration for one endpoint.
 ///
@@ -129,15 +134,23 @@ impl Socket {
     {
         let (out, rx) = channel();
         let (tx, input) = channel();
+        let reason = Arc::new(OnceLock::new());
+        let closed = reason.clone();
         thread::spawn(move || {
-            let Some(mut ws) = open() else { return };
+            let Some(mut ws) = open() else {
+                let _ = closed.set("handshake_failed");
+                return;
+            };
             loop {
                 for _ in 0..16 {
                     match rx.pop() {
                         Ok(Some(data)) => {
+                            let size = data.len();
                             if ws.send(Message::Binary(data.into())).is_err() {
+                                let _ = closed.set("write_failed");
                                 return;
                             }
+                            SENT.fetch_add(size as u64, Ordering::Relaxed);
                         }
                         Ok(None) => break,
                         Err(_) => {
@@ -149,20 +162,52 @@ impl Socket {
                 match ws.read() {
                     Ok(Message::Binary(data)) => {
                         if !tx.push(data.to_vec()) {
+                            let _ = closed.set(if data.is_empty() {
+                                "empty_message"
+                            } else {
+                                "input_overflow"
+                            });
                             return;
                         }
                     }
                     Ok(Message::Ping(_) | Message::Pong(_)) => (),
                     Err(e) => {
+                        let reason = match &e {
+                            tungstenite::Error::Protocol(
+                                tungstenite::error::ProtocolError::ResetWithoutClosingHandshake,
+                            ) => "connection_reset",
+                            tungstenite::Error::Protocol(_) | tungstenite::Error::Capacity(_) => {
+                                "websocket_protocol"
+                            }
+                            _ => "read_failed",
+                        };
                         if !would_block(e) {
+                            let _ = closed.set(reason);
                             return;
                         }
                     }
-                    _ => return,
+                    Ok(Message::Close(_)) => {
+                        let _ = closed.set("peer_closed");
+                        return;
+                    }
+                    _ => {
+                        let _ = closed.set("unexpected_frame");
+                        return;
+                    }
                 }
             }
         });
-        Self { out, input }
+        Self { out, input, reason }
+    }
+    /// Read the process-wide outbound payload counter.
+    ///
+    /// Returns bytes written successfully, excluding WebSocket framing.
+    pub fn sent_bytes() -> u64 {
+        SENT.load(Ordering::Relaxed)
+    }
+    /// Returns a fixed diagnostic category, never a peer-provided close message.
+    pub fn close_reason(&self) -> Option<&'static str> {
+        self.reason.get().copied()
     }
     /// Accept an incoming WebSocket on a worker thread.
     ///
