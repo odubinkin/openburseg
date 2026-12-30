@@ -1,10 +1,11 @@
 ---
 id: "202612300514-6JPTNJ"
 title: "Stream host-only omniscient multiplayer replays and serve them after results"
-status: "DOING"
+result_summary: "verified-202612300514-6JPTNJ"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T05:28:34.955Z"
+  updated_at: "2026-12-30T05:28:46.720Z"
   updated_by: "CODER"
   note: "verified-202612300514-6JPTNJ"
   attempts: 0
@@ -40,11 +41,16 @@ quality_review:
     - "cargo test --offline --lib network"
   findings:
     - "Confirmed seat-filtered live traffic remains separate from full-map capture. Tests exercise rejected early fetches and continued simulation after host defeat, two and three seat LAN transfers, integrity, cache reset and bounded idle-hour spooling."
-commit: null
+commit:
+  hash: "4100bd3b5470c3aca40f2b9dae4051ad62eecf81"
+  message: "🧩 6JPTNJ task: record replay checks and quality review"
 comments:
   -
     author: "CODER"
     body: "Start: Implement the approved host-only streaming replay and results download plan with isolated visibility and compatibility tests."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612300514-6JPTNJ. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -71,8 +77,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202612300514-6JPTNJ"
+  -
+    type: "verify"
+    at: "2026-12-30T05:28:46.720Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612300514-6JPTNJ"
+  -
+    type: "status"
+    at: "2026-12-30T05:28:46.920Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612300514-6JPTNJ. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T05:28:35.032Z"
+doc_updated_at: "2026-12-30T05:28:46.921Z"
 doc_updated_by: "CODER"
 description: "Bound replay memory, support desktop and browser storage, guest download on demand, seeking and legacy playback."
 sections:
@@ -177,6 +196,36 @@ sections:
     - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
+    ### 2026-12-30T05:28:46.720Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612300514-6JPTNJ
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T05:28:35.032Z, excerpt_hash=sha256:caa0bfece66c6342a62a4b894b54b055f9d50d172476e41d0f90585e18e2a86e
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300514-6JPTNJ/blueprint/resolved-snapshot.json
+    - old_digest: 6f0f2afba65bf899c54c14efb17339b038842f9284a321088ed631c3a9622696
+    - current_digest: 6f0f2afba65bf899c54c14efb17339b038842f9284a321088ed631c3a9622696
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300514-6JPTNJ
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612300514-6JPTNJ --result verified-202612300514-6JPTNJ --commit 4100bd3b5470c3aca40f2b9dae4051ad62eecf81
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -222,6 +271,10 @@ sections:
     Scope: optional whole-project audit. No findings on changed files.
 
     Browser playback retains the encoded file in memory. Temporary capture and transfer use bounded buffers. The existing 256 MiB limit applies. No publication or relay deployment.
+extensions:
+  implementation_commit:
+    hash: "c4aba2ac514d192ddabf572f98843f21428aefee"
+    message: "🎬 6JPTNJ code: stream one full-map replay and distribute it after results"
 id_source: "generated"
 ---
 ## Summary
@@ -329,6 +382,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612300514-6JPTNJ --result verified-202612300514-6JPTNJ --commit c4aba2ac514d192ddabf572f98843f21428aefee
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-30T05:28:46.720Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612300514-6JPTNJ
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T05:28:35.032Z, excerpt_hash=sha256:caa0bfece66c6342a62a4b894b54b055f9d50d172476e41d0f90585e18e2a86e
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300514-6JPTNJ/blueprint/resolved-snapshot.json
+- old_digest: 6f0f2afba65bf899c54c14efb17339b038842f9284a321088ed631c3a9622696
+- current_digest: 6f0f2afba65bf899c54c14efb17339b038842f9284a321088ed631c3a9622696
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300514-6JPTNJ
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612300514-6JPTNJ --result verified-202612300514-6JPTNJ --commit 4100bd3b5470c3aca40f2b9dae4051ad62eecf81
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
