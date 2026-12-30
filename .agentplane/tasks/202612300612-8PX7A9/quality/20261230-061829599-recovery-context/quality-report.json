@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "202612300612-8PX7A9",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T06:18:29.599Z",
+  "verdict": "pass",
+  "summary": "All 34 local findings resolved without changing gameplay or reducing validation. Manual dispatch is additive.",
+  "evaluated_sha": "8ee659320569a92e82778601b1f9ab799745b9b1",
+  "blueprint_digest": "1fdeaa59aa26742fe2202b9b00b65f7e73f0c796334518543f778baef354c1a1",
+  "findings": [
+    "All 21 parity test bodies matched the original. Five moved tests passed including asset cases. Public coverage, browser checks and documentation passed."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612300612-8PX7A9/README.md",
+    "8ee6593",
+    "target/coverage/public/summary.txt",
+    "cargo run --locked --target-dir target/source-check -p openburseg-source-check"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
