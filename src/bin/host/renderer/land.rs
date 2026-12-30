@@ -10,20 +10,47 @@ use openburseg::{
 /// keeping every opaque backdrop ahead of its transparent foreground.
 type Layer = [Vec<(Region, (i32, i32))>; PAGES];
 
-/// Resolve priority before batching. A blank overlay contributes no ink,
-/// so the base alone can supply both its pixels and the backdrop.
-///
-/// - `base` Ground tile at this position.
-/// - `overlay` Optional tile covering the same pixels.
-///
-/// Returns the backdrop tile and the optional foreground tile in draw order.
-fn layers<'a>(base: Tile<'a>, overlay: Option<Tile<'a>>) -> (Tile<'a>, Option<Tile<'a>>) {
-    match overlay {
-        Some(over) if *over.pixels == [0; 32] => (base, None),
-        Some(over) if base.attributes.priority() && !over.attributes.priority() => {
-            (over, Some(base))
+/// Cache only within a single immutable snapshot traversal. The same tile ID
+/// may resolve to different storage for an animated bank or a marker.
+struct Opacity<'a> {
+    /// Last resolved pixels and classification for each 11-bit tile ID.
+    slots: [Option<(&'a [u8; 32], bool)>; 2048],
+}
+
+impl<'a> Opacity<'a> {
+    /// Both packed pixels must contain ink for every byte of the tile.
+    fn opaque(&mut self, tile: Tile<'a>) -> bool {
+        let id = usize::from(tile.attributes.id());
+        if let Some((source, opaque)) = self.slots[id] {
+            if std::ptr::eq(source, tile.pixels) {
+                return opaque;
+            }
         }
-        _ => (base, overlay),
+        let opaque = tile.pixels.iter().all(|&byte| byte > 15 && byte & 15 != 0);
+        self.slots[id] = Some((tile.pixels, opaque));
+        opaque
+    }
+}
+
+/// Resolve priority first. A foreground with no transparent ink covers the
+/// entire backdrop even after flipping. Equal priorities favor the overlay.
+fn layers<'a>(
+    base: Tile<'a>,
+    overlay: Option<Tile<'a>>,
+    opaque: impl FnOnce(Tile<'a>) -> bool,
+) -> (Tile<'a>, Option<Tile<'a>>) {
+    let Some(over) = overlay.filter(|tile| *tile.pixels != [0; 32]) else {
+        return (base, None);
+    };
+    let (back, front) = if base.attributes.priority() && !over.attributes.priority() {
+        (over, base)
+    } else {
+        (base, over)
+    };
+    if opaque(front) {
+        (front, None)
+    } else {
+        (back, Some(front))
     }
 }
 
@@ -147,12 +174,21 @@ impl Land {
     ) -> Result<bool, &'static str> {
         self.pending.iter_mut().flatten().for_each(Vec::clear);
         let mut error = None;
+        let mut opacity = Opacity {
+            slots: [None; 2048],
+        };
+        #[cfg(feature = "test-support")]
+        let cull = !self.full_redraw;
+        #[cfg(not(feature = "test-support"))]
+        let cull = true;
         snapshot
             .ground(assets, |ground| {
                 #[cfg(feature = "test-support")]
                 super::device::METRICS.with_borrow_mut(|stats| stats.ground_cells += 1);
                 let mut append = || {
-                    let (first, last) = layers(ground.base, ground.overlay);
+                    let (first, last) = layers(ground.base, ground.overlay, |tile| {
+                        cull && opacity.opaque(tile)
+                    });
                     let first = atlas.region(first)?;
                     self.pending[0][first.page()].push((first, ground.position));
                     if let Some(top) = last {
@@ -183,7 +219,7 @@ mod tests {
     use openburseg::battlefield::TileRef;
 
     #[test]
-    fn terrain_layers_skip_only_blank_overlays_and_preserve_priority() {
+    fn terrain_layers_resolve_priority_before_culling() {
         let base = Tile {
             attributes: TileRef(0x8001),
             pixels: &[0x11; 32],
@@ -198,17 +234,46 @@ mod tests {
             pixels: &pixels,
             ..blank
         };
-        let order = |overlay| {
-            let (first, last) = layers(base, overlay);
+        let mut opacity = Opacity {
+            slots: [None; 2048],
+        };
+        let mut order = |overlay| {
+            let (first, last) = layers(base, overlay, |tile| opacity.opaque(tile));
             (first.attributes.0, last.map(|tile| tile.attributes.0))
         };
         assert_eq!(order(None), (0x8001, None));
         assert_eq!(order(Some(blank)), (0x8001, None));
-        assert_eq!(order(Some(partial)), (2, Some(0x8001)));
+        assert_eq!(order(Some(partial)), (0x8001, None));
         let high = Tile {
             attributes: TileRef(0x8002),
             ..partial
         };
         assert_eq!(order(Some(high)), (0x8001, Some(0x8002)));
+    }
+
+    #[test]
+    fn opacity_respects_both_nibbles_changed_banks_and_flips() {
+        let mut cache = Opacity {
+            slots: [None; 2048],
+        };
+        let base = Tile {
+            attributes: TileRef(1),
+            pixels: &[0x11; 32],
+        };
+        let pixels = [[0x22; 32], [0x02; 32], [0x20; 32], [0x33; 32]];
+        for (n, image) in pixels.iter().enumerate() {
+            let over = Tile {
+                attributes: TileRef(0x1802),
+                pixels: image,
+            };
+            let (back, front) = layers(base, Some(over), |tile| cache.opaque(tile));
+            if n == 0 || n == 3 {
+                assert_eq!(back.attributes, over.attributes);
+                assert!(front.is_none());
+            } else {
+                assert_eq!(back.attributes, base.attributes);
+                assert_eq!(front.unwrap().attributes, over.attributes);
+            }
+        }
     }
 }
