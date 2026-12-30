@@ -1,10 +1,11 @@
 ---
 id: "202612300839-EYDVGX"
 title: "Verify dev CI and publish OpenBurseg v0.5.0"
-status: "DOING"
+result_summary: "Published OpenBurseg v0.5.0 with all six desktop packages"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T08:51:06.682Z"
+  updated_at: "2026-12-30T08:51:14.191Z"
   updated_by: "CODER"
   note: "Published OpenBurseg v0.5.0 with all six desktop packages"
   attempts: 0
@@ -39,11 +40,16 @@ quality_review:
     - "GitHub Actions 52714599312, 52714625729, 52714599356 and 52713879060 passed"
   findings:
     - "Tag resolves to the two-parent merge and all six platform packages are published. Supplemental formatting differences predate this change."
-commit: null
+commit:
+  hash: "4665c67359008080748938772810f8c95584ec60"
+  message: "🚀 EYDVGX integrate: merge dev into main and bump OpenBurseg to 0.5.0"
 comments:
   -
     author: "CODER"
     body: "Start: Repair Source quality and verify dev before merging the version bump and publishing v0.5.0."
+  -
+    author: "CODER"
+    body: "Verified: Published OpenBurseg v0.5.0 with all six desktop packages. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -64,8 +70,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Published OpenBurseg v0.5.0 with all six desktop packages"
+  -
+    type: "verify"
+    at: "2026-12-30T08:51:14.191Z"
+    author: "CODER"
+    state: "ok"
+    note: "Published OpenBurseg v0.5.0 with all six desktop packages"
+  -
+    type: "status"
+    at: "2026-12-30T08:51:14.273Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Published OpenBurseg v0.5.0 with all six desktop packages. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T08:51:06.743Z"
+doc_updated_at: "2026-12-30T08:51:14.273Z"
 doc_updated_by: "CODER"
 description: "Check dev GitHub Actions, repair failures, merge dev into main with Cargo version bump and release notes, publish annotated tag and verify desktop release."
 sections:
@@ -130,6 +149,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612300839-EYDVGX --result verified-202612300839-EYDVGX --commit 4665c67359008080748938772810f8c95584ec60
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-30T08:51:14.191Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Published OpenBurseg v0.5.0 with all six desktop packages
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T08:51:06.743Z, excerpt_hash=sha256:f124c890aa2598c2bef0a52f543e578c7c4178c435fc4ed0b6264ebd97362be6
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300839-EYDVGX/blueprint/resolved-snapshot.json
+    - old_digest: 43772ea813c90ed40672b4f6654569ec3fb3a5895573ab665821cb4dc3aa7803
+    - current_digest: 43772ea813c90ed40672b4f6654569ec3fb3a5895573ab665821cb4dc3aa7803
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300839-EYDVGX
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612300839-EYDVGX --result verified-202612300839-EYDVGX --commit e63308e8613db4e8791a4faf7d0bcc090b7d6594
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -221,6 +270,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612300839-EYDVGX --result verified-202612300839-EYDVGX --commit 4665c67359008080748938772810f8c95584ec60
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-30T08:51:14.191Z — VERIFY — ok
+
+By: CODER
+
+Note: Published OpenBurseg v0.5.0 with all six desktop packages
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T08:51:06.743Z, excerpt_hash=sha256:f124c890aa2598c2bef0a52f543e578c7c4178c435fc4ed0b6264ebd97362be6
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300839-EYDVGX/blueprint/resolved-snapshot.json
+- old_digest: 43772ea813c90ed40672b4f6654569ec3fb3a5895573ab665821cb4dc3aa7803
+- current_digest: 43772ea813c90ed40672b4f6654569ec3fb3a5895573ab665821cb4dc3aa7803
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300839-EYDVGX
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612300839-EYDVGX --result verified-202612300839-EYDVGX --commit e63308e8613db4e8791a4faf7d0bcc090b7d6594
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
