@@ -1,10 +1,11 @@
 ---
 id: "202612300602-0NPQXN"
 title: "Align multiplayer controls with campaign input"
-status: "DOING"
+result_summary: "verified-202612300602-0NPQXN"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T06:07:40.951Z"
+  updated_at: "2026-12-30T06:07:50.125Z"
   updated_by: "CODER"
-  note: "111 network and 91 graphical tests passed including 27 pointer tests. Both target checks and whitespace pass. Optional source scanner findings are outside edited files."
+  note: "verified-202612300602-0NPQXN"
   attempts: 0
 quality_review:
   state: "pass"
@@ -38,11 +39,16 @@ quality_review:
     - "src/world/network_tests/seats.rs"
   findings:
     - "Network orders remain authoritative and P toggles a local menu. Projected targets match mouse hits and recall preserves camera position."
-commit: null
+commit:
+  hash: "941778baf249f909432c4c607ecead4f58945143"
+  message: "🧩 0NPQXN task: record campaign control parity tests and target checks"
 comments:
   -
     author: "CODER"
     body: "Start: Align multiplayer control dispatch with campaign while retaining authoritative network orders."
+  -
+    author: "CODER"
+    body: "Verified: verified-202612300602-0NPQXN. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -57,8 +63,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "111 network and 91 graphical tests passed including 27 pointer tests. Both target checks and whitespace pass. Optional source scanner findings are outside edited files."
+  -
+    type: "verify"
+    at: "2026-12-30T06:07:50.125Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202612300602-0NPQXN"
+  -
+    type: "status"
+    at: "2026-12-30T06:07:50.274Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202612300602-0NPQXN. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T06:07:41.005Z"
+doc_updated_at: "2026-12-30T06:07:50.274Z"
 doc_updated_by: "CODER"
 description: "Use campaign pointer and camera geometry, selection shortcuts, placement transitions, production input, zoom and menu shortcuts in multiplayer. Update controls documentation and tests."
 sections:
@@ -103,6 +122,36 @@ sections:
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
     - risks: none
 
+    ### 2026-12-30T06:07:50.125Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202612300602-0NPQXN
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T06:07:41.005Z, excerpt_hash=sha256:bae0ece306f8f494b5d617f0b45d3c3163236c7aa9588f032b499738da185b6a
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300602-0NPQXN/blueprint/resolved-snapshot.json
+    - old_digest: eaebc02799053fbcbde7c9b84e30a46bfa81cbc56d41baa51e9edb2f0895181b
+    - current_digest: eaebc02799053fbcbde7c9b84e30a46bfa81cbc56d41baa51e9edb2f0895181b
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300602-0NPQXN
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612300602-0NPQXN --result verified-202612300602-0NPQXN --commit 941778baf249f909432c4c607ecead4f58945143
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
     <!-- END VERIFICATION RESULTS -->
   Rollback Plan: |-
     - Revert task-related commit(s).
@@ -142,6 +191,10 @@ sections:
     Result: fail
     Evidence: 34 existing issues outside modified files. Six documentation findings resolved in touched files.
     Scope: Optional repository-wide source quality scan.
+extensions:
+  implementation_commit:
+    hash: "a17fbaea5daf0ef8701b7ecf9adf5829a4ccc1f9"
+    message: "🎮 0NPQXN code: align multiplayer targeting, focus and production controls with campaign"
 id_source: "generated"
 ---
 ## Summary
@@ -194,6 +247,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-30T06:07:50.125Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202612300602-0NPQXN
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T06:07:41.005Z, excerpt_hash=sha256:bae0ece306f8f494b5d617f0b45d3c3163236c7aa9588f032b499738da185b6a
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300602-0NPQXN/blueprint/resolved-snapshot.json
+- old_digest: eaebc02799053fbcbde7c9b84e30a46bfa81cbc56d41baa51e9edb2f0895181b
+- current_digest: eaebc02799053fbcbde7c9b84e30a46bfa81cbc56d41baa51e9edb2f0895181b
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300602-0NPQXN
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612300602-0NPQXN --result verified-202612300602-0NPQXN --commit 941778baf249f909432c4c607ecead4f58945143
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
