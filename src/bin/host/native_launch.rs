@@ -173,51 +173,57 @@ fn draw_prompt(message: Option<&str>, busy: bool) -> bool {
         light
     };
     let lines = [
-        ("O P E N B U R S E G", 34., 42., 17, gold),
+        ("O P E N B U R S E G", 34., 42., 20, gold),
         (
             message.unwrap_or("Select a game ROM"),
             34.,
             86.,
-            30,
+            32,
             heading,
         ),
         (
             "Dune II: The Battle for Arrakis (Europe)",
             34.,
             124.,
-            22,
+            24,
             light,
         ),
         (
             "Sega Mega Drive   /   Raw file   /   1,048,576 bytes",
             34.,
             151.,
-            18,
+            24,
             muted,
         ),
-        ("Choose ROM", 63., 205., 22, panel),
-        ("or drop a ROM here", 210., 204., 19, muted),
-        ("Game data is extracted locally.", 34., 254., 18, muted),
-        ("SHA-256", 34., 307., 16, gold),
-        (openburseg::assets::ROM_SHA256, 34., 330., 18, light),
-        ("MD5", 34., 368., 16, gold),
-        ("a0797d35cfb48d68ebb8b977d057ba3e", 34., 391., 18, light),
+        ("Choose ROM", 57., 205., 24, panel),
+        ("or drop a ROM here", 210., 204., 24, muted),
+        ("Game data is extracted locally.", 34., 254., 24, muted),
+        ("SHA-256", 34., 307., 20, gold),
+        (openburseg::assets::ROM_SHA256, 34., 330., 21, light),
+        ("MD5", 34., 368., 20, gold),
+        ("a0797d35cfb48d68ebb8b977d057ba3e", 34., 391., 21, light),
     ];
     // Populate the glyph atlas before drawing. Growing it mid-frame can
     // invalidate texture coordinates of text already queued for display.
+    let dpi = screen_dpi_scale();
+    let snap = |value: f32| (value * dpi).round() / dpi;
     let lines = lines.map(|(text, left, top, size, color)| {
         let font_size = (size as f32 * scale).round().clamp(1., 96.) as u16;
         let width = measure_text(text, None, font_size, 1.).width;
-        (text, left, top, font_size, color, width)
+        // ProggyClean is monospaced. Snap each advance to a physical pixel
+        // so later glyphs stay as sharp as the first one.
+        let advance = width / text.len() as f32;
+        let aspect = (snap(advance) / advance).min(610. * scale / width);
+        (text, left, top, font_size, color, aspect)
     });
-    for (text, left, top, font_size, color, width) in lines {
+    for (text, left, top, font_size, color, aspect) in lines {
         draw_text_ex(
             text,
-            x + left * scale,
-            y + top * scale,
+            snap(x + left * scale),
+            snap(y + top * scale),
             TextParams {
                 font_size,
-                font_scale: (610. * scale / width).min(1.),
+                font_scale_aspect: aspect,
                 color,
                 ..Default::default()
             },
