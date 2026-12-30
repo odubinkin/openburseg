@@ -1,10 +1,11 @@
 ---
 id: "202612300441-QM3M4V"
 title: "Share campaign target acquisition with multiplayer"
-status: "DOING"
+result_summary: "Shared observer-based target acquisition, protected seat visibility and verified native campaign decisions across eight missions."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 13
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T04:46:28.098Z"
+  updated_at: "2026-12-30T04:46:35.117Z"
   updated_by: "CODER"
-  note: "Native targeting baseline matched all eight tested missions, 869 default tests and three stock checks passed, graphical build and whitespace clean."
+  note: "Shared observer-based target acquisition, protected seat visibility and verified native campaign decisions across eight missions."
   attempts: 0
 quality_review:
   state: "pass"
@@ -39,11 +40,16 @@ quality_review:
     - "cargo test --offline"
   findings:
     - "Published structures are targetable without granting manual orders or disclosing a hidden contact."
-commit: null
+commit:
+  hash: "93cd609af68c454996857f0992a0cdaabe44494b"
+  message: "🎯 QM3M4V code: share automatic target knowledge while keeping manual orders visible"
 comments:
   -
     author: "CODER"
     body: "Start: Measure stock campaign targets before sharing observer checks with multiplayer."
+  -
+    author: "CODER"
+    body: "Verified: Shared observer-based target acquisition, protected seat visibility and verified native campaign decisions across eight missions.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -58,8 +64,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Native targeting baseline matched all eight tested missions, 869 default tests and three stock checks passed, graphical build and whitespace clean."
+  -
+    type: "verify"
+    at: "2026-12-30T04:46:35.117Z"
+    author: "CODER"
+    state: "ok"
+    note: "Shared observer-based target acquisition, protected seat visibility and verified native campaign decisions across eight missions."
+  -
+    type: "status"
+    at: "2026-12-30T04:46:35.204Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Shared observer-based target acquisition, protected seat visibility and verified native campaign decisions across eight missions.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T04:46:28.167Z"
+doc_updated_at: "2026-12-30T04:46:35.204Z"
 doc_updated_by: "CODER"
 description: "Measure stock campaign aircraft acquisition and apply the same target knowledge rules to each network house while preserving campaign behavior and fog filtering."
 sections:
@@ -97,6 +116,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-30T04:46:35.117Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Shared observer-based target acquisition, protected seat visibility and verified native campaign decisions across eight missions.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T04:46:28.167Z, excerpt_hash=sha256:6eb5c7d19855144a5809e93a6d0c93294ce98a6cc5c2c5e4ec5847b5fbc7cd71
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300441-QM3M4V/blueprint/resolved-snapshot.json
+    - old_digest: 2047cfa2926d6e92b1634f5a61784162bfc4eb27020ac5ea475f2dcf7fee97df
+    - current_digest: 2047cfa2926d6e92b1634f5a61784162bfc4eb27020ac5ea475f2dcf7fee97df
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300441-QM3M4V
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612300441-QM3M4V --result verified-202612300441-QM3M4V --commit cfecf7cc00f76258725c6279678339e392e5ba1e
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -172,6 +221,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-30T04:46:35.117Z — VERIFY — ok
+
+By: CODER
+
+Note: Shared observer-based target acquisition, protected seat visibility and verified native campaign decisions across eight missions.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T04:46:28.167Z, excerpt_hash=sha256:6eb5c7d19855144a5809e93a6d0c93294ce98a6cc5c2c5e4ec5847b5fbc7cd71
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300441-QM3M4V/blueprint/resolved-snapshot.json
+- old_digest: 2047cfa2926d6e92b1634f5a61784162bfc4eb27020ac5ea475f2dcf7fee97df
+- current_digest: 2047cfa2926d6e92b1634f5a61784162bfc4eb27020ac5ea475f2dcf7fee97df
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300441-QM3M4V
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612300441-QM3M4V --result verified-202612300441-QM3M4V --commit cfecf7cc00f76258725c6279678339e392e5ba1e
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
