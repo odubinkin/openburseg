@@ -1,10 +1,11 @@
 ---
 id: "202612300503-A5V2RT"
 title: "Multiplayer replay library and spectator controls"
-status: "DOING"
+result_summary: "Updated multiplayer menus, added a replay library and live results playback with a free camera, zoom, seeking and speed controls."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 13
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T05:11:44.945Z"
+  updated_at: "2026-12-30T05:11:51.606Z"
   updated_by: "CODER"
-  note: "870 workspace tests, 88 graphical tests and 4 browser tests passed. Native and WASM client checks, JS syntax and whitespace passed."
+  note: "Updated multiplayer menus, added a replay library and live results playback with a free camera, zoom, seeking and speed controls."
   attempts: 0
 quality_review:
   state: "pass"
@@ -39,11 +40,16 @@ quality_review:
     - "node --test web/network.test.cjs"
   findings:
     - "Rewind restores the initial map pixels after moving and changing zoom. Save and watch remain separate actions."
-commit: null
+commit:
+  hash: "392c8e9dc28c2ed5727bb94e48d70fdfbc1f9e3d"
+  message: "🎮 A5V2RT code: add replay library and spectator controls to multiplayer"
 comments:
   -
     author: "CODER"
     body: "Start: Implement approved lobby, replay library, playback controls and camera changes."
+  -
+    author: "CODER"
+    body: "Verified: Updated multiplayer menus, added a replay library and live results playback with a free camera, zoom, seeking and speed controls.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -58,8 +64,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "870 workspace tests, 88 graphical tests and 4 browser tests passed. Native and WASM client checks, JS syntax and whitespace passed."
+  -
+    type: "verify"
+    at: "2026-12-30T05:11:51.606Z"
+    author: "CODER"
+    state: "ok"
+    note: "Updated multiplayer menus, added a replay library and live results playback with a free camera, zoom, seeking and speed controls."
+  -
+    type: "status"
+    at: "2026-12-30T05:11:51.697Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Updated multiplayer menus, added a replay library and live results playback with a free camera, zoom, seeking and speed controls.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T05:11:44.996Z"
+doc_updated_at: "2026-12-30T05:11:51.698Z"
 doc_updated_by: "CODER"
 description: "Simplify multiplayer menus, move music into the match, enable recording, add dated replay library and full playback controls with camera and zoom."
 sections:
@@ -97,6 +116,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-30T05:11:51.606Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Updated multiplayer menus, added a replay library and live results playback with a free camera, zoom, seeking and speed controls.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T05:11:44.996Z, excerpt_hash=sha256:13d8b734099e28230d66a65723d081d4d7d3368757a2bdbf3fa6a317e144224e
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300503-A5V2RT/blueprint/resolved-snapshot.json
+    - old_digest: 5b4f8fceac4d4b1575ca12955524035f6789fd2bf861931b4f4a6a484eb08fea
+    - current_digest: 5b4f8fceac4d4b1575ca12955524035f6789fd2bf861931b4f4a6a484eb08fea
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612300503-A5V2RT
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612300503-A5V2RT --result verified-202612300503-A5V2RT --commit e965876274d93f7987868307fb2719df921668bd
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -187,6 +236,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-30T05:11:51.606Z — VERIFY — ok
+
+By: CODER
+
+Note: Updated multiplayer menus, added a replay library and live results playback with a free camera, zoom, seeking and speed controls.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T05:11:44.996Z, excerpt_hash=sha256:13d8b734099e28230d66a65723d081d4d7d3368757a2bdbf3fa6a317e144224e
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612300503-A5V2RT/blueprint/resolved-snapshot.json
+- old_digest: 5b4f8fceac4d4b1575ca12955524035f6789fd2bf861931b4f4a6a484eb08fea
+- current_digest: 5b4f8fceac4d4b1575ca12955524035f6789fd2bf861931b4f4a6a484eb08fea
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612300503-A5V2RT
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612300503-A5V2RT --result verified-202612300503-A5V2RT --commit e965876274d93f7987868307fb2719df921668bd
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
