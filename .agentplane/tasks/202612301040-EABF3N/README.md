@@ -1,10 +1,11 @@
 ---
 id: "202612301040-EABF3N"
 title: "Plan measured engine optimizations against pinned dev"
-status: "DOING"
+result_summary: "Documented twelve candidates with dev timing and latest stable release frame parity gates."
+status: "DONE"
 priority: "med"
 owner: "DOCS"
-revision: 10
+revision: 12
 origin:
   system: "manual"
 depends_on: []
@@ -23,9 +24,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-30T10:43:23.518Z"
+  updated_at: "2026-12-30T10:43:34.406Z"
   updated_by: "CODER"
-  note: "Documented twelve optimization candidates, original dev measurements required before work, synthetic inputs and mandatory frame parity against the latest stable release."
+  note: "Documented twelve candidates with dev timing and latest stable release frame parity gates."
   attempts: 0
 quality_review:
   state: "pass"
@@ -44,11 +45,16 @@ quality_review:
     - "git diff --check dev..HEAD"
   findings:
     - "The release selector is dynamic and the historical script is explicitly insufficient. Timings and harness implementation are future work. Diff includes only documentation and task records."
-commit: null
+commit:
+  hash: "c08528d437272ba5160391e21536dc494f1f0e8b"
+  message: "📝 EABF3N docs: plan baseline measurements and frame parity against the latest release"
 comments:
   -
     author: "DOCS"
     body: "Start: Document approved performance roadmap on the new branch with pinned dev timing and frame comparison requirements."
+  -
+    author: "CODER"
+    body: "Verified: Documented twelve candidates with dev timing and latest stable release frame parity gates.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -75,9 +81,22 @@ events:
     author: "CODER"
     state: "ok"
     note: "Documented twelve optimization candidates, original dev measurements required before work, synthetic inputs and mandatory frame parity against the latest stable release."
+  -
+    type: "verify"
+    at: "2026-12-30T10:43:34.406Z"
+    author: "CODER"
+    state: "ok"
+    note: "Documented twelve candidates with dev timing and latest stable release frame parity gates."
+  -
+    type: "status"
+    at: "2026-12-30T10:43:34.558Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Documented twelve candidates with dev timing and latest stable release frame parity gates.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-30T10:43:23.571Z"
-doc_updated_by: "DOCS"
+doc_updated_at: "2026-12-30T10:43:34.559Z"
+doc_updated_by: "CODER"
 description: "Create performance from local dev and document phased optimization, pre-change baselines, mandatory frame parity and synthetic data rules in docs/specs/performance.md."
 sections:
   Summary: |-
@@ -174,6 +193,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612301040-EABF3N --result verified-202612301040-EABF3N --commit c08528d437272ba5160391e21536dc494f1f0e8b
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-30T10:43:34.406Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Documented twelve candidates with dev timing and latest stable release frame parity gates.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T10:43:23.571Z, excerpt_hash=sha256:a18c48a57ea19cd3d04c79179318b6f184b471ff4fb863983d7e0d2566a54725
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301040-EABF3N/blueprint/resolved-snapshot.json
+    - old_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+    - current_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612301040-EABF3N
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612301040-EABF3N --result verified-202612301040-EABF3N --commit 67fc76be399dd20b1903c481ba010c27d9e94337
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -293,6 +342,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612301040-EABF3N --result verified-202612301040-EABF3N --commit c08528d437272ba5160391e21536dc494f1f0e8b
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-30T10:43:34.406Z — VERIFY — ok
+
+By: CODER
+
+Note: Documented twelve candidates with dev timing and latest stable release frame parity gates.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-30T10:43:23.571Z, excerpt_hash=sha256:a18c48a57ea19cd3d04c79179318b6f184b471ff4fb863983d7e0d2566a54725
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612301040-EABF3N/blueprint/resolved-snapshot.json
+- old_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+- current_digest: 3459cc1a459bcc0c98f9aab36a4c611b4507d290967cc62591b90427eb527a3c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612301040-EABF3N
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612301040-EABF3N --result verified-202612301040-EABF3N --commit 67fc76be399dd20b1903c481ba010c27d9e94337
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
