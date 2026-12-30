@@ -1,6 +1,7 @@
 //! Candidate yard origins on rock, with space for power and a row of Quads.
 use super::*;
 
+/// Map IDs paired with six candidate yard coordinates each.
 pub(crate) const MAPS: &[(u8, [(u8, u8); 6])] = &[
     (
         3,
@@ -70,6 +71,10 @@ pub(crate) const MAPS: &[(u8, [(u8, u8); 6])] = &[
     ),
 ];
 
+/// Check the minimum distance between yard origins.
+/// - `a` First origin.
+/// - `b` Second origin.
+/// Returns whether the origins are at least 30 cells apart.
 fn separated(a: Cell, b: Cell) -> bool {
     let dx = i32::from(a.x) - i32::from(b.x);
     let dy = i32::from(a.y) - i32::from(b.y);
@@ -77,7 +82,9 @@ fn separated(a: Cell, b: Cell) -> bool {
 }
 
 impl Preset {
-    // Enumerate ordered lineups so every seat can draw any eligible origin.
+    /// Enumerate ordered lineups so each seat can draw any eligible origin.
+    /// - `players` Number of seats, either two or three.
+    /// Returns valid start indices in seat order, padded with zero for two seats.
     fn lineups(&self, players: usize) -> Vec<[usize; 3]> {
         let mut choices = Vec::new();
         for (i, &(a, _)) in self.starts.iter().enumerate() {
@@ -99,6 +106,10 @@ impl Preset {
         choices
     }
 
+    /// Keep only the selected starting positions in seat order.
+    /// - `players` Number of seats to assign.
+    /// - `seed` Little-endian draw used to select a lineup.
+    /// Returns an error if no lineup meets the separation requirement.
     pub(super) fn draw(&mut self, players: usize, seed: [u8; 3]) -> Result<()> {
         let choices = self.lineups(players);
         if choices.is_empty() {

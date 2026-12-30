@@ -48,6 +48,7 @@ impl World {
     }
 
     /// Report the result of starting a retained or newly selected product.
+    /// - `started` Whether production began successfully.
     fn production_feedback(&mut self, started: bool) {
         if started {
             self.sound_cues

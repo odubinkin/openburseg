@@ -319,6 +319,8 @@ impl Battle {
     }
 
     /// Present the world layer without the interactive mission HUD.
+    /// - `color` Rendered world texture.
+    /// - `view` Destination offset and size in the window.
     pub(super) fn draw_world(&self, color: &Texture2D, view: View) {
         bind_world_color(&self.world_copy, color, self.linear_world);
         draw_texture_ex(

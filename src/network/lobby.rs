@@ -2,7 +2,9 @@
 use super::{wire::*, *};
 use crate::world::skirmish::maps::MAPS;
 
-// The host supplies a random match ID. Mix in the revision for successive draws.
+/// Draw a different map using the match ID and room revision.
+/// - `state` Current room settings and draw inputs.
+/// Returns the ID of a map other than the current one.
 fn next_map(state: &RoomState) -> u8 {
     let mut draw = blake3::Hasher::new();
     draw.update(&state.match_id.to_le_bytes());

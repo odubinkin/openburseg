@@ -23,26 +23,21 @@ use std::collections::BTreeMap;
 pub struct Observers([bool; 6]);
 
 impl Observers {
-    /// Check the contains condition for the observers.
-    ///
-    /// - `house` The house selected for this operation.
-    ///
-    /// Returns whether the contains test or action succeeded.
+    /// Check membership in the observer set.
+    /// - `house` House to look up.
+    /// Returns whether the house can observe the actor.
     pub fn contains(self, house: House) -> bool {
         self.0[house.id()]
     }
-    /// Obtain the houses for the observers.
-    ///
-    /// Returns an iterator over houses.
+    /// Iterate over observers in house order.
+    /// Returns the houses in this set.
     pub fn houses(self) -> impl Iterator<Item = House> {
         House::ALL.into_iter().filter(move |&h| self.contains(h))
     }
-    /// Obtain the owner for the observers.
-    ///
-    /// - `owner` The house that owns or controls the entity.
-    /// - `selected` The selected used by this operation.
-    ///
-    /// Returns the constructed observers.
+    /// Build the initial observation mask.
+    /// - `owner` House controlling the actor.
+    /// - `selected` House selected for the mission.
+    /// Returns all houses for the selected owner, otherwise only the owner.
     fn owner(owner: House, selected: House) -> Self {
         if owner == selected {
             Self([true; 6])
@@ -52,12 +47,10 @@ impl Observers {
             result
         }
     }
-    /// Obtain the observation for the observers.
-    ///
-    /// - `observer` The observer used by this operation.
-    /// - `worm` Whether worm applies to this operation.
-    ///
-    /// Returns the constructed observers.
+    /// Record a sighting with the Atreides and Fremen sharing rule.
+    /// - `observer` House that spotted the actor.
+    /// - `worm` Whether the actor is a sandworm.
+    /// Returns the observer set for this sighting.
     fn observation(observer: House, worm: bool) -> Self {
         let mut result = Self::default();
         result.insert(observer);
@@ -66,23 +59,19 @@ impl Observers {
         }
         result
     }
-    /// Insert the observers.
-    ///
-    /// - `house` The house selected for this operation.
+    /// Add a house to the observer set.
+    /// - `house` House to add.
     fn insert(&mut self, house: House) {
         self.0[house.id()] = true;
     }
-    /// Check the intersects condition for the observers.
-    ///
-    /// - `other` The other used by this operation.
-    ///
-    /// Returns whether the intersects test or action succeeded.
+    /// Check for shared observers.
+    /// - `other` Set to compare.
+    /// Returns whether any house belongs to both sets.
     fn intersects(self, other: Self) -> bool {
         self.houses().any(|h| other.contains(h))
     }
-    /// Apply the union operation to the observers.
-    ///
-    /// - `other` The other used by this operation.
+    /// Merge sightings into this set.
+    /// - `other` Observers to include.
     fn union(&mut self, other: Self) {
         for h in other.houses() {
             self.insert(h);

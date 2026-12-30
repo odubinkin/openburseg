@@ -310,9 +310,15 @@ mod tests {
 /// Playback clock in half-milliseconds, preserving fractional ticks at every rate.
 #[derive(Default)]
 pub(crate) struct ReplayClock {
+    /// Half-milliseconds carried over to the next frame.
     remainder: u64,
 }
 impl ReplayClock {
+    /// Accumulate playback time at the selected speed.
+    /// - `elapsed` Real milliseconds since the last update.
+    /// - `step` Milliseconds per simulation tick.
+    /// - `rate` Speed index from zero (half speed) to four (eightfold speed).
+    /// Returns the number of whole ticks due.
     pub(crate) fn advance(&mut self, elapsed: u64, step: u64, rate: usize) -> u64 {
         let total = self
             .remainder
@@ -320,6 +326,11 @@ impl ReplayClock {
         self.remainder = total % (step * 2);
         total / (step * 2)
     }
+    /// Map a position on the replay bar to a tick.
+    /// - `start` First available tick.
+    /// - `end` Last available tick.
+    /// - `fraction` Position clamped to the unit interval.
+    /// Returns the nearest tick in the inclusive range.
     pub(crate) fn seek(start: u64, end: u64, fraction: f32) -> u64 {
         start
             .saturating_add(
@@ -327,6 +338,9 @@ impl ReplayClock {
             )
             .min(end)
     }
+    /// Format the replay time.
+    /// - `seconds` Total elapsed seconds.
+    /// Returns minutes and seconds separated by a colon.
     pub(crate) fn label(seconds: u64) -> String {
         format!("{:02}:{:02}", seconds / 60, seconds % 60)
     }
