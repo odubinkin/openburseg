@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202612311057-CP09F4",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-31T13:56:14.491Z",
+  "verdict": "pass",
+  "summary": "Release and merge verified against published assets, notes and repository gates.",
+  "evaluated_sha": "5c65c403fe7c48505280cf01fa00bfb1b41f9b7b",
+  "blueprint_digest": "afb015a80b09dceda5ed336a9d1b3f7702249c96f38472940052c33aa1d28931",
+  "findings": [
+    "Version matches the annotated tag. All six builds published after retrying macOS runner allocation."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612311057-CP09F4/README.md",
+    "gh release view v0.5.1",
+    "gh run view 52973543528",
+    "ap doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
