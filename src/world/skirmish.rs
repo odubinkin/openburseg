@@ -58,10 +58,10 @@ pub(super) struct MatchRules {
     pub floors: [u32; 6],
     /// Accumulated income indexed by house.
     pub income: [u64; 6],
-    /// Accumulated unit losses indexed by house.
-    pub unit_losses: [u32; 6],
-    /// Accumulated structure losses indexed by house.
-    pub structure_losses: [u32; 6],
+    /// Accumulated unit kills indexed by house.
+    pub unit_kills: [u32; 6],
+    /// Accumulated structure kills indexed by house.
+    pub structure_kills: [u32; 6],
     /// Target acknowledgment belongs to the issuing seat. Targeting another
     /// player's armed unit must never replace its special action timer.
     pub(super) targets: [std::collections::BTreeMap<UnitId, combat::effect::FieldEffect>; 6],
@@ -271,11 +271,11 @@ impl World {
     ///
     /// - `owner` house whose counters are requested.
     ///
-    /// Returns income, unit losses, and structure losses, or zeroes outside skirmish.
+    /// Returns income, unit kills, and structure kills, or zeroes outside skirmish.
     pub(crate) fn owner_totals(&self, owner: House) -> (u64, u32, u32) {
         let i = owner.id();
         self.skirmish.as_ref().map_or((0, 0, 0), |s| {
-            (s.income[i], s.unit_losses[i], s.structure_losses[i])
+            (s.income[i], s.unit_kills[i], s.structure_kills[i])
         })
     }
     /// Dispatch the enemy contact warning.
@@ -647,8 +647,8 @@ impl Preset {
             feedback: Vec::new(),
             floors: [room.credits.into(); 6],
             income: [0; 6],
-            unit_losses: [0; 6],
-            structure_losses: [0; 6],
+            unit_kills: [0; 6],
+            structure_kills: [0; 6],
             preferred_ports: [None; 6],
             deliveries: [None; 6],
             contacts: Default::default(),
@@ -813,11 +813,11 @@ impl<'a> Host<'a> {
                     live.trailing_zeros() as u8
                 });
                 self.status.totals = Some(std::array::from_fn(|i| {
-                    let (income, unit_losses, structure_losses) = world.owner_totals(House::ALL[i]);
+                    let (income, unit_kills, structure_kills) = world.owner_totals(House::ALL[i]);
                     crate::network::HouseTotals {
                         income,
-                        unit_losses,
-                        structure_losses,
+                        unit_kills,
+                        structure_kills,
                     }
                 }));
             } else if frame != 0 || !world.map.demolition_active(self.assets) {

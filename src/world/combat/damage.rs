@@ -13,7 +13,7 @@ use super::super::{
     refinery::CargoStatus,
     scripts::{GameRandom, ScriptState},
     traversal::Target,
-    BuildingId, Unit, UnitId, UnitLocation, World,
+    BuildingId, Category, Unit, UnitId, UnitLocation, World,
 };
 use super::{BloomMode, ImpactCue};
 use crate::{
@@ -43,6 +43,13 @@ impl ImpactCue {
 }
 
 impl World {
+    fn credit_unit_kill(&mut self, attacker: Option<House>, victim: House) {
+        if let (Some(net), Some(house)) = (&mut self.skirmish, attacker.filter(|&h| h != victim)) {
+            let count = &mut net.unit_kills[house.id()];
+            *count = count.saturating_add(1);
+        }
+    }
+
     /// Select one of four impact displacements in logical subcell units.
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
@@ -240,8 +247,9 @@ impl World {
             .unit(id)
             .and_then(|u| u.position())
             .ok_or(LiveError::InvalidPosition)?;
+        let attacker = w.unit(id).map(|u| u.owner);
         let first = u16::from(rng.range(25, 50));
-        w.impact_inner(assets, 11, p, first, None, &mut rng)?;
+        w.impact_from(assets, 11, p, first, (None, attacker), &mut rng)?;
         let mut strength = 1u16;
         for _ in 0..7 {
             strength = strength.wrapping_add(u16::from(rng.range(10, 25)));
@@ -257,7 +265,7 @@ impl World {
                 x: (p.x + x).rem_euclid(65536),
                 y: p.y + y + if x < 0 { -1 } else { 0 },
             };
-            w.impact_inner(assets, 6, pos, strength, None, &mut rng)?;
+            w.impact_from(assets, 6, pos, strength, (None, attacker), &mut rng)?;
         }
         w.terrain_impact(assets, p, &mut rng)?;
         w.camera_effects.request_shake(16);
@@ -290,7 +298,7 @@ impl World {
     ) -> Result<bool, LiveError> {
         let mut w = self.clone();
         let mut rng = *random;
-        let dead = w.damage_unit_inner(assets, id, amount, effects, &mut rng)?;
+        let dead = w.damage_unit_inner(assets, id, amount, effects, None, &mut rng)?;
         *self = w;
         *random = rng;
         Ok(dead)
@@ -310,6 +318,7 @@ impl World {
         id: UnitId,
         amount: u16,
         effects: bool,
+        attacker: Option<House>,
         rng: &mut GameRandom,
     ) -> Result<bool, LiveError> {
         let u = self.unit(id).ok_or(LiveError::MissingUnit)?.clone();
@@ -329,6 +338,16 @@ impl World {
         } else {
             u.health.wrapping_sub(amount)
         };
+        if hp == 0
+            && u.health != 0
+            && !u.combat.dying
+            && matches!(
+                Category::for_kind(u.kind),
+                Category::Ground | Category::Aircraft | Category::Saboteur
+            )
+        {
+            self.credit_unit_kill(attacker, u.owner);
+        }
         self.unit_mut(id)?.health = hp;
         self.expire_control(assets, id, 0)?;
         let u = self.unit(id).ok_or(LiveError::MissingUnit)?.clone();
@@ -579,10 +598,14 @@ impl World {
         &mut self,
         assets: &GameAssets,
         id: UnitId,
+        attacker: House,
     ) -> Result<(), LiveError> {
         let u = self.unit(id).ok_or(LiveError::MissingUnit)?;
         if u.position().is_none() {
             return Ok(()); // coverage-exclude: Movement calls crush only after a positional collision check, and the intervening write affects the other actor.
+        }
+        if !u.combat.dying && u.health != 0 {
+            self.credit_unit_kill(Some(attacker), u.owner);
         }
         self.clear_field_references(assets, id);
         self.request_combat_order(assets, id, 10)?;

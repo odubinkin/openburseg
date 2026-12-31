@@ -584,11 +584,18 @@ impl World {
                             if self.unit(q).is_some_and(|v| {
                                 assets.catalog.fields[v.kind.id()].movement_flags & 8 == 0
                             }) {
-                                self.damage_unit_inner(assets, q, strength, false, rng)?;
+                                self.damage_unit_inner(
+                                    assets,
+                                    q,
+                                    strength,
+                                    false,
+                                    Some(u.owner),
+                                    rng,
+                                )?;
                             }
                         }
                     } else {
-                        self.damage_registered_building(assets, c, strength)?;
+                        self.damage_registered_building(assets, c, strength, Some(u.owner))?;
                     }
                     let set_strength_flag = (meta.attack_strength as i16 >> 1) > u.health as i16;
                     u.combat.strong_projectile |= set_strength_flag;
@@ -626,12 +633,12 @@ impl World {
                             u.location = UnitLocation::Deployed(to);
                             u.air_frame_alternate = !u.air_frame_alternate;
                             self.units[id.0] = u.clone();
-                            self.impact_inner(
+                            self.impact_from(
                                 assets,
                                 u16::from(u.combat.heavy_bullet),
                                 to,
                                 u.health,
-                                u.combat.source,
+                                (u.combat.source, Some(u.owner)),
                                 rng,
                             )?;
                             self.release_after_impact(assets, id)?;
@@ -666,12 +673,12 @@ impl World {
                                 let x = to.x + off.x;
                                 let y = to.y + off.y + (x >> 16);
                                 let pos = Position { x: x & 65535, y };
-                                self.impact_inner(
+                                self.impact_from(
                                     assets,
                                     meta.impact_effect.unwrap_or(11),
                                     pos,
                                     200,
-                                    None,
+                                    (None, Some(u.owner)),
                                     rng,
                                 )?;
                                 self.terrain_impact(assets, pos, rng)?;
@@ -688,31 +695,38 @@ impl World {
                                         && self.map.spice_class(assets, old) == 0
                                 })
                             {
-                                self.impact_inner(assets, 8, to, u.health, u.combat.source, rng)?;
+                                self.impact_from(
+                                    assets,
+                                    8,
+                                    to,
+                                    u.health,
+                                    (u.combat.source, Some(u.owner)),
+                                    rng,
+                                )?;
                                 if k != 23 || u.combat.heavy_bullet {
                                     self.terrain_impact(assets, to, rng)?;
                                 }
                             } else if k == 21 {
                                 self.control_impact(assets, 7, to, u.owner, &mut *rng)?;
                             } else if matches!(k, 19 | 22) {
-                                self.impact_inner(
+                                self.impact_from(
                                     assets,
                                     if k == 22 { 2 } else { 3 },
                                     to,
                                     u.health,
-                                    u.combat.source,
+                                    (u.combat.source, Some(u.owner)),
                                     rng,
                                 )?;
                                 self.terrain_impact(assets, to, rng)?;
                             } else {
                                 let pos = Self::scatter_impact(assets, to, rng);
                                 let effect = u16::from(u.combat.heavy_bullet);
-                                self.impact_inner(
+                                self.impact_from(
                                     assets,
                                     effect,
                                     pos,
                                     u.health,
-                                    u.combat.source,
+                                    (u.combat.source, Some(u.owner)),
                                     rng,
                                 )?;
                                 if effect == 1 {

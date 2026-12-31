@@ -551,7 +551,7 @@ impl World {
                 .find(|u| u.owner == House::Ordos && u.kind.id() == 6 && u.position().is_some())
                 .map(|u| (u.id, u.position().unwrap()))
             {
-                self.impact_inner(assets, 4, pos, 500, None, rng)?;
+                self.impact_from(assets, 4, pos, 500, (None, Some(House::Ordos)), rng)?;
                 if self.unit(q).is_some() {
                     self.release_unit(assets, q)?;
                 }

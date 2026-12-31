@@ -370,12 +370,9 @@ impl World {
         // 0445EE hides the retained descriptor before score and any
         // nested saboteur explosion. Physical release is still last.
         w.unit_mut(id)?.combat.body_hidden = true;
-        if assets.catalog.fields[u.kind.id()].movement_class != 4 {
+        if w.skirmish.is_none() && assets.catalog.fields[u.kind.id()].movement_class != 4 {
             let score = (assets.catalog.fields[u.kind.id()].stats.cost / 100).max(1);
-            if let Some(net) = w.skirmish.as_mut() {
-                let losses = &mut net.unit_losses[u.owner.id()];
-                *losses = losses.saturating_add(1);
-            } else if u.owner == w.mission.house {
+            if u.owner == w.mission.house {
                 w.combat_statistics.unit_losses = w.combat_statistics.unit_losses.wrapping_add(1);
                 w.combat_statistics.deduct_loss(score);
             } else {
@@ -389,7 +386,7 @@ impl World {
         w.forget_field_visibility(&assets.world_rules, id);
         if u.kind.id() == 6 {
             let pos = u.position().ok_or(LiveError::InvalidPosition)?;
-            w.impact_inner(assets, 4, pos, 500, None, &mut rng)?;
+            w.impact_from(assets, 4, pos, 500, (None, Some(u.owner)), &mut rng)?;
             w.terrain_impact(assets, pos, &mut rng)?;
         }
         w.release_after_impact(assets, id)?;

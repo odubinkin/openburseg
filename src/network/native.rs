@@ -129,9 +129,7 @@ impl GuestSocket {
                 break;
             };
             if self.joining {
-                if bytes != [JOINED] {
-                    return Err(Error::Limit);
-                }
+                super::relay_admission(&bytes)?;
                 self.joining = false
             } else {
                 client.receive(&bytes, now)?
@@ -174,7 +172,7 @@ pub struct Relay {
     /// Start time of the current relay recovery attempt.
     retry: Option<u64>,
     /// Last advertised seat count and room phase.
-    capacity: Option<(u8, u8)>,
+    capacity: Option<((u8, u8), u64)>,
     /// Cursor used to rotate relay guest processing order.
     turn: usize,
 }
@@ -493,10 +491,13 @@ impl HostIo {
                 }
                 let capacity = (server.state().free(), server.state().phase);
                 if r.code.is_some()
-                    && r.capacity != Some(capacity)
+                    && r.capacity.is_none_or(|(last, sent)| {
+                        last != capacity
+                            || (capacity.1 == lobby::OPEN && now.saturating_sub(sent) >= 30000)
+                    })
                     && r.socket.send(vec![CAPACITY, capacity.0, capacity.1])
                 {
-                    r.capacity = Some(capacity)
+                    r.capacity = Some((capacity, now))
                 }
                 let mut routes = r.routes.iter().copied().collect::<Vec<_>>();
                 if routes.len() == 2 {

@@ -23,10 +23,24 @@ pub use stream::{Batch, Stream, WorldReplica};
 pub use view::*;
 pub use wire::{Error, Result};
 
+/// Decode relay admission for browser and native guests.
+pub fn relay_admission(bytes: &[u8]) -> Result<()> {
+    match bytes {
+        [openburseg_relay::JOINED] => Ok(()),
+        [openburseg_relay::ROOM_MISSING] => Err(Error::RoomMissing),
+        [openburseg_relay::HOST_AWAY] => Err(Error::HostAway),
+        [openburseg_relay::ROOM_CLOSED] => Err(Error::RoomClosed),
+        [openburseg_relay::FULL] => Err(Error::RoomFull),
+        _ => Err(Error::Invalid),
+    }
+}
+
 /// Version of the replicated view and snapshot layout.
 pub const SCHEMA: u16 = 5;
 /// Version of the rules used for multiplayer compatibility checks.
-pub const RULES: u16 = 12;
+pub const RULES: u16 = 13;
+/// First revision with attacker-owned statistics.
+pub(crate) const KILL_RULES: u16 = 13;
 /// Last OBSR revision before synchronized endings.
 pub(crate) const LEGACY_RULES: u16 = 11;
 /// Maximum host packet length in bytes.

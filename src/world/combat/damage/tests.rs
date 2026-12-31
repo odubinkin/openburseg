@@ -313,14 +313,16 @@ fn failed_constructor_remains_damageable_through_a_build_marker() {
     let mut effect = 2;
 
     world
-        .impact_building(&assets, cell, &mut effect, 5)
+        .impact_building(&assets, cell, &mut effect, 5, None)
         .unwrap();
     assert_eq!(effect, 15);
     assert_eq!(world.building_marker_health(cell), Some(7));
     assert!(world.houses[owner.id()].attacked);
     assert_eq!(world.combat_statistics.building_kills, 0);
 
-    world.damage_registered_building(&assets, cell, 7).unwrap();
+    world
+        .damage_registered_building(&assets, cell, 7, None)
+        .unwrap();
     assert_eq!(world.building_marker_health(cell), Some(0));
     assert_eq!(world.combat_statistics.building_kills, 1);
     assert!(world
@@ -331,7 +333,9 @@ fn failed_constructor_remains_damageable_through_a_build_marker() {
         world.houses[owner.id()].credits,
         credits - 75 + cost + cost / 2
     );
-    world.damage_registered_building(&assets, cell, 7).unwrap();
+    world
+        .damage_registered_building(&assets, cell, 7, None)
+        .unwrap();
     assert_eq!(world.combat_statistics.building_kills, 1);
 }
 
@@ -416,7 +420,9 @@ fn reset_constructor_damage_releases_the_first_aircraft_and_its_cargo() {
         .damage_unissued_building(&assets, rank, 28, 12)
         .unwrap();
     assert_eq!(world.building_marker_health(cell), Some(16));
-    world.damage_registered_building(&assets, cell, 16).unwrap();
+    world
+        .damage_registered_building(&assets, cell, 16, None)
+        .unwrap();
     assert!(world.unit(carrier).is_none());
     assert!(world.unit(cargo).is_none());
     assert_eq!(world.building_marker_health(cell), Some(0));
@@ -444,7 +450,9 @@ fn reset_constructor_damage_honors_protection_and_tallies_the_retired_aircraft()
         .unwrap();
 
     world.damage_protected = true;
-    world.damage_registered_building(&assets, cell, 31).unwrap();
+    world
+        .damage_registered_building(&assets, cell, 31, None)
+        .unwrap();
     assert_eq!(world.building_marker_health(cell), Some(31));
     assert_eq!(world.combat_statistics.building_losses, 0);
     world.damage_protected = false;
@@ -469,7 +477,9 @@ fn reset_constructor_damage_honors_protection_and_tallies_the_retired_aircraft()
     );
     assert!(world.unit(carrier).is_none());
     let tally = world.field_allocations.type_tally_adjustments[selected.id()][carrier_kind.id()];
-    world.damage_registered_building(&assets, cell, 31).unwrap();
+    world
+        .damage_registered_building(&assets, cell, 31, None)
+        .unwrap();
     assert_eq!(
         world.field_allocations.type_tally_adjustments[selected.id()][carrier_kind.id()],
         tally.wrapping_sub(1)
@@ -479,7 +489,9 @@ fn reset_constructor_damage_honors_protection_and_tallies_the_retired_aircraft()
         .sound_cues
         .ends_with(&[Cue::Effect(44), Cue::Voice(22)]));
 
-    world.damage_registered_building(&assets, cell, 31).unwrap();
+    world
+        .damage_registered_building(&assets, cell, 31, None)
+        .unwrap();
     assert_eq!(world.combat_statistics.building_losses, 1);
 }
 

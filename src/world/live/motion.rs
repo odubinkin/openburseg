@@ -185,7 +185,7 @@ impl World {
                     let victim = other.id;
                     let id = unit.id;
                     self.units[id.0] = unit;
-                    self.crush_unit(assets, victim)?;
+                    self.crush_unit(assets, victim, self.units[id.0].owner)?;
                     unit = self.unit(id).ok_or(LiveError::MissingUnit)?.clone();
                 }
             }
@@ -235,7 +235,14 @@ impl World {
             {
                 let id = unit.id;
                 self.units[id.0] = unit;
-                self.impact_inner(assets, 4, to, 500, None, &mut rng)?;
+                self.impact_from(
+                    assets,
+                    4,
+                    to,
+                    500,
+                    (None, Some(self.units[id.0].owner)),
+                    &mut rng,
+                )?;
                 self.release_after_impact(assets, id)?;
                 *random = rng;
                 return Ok(MoveResult {

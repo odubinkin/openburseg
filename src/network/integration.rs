@@ -855,6 +855,7 @@ fn roster_edits_preserve_ready_players_and_vacated_seats_start_unready() {
     let mut lobby = Lobby::new(1, compat.clone()).unwrap();
     lobby.action(0, 1, Action::Choose(0), 0).unwrap();
     lobby.action(0, 2, Action::Ready(true), 0).unwrap();
+    assert_eq!(lobby.state().free(), 2);
     lobby.join(2, &compat).unwrap();
     lobby.action(1, 3, Action::Choose(1), 0).unwrap();
     lobby.action(1, 4, Action::Ready(true), 0).unwrap();

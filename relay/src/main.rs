@@ -115,12 +115,15 @@ impl Rooms {
                     let code: Code = rest.try_into().ok()?;
                     let Some(room) = self.rooms.get_mut(&code) else {
                         info!(event = "join_rejected", connection = id);
-                        return Some(vec![Send(id, vec![FULL])]);
+                        return Some(vec![Send(id, vec![ROOM_MISSING])]);
                     };
-                    if room.guests.len() >= 2
-                        || (msg[0] == JOIN && (room.free == 0 || room.phase != 0))
-                        || room.host.is_none()
-                    {
+                    if room.host.is_none() {
+                        return Some(vec![Send(id, vec![HOST_AWAY])]);
+                    }
+                    if msg[0] == JOIN && room.phase != 0 {
+                        return Some(vec![Send(id, vec![ROOM_CLOSED])]);
+                    }
+                    if room.guests.len() >= 2 || (msg[0] == JOIN && room.free == 0) {
                         info!(event = "join_rejected", connection = id);
                         return Some(vec![Send(id, vec![FULL])]);
                     }
@@ -170,6 +173,10 @@ impl Rooms {
                             5 => now,
                             _ => now + 600000,
                         };
+                    }
+                    // Solo hosts have no guest traffic to renew the lobby.
+                    if *phase == 0 {
+                        room.expires = now + 600000;
                     }
                     room.free = *free;
                     Some(Vec::new())
@@ -535,6 +542,32 @@ mod tests {
         rooms.dispatch(1, &[CAPACITY, 0, 4], 610001, 4).unwrap();
         assert_eq!(rooms.expire(730001).len(), 2);
     }
+    #[test]
+    fn solo_lobby_renewal_and_admission_errors() {
+        let mut rooms = Rooms::default();
+        let response = rooms.dispatch(1, &[CREATE], 0, 4).unwrap();
+        let Send(_, created) = &response[0] else {
+            panic!()
+        };
+        let mut join = vec![JOIN];
+        join.extend(&created[1..9]);
+        rooms.dispatch(1, &[CAPACITY, 2, 0], 590000, 4).unwrap();
+        assert!(rooms.expire(600001).is_empty());
+        let check = |rooms: &mut Rooms, id, expected, now| {
+            assert!(matches!(&rooms.dispatch(id, &join, now, 4).unwrap()[0],
+                Send(_, bytes) if bytes == &[expected]));
+        };
+        check(&mut rooms, 2, JOINED, 600002);
+        rooms.dispatch(1, &[CAPACITY, 0, 0], 600002, 4).unwrap();
+        check(&mut rooms, 3, FULL, 600002);
+        rooms.dispatch(1, &[CAPACITY, 0, 3], 600002, 4).unwrap();
+        check(&mut rooms, 3, ROOM_CLOSED, 600002);
+        rooms.detach(1, 600002);
+        check(&mut rooms, 3, HOST_AWAY, 600002);
+        rooms.expire(660003);
+        check(&mut rooms, 3, ROOM_MISSING, 660003);
+    }
+
     #[test]
     fn isolation_capacity_and_owner_rotation() {
         let mut rooms = Rooms::default();

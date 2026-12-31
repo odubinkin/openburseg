@@ -104,7 +104,7 @@ impl Replay {
             || header[4..6] != SCHEMA.to_le_bytes()
             || !matches!(
                 u16::from_le_bytes([header[6], header[7]]),
-                RULES | LEGACY_RULES
+                LEGACY_RULES..=RULES
             )
         {
             return Err(Error::Version);

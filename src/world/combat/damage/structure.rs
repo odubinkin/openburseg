@@ -130,10 +130,10 @@ impl World {
         kind: BuildingKind,
     ) {
         let score = (assets.catalog.buildings[kind.id()].stats.cost / 100).max(1);
-        if let Some(net) = self.skirmish.as_mut() {
-            let losses = &mut net.structure_losses[owner.id()];
-            *losses = losses.saturating_add(1);
-        } else if assets
+        if self.skirmish.is_some() {
+            return;
+        }
+        if assets
             .world_rules
             .related(self.mission.house, owner, self.mission.house)
         {
@@ -206,6 +206,7 @@ impl World {
         cell: Cell,
         effect: &mut u16,
         amount: u16,
+        attacker: Option<House>,
     ) -> Result<(), LiveError> {
         let tile = self.map.at(cell);
         let metadata = if let Some(id) = tile.building {
@@ -224,7 +225,7 @@ impl World {
             *effect = 15;
         }
         self.react_to_building_attack(assets, owner)?;
-        self.damage_registered_building(assets, cell, amount)
+        self.damage_registered_building(assets, cell, amount, attacker)
     }
 
     /// Obtain the damage registered building for the mission world.
@@ -239,9 +240,18 @@ impl World {
         assets: &GameAssets,
         cell: Cell,
         amount: u16,
+        attacker: Option<House>,
     ) -> Result<(), LiveError> {
         if let Some(id) = self.map.building_at(cell) {
-            self.damage_building_inner(assets, id, amount)?;
+            let owner = self.buildings[id.0].owner;
+            if self.damage_building_inner(assets, id, amount)? {
+                if let (Some(net), Some(house)) =
+                    (&mut self.skirmish, attacker.filter(|&h| h != owner))
+                {
+                    let count = &mut net.structure_kills[house.id()];
+                    *count = count.saturating_add(1);
+                }
+            }
         } else if let Some((rank, hp)) = self
             .map
             .at(cell)

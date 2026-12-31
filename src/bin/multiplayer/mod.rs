@@ -630,7 +630,11 @@ pub(super) async fn menu(
             };
             message = result.err().map_or(String::new(), |e| match e {
                 Error::Timeout => "Connection timed out. Check the host and relay.".into(),
-                Error::Limit => "Room full or queue limit reached.".into(),
+                Error::Limit => "Network queue limit reached.".into(),
+                Error::RoomMissing => "Room not found. Check the code and relay.".into(),
+                Error::HostAway => "Host reconnecting. Try again shortly.".into(),
+                Error::RoomClosed => "Game already started.".into(),
+                Error::RoomFull => "No guest slots available.".into(),
                 Error::Version => error(4).into(),
                 _ => format!("Connection ended ({e:?}). Check the local pack, endpoint and room."),
             });
