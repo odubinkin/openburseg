@@ -20,11 +20,19 @@ type Layer = [Vec<(Region, (i32, i32))>; PAGES];
 /// edges. Store one texel per source pixel and magnify only at resolve.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Ring {
+    /// World pixel rectangle covered by this capture.
     bounds: Capture,
+    /// Physical target dimensions in texels.
     size: (i32, i32),
 }
 
 impl Ring {
+    /// Check that a wrapped capture fits at integral magnification.
+    ///
+    /// - `view` Requested world projection.
+    /// - `size` Available target dimensions.
+    ///
+    /// Returns the mapping or None when a full redraw is required.
     pub(super) fn new(view: View, size: (u32, u32)) -> Option<Self> {
         let bounds = view.capture();
         let (w, h) = (bounds.end.0 - bounds.start.0, bounds.end.1 - bounds.start.1);
@@ -47,6 +55,10 @@ impl Ring {
     }
 
     /// Jumps and scale changes start a fresh pass even at equal target sizes.
+    ///
+    /// - `old` Mapping used by the previous capture.
+    ///
+    /// Returns whether both views share pixels at the same scale.
     fn overlaps(self, old: Self) -> bool {
         let (a, b) = (self.bounds, old.bounds);
         self.size == old.size
@@ -58,10 +70,19 @@ impl Ring {
             && b.start.1 < a.end.1
     }
 
+    /// Wrap a world pixel into the target.
+    ///
+    /// - `x` Horizontal world coordinate.
+    /// - `y` Vertical world coordinate.
+    ///
+    /// Returns the physical texel coordinates.
     fn slot(self, x: i32, y: i32) -> (i32, i32) {
         (x.rem_euclid(self.size.0), y.rem_euclid(self.size.1))
     }
 
+    /// Normalize the capture for shader sampling.
+    ///
+    /// Returns its scale followed by the wrapped origin.
     fn uv(self) -> Vec4 {
         let (x, y) = self.bounds.start;
         let (u, v) = self.slot(x, y);
@@ -84,6 +105,10 @@ struct Opacity<'a> {
 
 impl<'a> Opacity<'a> {
     /// Both packed pixels must contain ink for every byte of the tile.
+    ///
+    /// - `tile` Packed source pixels and tile attributes.
+    ///
+    /// Returns whether every pixel is opaque.
     fn opaque(&mut self, tile: Tile<'a>) -> bool {
         let id = usize::from(tile.attributes.id());
         if let Some((source, opaque)) = self.slots[id] {
@@ -99,6 +124,13 @@ impl<'a> Opacity<'a> {
 
 /// Resolve only the immutable source bank by ID. Periodic banks, radar and
 /// marker images with the same ID still use the content lookup.
+///
+/// - `tile` Requested terrain graphic.
+/// - `bank` Immutable source tiles.
+/// - `regions` Resolved atlas entries for this batch.
+/// - `resolve` Lookup for uncached pixels.
+///
+/// Returns the atlas region with current attributes or a lookup error.
 fn terrain_region(
     tile: Tile<'_>,
     bank: &TileChunk,
@@ -125,6 +157,12 @@ fn terrain_region(
 
 /// Resolve priority first. A foreground with no transparent ink covers the
 /// entire backdrop even after flipping. Equal priorities favor the overlay.
+///
+/// - `base` Ground tile.
+/// - `overlay` Optional second tile.
+/// - `opaque` Test for complete coverage.
+///
+/// Returns tiles in draw order with hidden tiles omitted.
 fn layers<'a>(
     base: Tile<'a>,
     overlay: Option<Tile<'a>>,
@@ -186,6 +224,8 @@ impl Land {
         })
     }
     /// No handles or indexed pixels survive replacement of the asset pack.
+    ///
+    /// - `generation` Identity of the active asset pack.
     pub(super) fn select_generation(&mut self, generation: u64) {
         if self.generation != Some(generation) {
             self.generation = Some(generation);
@@ -224,11 +264,15 @@ impl Land {
     }
 
     /// Normalized address transform for the current indexed surface.
+    ///
+    /// Returns the scale and offset for sampling terrain.
     pub(super) fn uv(&self) -> Vec4 {
         self.ring.map_or(vec4(1., 1., 0., 0.), Ring::uv)
     }
 
     /// Return the logical indexed layer independently of the shader.
+    ///
+    /// Returns the unwrapped terrain image at display resolution.
     #[cfg(feature = "test-support")]
     pub(super) fn pixels(&self) -> macroquad::prelude::Image {
         let mut image = self.surface.target.texture.get_texture_data();
@@ -334,6 +378,9 @@ impl Land {
     /// - `atlas` Device tile storage.
     /// - `assets` Original terrain resources.
     /// - `snapshot` Retained terrain sources.
+    /// - `ring` Mapping for the new capture.
+    /// - `retained` Previous mapping whose overlapping pixels can be reused.
+    ///
     /// Returns whether the tile batch changed, or a resource error.
     fn prepare(
         &mut self,

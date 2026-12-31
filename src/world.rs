@@ -313,26 +313,43 @@ impl Clone for WorldCloneCount {
 pub struct WorldMission(std::sync::Arc<MissionDefinition>);
 
 impl std::ops::Deref for WorldMission {
+    /// Shared mission definition.
     type Target = MissionDefinition;
 
+    /// Borrow the mission definition.
+    ///
+    /// Returns the current shared data.
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
 impl std::ops::DerefMut for WorldMission {
+    /// Detach shared data before writing.
+    ///
+    /// Returns exclusive access to the mission definition.
     fn deref_mut(&mut self) -> &mut Self::Target {
         std::sync::Arc::make_mut(&mut self.0)
     }
 }
 
 impl PartialEq<MissionDefinition> for WorldMission {
+    /// Compare mission contents.
+    ///
+    /// - `other` Unwrapped definition to compare.
+    ///
+    /// Returns whether both definitions match.
     fn eq(&self, other: &MissionDefinition) -> bool {
         self.0.as_ref() == other
     }
 }
 
 impl From<MissionDefinition> for WorldMission {
+    /// Share a mission across world snapshots.
+    ///
+    /// - `mission` Definition to store.
+    ///
+    /// Returns the shared mission.
     fn from(mission: MissionDefinition) -> Self {
         Self(mission.into())
     }

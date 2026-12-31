@@ -24,6 +24,10 @@ pub use view::*;
 pub use wire::{Error, Result};
 
 /// Decode relay admission for browser and native guests.
+///
+/// - `bytes` First response to a join or resume request.
+///
+/// Returns success on admission or the corresponding rejection reason.
 pub fn relay_admission(bytes: &[u8]) -> Result<()> {
     match bytes {
         [openburseg_relay::JOINED] => Ok(()),

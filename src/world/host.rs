@@ -617,6 +617,14 @@ impl World {
 
     /// Only the scheduled pass converts every pending callback into rollback.
     /// Public callers can resume a pending pass and need independent routes.
+    ///
+    /// - `assets` Game rules and entity definitions.
+    /// - `id` Actor to advance.
+    /// - `random` Simulation random stream.
+    /// - `viewport` Map region visible to scripts.
+    /// - `resume` Suspended pass to continue, if any.
+    ///
+    /// Returns the script outcome or a host error.
     pub(super) fn run_unit_script_inner<const SAVE_ROUTE: bool>(
         &mut self,
         assets: &GameAssets,

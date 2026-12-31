@@ -1,4 +1,11 @@
+//! Measure synthetic simulation workloads.
 /// Synthetic performance inputs v1. Installed in archived sources only.
+///
+/// - `assets` Game rules and entity definitions.
+/// - `mode` Selected measurement workload.
+/// - `clock` Monotonic timer for measuring elapsed time.
+/// - `emit` Receives each formatted observation.
+/// - `allocation` Samples the allocation counter.
 pub fn measure(
     assets: &GameAssets,
     mode: &str,
@@ -225,6 +232,9 @@ pub fn measure(
 }
 
 /// Control shroud coverage without modifying the original fixture.
+///
+/// - `world` Fixture to update.
+/// - `fraction` Number of revealed checkerboard halves, from zero to two.
 pub fn coverage(world: &mut World, fraction: u8) {
     for y in 0..64 {
         for x in 0..64 {

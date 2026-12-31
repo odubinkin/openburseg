@@ -1,4 +1,8 @@
+//! Measure scheduled route callbacks.
 /// S2 supplement exercising the scheduled UNIT route callback.
+///
+/// - `clock` Monotonic timer for measuring elapsed time.
+/// - `emit` Receives each formatted observation.
 pub fn route_probe(clock: fn() -> f64, emit: impl Fn(&str)) {
     use crate::{
         emc::{Module, Program, Vm},

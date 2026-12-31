@@ -198,6 +198,7 @@ impl World {
     /// - `cell` The map cell to inspect or update.
     /// - `effect` The effect to update.
     /// - `amount` Quantity to apply to the current record or balance.
+    /// - `attacker` House responsible for the hit, when known.
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
     pub(super) fn impact_building(
@@ -233,6 +234,7 @@ impl World {
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `cell` The map cell to inspect or update.
     /// - `amount` Quantity to apply to the current record or balance.
+    /// - `attacker` House responsible for the hit, when known.
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
     pub(in crate::world::combat) fn damage_registered_building(

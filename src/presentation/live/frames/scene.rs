@@ -315,6 +315,12 @@ impl Scene {
 }
 
 impl TerrainSnapshot {
+    /// Resolve a terrain overlay from this snapshot.
+    ///
+    /// - `assets` Source battlefield atlas.
+    /// - `attributes` Requested tile reference.
+    ///
+    /// Returns the visible overlay, None for absent dust, or a missing tile error.
     fn ground_overlay<'a>(
         &'a self,
         assets: &'a GameAssets,
@@ -349,6 +355,13 @@ impl TerrainSnapshot {
     /// Visit exposed tiles and changes in the overlap of two world views.
     /// The caller must retain whole tiles, including both partially visible
     /// edges, from the same asset generation. Unpainted holes require a clear.
+    ///
+    /// - `assets` Source battlefield graphics.
+    /// - `visible` Optional world capture to draw.
+    /// - `retained` Prior snapshot and reusable capture.
+    /// - `visit` Receives each ground tile requiring paint.
+    ///
+    /// Returns success or a viewport or tile lookup error.
     pub fn ground_changes<'a>(
         &'a self,
         assets: &'a GameAssets,

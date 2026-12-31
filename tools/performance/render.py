@@ -38,6 +38,6 @@ def instrument(path, replace):
         "time" => 5, "trace" | "edge" => 0, _ => 1
     }''')
     replace(path, "                prep += prepared - start;",
-            Path(__file__).with_name("frames.rs").read_text() + "                prep += prepared - start;")
+            Path(__file__).with_name("frames.rs.in").read_text() + "                prep += prepared - start;")
     replace(path, "            intervals.sort_by(f64::total_cmp);",
             '            info!("intervals {:?} {} {:.4?}", work, run, intervals);\n            intervals.sort_by(f64::total_cmp);')

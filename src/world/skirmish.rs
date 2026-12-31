@@ -28,6 +28,9 @@ pub(super) struct Sight(Arc<[u8; 4096]>);
 
 impl Sight {
     /// Reveal a cell for one house. Overlapping visits keep the shared array.
+    ///
+    /// - `cell` Newly explored location.
+    /// - `house` House discovering the cell.
     pub(super) fn reveal(&mut self, cell: Cell, house: House) {
         let bit = 1 << house.id();
         let index = cell.index();
@@ -38,14 +41,21 @@ impl Sight {
 }
 
 impl std::ops::Deref for Sight {
+    /// Shared exploration mask.
     type Target = [u8; 4096];
 
+    /// Borrow the exploration mask.
+    ///
+    /// Returns the current shared data.
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
 impl std::ops::DerefMut for Sight {
+    /// Detach shared data before writing.
+    ///
+    /// Returns exclusive access to the exploration mask.
     fn deref_mut(&mut self) -> &mut Self::Target {
         Arc::make_mut(&mut self.0)
     }

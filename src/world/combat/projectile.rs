@@ -529,6 +529,12 @@ impl World {
     }
 
     /// The enclosing FIELD prefix or standalone wrapper rolls back on failure.
+    ///
+    /// - `assets` Game rules and entity definitions.
+    /// - `id` Actor to advance.
+    /// - `random` Simulation random stream.
+    ///
+    /// Returns the projectile motion outcome or a simulation error.
     pub(in crate::world) fn tick_projectile_in_transaction(
         &mut self,
         assets: &GameAssets,

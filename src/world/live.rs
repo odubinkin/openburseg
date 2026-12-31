@@ -504,6 +504,15 @@ impl World {
 
     /// The scheduler rolls back the whole actor, including scripts and the tail.
     /// Every error must propagate to the enclosing world and RNG transaction.
+    ///
+    /// - `assets` Game rules and entity definitions.
+    /// - `id` Actor to advance.
+    /// - `random` Simulation random stream.
+    /// - `viewport` Map region visible to scripts.
+    /// - `due` Scheduled updates for this visit.
+    /// - `elapsed` Ticks since the previous visit.
+    ///
+    /// Returns the actor report or the first failed update.
     pub(super) fn scheduled_field_visit(
         &mut self,
         assets: &GameAssets,
@@ -517,6 +526,15 @@ impl World {
     }
 
     /// Standalone callers roll back only the prefix preceding UNIT execution.
+    ///
+    /// - `assets` Game rules and entity definitions.
+    /// - `id` Actor to advance.
+    /// - `random` Simulation random stream.
+    /// - `viewport` Map region visible to scripts.
+    /// - `due` Scheduled updates for this visit.
+    /// - `elapsed` Ticks since the previous visit.
+    ///
+    /// Returns the actor report or the first failed update.
     fn field_visit<const STANDALONE: bool>(
         &mut self,
         assets: &GameAssets,

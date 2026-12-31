@@ -474,6 +474,8 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
 /// Keep a live cache across seam crossings, scale changes, replacement of
 /// the source bank and recreation of the device. Compare both indexed
 /// planes and the resolved surface independently on every observation.
+///
+/// - `assets` Original terrain and sprite resources used before device recovery.
 pub(super) async fn verify_scroll_recovery(assets: &GameAssets) {
     let mut replacement = openburseg::authored_host_assets();
     for byte in &mut replacement.battlefield.atlas.terrain.bytes {

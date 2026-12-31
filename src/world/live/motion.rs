@@ -360,6 +360,12 @@ impl World {
     }
 
     /// Inside FIELD the prefix already owns the world and RNG checkpoint.
+    ///
+    /// - `assets` Game rules and entity definitions.
+    /// - `id` Actor to advance.
+    /// - `random` Simulation random stream.
+    ///
+    /// Returns the movement outcome or a simulation error.
     pub(super) fn tick_motion_inner<const IN_FIELD: bool>(
         &mut self,
         assets: &GameAssets,

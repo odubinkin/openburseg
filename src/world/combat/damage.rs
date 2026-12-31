@@ -43,6 +43,10 @@ impl ImpactCue {
 }
 
 impl World {
+    /// Award a multiplayer kill only to an opposing house.
+    ///
+    /// - `attacker` House responsible for the hit, when known.
+    /// - `victim` House that owned the destroyed unit.
     fn credit_unit_kill(&mut self, attacker: Option<House>, victim: House) {
         if let (Some(net), Some(house)) = (&mut self.skirmish, attacker.filter(|&h| h != victim)) {
             let count = &mut net.unit_kills[house.id()];
@@ -310,6 +314,7 @@ impl World {
     /// - `amount` Quantity to apply to the current record or balance.
     /// - `effects` Whether effects applies to this operation.
     /// - `rng` The random number generator from which to draw.
+    /// - `attacker` House responsible for the hit, when known.
     ///
     /// Returns whether the requested condition held or the state transition completed, or a live-world error if the action cannot be resolved.
     pub(super) fn damage_unit_inner(
@@ -592,6 +597,7 @@ impl World {
     ///
     /// - `assets` The loaded game assets and tables used for this operation.
     /// - `id` The identity of the field unit involved in the operation.
+    /// - `attacker` House controlling the vehicle.
     ///
     /// Returns success after the operation completes, or the error that interrupted it.
     pub(in crate::world) fn crush_unit(

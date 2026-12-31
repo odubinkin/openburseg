@@ -366,6 +366,10 @@ pub struct TerrainSnapshot {
 impl TerrainSnapshot {
     /// Can a fixed world view retain its pixels when only the Classic camera moved?
     /// Both captures must contain identical world cells and source images.
+    ///
+    /// - `previous` Last rendered snapshot.
+    ///
+    /// Returns whether the captured ground can be reused.
     pub fn same_ground(&self, previous: &Self) -> bool {
         self.expanded == previous.expanded
             && self.origin == previous.origin
@@ -375,11 +379,18 @@ impl TerrainSnapshot {
     }
 
     /// Audit holes require clearing the destination even for an exposed strip.
+    ///
+    /// Returns whether any cell has an unpainted tile.
     #[cfg(feature = "test-support")]
     pub fn has_unpainted_tiles(&self) -> bool {
         self.cells.iter().any(|cell| cell.painted != u16::MAX)
     }
 
+    /// Compare animation and marker sources.
+    ///
+    /// - `previous` Snapshot supplying the retained pixels.
+    ///
+    /// Returns whether all changing tile sources match.
     pub(super) fn same_sources(&self, previous: &Self) -> bool {
         self.phases == previous.phases
             && self.marker_frame == previous.marker_frame

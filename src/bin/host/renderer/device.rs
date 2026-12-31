@@ -303,6 +303,10 @@ impl Surface {
     }
 
     /// Preserve already painted indexed pixels during a partial terrain update.
+    ///
+    /// - `shader` Optional material for the pass.
+    /// - `clear` Clear the target before drawing when set.
+    /// - `draw` Commands to issue with the surface camera active.
     pub(super) fn update(&self, shader: Option<&Material>, clear: bool, draw: impl FnOnce()) {
         push_camera_state();
         set_camera(&self.camera);
@@ -461,6 +465,8 @@ void main(){
 "#;
 
 /// Compile terrain addressing only for the battlefield.
+///
+/// Returns the compiled material or the shader error.
 pub(super) fn battlefield_resolve() -> Result<Material, &'static str> {
     use macroquad::miniquad::{UniformDesc, UniformType};
     let source = RESOLVE.replacen(

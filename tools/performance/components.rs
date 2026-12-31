@@ -1,5 +1,11 @@
+//! Measure snapshot costs by component.
 /// Compare the cost of cloning individual parts with a whole-world snapshot.
 /// Drop the copy before the next iteration. No mutation reaches the simulation.
+///
+/// - `name` Workload label.
+/// - `world` Baseline snapshot.
+/// - `clock` Monotonic timer for measuring elapsed time.
+/// - `emit` Receives each formatted observation.
 fn components(name: &str, world: &World, clock: fn() -> f64, emit: &impl Fn(&str)) {
     use std::hint::black_box;
     let mut large = world.mission.clone();

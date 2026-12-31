@@ -1,6 +1,9 @@
+//! Check rollback and retry behavior.
 
 /// Force a transaction failure before the UNIT VM can run, then repair it.
 /// The first successful actor remains committed while the next actor retries.
+///
+/// - `emit` Receives each formatted observation.
 pub fn retry(emit: impl Fn(&str)) {
     let assets = crate::test_fixtures::assets();
     let mut sim = Scenario::new(&assets, false).simulation;

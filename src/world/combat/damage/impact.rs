@@ -89,6 +89,16 @@ impl World {
 
     /// Retaliation uses the original target. Kill credit follows the projectile
     /// owner even if the launcher no longer exists when the projectile lands.
+    ///
+    /// - `assets` Game rules and entity definitions.
+    /// - `effect` Impact effect index.
+    /// - `pos` Center of the blast.
+    /// - `amount` Damage before distance falloff.
+    /// - `source` Original target record used for retaliation.
+    /// - `attacker` House responsible for the hit, when known.
+    /// - `rng` Simulation random stream.
+    ///
+    /// Returns success or an error resolving damage and terrain effects.
     pub(in crate::world) fn impact_from(
         &mut self,
         assets: &GameAssets,

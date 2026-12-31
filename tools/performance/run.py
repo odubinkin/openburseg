@@ -41,6 +41,11 @@ def replace(path, old, new):
     path.write_text(source.replace(old, new))
 
 
+def scenario_source(name):
+    """Convert the module heading to a comment when appending to an existing module."""
+    return (HERE / name).read_text().replace("//!", "//", 1)
+
+
 def build(rev, target, mode):
     directory = CACHE / rev / mode
     directory.mkdir(parents=True, exist_ok=True)
@@ -52,16 +57,16 @@ def build(rev, target, mode):
     parity = directory / "examples/render_audit/parity.rs"
     scenario = directory / "src/world/scheduler/scenario.rs"
     with scenario.open("a") as stream:
-        stream.write((HERE / "simulation.rs").read_text())
-        stream.write((HERE / "retry.rs").read_text())
+        stream.write(scenario_source("simulation.rs"))
+        stream.write(scenario_source("retry.rs"))
         if mode == "route":
-            stream.write((HERE / "route.rs").read_text())
+            stream.write(scenario_source("route.rs"))
         if mode == "components":
-            stream.write((HERE / "components.rs").read_text())
+            stream.write(scenario_source("components.rs"))
         counter = "crate::world::WORLD_CLONES.with(|c| c.get())" if mode == "count" else "0"
         stream.write("fn clone_sample() -> usize {" + counter + "}\n")
     replace(parity, "        hud_pixels(n, &expected_pixels, &output.bytes, color.width as usize)",
-            (HERE / "observe.rs").read_text() +
+            (HERE / "observe.rs.in").read_text() +
             "        hud_pixels(n, &expected_pixels, &output.bytes, color.width as usize)")
     replace(main, "async fn main() {", """async fn main() {
     assert_eq!(openburseg::PERF_BUILD, env!("PERF_BUILD"));
@@ -128,7 +133,7 @@ def build(rev, target, mode):
     # checkout. Make the library fingerprint depend on the exact input too.
     version = hashlib.sha256()
     for source in sorted(HERE.iterdir()):
-        if source.suffix in (".py", ".rs"):
+        if source.suffix in (".py", ".rs", ".in"):
             version.update(source.read_bytes())
     build_id = f"{rev}-{mode}-{target}-{version.hexdigest()}"
     with (directory / "src/lib.rs").open("a") as stream:
