@@ -306,7 +306,7 @@ impl World {
     /// - `rng` The random number generator from which to draw.
     ///
     /// Returns the routing outcome and progress state, or a live-world error if the action cannot be resolved.
-    fn route_inner(
+    pub(super) fn route_inner(
         &mut self,
         assets: &GameAssets,
         id: UnitId,
@@ -499,6 +499,51 @@ impl World {
         random: &mut super::scripts::GameRandom,
         elapsed: u16,
     ) -> Result<FieldUnitReport, super::host::HostError> {
+        self.field_visit::<true>(assets, id, due, viewport, random, elapsed)
+    }
+
+    /// The scheduler rolls back the whole actor, including scripts and the tail.
+    /// Every error must propagate to the enclosing world and RNG transaction.
+    ///
+    /// - `assets` Game rules and entity definitions.
+    /// - `id` Actor to advance.
+    /// - `random` Simulation random stream.
+    /// - `viewport` Map region visible to scripts.
+    /// - `due` Scheduled updates for this visit.
+    /// - `elapsed` Ticks since the previous visit.
+    ///
+    /// Returns the actor report or the first failed update.
+    pub(super) fn scheduled_field_visit(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        due: FieldDue,
+        viewport: super::scripts::Viewport,
+        random: &mut super::scripts::GameRandom,
+        elapsed: u16,
+    ) -> Result<FieldUnitReport, super::host::HostError> {
+        self.field_visit::<false>(assets, id, due, viewport, random, elapsed)
+    }
+
+    /// Standalone callers roll back only the prefix preceding UNIT execution.
+    ///
+    /// - `assets` Game rules and entity definitions.
+    /// - `id` Actor to advance.
+    /// - `random` Simulation random stream.
+    /// - `viewport` Map region visible to scripts.
+    /// - `due` Scheduled updates for this visit.
+    /// - `elapsed` Ticks since the previous visit.
+    ///
+    /// Returns the actor report or the first failed update.
+    fn field_visit<const STANDALONE: bool>(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        due: FieldDue,
+        viewport: super::scripts::Viewport,
+        random: &mut super::scripts::GameRandom,
+        elapsed: u16,
+    ) -> Result<FieldUnitReport, super::host::HostError> {
         let actor = self.unit(id).ok_or(LiveError::MissingUnit)?.clone();
         let mut report = FieldUnitReport {
             motion: None,
@@ -508,8 +553,7 @@ impl World {
         if actor.position().is_none() || self.frigate_blocked(&actor) {
             return Ok(report);
         }
-        let before = self.clone();
-        let prior_random = *random;
+        let checkpoint = STANDALONE.then(|| (self.clone(), *random));
         let result = (|| {
             if actor.kind.id() == 26 && actor.transport.frigate_waiting {
                 self.unit_mut(id)?.transport.frigate_waiting = false;
@@ -543,9 +587,9 @@ impl World {
             }
             if due.motion {
                 report.motion = Some(if matches!(actor.kind.id(), 18..=24) {
-                    self.tick_projectile(assets, id, random)?
+                    self.tick_projectile_in_transaction(assets, id, random)?
                 } else {
-                    let moved = self.tick_motion(assets, id, random)?;
+                    let moved = self.tick_motion_inner::<true>(assets, id, random)?;
                     self.tick_field_reload(assets, id);
                     moved
                 });
@@ -593,12 +637,15 @@ impl World {
             Ok::<(), LiveError>(())
         })();
         if let Err(error) = result {
-            *self = before;
-            *random = prior_random;
+            if let Some((world, rng)) = checkpoint {
+                *self = world;
+                *random = rng;
+            }
             return Err(error.into());
         }
         if due.scripts && self.unit(id).is_some() {
-            report.script = Some(self.run_unit_script(assets, id, viewport, random, None)?);
+            report.script =
+                Some(self.run_unit_script_inner::<STANDALONE>(assets, id, viewport, random, None)?);
         }
         // Source FIELD tail follows UNIT, never an incomplete callback.
         // Its visit gate was evaluated before movement, not after arrival.

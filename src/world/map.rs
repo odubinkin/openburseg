@@ -592,6 +592,13 @@ impl WorldMap {
         &mut Arc::make_mut(&mut self.cells)[c.index()]
     }
 
+    /// Whether the ordered visibility drain has work to commit.
+    ///
+    /// Returns whether any contact events await processing.
+    pub(super) fn has_pending_contacts(&self) -> bool {
+        !self.pending_contacts.is_empty()
+    }
+
     /// Take the contacts.
     ///
     /// Returns the collection of contacts.

@@ -421,12 +421,10 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
                 ("sprites", cached_sprites, forced_sprites),
                 (
                     "resolve",
-                    &cached.color.target.texture,
-                    &forced.color.target.texture,
+                    cached.color.target.texture.get_texture_data(),
+                    forced.color.target.texture.get_texture_data(),
                 ),
             ] {
-                let a = a.get_texture_data();
-                let b = b.get_texture_data();
                 let first_difference = a
                     .bytes
                     .chunks_exact(4)
@@ -471,4 +469,70 @@ pub(super) async fn verify_rebuilds(assets: &GameAssets) {
         "audit forced index and color rebuilds={} older_publications=7",
         comparisons
     );
+}
+
+/// Keep a live cache across seam crossings, scale changes, replacement of
+/// the source bank and recreation of the device. Compare both indexed
+/// planes and the resolved surface independently on every observation.
+///
+/// - `assets` Original terrain and sprite resources used before device recovery.
+pub(super) async fn verify_scroll_recovery(assets: &GameAssets) {
+    let mut replacement = openburseg::authored_host_assets();
+    for byte in &mut replacement.battlefield.atlas.terrain.bytes {
+        *byte ^= 0x33;
+    }
+    let mut cached = Battle::new(assets).unwrap();
+    let mut forced = Battle::new(assets).unwrap();
+    let mut driver = Driver::new(assets, Work::Scroll);
+    for n in 0..24 {
+        let (mut scene, view, _) = driver.observe(assets, Work::Scroll, n);
+        let view = match n {
+            5 | 6 => View {
+                scale: 2.5,
+                origin: (view.origin.0 + 0.5, view.origin.1 + 0.5),
+                ..view
+            },
+            8 | 9 => View {
+                size: (640., 448.),
+                ..view
+            },
+            11 | 12 => View { scale: 3., ..view },
+            _ => view,
+        };
+        assert!(scene.supports(view));
+        let pack = if (14..18).contains(&n) {
+            scene.generation = 2;
+            &replacement
+        } else {
+            assets
+        };
+        if n == 20 {
+            super::device::FAIL.set(Some("context lost"));
+            assert_eq!(cached.render(pack, &scene), Err("context lost"));
+            cached = Battle::new(pack).unwrap();
+        }
+        cached.configure(Some(view)).unwrap();
+        forced.configure(Some(view)).unwrap();
+        cached.render(pack, &scene).unwrap();
+        forced.force_redraw();
+        forced.render(pack, &scene).unwrap();
+        let (land, sprites) = cached.audit_layers();
+        let (full_land, full_sprites) = forced.audit_layers();
+        for (name, a, b) in [
+            ("terrain", land, full_land),
+            ("sprites", sprites, full_sprites),
+            (
+                "resolve",
+                cached.color.target.texture.get_texture_data(),
+                forced.color.target.texture.get_texture_data(),
+            ),
+        ] {
+            assert_eq!((a.width, a.height), (b.width, b.height));
+            if let Some(i) = a.bytes.iter().zip(&b.bytes).position(|(l, r)| l != r) {
+                panic!("scroll recovery {n} {name} byte {i}");
+            }
+        }
+        next_frame().await;
+    }
+    info!("audit scroll recovery passed observations=24");
 }

@@ -6,6 +6,14 @@ pub enum Error {
     Invalid,
     /// Declared size, count, or queue exceeded a bound.
     Limit,
+    /// Room not found. Check the code and relay.
+    RoomMissing,
+    /// Host reconnecting. Try again shortly.
+    HostAway,
+    /// Game already started.
+    RoomClosed,
+    /// No guest slots available.
+    RoomFull,
     /// Peer protocol or data schema version is incompatible.
     Version,
     /// Room, match, seat, or stream identity did not match expectations.

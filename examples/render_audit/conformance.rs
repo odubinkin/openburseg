@@ -100,8 +100,8 @@ fn observe(
         &expected,
         crop,
         &color.bytes,
-        &ground.get_texture_data().bytes,
-        &sprites.get_texture_data().bytes,
+        &ground.bytes,
+        &sprites.bytes,
     )
     .expect("first targeted Extended world difference");
     let pointer = vec2(454., 321.);

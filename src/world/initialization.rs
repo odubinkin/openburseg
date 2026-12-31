@@ -131,7 +131,7 @@ impl World {
             #[cfg(test)]
             _clone_count: WorldCloneCount,
             skirmish,
-            mission,
+            mission: mission.into(),
             units: ActorRecords::default(),
             field_allocations: Default::default(),
             field_relation_order: Vec::new(),

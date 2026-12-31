@@ -27,6 +27,12 @@ pub const LOST: u8 = 13;
 pub const FULL: u8 = 14;
 /// Request to reconnect a guest to an existing room.
 pub const RESUME: u8 = 15;
+/// Unknown or expired invitation.
+pub const ROOM_MISSING: u8 = 16;
+/// Host connection temporarily lost.
+pub const HOST_AWAY: u8 = 17;
+/// Match has left the lobby.
+pub const ROOM_CLOSED: u8 = 18;
 /// Alphabet used for room invitation codes.
 pub const ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /// Encoded eight-character room invitation.

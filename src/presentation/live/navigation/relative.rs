@@ -220,7 +220,7 @@ impl RelativeCursor {
             let (low, high) = camera_bounds(region, i);
             let mut dest = origin + delta.div_euclid(SUBPIXELS);
             let (minimum, maximum) = match self.mode {
-                CursorMode::Ordinary => (24, if i == 0 { 296 } else { 200 }),
+                CursorMode::Ordinary => (0, screen),
                 CursorMode::Grid { extent, .. } => {
                     (0, screen - 2 * if i == 0 { extent.0 } else { extent.1 })
                 }
@@ -319,7 +319,7 @@ impl RelativeCursor {
                         let value = if grid {
                             pixel.max(0)
                         } else {
-                            pixel.clamp(24, if i == 0 { 296 } else { 200 })
+                            pixel.clamp(0, (if i == 0 { WIDTH } else { HEIGHT }) as i32 - 1)
                         };
                         self.set_pixel(i, value);
                     }
@@ -423,6 +423,31 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_cursor_reaches_both_map_corners() {
+        let region = Region::Full;
+        let (x, right) = camera_bounds(region, 0);
+        let (y, bottom) = camera_bounds(region, 1);
+        for (camera, mask, corner) in [
+            (Camera { x, y }, 5, (0, 0)),
+            (
+                Camera {
+                    x: right - 1,
+                    y: bottom - 1,
+                },
+                10,
+                (319, 223),
+            ),
+        ] {
+            let mut cursor = RelativeCursor::new((160, 112));
+            for _ in 0..160 {
+                cursor.step(camera, region, mask);
+            }
+            assert_eq!(cursor.point(), corner);
+            assert_eq!(cursor.hover(), camera.cell(corner.0, corner.1));
+        }
+    }
+
+    #[test]
     fn modified_pan_clamps_both_camera_edges_and_keeps_the_pointer_within_its_mode() {
         let region = Region::Centered;
         let (left, _) = camera_bounds(region, 0);
@@ -431,10 +456,10 @@ mod tests {
             x: left + 1,
             y: bottom - 2,
         };
-        let mut cursor = RelativeCursor::new((25, 199));
+        let mut cursor = RelativeCursor::new((1, 222));
         let observation = cursor.step(camera, region, 32 | 6);
         assert_eq!(observation.scroll, (-1, 1));
-        assert_eq!(cursor.point(), (24, 200));
+        assert_eq!(cursor.point(), (0, 223));
         assert_eq!(cursor.pan_remaining(), 59);
         assert_eq!(observation.action, None);
 

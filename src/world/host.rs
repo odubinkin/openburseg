@@ -612,6 +612,27 @@ impl World {
         random: &mut GameRandom,
         resume: Option<ScriptPass>,
     ) -> Result<ScriptRun, HostError> {
+        self.run_unit_script_inner::<true>(assets, id, viewport, random, resume)
+    }
+
+    /// Only the scheduled pass converts every pending callback into rollback.
+    /// Public callers can resume a pending pass and need independent routes.
+    ///
+    /// - `assets` Game rules and entity definitions.
+    /// - `id` Actor to advance.
+    /// - `random` Simulation random stream.
+    /// - `viewport` Map region visible to scripts.
+    /// - `resume` Suspended pass to continue, if any.
+    ///
+    /// Returns the script outcome or a host error.
+    pub(super) fn run_unit_script_inner<const SAVE_ROUTE: bool>(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        viewport: Viewport,
+        random: &mut GameRandom,
+        resume: Option<ScriptPass>,
+    ) -> Result<ScriptRun, HostError> {
         let actor = self.unit(id).ok_or(LiveError::MissingUnit)?;
         let program = assets
             .programs
@@ -652,7 +673,7 @@ impl World {
                         // very context. Publish the current variables before the
                         // call, then take back its actual post-call state.
                         self.scripts.units.insert(id, state.clone());
-                        let response = self.unit_callback_with_words(
+                        let response = self.unit_callback_with_words::<SAVE_ROUTE>(
                             assets, id, request, &state.vm, random, words,
                         );
                         if let Some(live) = self.scripts.units.remove(&id) {

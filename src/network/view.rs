@@ -26,8 +26,8 @@ pub const EMPTY: u8 = 255;
 pub const DRAW: u8 = 3;
 record!(HouseTotals {
     income: u64,
-    unit_losses: u32,
-    structure_losses: u32,
+    unit_kills: u32,
+    structure_kills: u32,
 });
 
 /// Final totals indexed by house, independent of the lobby seat order.
@@ -142,8 +142,8 @@ record!(Economy {
     aircraft_full: bool,
     structures_full: bool,
     income: u64,
-    unit_losses: u32,
-    structure_losses: u32,
+    unit_kills: u32,
+    structure_kills: u32,
     delivery: u16,
     pending_delivery: u16,
     finalized: u64,
@@ -358,7 +358,7 @@ impl PlayerWorldView {
     pub fn validate(&self) -> Result<()> {
         let i = &self.identity;
         let s = &self.settings;
-        if s.schema != SCHEMA || !matches!(s.rules, RULES | super::LEGACY_RULES) {
+        if s.schema != SCHEMA || !matches!(s.rules, super::LEGACY_RULES..=RULES) {
             return Err(Error::Version);
         }
         if i.room == 0 || i.match_id == 0 || i.stream == 0 || i.seat >= 3 || self.house() >= 3 {
@@ -388,7 +388,9 @@ impl PlayerWorldView {
             _ => None,
         };
         let announced = if let Some(frame) = self.status.ending {
-            if expected.is_none() || frame > crate::campaign::Ceremony::DURATION || s.rules != RULES
+            if expected.is_none()
+                || frame > crate::campaign::Ceremony::DURATION
+                || s.rules == super::LEGACY_RULES
             {
                 return Err(Error::Invalid);
             }

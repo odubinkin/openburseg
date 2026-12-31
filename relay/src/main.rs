@@ -1,4 +1,5 @@
 //! Standalone WebSocket relay. Production WSS terminates at a reverse proxy.
+mod telemetry;
 use openburseg_relay::{socket::Socket, *};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -7,9 +8,12 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+use tracing::{info, warn};
 
 /// Relay-side routing state for one room.
 struct Room {
+    /// Original host connection number, independent of invitation credentials.
+    log_id: u64,
     /// Connection ID of the attached host.
     host: Option<u64>,
     /// Token used to verify a host reattachment.
@@ -28,6 +32,8 @@ struct Room {
 struct Rooms {
     /// Whether the relay has disabled new room creation.
     draining: bool,
+    /// Cumulative loop counters. Gauges are sampled on demand.
+    metrics: telemetry::Metrics,
     /// Active rooms keyed by invitation code.
     rooms: BTreeMap<Code, Room>,
     /// Reverse map from a connection ID to its room.
@@ -38,7 +44,7 @@ enum Effect {
     /// Send a binary message to the specified connection.
     Send(u64, Vec<u8>),
     /// Close the specified connection.
-    Close(u64),
+    Close(u64, &'static str),
 }
 use Effect::*;
 /// Obtain random bytes from the operating system.
@@ -89,6 +95,7 @@ impl Rooms {
                     self.rooms.insert(
                         code,
                         Room {
+                            log_id: id,
                             host: Some(id),
                             token,
                             guests: BTreeSet::new(),
@@ -98,6 +105,7 @@ impl Rooms {
                         },
                     );
                     self.attached.insert(id, code);
+                    info!(event = "room_created", room = id, connection = id);
                     let mut response = vec![CREATED];
                     response.extend(code);
                     response.extend(token);
@@ -106,16 +114,27 @@ impl Rooms {
                 [JOIN | RESUME, rest @ ..] => {
                     let code: Code = rest.try_into().ok()?;
                     let Some(room) = self.rooms.get_mut(&code) else {
-                        return Some(vec![Send(id, vec![FULL])]);
+                        info!(event = "join_rejected", connection = id);
+                        return Some(vec![Send(id, vec![ROOM_MISSING])]);
                     };
-                    if room.guests.len() >= 2
-                        || (msg[0] == JOIN && (room.free == 0 || room.phase != 0))
-                        || room.host.is_none()
-                    {
+                    if room.host.is_none() {
+                        return Some(vec![Send(id, vec![HOST_AWAY])]);
+                    }
+                    if msg[0] == JOIN && room.phase != 0 {
+                        return Some(vec![Send(id, vec![ROOM_CLOSED])]);
+                    }
+                    if room.guests.len() >= 2 || (msg[0] == JOIN && room.free == 0) {
+                        info!(event = "join_rejected", connection = id);
                         return Some(vec![Send(id, vec![FULL])]);
                     }
                     let host = room.host?;
                     room.guests.insert(id);
+                    info!(
+                        event = "guest_attached",
+                        room = room.log_id,
+                        connection = id,
+                        resumed = msg[0] == RESUME
+                    );
                     self.attached.insert(id, code);
                     Some(vec![
                         Send(id, vec![JOINED]),
@@ -130,6 +149,7 @@ impl Rooms {
                     }
                     room.token = secret()?;
                     room.host = Some(id);
+                    info!(event = "host_rebound", room = room.log_id, connection = id);
                     room.expires = now + 600000;
                     self.attached.insert(id, code);
                     let mut response = vec![CREATED];
@@ -147,11 +167,16 @@ impl Rooms {
                 [CAPACITY, free, phase] if *free <= 2 && *phase <= 5 => {
                     if *phase != room.phase {
                         room.phase = *phase;
+                        info!(event = "phase_changed", room = room.log_id, phase = *phase);
                         room.expires = match phase {
                             4 => now + 120000,
                             5 => now,
                             _ => now + 600000,
                         };
+                    }
+                    // Solo hosts have no guest traffic to renew the lobby.
+                    if *phase == 0 {
+                        room.expires = now + 600000;
                     }
                     room.free = *free;
                     Some(Vec::new())
@@ -162,7 +187,7 @@ impl Rooms {
                         return Some(vec![]);
                     }
                     if msg[0] == DROP {
-                        return Some(vec![Close(guest)]);
+                        return Some(vec![Close(guest, "host_drop")]);
                     }
                     if !direction(payload, true) {
                         return None;
@@ -197,13 +222,19 @@ impl Rooms {
             return vec![];
         };
         if room.host == Some(id) {
+            info!(event = "host_detached", room = room.log_id, connection = id);
             room.host = None;
             room.expires = now + 60000;
             std::mem::take(&mut room.guests)
                 .into_iter()
-                .map(Close)
+                .map(|guest| Close(guest, "host_disconnected"))
                 .collect()
         } else if room.guests.remove(&id) {
+            info!(
+                event = "guest_detached",
+                room = room.log_id,
+                connection = id
+            );
             room.host
                 .map_or_else(Vec::new, |host| vec![Send(host, routed(LOST, id, &[]))])
         } else {
@@ -221,11 +252,16 @@ impl Rooms {
             if now < room.expires {
                 return true;
             }
+            info!(
+                event = "room_expired",
+                room = room.log_id,
+                phase = room.phase
+            );
             closed.extend(
                 room.host
                     .into_iter()
                     .chain(room.guests.iter().copied())
-                    .map(Close),
+                    .map(|id| Close(id, "room_expired")),
             );
             false
         });
@@ -251,22 +287,63 @@ struct Peer {
 /// - `rooms` routing registry to update when a socket closes.
 fn apply(mut actions: Vec<Effect>, peers: &mut BTreeMap<u64, Peer>, rooms: &mut Rooms, now: u64) {
     while let Some(effect) = actions.pop() {
-        let id = match effect {
+        let (id, reason) = match effect {
             Send(id, data) => {
-                if peers.get(&id).is_some_and(|p| p.socket.send(data)) {
+                let Some(peer) = peers.get(&id) else { continue };
+                if peer.socket.send(data) {
                     continue;
                 }
-                id
+                (id, peer.socket.close_reason().unwrap_or("output_overflow"))
             }
-            Close(id) => id,
+            Close(id, reason) => (id, reason),
         };
-        peers.remove(&id);
+        let Some(peer) = peers.remove(&id) else {
+            continue;
+        };
+        if matches!(
+            reason,
+            "relay_protocol" | "unexpected_frame" | "empty_message" | "websocket_protocol"
+        ) {
+            rooms.metrics.protocol_errors += 1;
+        }
+        info!(
+            event = "disconnected",
+            connection = id,
+            reason,
+            duration_ms = now - peer.started
+        );
         actions.extend(rooms.detach(id, now))
     }
 }
 /// Run the standalone WebSocket relay.
-/// Returns an I/O error if the relay cannot start or encounters a fatal socket error.
-fn main() -> io::Result<()> {
+/// Returns a failure exit code on a fatal listener error.
+fn main() -> std::process::ExitCode {
+    let level = std::env::var("RUST_LOG")
+        .ok()
+        .and_then(|v| v.parse::<tracing::level_filters::LevelFilter>().ok())
+        .unwrap_or(tracing::level_filters::LevelFilter::INFO);
+    // Whitelist our binary so verbose third-party WebSocket logs cannot expose payloads.
+    use tracing_subscriber::prelude::*;
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer().json().with_filter(
+            tracing_subscriber::filter::Targets::new().with_target("openburseg_relay", level),
+        ))
+        .init();
+    match run() {
+        Ok(()) => {
+            info!(event = "stopped");
+            std::process::ExitCode::SUCCESS
+        }
+        Err(e) => {
+            tracing::error!(event="relay_failed",kind=?e.kind());
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+/// Serve WebSocket connections until shutdown or drain completion.
+/// Returns an error if the listeners cannot start.
+fn run() -> io::Result<()> {
     let bind = std::env::var("BURSEG_BIND").unwrap_or_else(|_| "127.0.0.1:8787".into());
     let limit = std::env::var("BURSEG_ROOMS")
         .ok()
@@ -284,6 +361,8 @@ fn main() -> io::Result<()> {
     );
     let listener = TcpListener::bind(bind)?;
     listener.set_nonblocking(true)?;
+    let probes = telemetry::listen()?;
+    info!(event="started",address=%listener.local_addr()?,room_limit=limit);
     let start = Instant::now();
     let mut peers = BTreeMap::new();
     let mut rooms = Rooms::default();
@@ -305,33 +384,59 @@ fn main() -> io::Result<()> {
         });
     }
     let mut serial = 0;
+    let mut next_accept_warning = 0;
     loop {
         let now = start.elapsed().as_millis() as u64;
         if let Ok(stop) = rx.try_recv() {
             if stop {
                 return Ok(());
             }
+            info!(event = "draining");
             rooms.draining = true;
         }
         if rooms.draining && rooms.rooms.is_empty() {
             return Ok(());
         }
+        if let Ok(reply) = probes.try_recv() {
+            let _ = reply.try_send(telemetry::Metrics {
+                rooms: rooms.rooms.len(),
+                players: rooms.attached.len(),
+                sent: Socket::sent_bytes(),
+                connections: peers.len(),
+                ..rooms.metrics
+            });
+        }
         attempts.retain(|_, (t, _)| now - *t < 10000);
-        if let Ok((tcp, addr)) = listener.accept() {
-            let (_, count) = attempts.entry(addr.ip()).or_insert((now, 0));
-            *count += 1;
-            if *count <= 32 && peers.len() < limit * 3 + 16 {
-                serial += 1;
-                peers.insert(
-                    serial,
-                    Peer {
-                        socket: Socket::accept(tcp, 65545, origins.clone()),
-                        started: now,
-                        credit: 128000,
-                        last: now,
-                    },
-                );
+        match listener.accept() {
+            Ok((tcp, addr)) => {
+                let (_, count) = attempts.entry(addr.ip()).or_insert((now, 0));
+                *count += 1;
+                if *count <= 32 && peers.len() < limit * 3 + 16 {
+                    serial += 1;
+                    info!(event = "tcp_accepted", connection = serial);
+                    peers.insert(
+                        serial,
+                        Peer {
+                            socket: Socket::accept(tcp, 65545, origins.clone()),
+                            started: now,
+                            credit: 128000,
+                            last: now,
+                        },
+                    );
+                } else if *count > 32 {
+                    rooms.metrics.connection_limits += 1;
+                    if *count == 33 {
+                        warn!(event = "connection_rate_limit");
+                    }
+                } else {
+                    warn!(event = "connection_capacity");
+                }
             }
+            Err(e) if e.kind() != io::ErrorKind::WouldBlock && now >= next_accept_warning => {
+                warn!(event="accept_failed", kind=?e.kind());
+                next_accept_warning = now + 1000;
+            }
+            Err(_) => {}
         }
         apply(rooms.expire(now), &mut peers, &mut rooms, now);
         // Round-robin, one packet per connection and iteration.
@@ -346,24 +451,35 @@ fn main() -> io::Result<()> {
                 .is_some_and(|r| r.host == Some(id));
             let result = match peer.socket.receive() {
                 Ok(Some(bytes)) => {
+                    rooms.metrics.received += bytes.len() as u64;
                     peer.credit = (peer.credit + (now - peer.last) * 64).min(128000);
                     peer.last = now;
                     if !host && peer.credit < 1000 {
-                        None
+                        rooms.metrics.message_limits += 1;
+                        warn!(event = "message_rate_limit", connection = id);
+                        Err("message_rate_limit")
+                    } else if !rooms.attached.contains_key(&id)
+                        && bytes == [CREATE]
+                        && (rooms.draining || rooms.rooms.len() >= limit)
+                    {
+                        Err("creation_unavailable")
                     } else {
                         if !host {
                             peer.credit -= 1000
                         }
-                        rooms.dispatch(id, &bytes, now, limit)
+                        rooms
+                            .dispatch(id, &bytes, now, limit)
+                            .ok_or("relay_protocol")
                     }
                 }
                 Ok(None) if now - peer.started < 5000 || rooms.attached.contains_key(&id) => {
                     continue
                 }
-                _ => None,
+                Ok(None) => Err("attach_timeout"),
+                Err(_) => Err(peer.socket.close_reason().unwrap_or("transport_closed")),
             };
             apply(
-                result.unwrap_or_else(|| vec![Close(id)]),
+                result.unwrap_or_else(|reason| vec![Close(id, reason)]),
                 &mut peers,
                 &mut rooms,
                 now,
@@ -426,6 +542,32 @@ mod tests {
         rooms.dispatch(1, &[CAPACITY, 0, 4], 610001, 4).unwrap();
         assert_eq!(rooms.expire(730001).len(), 2);
     }
+    #[test]
+    fn solo_lobby_renewal_and_admission_errors() {
+        let mut rooms = Rooms::default();
+        let response = rooms.dispatch(1, &[CREATE], 0, 4).unwrap();
+        let Send(_, created) = &response[0] else {
+            panic!()
+        };
+        let mut join = vec![JOIN];
+        join.extend(&created[1..9]);
+        rooms.dispatch(1, &[CAPACITY, 2, 0], 590000, 4).unwrap();
+        assert!(rooms.expire(600001).is_empty());
+        let check = |rooms: &mut Rooms, id, expected, now| {
+            assert!(matches!(&rooms.dispatch(id, &join, now, 4).unwrap()[0],
+                Send(_, bytes) if bytes == &[expected]));
+        };
+        check(&mut rooms, 2, JOINED, 600002);
+        rooms.dispatch(1, &[CAPACITY, 0, 0], 600002, 4).unwrap();
+        check(&mut rooms, 3, FULL, 600002);
+        rooms.dispatch(1, &[CAPACITY, 0, 3], 600002, 4).unwrap();
+        check(&mut rooms, 3, ROOM_CLOSED, 600002);
+        rooms.detach(1, 600002);
+        check(&mut rooms, 3, HOST_AWAY, 600002);
+        rooms.expire(660003);
+        check(&mut rooms, 3, ROOM_MISSING, 660003);
+    }
+
     #[test]
     fn isolation_capacity_and_owner_rotation() {
         let mut rooms = Rooms::default();

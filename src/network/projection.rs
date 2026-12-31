@@ -63,7 +63,7 @@ fn anchor(tick: u64, p: Position, heading: u8, turret: u8) -> Pose {
 /// Returns the house's economy snapshot with command counters unset.
 fn economy(world: &World, assets: &GameAssets, house: House) -> Economy {
     let h = &world.houses[house.id()];
-    let (income, unit_losses, structure_losses) = world.owner_totals(house);
+    let (income, unit_kills, structure_kills) = world.owner_totals(house);
     let capacity = world.production_capacity(assets, house);
     Economy {
         unit_limit: h.unit_limit,
@@ -72,8 +72,8 @@ fn economy(world: &World, assets: &GameAssets, house: House) -> Economy {
         aircraft_full: capacity.aircraft_full,
         structures_full: capacity.structures_full,
         income,
-        unit_losses,
-        structure_losses,
+        unit_kills,
+        structure_kills,
         delivery: world.starport.delivery_timer[house.id()],
         pending_delivery: world.starport.pending[house.id()].len() as u16,
         finalized: 0,

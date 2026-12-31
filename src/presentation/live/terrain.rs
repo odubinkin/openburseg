@@ -203,6 +203,44 @@ mod tests {
     }
 
     #[test]
+    fn retained_ground_detects_cell_edits_and_bank_changes_without_camera_motion() {
+        use crate::presentation::live::view::Capture;
+        let mut assets = crate::test_fixtures::assets();
+        let world = World::from_assets(&assets, House::Atreides, 1).unwrap();
+        let camera = Camera { x: 640, y: 640 };
+        let bounds = Capture::logical(camera);
+        let mut old = TerrainSnapshot::capture(&assets, &world, camera);
+        for pattern in &mut old.cells {
+            pattern.ground = 0;
+            pattern.overlay = 0;
+            pattern.marker = None;
+        }
+        old.cells[0].overlay = 1;
+        assets.battlefield.metatiles[1][0] = TileRef(1785);
+        assets.battlefield.metatiles[1][1] = TileRef(OWNER_MARKER_RADAR_TILE);
+        old.phases = [None; 2];
+        old.marker_radar = Some([0; 32]);
+        let mut next = old.clone();
+        let changes = |snapshot: &TerrainSnapshot| {
+            let mut positions = Vec::new();
+            snapshot
+                .ground_changes(&assets, Some(bounds), Some((&old, bounds)), |g| {
+                    positions.push(g.position)
+                })
+                .unwrap();
+            positions
+        };
+        assert!(changes(&next).is_empty());
+        next.phases[0] = Some(1);
+        next.marker_radar = Some([0xff; 32]);
+        assert_eq!(changes(&next), [(0, 0), (8, 0)]);
+        next.cells[1].overlay = 2;
+        let dirty = changes(&next);
+        assert_eq!(dirty.len(), 18);
+        assert!(dirty.contains(&(56, 24)));
+    }
+
+    #[test]
     fn periodic_banks_keep_their_cycle_and_pinned_pixels() {
         use crate::presentation::live::{navigation::Navigation, MissionFrames};
         use crate::world::control::Control;
@@ -326,6 +364,41 @@ pub struct TerrainSnapshot {
 }
 
 impl TerrainSnapshot {
+    /// Can a fixed world view retain its pixels when only the Classic camera moved?
+    /// Both captures must contain identical world cells and source images.
+    ///
+    /// - `previous` Last rendered snapshot.
+    ///
+    /// Returns whether the captured ground can be reused.
+    pub fn same_ground(&self, previous: &Self) -> bool {
+        self.expanded == previous.expanded
+            && self.origin == previous.origin
+            && self.size == previous.size
+            && self.cells == previous.cells
+            && self.same_sources(previous)
+    }
+
+    /// Audit holes require clearing the destination even for an exposed strip.
+    ///
+    /// Returns whether any cell has an unpainted tile.
+    #[cfg(feature = "test-support")]
+    pub fn has_unpainted_tiles(&self) -> bool {
+        self.cells.iter().any(|cell| cell.painted != u16::MAX)
+    }
+
+    /// Compare animation and marker sources.
+    ///
+    /// - `previous` Snapshot supplying the retained pixels.
+    ///
+    /// Returns whether all changing tile sources match.
+    pub(super) fn same_sources(&self, previous: &Self) -> bool {
+        self.phases == previous.phases
+            && self.marker_frame == previous.marker_frame
+            && self.marker_image == previous.marker_image
+            && self.marker_radar == previous.marker_radar
+            && self.periodic_banks == previous.periodic_banks
+    }
+
     /// Bytes reserved by the retained terrain cell vector for the audit.
     ///
     /// Returns the vector capacity multiplied by the size of a retained cell.

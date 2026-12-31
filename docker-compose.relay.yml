@@ -8,6 +8,9 @@ services:
     restart: unless-stopped
     environment:
       BURSEG_BIND: "0.0.0.0:8787"
+      # Internal monitoring only. Traefik forwards WebSocket traffic to 8787.
+      BURSEG_MONITOR_BIND: "${BURSEG_MONITOR_BIND-0.0.0.0:8788}"
+      RUST_LOG: "${RUST_LOG:-info}"
       BURSEG_ROOMS: "${BURSEG_ROOMS:-128}"
       # Exact browser origins. Native clients do not send Origin.
       BURSEG_ORIGINS: "${BURSEG_ORIGINS:-}"

@@ -1,5 +1,10 @@
 //! Ordered sprite occupancy and final indexed battlefield composition.
-use super::{device::*, display::SharedDisplay, hud::Hud, land::Land};
+use super::{
+    device::*,
+    display::SharedDisplay,
+    hud::Hud,
+    land::{Land, Ring},
+};
 use macroquad::prelude::*;
 use openburseg::{
     assets::GameAssets,
@@ -58,10 +63,10 @@ impl Battle {
     ///
     /// Returns indexed terrain and sprite surfaces before color resolve.
     #[cfg(feature = "test-support")]
-    pub fn audit_layers(&self) -> (&Texture2D, &Texture2D) {
+    pub fn audit_layers(&self) -> (Image, Image) {
         (
-            &self.land.surface.target.texture,
-            &self.sprites.target.texture,
+            self.land.pixels(),
+            self.sprites.target.texture.get_texture_data(),
         )
     }
 
@@ -96,7 +101,7 @@ impl Battle {
             display,
             hud_shader: shader(HUD, &["Palette"])?,
             index: shader(INDEX, &[])?,
-            resolve: shader(RESOLVE, &["Sprites", "Palette"])?,
+            resolve: battlefield_resolve()?,
             world_copy: world_color()?,
             linear_world: false,
             atlas: Atlas::new(assets.battlefield.atlas.palette)?,
@@ -456,13 +461,24 @@ impl Battle {
                         v.origin.1 as f32 - camera.y as f32,
                     )
                 });
+            self.land.select_generation(scene.generation);
             self.land.surface.project(center, extent);
             self.sprites.project(center, extent);
             let projection_changed = self.last.as_ref().is_none_or(|last| {
                 last.generation != scene.generation || last.sprites().camera != camera
             });
+            // configure_targets forgets the previous scene on a view change.
+            // Near an edge, the Classic camera can move inside a fixed wider view.
+            let fixed_ground = projection_changed
+                && self.view.is_some()
+                && self.last.as_ref().is_some_and(|last| {
+                    last.generation == scene.generation
+                        && scene.terrain().same_ground(last.terrain())
+                });
             if projection_changed {
-                self.land.invalidate();
+                if !fixed_ground {
+                    self.land.invalidate();
+                }
                 self.pieces.clear();
             }
             let previous_outline = self.radar;
@@ -474,10 +490,18 @@ impl Battle {
                 start: (bounds.start.0 - camera.x, bounds.start.1 - camera.y),
                 end: (bounds.end.0 - camera.x, bounds.end.1 - camera.y),
             });
-            if let Some(terrain) =
-                self.land
-                    .render(&mut self.atlas, &self.index, assets, scene.terrain(), clip)?
-            {
+            if let Some(terrain) = if fixed_ground {
+                None
+            } else {
+                self.land.render(
+                    &mut self.atlas,
+                    &self.index,
+                    assets,
+                    scene.terrain(),
+                    clip,
+                    self.view.and_then(|v| Ring::new(v, self.size)),
+                )?
+            } {
                 world_changed = true;
                 draws += terrain;
             }
@@ -515,6 +539,7 @@ impl Battle {
         if !world_changed && !palette_changed {
             return Ok(0);
         }
+        self.resolve.set_uniform("TerrainUv", self.land.uv());
         self.atlas.resolve(
             &self.resolve,
             &self.land.surface,

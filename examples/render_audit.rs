@@ -183,6 +183,7 @@ async fn main() {
     }
     #[cfg(not(target_arch = "wasm32"))]
     qualification::describe_device();
+    workloads::verify_scroll_recovery(&openburseg::authored_host_assets()).await;
     sampling();
     #[cfg(not(target_arch = "wasm32"))]
     classic::interactions();
@@ -583,11 +584,11 @@ fn terrain_audit(assets: &openburseg::assets::GameAssets) {
         }
         let world = reference::layers(snapshot.raster(assets).unwrap());
         let (reference, mask) = (world.raster, world.priority);
-        land.render(&mut atlas, &index, assets, &snapshot, None)
+        land.render(&mut atlas, &index, assets, &snapshot, None, None)
             .unwrap();
         let transfers = atlas.transfers;
         assert_eq!(
-            land.render(&mut atlas, &index, assets, &snapshot, None)
+            land.render(&mut atlas, &index, assets, &snapshot, None, None)
                 .unwrap(),
             None
         );

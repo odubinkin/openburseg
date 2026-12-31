@@ -73,10 +73,39 @@ impl World {
     pub(in crate::world) fn impact_inner(
         &mut self,
         assets: &GameAssets,
-        mut effect: u16,
+        effect: u16,
         pos: Position,
         amount: u16,
         source: Option<Target>,
+        rng: &mut GameRandom,
+    ) -> Result<(), LiveError> {
+        let attacker = match source {
+            Some(Target::Unit(id)) => self.unit(id).map(|u| u.owner),
+            Some(Target::Building(id)) => self.buildings.get(id.0).map(|b| b.owner),
+            _ => None,
+        };
+        self.impact_from(assets, effect, pos, amount, (source, attacker), rng)
+    }
+
+    /// Retaliation uses the original target. Kill credit follows the projectile
+    /// owner even if the launcher no longer exists when the projectile lands.
+    ///
+    /// - `assets` Game rules and entity definitions.
+    /// - `effect` Impact effect index.
+    /// - `pos` Center of the blast.
+    /// - `amount` Damage before distance falloff.
+    /// - `source` Original target record used for retaliation.
+    /// - `attacker` House responsible for the hit, when known.
+    /// - `rng` Simulation random stream.
+    ///
+    /// Returns success or an error resolving damage and terrain effects.
+    pub(in crate::world) fn impact_from(
+        &mut self,
+        assets: &GameAssets,
+        mut effect: u16,
+        pos: Position,
+        amount: u16,
+        (source, attacker): (Option<Target>, Option<House>),
         rng: &mut GameRandom,
     ) -> Result<(), LiveError> {
         // 00A934 evaluates radial damage even when the projected map
@@ -117,13 +146,14 @@ impl World {
                             .checked_shr(((d >> 2) as u32) & 63)
                             .unwrap_or(0) as u16,
                         false,
+                        attacker,
                         rng,
                     )?;
                 }
                 self.retaliate(assets, id, source, prior_range)?;
             }
             if let Some(cell) = cell {
-                self.impact_building(assets, cell, &mut effect, strength)?;
+                self.impact_building(assets, cell, &mut effect, strength, attacker)?;
             }
             if !terrain {
                 self.emit_impact(assets, effect, pos, amount);

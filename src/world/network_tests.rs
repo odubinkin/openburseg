@@ -459,6 +459,8 @@ fn all_house_assignments_share_limits_and_keep_their_own_technology() {
     }
     assert_eq!(assets.world_rules.relations, campaign)
 }
+mod credit;
+
 #[test]
 fn simultaneous_losses_bot_victory_and_terminal_freeze() {
     let mut assets = crate::test_fixtures::assets();
@@ -473,8 +475,8 @@ fn simultaneous_losses_bot_victory_and_terminal_freeze() {
                 .as_mut()
                 .unwrap();
             rules.income[..3].copy_from_slice(&[123456, 42, 99]);
-            rules.unit_losses[..3].copy_from_slice(&[4, 7, 1]);
-            rules.structure_losses[..3].copy_from_slice(&[6, 3, 8]);
+            rules.unit_kills[..3].copy_from_slice(&[4, 7, 1]);
+            rules.structure_kills[..3].copy_from_slice(&[6, 3, 8]);
             host.surrender(0);
             host.step().unwrap();
             assert_eq!(host.status().eliminated, 1);
@@ -493,8 +495,8 @@ fn simultaneous_losses_bot_victory_and_terminal_freeze() {
             assert_eq!(host.status().winner, Some(if draw { DRAW } else { 2 }));
             let totals = host.status().totals.as_ref().unwrap();
             assert_eq!(totals[0].income, 123456);
-            assert_eq!(totals[1].unit_losses, 7);
-            assert_eq!(totals[2].structure_losses, 8);
+            assert_eq!(totals[1].unit_kills, 7);
+            assert_eq!(totals[2].structure_kills, 8);
             assert!(!host.step().unwrap());
             assert!(host.tick() > 180);
         }

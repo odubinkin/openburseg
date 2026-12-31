@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "task_id": "202612311026-B85F3P",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-31T10:43:22.798Z",
+  "verdict": "pass",
+  "summary": "Verified four gameplay changes against the approved scope and reviewed compatibility.",
+  "evaluated_sha": "bbd01ccc6d15c3b3dedc1a068057bf63ba110b7d",
+  "blueprint_digest": "40ae99a60dffc662fa6124c3801a6536229593120ac10aa882c893383edb788c",
+  "findings": [
+    "Solo lobby expiry is reproducible, Ready preserves seats. Replays retain legacy labels. First lethal hits count once."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612311026-B85F3P/README.md",
+    "cargo test --offline -p openburseg --features graphical --lib --bin openburseg --quiet",
+    "cargo test --offline -p openburseg-relay --quiet",
+    "ap doctor",
+    "node .agentplane/policy/check-routing.mjs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "Remote incident logs unavailable. Live relay needs deployment."
+  ]
+}

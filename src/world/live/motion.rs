@@ -185,7 +185,7 @@ impl World {
                     let victim = other.id;
                     let id = unit.id;
                     self.units[id.0] = unit;
-                    self.crush_unit(assets, victim)?;
+                    self.crush_unit(assets, victim, self.units[id.0].owner)?;
                     unit = self.unit(id).ok_or(LiveError::MissingUnit)?.clone();
                 }
             }
@@ -235,7 +235,14 @@ impl World {
             {
                 let id = unit.id;
                 self.units[id.0] = unit;
-                self.impact_inner(assets, 4, to, 500, None, &mut rng)?;
+                self.impact_from(
+                    assets,
+                    4,
+                    to,
+                    500,
+                    (None, Some(self.units[id.0].owner)),
+                    &mut rng,
+                )?;
                 self.release_after_impact(assets, id)?;
                 *random = rng;
                 return Ok(MoveResult {
@@ -349,6 +356,22 @@ impl World {
         id: UnitId,
         random: &mut GameRandom,
     ) -> Result<MotionTick, LiveError> {
+        self.tick_motion_inner::<false>(assets, id, random)
+    }
+
+    /// Inside FIELD the prefix already owns the world and RNG checkpoint.
+    ///
+    /// - `assets` Game rules and entity definitions.
+    /// - `id` Actor to advance.
+    /// - `random` Simulation random stream.
+    ///
+    /// Returns the movement outcome or a simulation error.
+    pub(super) fn tick_motion_inner<const IN_FIELD: bool>(
+        &mut self,
+        assets: &GameAssets,
+        id: UnitId,
+        random: &mut GameRandom,
+    ) -> Result<MotionTick, LiveError> {
         let mut unit = self.unit(id).ok_or(LiveError::MissingUnit)?.clone();
         let from = unit.position().ok_or(LiveError::InvalidPosition)?;
         let class = assets.catalog.fields[unit.kind.id()].movement_class;
@@ -372,7 +395,11 @@ impl World {
                 // The original accumulator writes the residual phase after
                 // the move child, including when arrival reset the speed.
                 let phase = unit.motion.speed.phase;
-                let report = self.commit_movement(assets, unit, to, random)?;
+                let report = if IN_FIELD {
+                    self.commit_movement_inner(assets, unit, to, random)?
+                } else {
+                    self.commit_movement(assets, unit, to, random)?
+                };
                 if let Ok(u) = self.unit_mut(id) {
                     u.motion.speed.phase = phase;
                 }

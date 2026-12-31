@@ -299,9 +299,20 @@ impl Surface {
     /// - `shader` Optional replacement shader with blending disabled.
     /// - `draw` Commands sampling other textures only.
     pub fn pass(&self, shader: Option<&Material>, draw: impl FnOnce()) {
+        self.update(shader, true, draw);
+    }
+
+    /// Preserve already painted indexed pixels during a partial terrain update.
+    ///
+    /// - `shader` Optional material for the pass.
+    /// - `clear` Clear the target before drawing when set.
+    /// - `draw` Commands to issue with the surface camera active.
+    pub(super) fn update(&self, shader: Option<&Material>, clear: bool, draw: impl FnOnce()) {
         push_camera_state();
         set_camera(&self.camera);
-        clear_background(BLANK);
+        if clear {
+            clear_background(BLANK);
+        }
         if let Some(shader) = shader {
             gl_use_material(shader);
         }
@@ -453,6 +464,23 @@ void main(){
 }
 "#;
 
+/// Compile terrain addressing only for the battlefield.
+///
+/// Returns the compiled material or the shader error.
+pub(super) fn battlefield_resolve() -> Result<Material, &'static str> {
+    use macroquad::miniquad::{UniformDesc, UniformType};
+    let source = RESOLVE.replacen(
+        "precision highp float;",
+        "precision highp float;\n#define TERRAIN_RING",
+        1,
+    );
+    shader_with_uniforms(
+        &source,
+        &["Sprites", "Palette"],
+        vec![UniformDesc::new("TerrainUv", UniformType::Float4)],
+    )
+}
+
 /// Resolve first-opaque sprite priority before fetching the final palette color.
 pub const RESOLVE: &str = r#"#version 100
 precision highp float;
@@ -460,8 +488,15 @@ varying highp vec2 uv;
 uniform sampler2D Texture;
 uniform sampler2D Sprites;
 uniform sampler2D Palette;
+#ifdef TERRAIN_RING
+uniform vec4 TerrainUv;
+#endif
 void main(){
+#ifdef TERRAIN_RING
+ vec4 land=texture2D(Texture,fract(uv*TerrainUv.xy+TerrainUv.zw));
+#else
  vec4 land=texture2D(Texture,uv);
+#endif
  vec4 piece=texture2D(Sprites,uv);
  vec4 winner=(piece.b>0.5 && piece.g>=land.g)?piece:land;
  float index=floor(winner.r*255.0+0.5);
@@ -478,6 +513,15 @@ pub struct Region {
 }
 
 impl Region {
+    /// Synthetic handle for cache tests that do not create a graphics context.
+    #[cfg(test)]
+    pub(super) fn for_test(attributes: TileRef) -> Self {
+        Self {
+            slot: Rc::new(0),
+            attributes,
+        }
+    }
+
     /// Returns the texture page used to batch independent tile draws.
     pub(super) fn page(&self) -> usize {
         *self.slot / (ROW * ROW)

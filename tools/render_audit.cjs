@@ -5,7 +5,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH = path.join(root, "target/web-smoke/browser
 const { chromium } = require(path.join(root, "target/web-smoke/node_modules/playwright"));
 const loader = process.argv[2];
 if (!loader) throw Error("Supply mq_js_bundle.js from tools/build_web.py");
-const wasm = path.join(root, "target/cargo/wasm32-unknown-unknown/release/examples/render_audit.wasm");
+const wasm = process.argv[3] || path.join(root, "target/cargo/wasm32-unknown-unknown/release/examples/render_audit.wasm");
 
 (async () => {
   const browser = await chromium.launch({headless: true, args: ["--enable-unsafe-swiftshader"]});
@@ -16,7 +16,10 @@ const wasm = path.join(root, "target/cargo/wasm32-unknown-unknown/release/exampl
     await page.route("**/*", route => {
       switch (route.request().url()) {
         case origin + "/":
-          return route.fulfill({contentType: "text/html", body:
+          return route.fulfill({contentType: "text/html", headers: process.argv[3] ? {
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Embedder-Policy": "require-corp",
+          } : {}, body:
             '<style>body{margin:0}</style><canvas id="glcanvas" width="960" height="672"></canvas>' +
             '<script src="/loader.js"></script><script>load("audit.wasm")</script>'});
         case origin + "/loader.js":
@@ -59,6 +62,7 @@ const wasm = path.join(root, "target/cargo/wasm32-unknown-unknown/release/exampl
         renderer: context.getParameter(details ? details.UNMASKED_RENDERER_WEBGL : context.RENDERER),
         textureLimit: context.getParameter(context.MAX_TEXTURE_SIZE),
         drawable: [canvas.width, canvas.height],
+        scale: devicePixelRatio, isolated: crossOriginIsolated,
       };
     }));
   } finally {

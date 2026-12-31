@@ -979,3 +979,5 @@ fn unit_selection_and_cues_match_each_campaign_control_scheme() {
         }
     }
 }
+
+mod sight;

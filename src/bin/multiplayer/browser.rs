@@ -155,9 +155,7 @@ impl GuestSocket {
                 break;
             };
             if self.joining {
-                if bytes != [openburseg_relay::JOINED] {
-                    return Err(Error::Limit);
-                }
+                openburseg::network::relay_admission(bytes)?;
                 self.joining = false
             } else {
                 client.receive(bytes, now)?

@@ -341,6 +341,16 @@ fn placement_region(
         let observation = nav.step(&mut camera, w.map.region, mode, 8, 0, 64);
         assert_eq!(observation.action, Some(Button::A));
         assert_eq!(nav.relative_grid(), Some(site));
+        let mut seat = frames::MissionFrames::default().next_seat_frame(1);
+        let shaken = Camera {
+            x: camera.x + 5,
+            y: camera.y + 3,
+        };
+        seat.seed_battlefield(&assets, &w, shaken, &control, &nav, 0, 1);
+        assert_eq!(
+            seat.published().unwrap().relative_cursor,
+            Some((i32::from(site.x) * 32, i32::from(site.y) * 32))
+        );
         let mut painter = Painter {
             assets: &assets,
             raster: Raster::new(WIDTH as u16, HEIGHT as u16),

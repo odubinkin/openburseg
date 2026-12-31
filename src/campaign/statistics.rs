@@ -237,23 +237,25 @@ pub(crate) fn match_window(
         (40 - title.len()) / 2,
         title.as_bytes(),
     );
-    // Preserve the original spice caption. Combat counters belong to the
-    // house that suffered the loss, not the house that delivered the hit.
+    // Preserve the original spice caption.
     let spice = headings[0] * MAP_WIDTH;
     map[spice..spice + 40]
         .copy_from_slice(&assets.statistics_window[11 * MAP_WIDTH..11 * MAP_WIDTH + 40]);
-    for (row, caption) in [
-        (headings[1], "UNITS LOST BY"),
-        (headings[2], "STRUCTURES LOST BY"),
-    ] {
+    // Older recordings contain victim totals and cannot identify attackers.
+    let captions = if view.settings.rules >= crate::network::KILL_RULES {
+        ["UNITS DESTROYED BY", "STRUCTURES DESTROYED BY"]
+    } else {
+        ["UNITS LOST BY", "STRUCTURES LOST BY"]
+    };
+    for (row, caption) in headings[1..].iter().copied().zip(captions) {
         for (i, b) in caption.bytes().enumerate() {
             map[row * MAP_WIDTH + (40 - caption.len()) / 2 + i] = 0x6500 + u16::from(b);
         }
     }
     for (group, values) in [
         totals.each_ref().map(|h| h.income),
-        totals.each_ref().map(|h| u64::from(h.unit_losses)),
-        totals.each_ref().map(|h| u64::from(h.structure_losses)),
+        totals.each_ref().map(|h| u64::from(h.unit_kills)),
+        totals.each_ref().map(|h| u64::from(h.structure_kills)),
     ]
     .into_iter()
     .enumerate()

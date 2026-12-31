@@ -74,6 +74,8 @@ target/cargo/release/openburseg-relay
 | Setting | Behavior |
 | --- | --- |
 | BURSEG_BIND | Listener address. Defaults to 127.0.0.1 on port 8787. Keep the plain listener private. |
+| BURSEG_MONITOR_BIND | Private HTTP listener. Defaults to `127.0.0.1:8788`. Set an empty value to disable it or choose another port for each additional relay. |
+| RUST_LOG | JSON stdout log level. Use `off`, `error`, `warn`, `info` (default), `debug` or `trace`. |
 | BURSEG_ROOMS | Maximum simultaneous rooms, from 1 through 4,096. Default 128. Size for three connections per room plus pending handshakes. |
 | BURSEG_ORIGINS | Comma-separated exact browser origins, including scheme and nondefault port. Empty denies browsers. Native clients omit Origin. |
 | BURSEG_CONTROL | Set to `stdin` for a private supervisor input pipe. Send a line reading `drain` to refuse new rooms and exit after existing rooms expire, or `shutdown` to stop immediately. EOF alone does nothing. |
@@ -89,5 +91,23 @@ relay.example.org {
 Set the client endpoint to `wss://relay.example.org`. Preserve Origin and binary frames and allow idle intervals longer than the heartbeat timeout. Keep all connections to a room on the same process. The service stores its rooms in memory. A restart discards them. Limit connections at the proxy per client IP. The relay limits accepts per immediate source address, including a shared proxy, to 32 per 10 seconds. Disable payload tracing, invitation logging and URL credentials. Plan uplink for the sum of both filtered guest streams. One bot uses no guest connection.
 
 Idle lobbies expire after ten minutes, results after two minutes. A disconnected creator has 60 seconds to rebind. Start draining before maintenance. Stop the relay independently of desktop LAN play. To prefill the endpoint, set `BURSEG_RELAY` at client build time. To hide multiplayer, set `BURSEG_DISABLE_NETWORK=1` at build time. Offline startup opens no network connection.
+
+### Monitor the relay
+
+Set `RUST_LOG=info` in the deployment environment to include lifecycle events even when the host exports a stricter level. Inspect the relay logs in Dokploy or run `docker compose -f docker-compose.relay.yml logs -f relay`. Filter JSON lines by `fields.event`. Follow the process-local `fields.room` number across `room_created`, `guest_attached`, `host_rebound`, `phase_changed` and `room_expired`. A guest resume sets `resumed` to true. Match `fields.connection` to a `disconnected` event for the reason and duration. Identifiers reset on restart. Logs omit invitation codes, tokens, addresses of clients and packet contents.
+
+On a standalone relay, run these commands on the same host.
+
+```sh
+curl -fsS http://127.0.0.1:8788/health
+curl -fsS http://127.0.0.1:8788/metrics
+```
+
+Compose binds the monitor to `0.0.0.0:8788` inside the container. It publishes no host port or Traefik route for monitoring. Other containers on `dokploy-network` can reach it. Keep this network trusted because there is no HTTP authentication. Configure Prometheus on that network to scrape `relay:8788` at `/metrics` using the service DNS name for your deployment.
+
+- `GET /health` returns 200 while the relay loop responds, including during drain, and 503 if the loop misses the one-second deadline.
+- Gauges `burseg_relay_rooms`, `burseg_relay_players` and `burseg_relay_connections` count retained rooms (including pending host recovery), attached hosts and guests, and TCP peers including handshakes.
+- Counters `burseg_relay_received_bytes_total` and `burseg_relay_sent_bytes_total` count binary payload bytes processed and successfully written, including relay messages and excluding WebSocket framing.
+- `burseg_relay_protocol_errors_total` counts disconnects from rejected relay messages and malformed or unsupported WebSocket frames. `burseg_relay_connection_rate_limits_total` counts refused TCP attempts above the address quota. `burseg_relay_message_rate_limits_total` counts peers disconnected for exceeding the message quota. All counters reset on restart.
 
 See [qualification and test commands](network-testing.md) and the [wire and game rules](specs/network.md).

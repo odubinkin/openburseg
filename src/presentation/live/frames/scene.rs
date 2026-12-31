@@ -1,5 +1,5 @@
 //! Device-independent access to one immutable battlefield publication.
-use super::super::{bad, terrain};
+use super::super::{bad, terrain, view::Capture};
 use super::*;
 use crate::battlefield::{TileRef, TILE_BYTES};
 
@@ -315,6 +315,29 @@ impl Scene {
 }
 
 impl TerrainSnapshot {
+    /// Resolve a terrain overlay from this snapshot.
+    ///
+    /// - `assets` Source battlefield atlas.
+    /// - `attributes` Requested tile reference.
+    ///
+    /// Returns the visible overlay, None for absent dust, or a missing tile error.
+    fn ground_overlay<'a>(
+        &'a self,
+        assets: &'a GameAssets,
+        attributes: TileRef,
+    ) -> Result<Option<Tile<'a>>> {
+        let pixels = match attributes.id() {
+            terrain::OWNER_MARKER_RADAR_TILE => self
+                .marker_radar()
+                .ok_or_else(|| bad("missing owner marker radar tile"))?,
+            1785 if self.dust_image_absent() => return Ok(None),
+            id => self
+                .tile(&assets.battlefield.atlas, id)
+                .ok_or_else(|| bad("missing animated battlefield tile"))?,
+        };
+        Ok(Some(Tile { attributes, pixels }))
+    }
+
     /// Visit intersecting painted tiles in row order without copying the map.
     ///
     /// - `assets` Resources of this generation.
@@ -324,6 +347,26 @@ impl TerrainSnapshot {
     pub fn ground<'a>(
         &'a self,
         assets: &'a GameAssets,
+        visit: impl FnMut(Ground<'a>),
+    ) -> Result<()> {
+        self.ground_changes(assets, None, None, visit)
+    }
+
+    /// Visit exposed tiles and changes in the overlap of two world views.
+    /// The caller must retain whole tiles, including both partially visible
+    /// edges, from the same asset generation. Unpainted holes require a clear.
+    ///
+    /// - `assets` Source battlefield graphics.
+    /// - `visible` Optional world capture to draw.
+    /// - `retained` Prior snapshot and reusable capture.
+    /// - `visit` Receives each ground tile requiring paint.
+    ///
+    /// Returns success or a viewport or tile lookup error.
+    pub fn ground_changes<'a>(
+        &'a self,
+        assets: &'a GameAssets,
+        visible: Option<Capture>,
+        retained: Option<(&Self, Capture)>,
         mut visit: impl FnMut(Ground<'a>),
     ) -> Result<()> {
         let terrain = self;
@@ -344,8 +387,15 @@ impl TerrainSnapshot {
             .expanded
             .map(|v| (v.start, v.end))
             .unwrap_or(((left, top), (left + WIDTH as i32, top + HEIGHT as i32)));
+        let same_sources = retained.is_some_and(|(old, _)| self.same_sources(old));
+        let contains = |r: Capture, x: i32, y: i32| {
+            x + 8 > r.start.0 && y + 8 > r.start.1 && x < r.end.0 && y < r.end.1
+        };
         for y in (start.1 & !7..end.1).step_by(8) {
             for x in (start.0 & !7..end.0).step_by(8) {
+                if visible.is_some_and(|r| !contains(r, x, y)) {
+                    continue;
+                }
                 let cell = Cell {
                     x: (x / 32) as u8,
                     y: (y / 32) as u8,
@@ -357,24 +407,33 @@ impl TerrainSnapshot {
                 if !pattern.tile_is_painted(i) {
                     continue;
                 }
+                let unchanged = retained.filter(|(old, bounds)| {
+                    contains(*bounds, x, y) && old.pattern(cell) == Some(pattern)
+                });
+                if same_sources && unchanged.is_some() {
+                    continue;
+                }
                 let (base, over) = (pattern.ground, pattern.overlay);
                 let (base, over) = field
                     .cell_patterns(base, over)
                     .ok_or_else(|| bad("unknown cell pattern"))?;
                 let attributes = pattern.overlay_tile(assets, i, over[i]);
-                let overlay = match attributes.id() {
-                    terrain::OWNER_MARKER_RADAR_TILE => Some(Tile {
-                        attributes,
-                        pixels: terrain
-                            .marker_radar()
-                            .ok_or_else(|| bad("missing owner marker radar tile"))?,
-                    }),
-                    1785 if terrain.dust_image_absent() => None,
-                    _ => Some(resolve(attributes)?),
-                };
+                let overlay = terrain.ground_overlay(assets, attributes)?;
+                let base = resolve(base[i])?;
+                // A bank publication can affect both planes without changing
+                // the map. Compare the actual bytes, including marker overrides
+                // and dust appearing or disappearing.
+                if let Some((old, _)) = unchanged {
+                    let old_overlay = old.ground_overlay(assets, attributes)?;
+                    if old.tile(&field.atlas, base.attributes.id()) == Some(base.pixels)
+                        && old_overlay.map(|t| t.pixels) == overlay.map(|t| t.pixels)
+                    {
+                        continue;
+                    }
+                }
                 visit(Ground {
                     position: (x - left, y - top),
-                    base: resolve(base[i])?,
+                    base,
                     overlay,
                 });
             }

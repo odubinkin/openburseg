@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "202612301226-X9EHJN",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2026-12-30T12:38:38.468Z",
+  "verdict": "pass",
+  "summary": "Verified shared mission detachment, legacy bytes, synthetic traces and reduced allocation counts on both targets.",
+  "evaluated_sha": "a51b463f37247589b1c591b3c4da4786753701ea",
+  "blueprint_digest": "a941611675ae471fd9cd03992edcd166bcca3fdd62eca5e82b83a445c901847c",
+  "findings": [
+    "Owned definitions require explicit inner cloning. Mutable conditions remain isolated."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202612301226-X9EHJN/README.md",
+    "docs/specs/performance-simulation.md"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": []
+}
