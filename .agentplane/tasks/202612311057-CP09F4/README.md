@@ -1,10 +1,11 @@
 ---
 id: "202612311057-CP09F4"
 title: "Publish OpenBurseg v0.5.1 from dev on main"
-status: "DOING"
+result_summary: "Published OpenBurseg v0.5.1 with six verified desktop archives and New Year release notes."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 8
+revision: 10
 origin:
   system: "manual"
 depends_on: []
@@ -18,9 +19,9 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-31T13:56:14.028Z"
+  updated_at: "2026-12-31T13:56:22.250Z"
   updated_by: "CODER"
-  note: "Release checks: v0.5.1 published at 5c65c40, six archives and release notes verified. Source quality passed on dev, main and tag. Existing unrelated rustfmt differences documented."
+  note: "Published OpenBurseg v0.5.1 with six verified desktop archives and New Year release notes."
   attempts: 0
 quality_review:
   state: "pass"
@@ -41,11 +42,16 @@ quality_review:
     - "node .agentplane/policy/check-routing.mjs"
   findings:
     - "Version matches the annotated tag. All six builds published after retrying macOS runner allocation."
-commit: null
+commit:
+  hash: "5c65c403fe7c48505280cf01fa00bfb1b41f9b7b"
+  message: "🚀 CP09F4 integrate: merge dev into main and bump OpenBurseg to 0.5.1"
 comments:
   -
     author: "CODER"
     body: "Start: Repair source quality and verify the approved patch release on main."
+  -
+    author: "CODER"
+    body: "Verified: Published OpenBurseg v0.5.1 with six verified desktop archives and New Year release notes.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -60,8 +66,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Release checks: v0.5.1 published at 5c65c40, six archives and release notes verified. Source quality passed on dev, main and tag. Existing unrelated rustfmt differences documented."
+  -
+    type: "verify"
+    at: "2026-12-31T13:56:22.250Z"
+    author: "CODER"
+    state: "ok"
+    note: "Published OpenBurseg v0.5.1 with six verified desktop archives and New Year release notes."
+  -
+    type: "status"
+    at: "2026-12-31T13:56:22.335Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Published OpenBurseg v0.5.1 with six verified desktop archives and New Year release notes.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-31T13:56:14.077Z"
+doc_updated_at: "2026-12-31T13:56:22.336Z"
 doc_updated_by: "CODER"
 description: "Merge dev into main, bump Cargo version, publish concise notes and annotated tag, verify release."
 sections:
@@ -104,6 +123,36 @@ sections:
     - freshness: route=computed_local remote=remote_skipped
     - repeat_allowed: false
     - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+    - risks: none
+
+    ### 2026-12-31T13:56:22.250Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Published OpenBurseg v0.5.1 with six verified desktop archives and New Year release notes.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-31T13:56:14.077Z, excerpt_hash=sha256:9cb53fe49b34b18c144348e7a6a0ffcea0a967701ec9b8a541dacdb22743ab4f
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612311057-CP09F4/blueprint/resolved-snapshot.json
+    - old_digest: afb015a80b09dceda5ed336a9d1b3f7702249c96f38472940052c33aa1d28931
+    - current_digest: afb015a80b09dceda5ed336a9d1b3f7702249c96f38472940052c33aa1d28931
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612311057-CP09F4
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612311057-CP09F4 --result verified-202612311057-CP09F4 --commit f0f05511cd79093afb97a8c4f61bab696e3437e4
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
     - risks: none
 
     <!-- END VERIFICATION RESULTS -->
@@ -170,6 +219,36 @@ DecisionContextRef:
 - freshness: route=computed_local remote=remote_skipped
 - repeat_allowed: false
 - repeat_stop_condition: do not repeat task verify-show; complete the approved semantic work and verification before recomputing the route
+- risks: none
+
+### 2026-12-31T13:56:22.250Z — VERIFY — ok
+
+By: CODER
+
+Note: Published OpenBurseg v0.5.1 with six verified desktop archives and New Year release notes.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-31T13:56:14.077Z, excerpt_hash=sha256:9cb53fe49b34b18c144348e7a6a0ffcea0a967701ec9b8a541dacdb22743ab4f
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612311057-CP09F4/blueprint/resolved-snapshot.json
+- old_digest: afb015a80b09dceda5ed336a9d1b3f7702249c96f38472940052c33aa1d28931
+- current_digest: afb015a80b09dceda5ed336a9d1b3f7702249c96f38472940052c33aa1d28931
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612311057-CP09F4
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612311057-CP09F4 --result verified-202612311057-CP09F4 --commit f0f05511cd79093afb97a8c4f61bab696e3437e4
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
 - risks: none
 
 <!-- END VERIFICATION RESULTS -->
