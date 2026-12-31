@@ -1,10 +1,11 @@
 ---
 id: "202612311026-B85F3P"
 title: "Fix cursor edges, multiplayer placement, room admission and destruction charts"
-status: "DOING"
+result_summary: "Fixed edge access, grid alignment, solo lobby expiry and attacker statistics with 1049 passing tests."
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 13
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2026-12-31T10:43:27.369Z"
+  updated_at: "2026-12-31T10:43:34.752Z"
   updated_by: "CODER"
   note: "Fixed edge access, grid alignment, solo lobby expiry and attacker statistics with 1049 passing tests."
   attempts: 0
@@ -41,11 +42,16 @@ quality_review:
     - "node .agentplane/policy/check-routing.mjs"
   findings:
     - "Solo lobby expiry is reproducible, Ready preserves seats. Replays retain legacy labels. First lethal hits count once."
-commit: null
+commit:
+  hash: "bbd01ccc6d15c3b3dedc1a068057bf63ba110b7d"
+  message: "🐛 B85F3P code: align cursor and placement, renew lobbies and credit attackers"
 comments:
   -
     author: "CODER"
     body: "Start: Trace cursor, grid, room state and per-house combat counters and add regression tests."
+  -
+    author: "CODER"
+    body: "Verified: Fixed edge access, grid alignment, solo lobby expiry and attacker statistics with 1049 passing tests.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -72,8 +78,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "Fixed edge access, grid alignment, solo lobby expiry and attacker statistics with 1049 passing tests."
+  -
+    type: "verify"
+    at: "2026-12-31T10:43:34.752Z"
+    author: "CODER"
+    state: "ok"
+    note: "Fixed edge access, grid alignment, solo lobby expiry and attacker statistics with 1049 passing tests."
+  -
+    type: "status"
+    at: "2026-12-31T10:43:34.842Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: Fixed edge access, grid alignment, solo lobby expiry and attacker statistics with 1049 passing tests.. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2026-12-31T10:43:27.422Z"
+doc_updated_at: "2026-12-31T10:43:34.843Z"
 doc_updated_by: "CODER"
 description: "Address four approved gameplay and multiplayer issues with regression coverage."
 sections:
@@ -173,6 +192,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202612311026-B85F3P --result verified-202612311026-B85F3P --commit bbd01ccc6d15c3b3dedc1a068057bf63ba110b7d
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2026-12-31T10:43:34.752Z — VERIFY — ok
+
+    By: CODER
+
+    Note: Fixed edge access, grid alignment, solo lobby expiry and attacker statistics with 1049 passing tests.
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-31T10:43:27.422Z, excerpt_hash=sha256:538c0b145c424a439d4b00016f9d10b1f40664f92405114b8cea6297cd48b9b6
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612311026-B85F3P/blueprint/resolved-snapshot.json
+    - old_digest: 40ae99a60dffc662fa6124c3801a6536229593120ac10aa882c893383edb788c
+    - current_digest: 40ae99a60dffc662fa6124c3801a6536229593120ac10aa882c893383edb788c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202612311026-B85F3P
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202612311026-B85F3P --result verified-202612311026-B85F3P --commit e86632ac4c8d5df22b0d12383074a8b575ccd3d8
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -298,6 +347,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202612311026-B85F3P --result verified-202612311026-B85F3P --commit bbd01ccc6d15c3b3dedc1a068057bf63ba110b7d
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2026-12-31T10:43:34.752Z — VERIFY — ok
+
+By: CODER
+
+Note: Fixed edge access, grid alignment, solo lobby expiry and attacker statistics with 1049 passing tests.
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2026-12-31T10:43:27.422Z, excerpt_hash=sha256:538c0b145c424a439d4b00016f9d10b1f40664f92405114b8cea6297cd48b9b6
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202612311026-B85F3P/blueprint/resolved-snapshot.json
+- old_digest: 40ae99a60dffc662fa6124c3801a6536229593120ac10aa882c893383edb788c
+- current_digest: 40ae99a60dffc662fa6124c3801a6536229593120ac10aa882c893383edb788c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202612311026-B85F3P
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202612311026-B85F3P --result verified-202612311026-B85F3P --commit e86632ac4c8d5df22b0d12383074a8b575ccd3d8
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
