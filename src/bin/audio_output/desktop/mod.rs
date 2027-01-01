@@ -198,6 +198,19 @@ impl HostAudio {
 impl Drop for HostAudio {
     /// Release the owned resources when the value is dropped.
     fn drop(&mut self) {
+        // Only final disposal can abandon a stuck device. A bank switch must
+        // still join before opening a replacement on the same device.
+        self.running.store(false, Ordering::Release);
+        if let Some(worker) = &self.worker {
+            let start = std::time::Instant::now();
+            while !worker.is_finished() {
+                if start.elapsed() >= Duration::from_millis(500) {
+                    eprintln!("OpenBurseg audio: shutdown timed out, detaching worker");
+                    return;
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
         if let Err(error) = self.stop_before_bank_switch() {
             eprintln!("OpenBurseg audio: {error}");
         }

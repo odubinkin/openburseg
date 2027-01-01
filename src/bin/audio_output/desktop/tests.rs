@@ -223,3 +223,25 @@ fn desktop_stream_submits_audible_blocks_to_default_device() {
         host.stop_before_bank_switch().unwrap();
     }
 }
+
+#[test]
+fn final_drop_releases_caller_even_if_device_stop_is_stuck() {
+    let (messages, _receiver) = mpsc::channel();
+    let (release, stuck) = mpsc::channel();
+    let running = Arc::new(AtomicBool::new(true));
+    let worker = thread::spawn(move || {
+        let _ = stuck.recv_timeout(Duration::from_secs(5));
+        Ok(())
+    });
+    let host = HostAudio {
+        messages,
+        running: running.clone(),
+        worker: Some(worker),
+        reported_failure: false,
+    };
+    drop(host);
+    assert!(!running.load(Ordering::Acquire));
+    release
+        .send(())
+        .expect("drop waited for the blocked worker");
+}

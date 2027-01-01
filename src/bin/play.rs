@@ -28,6 +28,9 @@ mod graphics;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "host/native_launch.rs"]
 mod native_launch;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "host/shutdown.rs"]
+mod shutdown;
 /// Graphics and input for the host's frame loop.
 #[cfg(not(all(test, not(target_arch = "wasm32"))))]
 mod graphics {
@@ -161,7 +164,8 @@ fn main() -> std::process::ExitCode {
         }
     }
     let settings = Settings::load();
-    macroquad::Window::from_config(window_config(&settings), async move {
+    let config = window_config(&settings);
+    let session = async move {
         let assets = match assets {
             Ok(assets) => assets,
             Err(_) => {
@@ -177,7 +181,11 @@ fn main() -> std::process::ExitCode {
             HostAudio::load,
         )
         .await;
-    });
+    };
+    #[cfg(target_os = "linux")]
+    shutdown::install_signal_handler();
+    macroquad::Window::from_config(config, shutdown::run(session));
+    eprintln!("OpenBurseg shutdown: window closed");
     ExitCode::SUCCESS
 }
 
