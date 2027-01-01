@@ -43,6 +43,15 @@ pub struct CameraEffects {
 }
 
 impl CameraEffects {
+    /// Create effects for a viewport that tracks shake separately from its camera.
+    pub fn for_view_offset() -> Self {
+        // A replacement impact must return to zero, even mid-shake.
+        Self {
+            observed_origin: Some((0, 0)),
+            ..Self::default()
+        }
+    }
+
     /// BUILD demolition and UNIT explosions share a single effect.
     /// A manual pan (the host's equivalent of controller C) inhibits
     /// new requests. Multiple requests in one pass retain the last one.

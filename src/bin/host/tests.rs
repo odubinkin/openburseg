@@ -102,6 +102,25 @@ fn assert_prompt_visible_return(host: &mut Host, frozen: u64) {
 }
 
 #[test]
+fn overlapping_seat_shakes_return_to_zero() {
+    let mut effects = openburseg::world::camera::CameraEffects::for_view_offset();
+    let mut rng = GameRandom::new([3, 5, 7]);
+    let mut offset = (0, 0);
+    effects.request_shake(10);
+    for tick in 0..9 {
+        if tick == 3 {
+            assert_ne!(offset, (0, 0));
+            effects.request_shake(5);
+        }
+        let (dx, dy) = effects.step(offset, false, &mut rng).unwrap();
+        offset.0 += dx;
+        offset.1 += dy;
+    }
+    assert_eq!(effects.remaining(), None);
+    assert_eq!(offset, (0, 0));
+}
+
+#[test]
 #[cfg_attr(not(has_game_assets), ignore = "requires local game assets")]
 fn gameplay_settings_pause_the_actor_pass_and_resume_after_loading() {
     let mut host = direct_mission();

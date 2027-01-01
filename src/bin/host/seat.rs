@@ -5,6 +5,7 @@ use openburseg::{
     assets::Result,
     network::{orders::Intent, Handle, PlayerWorldView},
     world::{
+        camera::CameraEffects,
         control::{product::Action, SeatScene, Selection},
         scripts::GameRandom,
     },
@@ -23,7 +24,7 @@ pub(crate) struct Seat {
     /// Prepared and published mission frames.
     frames: live::MissionFrames,
     /// Camera shake state.
-    shake: openburseg::world::camera::CameraEffects,
+    shake: CameraEffects,
     /// Last simulation tick applied to camera shake.
     shake_tick: u64,
     /// Current displacement in pixels.
@@ -77,7 +78,7 @@ impl Seat {
             renderer,
             scene,
             frames: Default::default(),
-            shake: Default::default(),
+            shake: CameraEffects::for_view_offset(),
             shake_tick: tick,
             shake_offset: (0, 0),
             camera,
@@ -488,7 +489,7 @@ impl Seat {
         frames.request_pointer(extended.and_then(|v| frame.extended_cell(v)));
         frames.request_view(self.renderer.battlefield_coverage());
         if tick < self.shake_tick {
-            self.shake = Default::default();
+            self.shake = CameraEffects::for_view_offset();
             self.shake_offset = (0, 0);
         }
         for _ in 0..tick.saturating_sub(self.shake_tick).min(61) {
@@ -512,7 +513,7 @@ impl Seat {
                 self.scene.world(),
                 picture,
                 &self.scene.control,
-                &self.nav,
+                &self.nav.for_render_camera(self.camera, picture),
                 credits,
                 tick as u32,
             );

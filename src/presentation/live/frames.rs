@@ -358,7 +358,7 @@ impl MissionFrames {
         let offset = request
             .update(&mut self.cursor_state, assets, world.mission.house)
             .expect("ordinary cursor consumes queued offset");
-        navigation.finish_placement_with_offset(offset);
+        navigation.offset_grid_cursor(offset);
         self.cursor_request = Some(request);
         self.placement = None;
         self.placement_return = true;

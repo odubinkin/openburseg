@@ -717,13 +717,24 @@ impl Navigation {
     ///
     /// - `camera` The battlefield camera used for coordinate projection.
     pub fn finish_placement(&mut self, camera: Camera) {
-        self.finish_placement_with_offset((16, 16));
+        self.offset_grid_cursor((16, 16));
         self.cursor.set_mode(camera, CursorMode::Ordinary);
     }
-    /// Finish the placement with offset.
+    /// Keep the moving grid cursor at the same world pixel during camera shake.
+    /// Absolute pointers remain tied to the screen.
     ///
-    /// - `offset` The offset from the start of the relevant region or record.
-    pub(super) fn finish_placement_with_offset(&mut self, offset: Point) {
+    /// - `camera` Camera used for input.
+    /// - `picture` Render camera after clamping to the map.
+    ///
+    /// Returns a display copy without changing the input or hover state.
+    pub fn for_render_camera(mut self, camera: Camera, picture: Camera) -> Self {
+        self.offset_grid_cursor((camera.x - picture.x, camera.y - picture.y));
+        self
+    }
+
+    /// Shift the relative grid cursor without discarding fractional movement.
+    /// - `offset` Displacement in logical pixels.
+    pub(super) fn offset_grid_cursor(&mut self, offset: Point) {
         if self.relative && self.cursor.mode.grid() {
             self.cursor.position[0] += offset.0 * SUBPIXELS;
             self.cursor.position[1] += offset.1 * SUBPIXELS;

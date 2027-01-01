@@ -146,10 +146,7 @@ impl MissionFrames {
         let placement = self
             .placement
             .filter(|_| relative_grid.is_none() && ceremony.is_none());
-        // Project the confirmed cell even between controller steps or during camera shake.
-        let anchor = placement.or(relative_grid
-            .filter(|_| ceremony.is_none() && control.ready_placement(world).is_some()));
-        let cursor = anchor.map_or(cursor, |c| {
+        let cursor = placement.map_or(cursor, |c| {
             (
                 i32::from(c.x) * 32 - camera.x,
                 i32::from(c.y) * 32 - camera.y,

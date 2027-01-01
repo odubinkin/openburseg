@@ -341,16 +341,32 @@ fn placement_region(
         let observation = nav.step(&mut camera, w.map.region, mode, 8, 0, 64);
         assert_eq!(observation.action, Some(Button::A));
         assert_eq!(nav.relative_grid(), Some(site));
-        let mut seat = frames::MissionFrames::default().next_seat_frame(1);
-        let shaken = Camera {
-            x: camera.x + 5,
-            y: camera.y + 3,
-        };
-        seat.seed_battlefield(&assets, &w, shaken, &control, &nav, 0, 1);
-        assert_eq!(
-            seat.published().unwrap().relative_cursor,
-            Some((i32::from(site.x) * 32, i32::from(site.y) * 32))
-        );
+        let mut moving = nav;
+        let mut scrolling = camera;
+        for _ in 0..8 {
+            moving.step(&mut scrolling, w.map.region, mode, 8, 0, 0);
+        }
+        let (px, py) = moving.point();
+        let world_point = (scrolling.x + px, scrolling.y + py);
+        assert_ne!(world_point.0.rem_euclid(32), 0);
+        for (input, origin, expected) in [
+            (
+                nav,
+                camera,
+                (i32::from(site.x) * 32, i32::from(site.y) * 32),
+            ),
+            (moving, scrolling, world_point),
+        ] {
+            for (dx, dy) in [(0, 0), (5, 3), (-4, -2)] {
+                let mut picture = origin;
+                picture.pan(w.map.region, dx, dy);
+                let display = input.for_render_camera(origin, picture);
+                assert_eq!(display.relative_grid(), input.relative_grid());
+                let mut seat = frames::MissionFrames::default().next_seat_frame(1);
+                seat.seed_battlefield(&assets, &w, picture, &control, &display, 0, 1);
+                assert_eq!(seat.published().unwrap().relative_cursor, Some(expected));
+            }
+        }
         let mut painter = Painter {
             assets: &assets,
             raster: Raster::new(WIDTH as u16, HEIGHT as u16),
