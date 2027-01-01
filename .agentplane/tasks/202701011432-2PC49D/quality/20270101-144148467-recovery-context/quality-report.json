@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "202701011432-2PC49D",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2027-01-01T14:41:48.467Z",
+  "verdict": "pass",
+  "summary": "The shared capacity and widened counts cover both modes. All default library tests pass.",
+  "evaluated_sha": "dd0c5b603f7462a5d9fc8b5621005f3741d60eca",
+  "blueprint_digest": "9a434dab3964d8e2f58d2e7330f940f20dca80ca1d5ca30c0d078aefa9af1a8c",
+  "findings": [
+    "The allocation iterator excludes the three legacy terrain ranks. Tests verify admission refusal and reuse, save counter conversion and network transfer including the full flag."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202701011432-2PC49D/README.md",
+    "cargo test --offline --lib",
+    "src/world/network_tests.rs"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No sustained high-density external relay match was run."
+  ]
+}
