@@ -106,8 +106,8 @@ impl World {
             w.update_radar();
         }
         let h = w.houses[owner.id()];
-        let ratio =
-            HealthRatio::scaled_fraction(h.power_used as u16, h.power_produced as u16).min(256);
+        let (used, produced) = h.power_gauge();
+        let ratio = HealthRatio::scaled_fraction(used, produced).min(256);
         let protected = w.damage_protected && owner == w.mission.house;
         let mut cursor = ActiveRosterCursor::default();
         let mut visited = 0;

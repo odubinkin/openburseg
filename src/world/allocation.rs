@@ -290,7 +290,15 @@ impl FieldAllocations {
 }
 
 /// General build admissions used by allocation.
-const GENERAL_BUILD_ADMISSIONS: usize = 70;
+const GENERAL_BUILD_ADMISSIONS: usize = 1024;
+// Keep terrain ranks stable for saved orders, map markers and script operands.
+const TERRAIN_START: usize = 70;
+pub(super) const LEGACY_BUILD_COUNT: usize = TERRAIN_START + TERRAIN_ADMISSION_COUNT;
+
+fn general_ranks() -> impl Iterator<Item = usize> {
+    (0..TERRAIN_START).chain(LEGACY_BUILD_COUNT..BUILD_ADMISSION_COUNT)
+}
+
 /// Terrain admission count used to bound this operation.
 pub(super) const TERRAIN_ADMISSION_COUNT: usize = 3;
 /// Build admission count used to bound this operation.
@@ -317,6 +325,7 @@ impl MapAdmissions {
     /// Enumerate the BUILD admission ranks in gameplay order.
     ///
     /// Returns all logical slots, including ranks never used or modified.
+    #[cfg(test)]
     pub(super) fn iter(&self) -> impl Iterator<Item = &Option<MapAdmission>> {
         (0..BUILD_ADMISSION_COUNT).map(move |rank| &self[rank])
     }
@@ -369,9 +378,9 @@ pub(super) struct TerrainAdmission {
 /// Returns the terrain admission if it is available.
 pub(super) fn terrain_admission(kind: BuildingKind) -> Option<usize> {
     match kind.id() {
-        14 => Some(GENERAL_BUILD_ADMISSIONS),
-        1 => Some(GENERAL_BUILD_ADMISSIONS + 1),
-        0 => Some(GENERAL_BUILD_ADMISSIONS + 2),
+        14 => Some(TERRAIN_START),
+        1 => Some(TERRAIN_START + 1),
+        0 => Some(TERRAIN_START + 2),
         _ => None,
     }
 }
@@ -758,7 +767,7 @@ impl World {
                 < usize::from(self.houses[owner.id()].unit_limit)
     }
 
-    /// The map relation budget begins at 70 and counts persistent
+    /// The map relation budget counts persistent
     /// structures plus reserved general structures. Terrain reservations
     /// have dedicated capacity and do not use relation nodes.
     ///
@@ -769,7 +778,7 @@ impl World {
             .iter()
             .filter(|b| b.allocated() && !b.kind.is_terrain())
             .count();
-        70 - occupied as i16
+        GENERAL_BUILD_ADMISSIONS as i16 - occupied as i16
     }
 }
 

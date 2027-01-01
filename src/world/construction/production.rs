@@ -538,7 +538,7 @@ impl World {
                 b.construction.upgrade_level = 0;
                 b.health = assets.catalog.buildings[next as usize].stats.max_health;
                 b.construction.health_limit = b.health;
-                let counts = &mut self.building_count_adjustments[owner.id()];
+                let counts = &mut self.structure_counts.adjustments[owner.id()];
                 counts[k] = counts[k].wrapping_add(1);
                 counts[next as usize] = counts[next as usize].wrapping_sub(1);
                 self.houses[owner.id()].technology |= 1 << next;

@@ -594,7 +594,7 @@ impl World {
     ///
     /// Returns the building counts values in the order shown by the signature.
     pub fn building_counts(&self, h: House) -> [u16; 19] {
-        let mut counts = self.building_count_adjustments[h.id()];
+        let mut counts = self.structure_counts.adjustments[h.id()];
         for b in self
             .buildings
             .iter()
@@ -607,7 +607,7 @@ impl World {
             let kind = BuildingKind::from_id(kind).expect("terrain product");
             counts[kind.id()] = self.terrain_type_count(h, kind).expect("terrain count");
         }
-        counts.map(u16::from)
+        counts
     }
     /// Obtain the production mask for the mission world.
     ///

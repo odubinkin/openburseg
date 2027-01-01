@@ -274,6 +274,21 @@ fn native_hud_dynamic_selection_and_quick_commands() {
         building(&world, windtrap).secondary_bar,
         Bar::new(500, 300, BarKind::Countdown)
     );
+    let mut large = world.clone();
+    large.houses[h].power_used = 10_000;
+    large.houses[h].power_produced = 40_000;
+    large.tick_building_indicator(&assets, windtrap);
+    assert_ne!(large.building_marker(windtrap), Some(Marker::PowerShortage));
+    large.houses[h].power_produced = 70_000;
+    assert_eq!(
+        building(&large, windtrap).secondary_bar,
+        Bar::new(5_000, 35_000, BarKind::Countdown)
+    );
+    large.power_degradation(&assets, house).unwrap();
+    assert_eq!(
+        large.buildings[windtrap.0].construction.health_limit,
+        assets.catalog.buildings[9].stats.max_health
+    );
     world.houses[h].storage = 8000;
     world.houses[h].credits = 4000;
     for id in [refinery, silo] {

@@ -125,6 +125,19 @@ pub struct HouseState {
     pub technology: u32,
 }
 impl HouseState {
+    /// Keep the usage and supply ratio in range for the original 16-bit gauges.
+    pub(crate) fn power_gauge(&self) -> (u16, u16) {
+        let scale = self
+            .power_used
+            .max(self.power_produced)
+            .div_ceil(u32::from(u16::MAX))
+            .max(1);
+        (
+            self.power_used.div_ceil(scale) as u16,
+            self.power_produced.div_ceil(scale) as u16,
+        )
+    }
+
     /// The caller supplies the shared floor for the selected house, or zero.
     ///
     /// - `initial_floor` The initial floor for this update.

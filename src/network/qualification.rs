@@ -80,7 +80,7 @@ fn parity() {
     assert_eq!(first, session(false, 80, 1, 3, true));
     assert_eq!(
         first,
-        "3a43af52981503fe2f4722649ae58055addb0cc1957b6c4fe734e714f3b77cd2"
+        "0b47bbac3278ebcf5a5e2397817de85d7bc14aa50fe762a32b09bf4c47a3eb5d"
     );
 }
 fn session(fast: bool, rtt: u64, loss: u64, seats: u64, short: bool) -> String {

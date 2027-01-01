@@ -84,6 +84,54 @@ fn running() -> Status {
 }
 
 #[test]
+fn large_bases_reach_the_guest_with_the_shared_capacity_flag() {
+    let mut assets = crate::test_fixtures::assets();
+    assets.catalog.buildings[15].footprint_id = 0;
+    let skirmish = Host::new(&mut assets, room([1, 0, 2], EMPTY), [7; 3])
+        .unwrap()
+        .world()
+        .skirmish
+        .clone();
+    let owner = House::Atreides;
+    for count in [256, 512, 1024] {
+        let setup = (0..count)
+            .map(|i| {
+                Setup::Structure(StructureSpawn {
+                    owner,
+                    kind: BuildingKind::from_id(15).unwrap(),
+                    cell: Cell {
+                        x: 2 + (i % 32) as u8,
+                        y: 2 + (i / 32) as u8,
+                    },
+                    mode: StructureMode::Direct,
+                })
+            })
+            .collect();
+        let mission = crate::test_fixtures::mission(owner, 5, setup);
+        let map =
+            WorldMap::from_template(&mission, &assets.battlefield, &assets.world_rules).unwrap();
+        let world = World::initialize_map(
+            mission,
+            &assets.catalog,
+            &assets.battlefield,
+            &assets.world_rules,
+            &assets.programs,
+            &mut scripts::GameRandom::cold_start(),
+            map,
+            skirmish.clone(),
+        )
+        .unwrap();
+        assert_eq!(world.building_counts(owner)[15], count);
+        let projected = projection(&assets, &world, 0);
+        let snapshot = Stream::new(projected.view()).unwrap().cut(1, 0).unwrap();
+        let received = deliver(&snapshot);
+        assert_eq!(received.view.entities.len(), usize::from(count));
+        assert_eq!(received.view.economy.structures_full, count == 1024);
+        WorldReplica::default().install(received).unwrap();
+    }
+}
+
+#[test]
 fn two_renderers_blind_refresh_and_revoked_contacts() {
     let (assets, mut world) = fixture();
     let mut a = projection(&assets, &world, 0);

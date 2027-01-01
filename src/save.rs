@@ -4,12 +4,14 @@ use std::{
     sync::Arc,
 };
 
-/// A single layout applies to every animation in a snapshot.
+/// Snapshot layout flags apply to the entire input.
 pub(crate) struct Input<'a> {
     /// Unconsumed snapshot payload.
     pub(crate) bytes: &'a [u8],
     /// Whether legacy effects include a victim house.
     pub(crate) network_victims: bool,
+    /// OBS1 and OBS2 stored structure counters as bytes.
+    pub(crate) legacy_counts: bool,
 }
 
 impl<'a> Input<'a> {
@@ -20,6 +22,7 @@ impl<'a> Input<'a> {
         Self {
             bytes,
             network_victims: false,
+            legacy_counts: false,
         }
     }
 }
@@ -240,10 +243,12 @@ pub struct Snapshot {
     pub selection: usize,
 }
 
+const LEGACY_PAUSED_MAGIC: &[u8; 4] = b"OBS1";
+const LEGACY_CHECKPOINT_MAGIC: &[u8; 4] = b"OBS2";
 /// File signature for manual saves taken while paused.
-const PAUSED_MAGIC: &[u8; 4] = b"OBS1";
+const PAUSED_MAGIC: &[u8; 4] = b"OBS3";
 /// File signature for checkpoints whose header names the next mission.
-const CHECKPOINT_MAGIC: &[u8; 4] = b"OBS2";
+const CHECKPOINT_MAGIC: &[u8; 4] = b"OBS4";
 /// Upper bound for both stored and inflated snapshots.
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 
@@ -305,8 +310,13 @@ impl Entry {
     /// Returns a checked header for a supported save.
     /// - `bytes` Complete encoded record.
     pub fn inspect(bytes: &[u8]) -> Option<Self> {
-        let checkpoint = bytes.starts_with(CHECKPOINT_MAGIC);
-        if bytes.len() > MAX_BYTES || !(checkpoint || bytes.starts_with(PAUSED_MAGIC)) {
+        let checkpoint =
+            bytes.starts_with(CHECKPOINT_MAGIC) || bytes.starts_with(LEGACY_CHECKPOINT_MAGIC);
+        if bytes.len() > MAX_BYTES
+            || !(checkpoint
+                || bytes.starts_with(PAUSED_MAGIC)
+                || bytes.starts_with(LEGACY_PAUSED_MAGIC))
+        {
             return None;
         }
         let (data, check) = bytes.split_last_chunk::<4>()?;
@@ -356,7 +366,8 @@ impl Snapshot {
     /// - `bytes` Complete encoded record.
     pub fn decode(assets: &GameAssets, bytes: &[u8]) -> Option<Self> {
         let entry = Entry::inspect(bytes)?;
-        let checkpoint = bytes.starts_with(CHECKPOINT_MAGIC);
+        let checkpoint =
+            bytes.starts_with(CHECKPOINT_MAGIC) || bytes.starts_with(LEGACY_CHECKPOINT_MAGIC);
         let mut raw = Vec::new();
         flate2::read::ZlibDecoder::new(&bytes[14..bytes.len() - 4])
             .take(MAX_BYTES as u64 + 1)
@@ -374,6 +385,8 @@ impl Snapshot {
             let mut input = Input {
                 bytes: &raw,
                 network_victims,
+                legacy_counts: bytes.starts_with(LEGACY_PAUSED_MAGIC)
+                    || bytes.starts_with(LEGACY_CHECKPOINT_MAGIC),
             };
             let snapshot = Self::read(&mut input)?;
             (input.bytes.is_empty() && snapshot.simulation.world().mission == mission)

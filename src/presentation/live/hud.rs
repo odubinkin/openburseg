@@ -577,8 +577,8 @@ impl LiveAssets {
                         );
                     }
                 } else if k == 9 {
-                    let used = (hs.power_used as u16).max(1);
-                    out.secondary_bar = bar(used, hs.power_produced as u16, BarKind::Countdown);
+                    let (used, produced) = hs.power_gauge();
+                    out.secondary_bar = bar(used.max(1), produced, BarKind::Countdown);
                 } else if matches!(k, 12 | 17) {
                     out.secondary_bar = Some(cargo_bar(hs.credits, hs.storage));
                 }

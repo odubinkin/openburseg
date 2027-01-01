@@ -84,24 +84,24 @@ fn direct_scenario_structure_uses_foundation_health_and_lookup_reuses_it() {
 
 #[test]
 fn scenario_roster_skips_structures_beyond_the_general_admission_limit() {
-    let assets = test_fixtures::assets();
-    let mut mission = empty_scenario(&assets);
-    let mut sites = (16..=46)
-        .step_by(3)
-        .flat_map(|y| (16..=46).step_by(3).map(move |x| Cell { x, y }));
+    let mut assets = test_fixtures::assets();
+    assets.catalog.buildings[15].footprint_id = 0;
+    let mut mission = test_fixtures::mission(HOUSE, 5, vec![]);
+    let mut sites = (2..36).flat_map(|y| (2..36).map(move |x| Cell { x, y }));
     let capacity = allocation::BUILD_ADMISSION_COUNT - allocation::TERRAIN_ADMISSION_COUNT;
     let mut last = None;
     for site in sites.by_ref().take(capacity + 1) {
         last = Some(site);
         mission.setup.push(Setup::Structure(StructureSpawn {
             owner: HOUSE,
-            kind: BuildingKind::from_id(9).unwrap(),
+            kind: BuildingKind::from_id(15).unwrap(),
             cell: site,
             mode: StructureMode::Direct,
         }));
     }
     let world = initialize(&assets, mission);
     assert_eq!(world.buildings().len(), capacity);
+    assert_eq!(world.building_counts(HOUSE)[15], 1024);
     assert!(world.first_free_admission().is_none());
     assert!(world.map.building_at(last.unwrap()).is_none());
 }

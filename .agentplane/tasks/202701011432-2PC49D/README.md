@@ -4,7 +4,7 @@ title: "Raise shared structure capacity to 1024 and widen building counts"
 status: "DOING"
 priority: "med"
 owner: "CODER"
-revision: 11
+revision: 17
 origin:
   system: "manual"
 depends_on: []
@@ -36,6 +36,18 @@ comments:
   -
     author: "CODER"
     body: "Blocked: Command: cargo test --offline --lib large_bases. Result: fail. Evidence: E0502. Scope: release the test host asset borrow before building projections."
+  -
+    author: "CODER"
+    body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Blocked: Command: cargo test --offline --lib. Result: fail. Evidence: network::qualification::parity matched both simulations but differed from the rules 13 digest after the rules 14 bump. Scope: refresh the versioned wire trace and rerun."
+  -
+    author: "CODER"
+    body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Blocked: Command: ap commit with world scope. Result: fail. Evidence: commit-msg requires code scope for this task. Scope: retry with code scope."
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
@@ -75,8 +87,36 @@ events:
     from: "BLOCKED"
     to: "DOING"
     note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "status"
+    at: "2027-01-01T14:39:24.377Z"
+    author: "CODER"
+    from: "DOING"
+    to: "BLOCKED"
+    note: "Blocked: Command: cargo test --offline --lib. Result: fail. Evidence: network::qualification::parity matched both simulations but differed from the rules 13 digest after the rules 14 bump. Scope: refresh the versioned wire trace and rerun."
+  -
+    type: "status"
+    at: "2027-01-01T14:39:25.630Z"
+    author: "CODER"
+    from: "BLOCKED"
+    to: "DOING"
+    note: "Start: continue direct-mode task in current checkout."
+  -
+    type: "status"
+    at: "2027-01-01T14:41:10.153Z"
+    author: "CODER"
+    from: "DOING"
+    to: "BLOCKED"
+    note: "Blocked: Command: ap commit with world scope. Result: fail. Evidence: commit-msg requires code scope for this task. Scope: retry with code scope."
+  -
+    type: "status"
+    at: "2027-01-01T14:41:10.962Z"
+    author: "CODER"
+    from: "BLOCKED"
+    to: "DOING"
+    note: "Start: continue direct-mode task in current checkout."
 doc_version: 3
-doc_updated_at: "2027-01-01T14:36:41.971Z"
+doc_updated_at: "2027-01-01T14:41:10.962Z"
 doc_updated_by: "CODER"
 description: "Support 1024 ordinary structures in campaign and multiplayer, preserve special structures and legacy saves, test boundaries."
 sections:
@@ -98,6 +138,8 @@ sections:
   Findings: |-
     Command: cargo test --offline --lib. Result: fail. Evidence: scenario_roster_skips_structures_beyond_the_general_admission_limit only generated 121 sites. Scope: update test map to exercise the approved 1024 boundary.
     Command: cargo test --offline --lib large_bases. Result: fail. Evidence: E0502. Scope: release the test host asset borrow before building projections.
+    Command: cargo test --offline --lib. Result: fail. Evidence: network::qualification::parity matched both simulations but differed from the rules 13 digest after the rules 14 bump. Scope: refresh the versioned wire trace and rerun.
+    Command: ap commit with world scope. Result: fail. Evidence: commit-msg requires code scope for this task. Scope: retry with code scope.
 id_source: "generated"
 ---
 ## Summary
@@ -133,3 +175,5 @@ Run cargo test --offline --lib for shared world capacity, network and save regre
 
 Command: cargo test --offline --lib. Result: fail. Evidence: scenario_roster_skips_structures_beyond_the_general_admission_limit only generated 121 sites. Scope: update test map to exercise the approved 1024 boundary.
 Command: cargo test --offline --lib large_bases. Result: fail. Evidence: E0502. Scope: release the test host asset borrow before building projections.
+Command: cargo test --offline --lib. Result: fail. Evidence: network::qualification::parity matched both simulations but differed from the rules 13 digest after the rules 14 bump. Scope: refresh the versioned wire trace and rerun.
+Command: ap commit with world scope. Result: fail. Evidence: commit-msg requires code scope for this task. Scope: retry with code scope.

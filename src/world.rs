@@ -69,14 +69,18 @@ impl BuildingId {
     /// Returns the constructed building ID.
     fn dormant_admission(rank: usize) -> Self {
         debug_assert!(rank < allocation::BUILD_ADMISSION_COUNT);
-        Self(Self::FIRST_DORMANT + rank)
+        // Legacy saves assigned the highest 73 IDs to the original ranks.
+        let offset = (rank + allocation::BUILD_ADMISSION_COUNT - allocation::LEGACY_BUILD_COUNT)
+            % allocation::BUILD_ADMISSION_COUNT;
+        Self(Self::FIRST_DORMANT + offset)
     }
 
     /// Obtain the dormant admission rank for the building ID.
     ///
     /// Returns the dormant admission rank if it is available.
     pub fn dormant_admission_rank(self) -> Option<usize> {
-        self.0.checked_sub(Self::FIRST_DORMANT)
+        let offset = self.0.checked_sub(Self::FIRST_DORMANT)?;
+        Some((offset + allocation::LEGACY_BUILD_COUNT) % allocation::BUILD_ADMISSION_COUNT)
     }
 }
 
@@ -355,6 +359,36 @@ impl From<MissionDefinition> for WorldMission {
     }
 }
 
+#[derive(Debug, Default, Clone)]
+struct StructureCounts {
+    terrain: [[u16; allocation::TERRAIN_ADMISSION_COUNT]; 6],
+    // Factory and barracks conversions preserve the original recorded type.
+    adjustments: [[u16; BUILDING_COUNT]; 6],
+}
+
+impl crate::save::Save for StructureCounts {
+    fn write(&self, out: &mut Vec<u8>) {
+        self.terrain.write(out);
+        self.adjustments.write(out);
+    }
+
+    fn read(input: &mut crate::save::Input<'_>) -> Option<Self> {
+        if input.legacy_counts {
+            let terrain = <[[u8; allocation::TERRAIN_ADMISSION_COUNT]; 6]>::read(input)?;
+            let adjustments = <[[i8; BUILDING_COUNT]; 6]>::read(input)?;
+            // A conversion stores +1 for the old kind and -1 for the new one.
+            return Some(Self {
+                terrain: terrain.map(|row| row.map(u16::from)),
+                adjustments: adjustments.map(|row| row.map(|delta| delta as u16)),
+            });
+        }
+        Some(Self {
+            terrain: crate::save::Save::read(input)?,
+            adjustments: crate::save::Save::read(input)?,
+        })
+    }
+}
+
 /// The world used by the world module.
 #[derive(Debug, Clone, save_derive::Save)]
 pub struct World {
@@ -382,10 +416,7 @@ pub struct World {
     build_roster: Vec<usize>,
     /// The terrain admissions stored for this mission world.
     terrain_admissions: [allocation::TerrainAdmission; allocation::TERRAIN_ADMISSION_COUNT],
-    /// The terrain type counts stored for this mission world.
-    terrain_type_counts: [[u8; allocation::TERRAIN_ADMISSION_COUNT]; 6],
-    /// Factory and barracks conversions leave the recorded type counts intact.
-    building_count_adjustments: [[u8; BUILDING_COUNT]; 6],
+    structure_counts: StructureCounts,
     /// Oldest to newest persistent map relation membership. Captures relink.
     building_relation_order: Vec<BuildingId>,
     /// The teams stored for this mission world.

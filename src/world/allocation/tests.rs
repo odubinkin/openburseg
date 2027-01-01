@@ -557,3 +557,49 @@ fn unissued_admissions_are_addressable_without_allocating_backing_records() {
     assert_eq!(structures.records.len(), 1);
     assert!(structures[0].is_none());
 }
+
+#[test]
+fn legacy_structure_counts_preserve_conversion_offsets_and_widen_on_save() {
+    use crate::save::{Input, Save};
+    use crate::world::StructureCounts;
+
+    let mut legacy = Vec::new();
+    [[0u8; TERRAIN_ADMISSION_COUNT]; 6].write(&mut legacy);
+    let mut adjustments = [[0u8; 19]; 6];
+    adjustments[0][3] = 1;
+    adjustments[0][4] = 255;
+    adjustments.write(&mut legacy);
+    let mut input = Input::new(&legacy);
+    input.legacy_counts = true;
+    let mut counts = StructureCounts::read(&mut input).unwrap();
+    assert!(input.bytes.is_empty());
+    assert_eq!(counts.adjustments[0][3], 1);
+    assert_eq!(counts.adjustments[0][4].wrapping_add(1), 0);
+
+    counts.terrain[0][0] = 512;
+    counts.adjustments[0][3] = 1024;
+    let mut bytes = Vec::new();
+    counts.write(&mut bytes);
+    let restored = StructureCounts::read(&mut Input::new(&bytes)).unwrap();
+    assert_eq!(restored.terrain, counts.terrain);
+    assert_eq!(restored.adjustments, counts.adjustments);
+}
+
+#[test]
+fn expanded_admissions_preserve_legacy_dormant_ids_and_terrain_ranks() {
+    for rank in 0..BUILD_ADMISSION_COUNT {
+        let id = BuildingId::dormant_admission(rank);
+        assert_eq!(id.dormant_admission_rank(), Some(rank));
+        if rank < 73 {
+            assert_eq!(id.0, usize::MAX - 72 + rank);
+        }
+    }
+    assert_eq!(general_ranks().count(), 1024);
+    assert_eq!(general_ranks().nth(70), Some(73));
+    for (kind, rank) in [(14, 70), (1, 71), (0, 72)] {
+        assert_eq!(
+            terrain_admission(BuildingKind::from_id(kind).unwrap()),
+            Some(rank)
+        );
+    }
+}

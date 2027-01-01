@@ -453,7 +453,7 @@ impl World {
             }
             9 if !repairing => {
                 let owner = &self.houses[b.owner.id()];
-                if (owner.power_used as u16 as i16) > (owner.power_produced as u16 as i16) {
+                if owner.power_used > owner.power_produced {
                     self.show_building_indicator(assets, id, Marker::PowerShortage);
                 } else {
                     self.clear_building_indicator_mode(id, IndicatorMode::Power);

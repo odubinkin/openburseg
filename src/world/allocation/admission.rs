@@ -96,7 +96,7 @@ impl World {
     ///
     /// Returns true when the mission world has rival structure record.
     pub fn has_rival_structure_record(&self, house: House) -> bool {
-        self.map_admissions.iter().flatten().any(|entry| {
+        self.map_admissions.records.values().flatten().any(|entry| {
             let (owner, kind) = match *entry {
                 MapAdmission::Placed(id) => {
                     let b = &self.buildings[id.0];
@@ -149,7 +149,7 @@ impl World {
     ///
     /// Returns the first free admission if it is available.
     pub(in crate::world) fn first_free_admission(&self) -> Option<usize> {
-        (0..GENERAL_BUILD_ADMISSIONS).find(|&rank| !self.admission_occupied(rank))
+        general_ranks().find(|&rank| !self.admission_occupied(rank))
     }
 
     /// Reserve the structure admission.
@@ -191,7 +191,7 @@ impl World {
             self.buildings[previous.0].construction.released = true;
             self.scripts.buildings.remove(&previous);
         }
-        let slot = rank - GENERAL_BUILD_ADMISSIONS;
+        let slot = rank - TERRAIN_START;
         self.terrain_admissions[slot] = TerrainAdmission {
             health,
             health_limit: health,
@@ -199,7 +199,7 @@ impl World {
             script: None,
         };
         self.build_roster.push(rank);
-        let count = &mut self.terrain_type_counts[owner.id()][slot];
+        let count = &mut self.structure_counts.terrain[owner.id()][slot];
         *count = count.wrapping_add(1);
     }
 
@@ -231,8 +231,8 @@ impl World {
         let (owner, kind) = self
             .structure_admission_metadata(rank)
             .expect("terrain admission");
-        let slot = rank - GENERAL_BUILD_ADMISSIONS;
-        let count = &mut self.terrain_type_counts[owner.id()][slot];
+        let slot = rank - TERRAIN_START;
+        let count = &mut self.structure_counts.terrain[owner.id()][slot];
         *count = count.wrapping_sub(1);
         if let Some(id) = self.structure_at_admission(rank) {
             self.buildings[id.0].construction.released = true;
@@ -260,7 +260,7 @@ impl World {
         kind: BuildingKind,
     ) -> &mut TerrainAdmission {
         let rank = terrain_admission(kind).expect("terrain kind");
-        &mut self.terrain_admissions[rank - GENERAL_BUILD_ADMISSIONS]
+        &mut self.terrain_admissions[rank - TERRAIN_START]
     }
 
     /// Obtain the retained terrain health for the mission world.
@@ -270,7 +270,7 @@ impl World {
     /// Returns the retained terrain health if it is available.
     pub fn retained_terrain_health(&self, kind: BuildingKind) -> Option<(u16, u16)> {
         let rank = terrain_admission(kind)?;
-        let state = &self.terrain_admissions[rank - GENERAL_BUILD_ADMISSIONS];
+        let state = &self.terrain_admissions[rank - TERRAIN_START];
         matches!(
             self.map_admissions[rank],
             Some(MapAdmission::Retired { .. })
@@ -288,9 +288,9 @@ impl World {
         &self,
         owner: House,
         kind: BuildingKind,
-    ) -> Option<u8> {
+    ) -> Option<u16> {
         let rank = terrain_admission(kind)?;
-        Some(self.terrain_type_counts[owner.id()][rank - GENERAL_BUILD_ADMISSIONS])
+        Some(self.structure_counts.terrain[owner.id()][rank - TERRAIN_START])
     }
 
     /// The constructor's owner/type are visible to a retained map marker
@@ -629,18 +629,14 @@ impl World {
     /// Retired and deferred admissions have no live script, but their
     /// historical owner/type still influence later buildings' delays.
     /// Never-used general admissions have the initial Harkonnen/terrain
-    /// classification; dedicated terrain admissions follow all of them
+    /// classification. Dedicated terrain admissions are skipped
     /// and cannot change the delay of a persistent structure.
     ///
     /// - `owner` The house that owns or controls the entity.
     pub(in crate::world) fn stagger_build_scripts(&mut self, owner: House) {
         let mut delay = 16;
-        for admission in self
-            .map_admissions
-            .iter()
-            .take(GENERAL_BUILD_ADMISSIONS)
-            .copied()
-        {
+        for rank in general_ranks() {
+            let admission = self.map_admissions[rank];
             let (last_owner, refinery, live) = match admission {
                 Some(MapAdmission::Placed(id)) => {
                     let b = &self.buildings[id.0];

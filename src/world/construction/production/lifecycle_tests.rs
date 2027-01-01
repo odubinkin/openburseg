@@ -181,7 +181,8 @@ fn delivery_ignores_a_retained_ready_status_after_the_order_is_cancelled() {
 fn a_full_building_pool_rejects_a_yard_order_but_keeps_terrain_admissions_available() {
     use crate::mission::{Cell, Setup, StructureMode, StructureSpawn};
 
-    let assets = test_fixtures::assets();
+    let mut assets = test_fixtures::assets();
+    assets.catalog.buildings[9].footprint_id = 0;
     let owner = House::Atreides;
     let yard_site = Cell { x: 22, y: 30 };
     let kind = BuildingKind::from_id(9).unwrap();
@@ -198,10 +199,10 @@ fn a_full_building_pool_rejects_a_yard_order_but_keeps_terrain_admissions_availa
     };
     let mut setup = vec![structure(BuildingKind::from_id(8).unwrap(), yard_site, 1)];
     setup.extend(
-        (2..60)
-            .step_by(3)
-            .flat_map(|y| (2..60).step_by(3).map(move |x| Cell { x, y }))
-            .take(69)
+        (2..34)
+            .flat_map(|y| (2..36).map(move |x| Cell { x, y }))
+            .filter(|c| !(22..24).contains(&c.x) || !(30..32).contains(&c.y))
+            .take(1023)
             .enumerate()
             .map(|(n, cell)| structure(kind, cell, n as u16 + 2)),
     );
@@ -214,6 +215,8 @@ fn a_full_building_pool_rejects_a_yard_order_but_keeps_terrain_admissions_availa
         &assets.programs,
     )
     .unwrap();
+    assert_eq!(world.building_counts(owner)[9], 1023);
+    assert_eq!(world.first_free_admission(), None);
     let yard = world.map.at(yard_site).building.unwrap();
     let mut random = GameRandom::new([178, 45, 32]);
     let initial = random;

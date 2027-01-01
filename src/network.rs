@@ -42,7 +42,7 @@ pub fn relay_admission(bytes: &[u8]) -> Result<()> {
 /// Version of the replicated view and snapshot layout.
 pub const SCHEMA: u16 = 5;
 /// Version of the rules used for multiplayer compatibility checks.
-pub const RULES: u16 = 13;
+pub const RULES: u16 = 14;
 /// First revision with attacker-owned statistics.
 pub(crate) const KILL_RULES: u16 = 13;
 /// Last OBSR revision before synchronized endings.
