@@ -1,10 +1,11 @@
 ---
 id: "202701011432-2PC49D"
 title: "Raise shared structure capacity to 1024 and widen building counts"
-status: "DOING"
+result_summary: "verified-202701011432-2PC49D"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 23
+revision: 25
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2027-01-01T14:41:52.854Z"
+  updated_at: "2027-01-01T14:42:00.275Z"
   updated_by: "CODER"
   note: "verified-202701011432-2PC49D"
   attempts: 0
@@ -39,7 +40,9 @@ quality_review:
     - "src/world/network_tests.rs"
   findings:
     - "The allocation iterator excludes the three legacy terrain ranks. Tests verify admission refusal and reuse, save counter conversion and network transfer including the full flag."
-commit: null
+commit:
+  hash: "dd0c5b603f7462a5d9fc8b5621005f3741d60eca"
+  message: "🏗️ 2PC49D code: support 1024 structures and 16-bit counts in campaign and multiplayer"
 comments:
   -
     author: "CODER"
@@ -68,6 +71,9 @@ comments:
   -
     author: "CODER"
     body: "Start: continue direct-mode task in current checkout."
+  -
+    author: "CODER"
+    body: "Verified: verified-202701011432-2PC49D. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -156,8 +162,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202701011432-2PC49D"
+  -
+    type: "verify"
+    at: "2027-01-01T14:42:00.275Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202701011432-2PC49D"
+  -
+    type: "status"
+    at: "2027-01-01T14:42:00.414Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202701011432-2PC49D. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2027-01-01T14:41:52.927Z"
+doc_updated_at: "2027-01-01T14:42:00.415Z"
 doc_updated_by: "CODER"
 description: "Support 1024 ordinary structures in campaign and multiplayer, preserve special structures and legacy saves, test boundaries."
 sections:
@@ -285,6 +304,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202701011432-2PC49D --result verified-202701011432-2PC49D --commit dd0c5b603f7462a5d9fc8b5621005f3741d60eca
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2027-01-01T14:42:00.275Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202701011432-2PC49D
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2027-01-01T14:41:52.927Z, excerpt_hash=sha256:9ea1fabd99b73cb8b3f1f8be1d6acb59ec87e64e23e3a689ae87777147852033
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202701011432-2PC49D/blueprint/resolved-snapshot.json
+    - old_digest: 9a434dab3964d8e2f58d2e7330f940f20dca80ca1d5ca30c0d078aefa9af1a8c
+    - current_digest: 9a434dab3964d8e2f58d2e7330f940f20dca80ca1d5ca30c0d078aefa9af1a8c
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202701011432-2PC49D
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202701011432-2PC49D --result verified-202701011432-2PC49D --commit 0fc464a4186550616389a81fd55027fae0aec957
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -448,6 +497,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202701011432-2PC49D --result verified-202701011432-2PC49D --commit dd0c5b603f7462a5d9fc8b5621005f3741d60eca
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2027-01-01T14:42:00.275Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202701011432-2PC49D
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2027-01-01T14:41:52.927Z, excerpt_hash=sha256:9ea1fabd99b73cb8b3f1f8be1d6acb59ec87e64e23e3a689ae87777147852033
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202701011432-2PC49D/blueprint/resolved-snapshot.json
+- old_digest: 9a434dab3964d8e2f58d2e7330f940f20dca80ca1d5ca30c0d078aefa9af1a8c
+- current_digest: 9a434dab3964d8e2f58d2e7330f940f20dca80ca1d5ca30c0d078aefa9af1a8c
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202701011432-2PC49D
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202701011432-2PC49D --result verified-202701011432-2PC49D --commit 0fc464a4186550616389a81fd55027fae0aec957
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
