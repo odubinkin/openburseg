@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "task_id": "202701011207-A1YE2F",
+  "evaluator_id": "recovery-context",
+  "evaluator_profile": "EVALUATOR",
+  "generated_at": "2027-01-01T12:11:56.399Z",
+  "verdict": "pass",
+  "summary": "The regression tests reproduce both failures before the fix and pass with the corrected seat camera and smooth rendering.",
+  "evaluated_sha": "ac35bd000cd7143632f989f914eb73a2c6d291a1",
+  "blueprint_digest": "4066a91df35c0ecd8241b2535a7b0280f05b01af265ab54d1a924f33b0146f35",
+  "findings": [
+    "The fixed zero origin applies only to seat offsets. The render copy preserves input and hover while compensating actual camera displacement. All modified files pass formatting checks."
+  ],
+  "evidence_refs": [
+    ".agentplane/tasks/202701011207-A1YE2F/README.md",
+    "src/bin/host/tests.rs",
+    "src/presentation/live/placement_tests.rs",
+    "cargo check --offline --features graphical --bin openburseg"
+  ],
+  "missing_tests": [],
+  "hidden_assumptions": [],
+  "residual_risks": [
+    "No live multiplayer session. Workspace formatting differences in four unmodified files."
+  ]
+}
