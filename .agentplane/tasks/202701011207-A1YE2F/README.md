@@ -1,10 +1,11 @@
 ---
 id: "202701011207-A1YE2F"
 title: "Restore smooth multiplayer building placement and correct camera shake drift"
-status: "DOING"
+result_summary: "verified-202701011207-A1YE2F"
+status: "DONE"
 priority: "med"
 owner: "CODER"
-revision: 9
+revision: 11
 origin:
   system: "manual"
 depends_on: []
@@ -18,7 +19,7 @@ plan_approval:
   note: null
 verification:
   state: "ok"
-  updated_at: "2027-01-01T12:12:00.402Z"
+  updated_at: "2027-01-01T12:12:07.181Z"
   updated_by: "CODER"
   note: "verified-202701011207-A1YE2F"
   attempts: 0
@@ -40,11 +41,16 @@ quality_review:
     - "cargo check --offline --features graphical --bin openburseg"
   findings:
     - "The fixed zero origin applies only to seat offsets. The render copy preserves input and hover while compensating actual camera displacement. All modified files pass formatting checks."
-commit: null
+commit:
+  hash: "ac35bd000cd7143632f989f914eb73a2c6d291a1"
+  message: "🐛 A1YE2F code: restore smooth placement and prevent multiplayer camera drift"
 comments:
   -
     author: "CODER"
     body: "Start: Reproduce repeated impact drift and restore continuous grid placement using the approved local plan."
+  -
+    author: "CODER"
+    body: "Verified: verified-202701011207-A1YE2F. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 events:
   -
     type: "status"
@@ -71,8 +77,21 @@ events:
     author: "CODER"
     state: "ok"
     note: "verified-202701011207-A1YE2F"
+  -
+    type: "verify"
+    at: "2027-01-01T12:12:07.181Z"
+    author: "CODER"
+    state: "ok"
+    note: "verified-202701011207-A1YE2F"
+  -
+    type: "status"
+    at: "2027-01-01T12:12:07.335Z"
+    author: "CODER"
+    from: "DOING"
+    to: "DONE"
+    note: "Verified: verified-202701011207-A1YE2F. Guided shortcut recorded verification and is closing the direct task with traceable commit metadata."
 doc_version: 3
-doc_updated_at: "2027-01-01T12:12:00.454Z"
+doc_updated_at: "2027-01-01T12:12:07.337Z"
 doc_updated_by: "CODER"
 description: "Restore campaign-style continuous placement motion, correct persistent multiplayer shake displacement and verify overlapping impacts and alignment."
 sections:
@@ -170,6 +189,36 @@ sections:
     - operator_action: run_exact_argv
     - can_execute_now: true
     - safe_command: agentplane task complete 202701011207-A1YE2F --result verified-202701011207-A1YE2F --commit ac35bd000cd7143632f989f914eb73a2c6d291a1
+    - diagnostic_command: none
+    - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+    - freshness: route=computed_local remote=remote_skipped
+    - repeat_allowed: true
+    - repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+    - risks: none
+
+    ### 2027-01-01T12:12:07.181Z — VERIFY — ok
+
+    By: CODER
+
+    Note: verified-202701011207-A1YE2F
+    Attempts: 0
+
+    VerifyStepsRef: doc_version=3, doc_updated_at=2027-01-01T12:12:00.454Z, excerpt_hash=sha256:e4972060964a8ca0309e0539059020dc54179761d7f759f5310770392eba16b6
+
+    Details:
+
+    BlueprintSnapshotRef:
+    - state: current
+    - path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202701011207-A1YE2F/blueprint/resolved-snapshot.json
+    - old_digest: 4066a91df35c0ecd8241b2535a7b0280f05b01af265ab54d1a924f33b0146f35
+    - current_digest: 4066a91df35c0ecd8241b2535a7b0280f05b01af265ab54d1a924f33b0146f35
+    - route_changed: no
+    - safe_command: agentplane blueprint snapshot 202701011207-A1YE2F
+
+    DecisionContextRef:
+    - operator_action: run_exact_argv
+    - can_execute_now: true
+    - safe_command: agentplane task complete 202701011207-A1YE2F --result verified-202701011207-A1YE2F --commit 803f42eff33b5e83964733b04ba3331970c6ab44
     - diagnostic_command: none
     - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
     - freshness: route=computed_local remote=remote_skipped
@@ -294,6 +343,36 @@ DecisionContextRef:
 - operator_action: run_exact_argv
 - can_execute_now: true
 - safe_command: agentplane task complete 202701011207-A1YE2F --result verified-202701011207-A1YE2F --commit ac35bd000cd7143632f989f914eb73a2c6d291a1
+- diagnostic_command: none
+- source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
+- freshness: route=computed_local remote=remote_skipped
+- repeat_allowed: true
+- repeat_stop_condition: after any non-zero exit or completed mutation, recompute task next-action before a second step
+- risks: none
+
+### 2027-01-01T12:12:07.181Z — VERIFY — ok
+
+By: CODER
+
+Note: verified-202701011207-A1YE2F
+Attempts: 0
+
+VerifyStepsRef: doc_version=3, doc_updated_at=2027-01-01T12:12:00.454Z, excerpt_hash=sha256:e4972060964a8ca0309e0539059020dc54179761d7f759f5310770392eba16b6
+
+Details:
+
+BlueprintSnapshotRef:
+- state: current
+- path: /Users/odubinkin/Projects/dune2-genesis-port/openburseg/.agentplane/tasks/202701011207-A1YE2F/blueprint/resolved-snapshot.json
+- old_digest: 4066a91df35c0ecd8241b2535a7b0280f05b01af265ab54d1a924f33b0146f35
+- current_digest: 4066a91df35c0ecd8241b2535a7b0280f05b01af265ab54d1a924f33b0146f35
+- route_changed: no
+- safe_command: agentplane blueprint snapshot 202701011207-A1YE2F
+
+DecisionContextRef:
+- operator_action: run_exact_argv
+- can_execute_now: true
+- safe_command: agentplane task complete 202701011207-A1YE2F --result verified-202701011207-A1YE2F --commit 803f42eff33b5e83964733b04ba3331970c6ab44
 - diagnostic_command: none
 - source_of_truth: route=task_next_action diagnostic=task_next_action remote=not_checked
 - freshness: route=computed_local remote=remote_skipped
